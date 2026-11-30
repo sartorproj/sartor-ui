@@ -36,6 +36,10 @@ export interface TailoringSummary {
   /** RFC 3339. */
   nextAnalysisTime?: string;
   consecutiveFailures?: number;
+  /** HPA, KEDA and VPA, in that order; older servers omit it. Read it through listAutoscalers(). */
+  autoscalerKinds?: string[];
+  /** Number of status.scaling.conflicts entries; older servers omit it. */
+  autoscalerConflicts?: number;
 }
 
 export interface TailoringAnalysisState {
@@ -516,6 +520,7 @@ export function forecastError(err: unknown): Error {
 
 export const ANALYTICS_PATHS = {
   savings: '/api/v1/analytics/savings',
+  workloads: '/api/v1/analytics/savings/workloads',
   topGains: '/api/v1/analytics/top-gains',
 } as const;
 
@@ -529,10 +534,18 @@ export class EndpointUnavailableError extends Error {
   }
 }
 
+/** The server rejected the request's parameters (HTTP 400). */
+export class BadRequestError extends Error {
+  constructor(message = 'The server rejected the request.') {
+    super(message);
+    this.name = 'BadRequestError';
+  }
+}
+
 /**
  * Converts a failed request into an Error carrying the server's message. A 404
  * without a JSON error body comes from a server without the endpoint and
- * becomes an EndpointUnavailableError.
+ * becomes an EndpointUnavailableError; a 400 becomes a BadRequestError.
  */
 export function endpointError(err: unknown, what: string): Error {
   if (axios.isAxiosError(err)) {
@@ -542,6 +555,7 @@ export function endpointError(err: unknown, what: string): Error {
         ? (body as ApiResponse<unknown>).error?.trim()
         : undefined;
     if (err.response?.status === 404 && !serverMessage) return new EndpointUnavailableError();
+    if (err.response?.status === 400) return new BadRequestError(serverMessage || `${what} request was rejected`);
     if (serverMessage) return new Error(serverMessage);
     if (err.response) return new Error(`${what} request failed with status ${err.response.status}`);
     return new Error(err.message || `${what} request failed`);
@@ -682,7 +696,7 @@ function setIfDefined<T extends object, K extends keyof T>(target: T, key: K, va
   if (value !== undefined) target[key] = value;
 }
 
-function normalizeAmounts(raw: unknown): SavingsAmounts {
+export function normalizeAmounts(raw: unknown): SavingsAmounts {
   const r = asRecord(raw);
   const cpu = asRecord(r.cpu);
   const memory = asRecord(r.memory);
@@ -724,7 +738,7 @@ function normalizeGroup(raw: unknown): SavingsGroup {
   return group;
 }
 
-function normalizeCounts(raw: unknown): SavingsCounts {
+export function normalizeCounts(raw: unknown): SavingsCounts {
   const r = asRecord(raw);
   return {
     total: count(r.total),
@@ -789,6 +803,206 @@ export function normalizeTopGains(raw: unknown): TopGainsReport {
   };
 }
 
+export const WORKLOAD_DIRECTIONS = ['over', 'under', 'unchanged', 'mixed'] as const;
+export type WorkloadDirection = (typeof WORKLOAD_DIRECTIONS)[number];
+
+export const AUTOSCALER_KINDS = ['HPA', 'KEDA', 'VPA'] as const;
+/** Values of the autoscalerKind filter; "none" selects workloads without autoscalers. */
+export const AUTOSCALER_FILTERS = [...AUTOSCALER_KINDS, 'none'] as const;
+export type AutoscalerFilter = (typeof AUTOSCALER_FILTERS)[number];
+
+export const EXCLUDED_REASONS = ['noAnalysis', 'noReplicas', 'noCurrentRequest'] as const;
+
+export const MAX_WORKLOADS_LIMIT = 500;
+export const DEFAULT_WORKLOADS_LIMIT = 50;
+
+/** CPU request change of one workload in cores; a field is null when the server sent no usable number. */
+export interface WorkloadCpu {
+  currentPerPodCores: number | null;
+  recommendedPerPodCores: number | null;
+  totalRequestedCores: number | null;
+  totalRecommendedCores: number | null;
+  reclaimableCores: number | null;
+  increaseCores: number | null;
+  /** totalRequested - totalRecommended: positive frees requests. */
+  netCores: number | null;
+  /** netCores as a percentage of totalRequestedCores; null when that is zero. */
+  netPercent: number | null;
+}
+
+export interface WorkloadMemory {
+  currentPerPodGiB: number | null;
+  recommendedPerPodGiB: number | null;
+  totalRequestedGiB: number | null;
+  totalRecommendedGiB: number | null;
+  reclaimableGiB: number | null;
+  increaseGiB: number | null;
+  netGiB: number | null;
+  netPercent: number | null;
+}
+
+/** One row of GET /api/v1/analytics/savings/workloads: the workload of one Tailoring. */
+export interface WorkloadSavingsRow {
+  cluster: string;
+  /** Namespace of the Tailoring. */
+  namespace: string;
+  tailoring: string;
+  workloadKind: string;
+  workloadName: string;
+  workloadNamespace: string;
+  included: boolean;
+  /** noAnalysis, noReplicas or noCurrentRequest (or a newer reason); null when included. */
+  excludedReason: string | null;
+  replicas: number | null;
+  direction: WorkloadDirection | null;
+  /** null for excluded rows. */
+  cpu: WorkloadCpu | null;
+  memory: WorkloadMemory | null;
+  cost?: CostSavings;
+  autoscalerKinds: string[];
+  autoscalerConflicts: number;
+}
+
+export interface WorkloadSavingsReport {
+  workloads: WorkloadSavingsRow[];
+  /** Matching rows over all pages. */
+  total: number;
+  offset: number;
+  limit: number;
+  /** null on the last page. */
+  nextOffset: number | null;
+  sort: string;
+  order: 'asc' | 'desc';
+  /** Totals of the included matching rows over all pages. */
+  totals: SavingsAmounts;
+  tailorings: SavingsCounts;
+  pricing?: SavingsPricing;
+}
+
+function nullableNumber(value: unknown): number | null {
+  return optionalNumber(value) ?? null;
+}
+
+function normalizeWorkloadCpu(raw: unknown): WorkloadCpu | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = asRecord(raw);
+  return {
+    currentPerPodCores: nullableNumber(r.currentPerPodCores),
+    recommendedPerPodCores: nullableNumber(r.recommendedPerPodCores),
+    totalRequestedCores: nullableNumber(r.totalRequestedCores),
+    totalRecommendedCores: nullableNumber(r.totalRecommendedCores),
+    reclaimableCores: nullableNumber(r.reclaimableCores),
+    increaseCores: nullableNumber(r.increaseCores),
+    netCores: nullableNumber(r.netCores),
+    netPercent: nullableNumber(r.netPercent),
+  };
+}
+
+function normalizeWorkloadMemory(raw: unknown): WorkloadMemory | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = asRecord(raw);
+  return {
+    currentPerPodGiB: nullableNumber(r.currentPerPodGiB),
+    recommendedPerPodGiB: nullableNumber(r.recommendedPerPodGiB),
+    totalRequestedGiB: nullableNumber(r.totalRequestedGiB),
+    totalRecommendedGiB: nullableNumber(r.totalRecommendedGiB),
+    reclaimableGiB: nullableNumber(r.reclaimableGiB),
+    increaseGiB: nullableNumber(r.increaseGiB),
+    netGiB: nullableNumber(r.netGiB),
+    netPercent: nullableNumber(r.netPercent),
+  };
+}
+
+/** Known kinds in the server's order and spelling, then other kinds as reported; duplicates and non-strings dropped. */
+export function normalizeAutoscalerKinds(raw: unknown): string[] {
+  const seen = new Set<string>();
+  for (const value of asList(raw)) {
+    const text = nonEmptyString(value);
+    if (!text) continue;
+    const known = AUTOSCALER_KINDS.find((k) => k.toLowerCase() === text.toLowerCase());
+    seen.add(known ?? text);
+  }
+  const rank = (k: string) => {
+    const i = (AUTOSCALER_KINDS as readonly string[]).indexOf(k);
+    return i < 0 ? AUTOSCALER_KINDS.length : i;
+  };
+  return [...seen].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+function enumValue<T extends string>(value: unknown, allowed: readonly T[]): T | null {
+  if (typeof value !== 'string') return null;
+  return allowed.find((a) => a.toLowerCase() === value.trim().toLowerCase()) ?? null;
+}
+
+export function normalizeWorkloadRow(raw: unknown): WorkloadSavingsRow {
+  const r = asRecord(raw);
+  const included = r.included === true;
+  const replicas = optionalNumber(r.replicas);
+  const row: WorkloadSavingsRow = {
+    cluster: nonEmptyString(r.cluster) ?? '',
+    namespace: nonEmptyString(r.namespace) ?? '',
+    tailoring: nonEmptyString(r.tailoring) ?? '',
+    workloadKind: nonEmptyString(r.workloadKind) ?? '',
+    workloadName: nonEmptyString(r.workloadName) ?? '',
+    workloadNamespace: nonEmptyString(r.workloadNamespace) ?? '',
+    included,
+    excludedReason: included ? null : (nonEmptyString(r.excludedReason) ?? null),
+    replicas: replicas !== undefined && replicas >= 0 ? Math.round(replicas) : null,
+    direction: enumValue(r.direction, WORKLOAD_DIRECTIONS),
+    cpu: normalizeWorkloadCpu(r.cpu),
+    memory: normalizeWorkloadMemory(r.memory),
+    autoscalerKinds: normalizeAutoscalerKinds(r.autoscalerKinds),
+    autoscalerConflicts: count(r.autoscalerConflicts),
+  };
+  if (r.cost && typeof r.cost === 'object' && !Array.isArray(r.cost)) {
+    const cost = asRecord(r.cost);
+    row.cost = {
+      reclaimablePerHour: finiteNumber(cost.reclaimablePerHour),
+      increasePerHour: finiteNumber(cost.increasePerHour),
+      netPerHour: finiteNumber(cost.netPerHour),
+    };
+  }
+  return row;
+}
+
+/** Coerces a workloads response into WorkloadSavingsReport, tolerating missing or malformed fields. */
+export function normalizeWorkloadSavings(raw: unknown): WorkloadSavingsReport {
+  const r = asRecord(raw);
+  const workloads = asList(r.workloads).map(normalizeWorkloadRow);
+  const offset = count(r.offset);
+  const limit = Math.min(MAX_WORKLOADS_LIMIT, count(r.limit) || DEFAULT_WORKLOADS_LIMIT);
+  const next = optionalNumber(r.nextOffset);
+  const report: WorkloadSavingsReport = {
+    workloads,
+    total: Math.max(count(r.total), workloads.length > 0 ? offset + workloads.length : 0),
+    offset,
+    limit,
+    nextOffset: next !== undefined && next > offset ? Math.round(next) : null,
+    sort: nonEmptyString(r.sort) ?? '',
+    order: r.order === 'desc' ? 'desc' : 'asc',
+    totals: normalizeAmounts(r.totals),
+    tailorings: normalizeCounts(r.tailorings),
+  };
+  if (r.pricing && typeof r.pricing === 'object' && !Array.isArray(r.pricing)) {
+    const pricing = asRecord(r.pricing);
+    report.pricing = {
+      cpuPricePerCoreHour: optionalNumber(pricing.cpuPricePerCoreHour),
+      memPricePerGiBHour: optionalNumber(pricing.memPricePerGiBHour),
+    };
+  }
+  return report;
+}
+
+export interface WorkloadScan {
+  rows: WorkloadSavingsRow[];
+  /** Matching rows on the server; more than rows.length when the scan stopped at its cap. */
+  total: number;
+  truncated: boolean;
+}
+
+export const WORKLOAD_SCAN_PAGE = MAX_WORKLOADS_LIMIT;
+export const WORKLOAD_SCAN_MAX_ROWS = 5000;
+
 export function savingsParams(pricing?: SavingsPricing): Record<string, string> {
   const params: Record<string, string> = {};
   const set = (name: keyof SavingsPricing) => {
@@ -800,7 +1014,7 @@ export function savingsParams(pricing?: SavingsPricing): Record<string, string> 
   return params;
 }
 
-async function getAnalytics<T>(path: string, what: string, params: Record<string, string>): Promise<T | undefined> {
+async function getAnalytics<T>(path: string, what: string, params: Record<string, string> | URLSearchParams): Promise<T | undefined> {
   let body: ApiResponse<T>;
   try {
     body = (await api.get<ApiResponse<T>>(path, { params })).data;
@@ -1050,6 +1264,30 @@ export const apiClient = {
     normalizeSavings(await getAnalytics<unknown>(ANALYTICS_PATHS.savings, 'Savings', savingsParams(pricing))),
 
   // The server accepts a limit from 1 to MAX_TOP_GAINS_LIMIT.
+  /** One page of workloads; params come from workloadsApiParams(). */
+  getWorkloadSavings: async (params: URLSearchParams): Promise<WorkloadSavingsReport> =>
+    normalizeWorkloadSavings(await getAnalytics<unknown>(ANALYTICS_PATHS.workloads, 'Workload savings', params)),
+
+  /**
+   * Every workload, unfiltered, read page by page up to maxRows; the analytics
+   * page derives facet counts, the savings map and the cluster bars from it.
+   */
+  scanWorkloadSavings: async (maxRows = WORKLOAD_SCAN_MAX_ROWS): Promise<WorkloadScan> => {
+    const rows: WorkloadSavingsRow[] = [];
+    let offset = 0;
+    let total = 0;
+    for (;;) {
+      const params = new URLSearchParams({ sort: 'cluster', order: 'asc', limit: String(WORKLOAD_SCAN_PAGE), offset: String(offset) });
+      const page = normalizeWorkloadSavings(await getAnalytics<unknown>(ANALYTICS_PATHS.workloads, 'Workload savings', params));
+      rows.push(...page.workloads);
+      total = Math.max(total, page.total, rows.length);
+      if (page.nextOffset === null || page.workloads.length === 0 || page.nextOffset <= offset || rows.length >= maxRows) break;
+      offset = page.nextOffset;
+    }
+    const kept = rows.slice(0, maxRows);
+    return { rows: kept, total, truncated: total > kept.length };
+  },
+
   getTopGains: async (limit = 10): Promise<TopGainsReport> => {
     const n = Number.isFinite(limit) ? Math.min(MAX_TOP_GAINS_LIMIT, Math.max(1, Math.floor(limit))) : 10;
     const params = { limit: String(n) };
