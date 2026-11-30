@@ -299,7 +299,10 @@ describe('autoscaling fit (form B)', () => {
   test('an older server does not claim nobody controls the workload', () => {
     const model = autoscalingFitModel(oldServerCtx(), resources(container('app')), undefined);
     expect(model.reported).toBe(false);
-    expect(model.rows.map((r) => r.today.controller)).toEqual(['Not reported', 'Not reported']);
+    expect(model.rows.map((r) => [r.today.controller, r.today.tone])).toEqual([
+      ['Not reported', 'unknown'],
+      ['Not reported', 'unknown'],
+    ]);
     expect(model.replicas).toBe('Replicas: not reported by this server');
   });
 

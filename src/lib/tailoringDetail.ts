@@ -779,7 +779,7 @@ export function summaryWarnings(containers: ContainerResources[], observed: Map<
 /* Autoscaling fit (form B)                                            */
 /* ------------------------------------------------------------------ */
 
-export type ControllerTone = 'hpa' | 'keda' | 'vpa' | 'warn' | 'none';
+export type ControllerTone = 'hpa' | 'keda' | 'vpa' | 'warn' | 'none' | 'unknown';
 
 export interface FitCell {
   controller: string;
@@ -912,7 +912,7 @@ export function autoscalingFitModel(ctx: AutoscalerContext, containers: Containe
   const rows: FitRow[] = plan.map((p) => {
     const unknown = !reported && p.current === 'None';
     const today: FitCell = unknown
-      ? { controller: 'Not reported', tone: 'none', detail: 'no autoscaler data from this server' }
+      ? { controller: 'Not reported', tone: 'unknown', detail: 'no autoscaler data from this server' }
       : {
           controller: controllerLabel(p.current),
           tone: controllerTone(p.current),

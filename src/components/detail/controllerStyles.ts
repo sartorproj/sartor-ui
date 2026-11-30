@@ -6,6 +6,7 @@ export const CONTROLLER_TEXT: Record<ControllerTone, string> = {
   vpa: 'text-vpa',
   warn: 'text-warn',
   none: 'text-warn',
+  unknown: 'text-muted-foreground',
 };
 
 export const CONTROLLER_CELL: Record<ControllerTone, string> = {
@@ -14,4 +15,5 @@ export const CONTROLLER_CELL: Record<ControllerTone, string> = {
   vpa: 'border-vpa/40 bg-vpa/[0.07]',
   warn: 'border-warn/40 bg-warn/[0.06]',
   none: 'border-dashed border-warn/30 bg-warn/[0.04]',
+  unknown: 'border-dashed border-border',
 };
