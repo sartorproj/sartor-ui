@@ -9,7 +9,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
-import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -188,29 +187,29 @@ export function DataTable<T extends Record<string, any>>({
 
   const getSortIcon = (columnKey: string) => {
     if (sortConfig?.key !== columnKey) {
-      return <ArrowUpDown className="w-4 h-4 text-muted-foreground" />
+      return <ArrowUpDown className="h-3 w-3 opacity-40" />
     }
     return sortConfig.direction === 'asc' ? (
-      <ArrowUp className="w-4 h-4 text-primary" />
+      <ArrowUp className="h-3 w-3 text-foreground" />
     ) : (
-      <ArrowDown className="w-4 h-4 text-primary" />
+      <ArrowDown className="h-3 w-3 text-foreground" />
     )
   }
 
   const filterableColumns = columns.filter(col => col.filterable)
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-4 items-center">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
         {searchable && (
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle" />
             <Input
               type="text"
               placeholder={searchPlaceholder}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-9"
+              className="pl-8"
             />
           </div>
         )}
@@ -221,8 +220,8 @@ export function DataTable<T extends Record<string, any>>({
             value={filters[col.key] || '__all__'}
             onValueChange={(value) => setFilters(prev => ({ ...prev, [col.key]: value }))}
           >
-            <SelectTrigger className="w-[180px]">
-              <Filter className="w-4 h-4 mr-2 text-muted-foreground" />
+            <SelectTrigger className="w-[170px]">
+              <Filter className="mr-1.5 h-3.5 w-3.5 text-subtle" />
               <SelectValue placeholder={`Filter ${col.label}`} />
             </SelectTrigger>
             <SelectContent>
@@ -238,8 +237,8 @@ export function DataTable<T extends Record<string, any>>({
       </div>
 
       {activeFilters.length > 0 && (
-        <div className="flex flex-wrap gap-2 items-center">
-          <span className="text-sm text-muted-foreground">Active filters:</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-subtle">Active filters:</span>
           {activeFilters.map(([key, value]) => {
             const col = columns.find(c => c.key === key)
             return (
@@ -258,17 +257,18 @@ export function DataTable<T extends Record<string, any>>({
         </div>
       )}
 
-      <Card>
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
               {columns.map((column) => (
                 <TableHead
                   key={column.key}
-                  className={column.sortable ? 'cursor-pointer hover:bg-muted/50' : ''}
+                  className={column.sortable ? 'cursor-pointer select-none hover:text-foreground' : ''}
+                  aria-sort={sortConfig?.key === column.key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined}
                   onClick={() => column.sortable && handleSort(column.key)}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     {column.label}
                     {column.sortable && getSortIcon(column.key)}
                   </div>
@@ -279,7 +279,7 @@ export function DataTable<T extends Record<string, any>>({
           <TableBody>
             {filteredAndSortedData.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={columns.length} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={columns.length} className="py-8 text-center text-subtle">
                   No data found
                 </TableCell>
               </TableRow>
@@ -287,7 +287,7 @@ export function DataTable<T extends Record<string, any>>({
               filteredAndSortedData.map((item, idx) => (
                 <TableRow 
                   key={idx}
-                  className={onRowClick ? 'cursor-pointer hover:bg-muted/50' : ''}
+                  className={onRowClick ? 'cursor-pointer' : ''}
                   onClick={() => onRowClick?.(item)}
                 >
                   {columns.map((column) => (
@@ -300,7 +300,11 @@ export function DataTable<T extends Record<string, any>>({
             )}
           </TableBody>
         </Table>
-      </Card>
+        <div className="border-t border-border bg-panel px-3 py-2 font-mono text-[11.5px] text-subtle">
+          {filteredAndSortedData.length} of {data.length} rows
+          {sortConfig && ` · sorted by ${columns.find(c => c.key === sortConfig.key)?.label.toLowerCase() ?? sortConfig.key} ${sortConfig.direction === 'asc' ? '↑' : '↓'}`}
+        </div>
+      </div>
     </div>
   )
 }

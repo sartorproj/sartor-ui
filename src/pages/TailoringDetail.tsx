@@ -2,12 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router';
 import { apiClient, ForecastUnavailableError, tailoringMetricsTarget } from '../lib/api';
 import type { Tailoring, FitProfile, TailoringMetricsTarget } from '../lib/api';
-import { ArrowLeft, Scissors, AlertCircle, CheckCircle, XCircle, Clock, ExternalLink, Activity } from 'lucide-react';
+import { Scissors, AlertCircle, CheckCircle, XCircle, Clock, ExternalLink, Activity, Pause } from 'lucide-react';
 import { MetricsChart, type MetricsChartProps, type ResourceLine, type TimeSeriesDataPoint } from '@/components/MetricsChart';
 import { hasPercentileBounds, percentileBounds, type PercentileBounds } from '@/lib/metricsChart';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { EmptyState, Field, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { DataTable, type TableColumn } from '@/components/DataTable';
 import { ScalingSection } from '@/components/ScalingSection';
 import { formatMemory, parseCPU, parseMemory } from '@/lib/quantity';
@@ -210,33 +209,32 @@ export default function TailoringDetail() {
     return lines;
   };
 
+  const crumbs = [{ label: 'Tailorings', to: '/tailorings' }, { label: namespace ?? '' }, { label: name ?? '' }];
+
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
-      </div>
+      <>
+        <PageHeader crumbs={crumbs} />
+        <PageLoading label="Loading Tailoring" />
+      </>
     );
   }
 
   if (error || !tailoring) {
     return (
-      <div className="space-y-6">
-        <Link to="/tailorings">
-          <Button variant="ghost">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Tailorings
-          </Button>
-        </Link>
-        <Card className="text-center py-12">
-          <CardContent>
-            <AlertCircle className="w-16 h-16 text-destructive mx-auto mb-4" />
-            <CardTitle className="mb-2">Tailoring Not Found</CardTitle>
-            <CardDescription>
-              {error instanceof Error ? error.message : 'The requested tailoring could not be found'}
-            </CardDescription>
-          </CardContent>
-        </Card>
-      </div>
+      <>
+        <PageHeader crumbs={crumbs} />
+        <PageBody>
+          <EmptyState icon={<AlertCircle className="text-bad" />} title="Tailoring Not Found">
+            {error instanceof Error ? error.message : 'The requested tailoring could not be found'}
+            <div className="mt-3">
+              <Link to="/tailorings" className="text-primary hover:underline">
+                Back to Tailorings
+              </Link>
+            </div>
+          </EmptyState>
+        </PageBody>
+      </>
     );
   }
 
@@ -302,37 +300,29 @@ export default function TailoringDetail() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <Link to="/tailorings">
-            <Button variant="ghost">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Tailorings
-            </Button>
-          </Link>
-          <h1 className="text-3xl font-bold mt-4">{tailoring.metadata.name}</h1>
-          <p className="mt-2 text-muted-foreground">
-            Namespace: {tailoring.metadata.namespace}
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <>
+      <PageHeader
+        crumbs={[{ label: 'Tailorings', to: '/tailorings' }, { label: tailoring.metadata.namespace }, { label: tailoring.metadata.name }]}
+        actions={
+          tailoring.spec.paused ? (
+            <Pill tone="warn">
+              <Pause /> Paused
+            </Pill>
+          ) : undefined
+        }
+      />
+      <PageBody>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Target</CardTitle>
           </CardHeader>
-          <CardContent>
-            <dl className="space-y-2">
-              <div>
-                <dt className="text-sm text-muted-foreground">Kind</dt>
-                <dd className="text-sm font-medium">{tailoring.spec.target.kind}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted-foreground">Name</dt>
-                <dd className="text-sm font-medium">{tailoring.spec.target.name}</dd>
-              </div>
+          <CardContent className="pt-0">
+            <dl>
+              <Field label="Kind">{tailoring.spec.target.kind}</Field>
+              <Field label="Name">
+                <span className="font-mono text-xs">{tailoring.spec.target.name}</span>
+              </Field>
             </dl>
           </CardContent>
         </Card>
@@ -341,22 +331,11 @@ export default function TailoringDetail() {
           <CardHeader>
             <CardTitle>Configuration</CardTitle>
           </CardHeader>
-          <CardContent>
-            <dl className="space-y-2">
-              <div>
-                <dt className="text-sm text-muted-foreground">Fit Profile</dt>
-                <dd className="text-sm font-medium">{tailoring.spec.fitProfileRef.name}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted-foreground">Paused</dt>
-                <dd className="text-sm font-medium">{tailoring.spec.paused ? 'Yes' : 'No'}</dd>
-              </div>
-              {fitProfile?.spec?.strategy && (
-                <div>
-                  <dt className="text-sm text-muted-foreground">Strategy</dt>
-                  <dd className="text-sm font-medium">{fitProfile.spec.strategy}</dd>
-                </div>
-              )}
+          <CardContent className="pt-0">
+            <dl>
+              <Field label="Fit Profile">{tailoring.spec.fitProfileRef.name}</Field>
+              <Field label="Paused">{tailoring.spec.paused ? 'Yes' : 'No'}</Field>
+              {fitProfile?.spec?.strategy && <Field label="Strategy">{fitProfile.spec.strategy}</Field>}
             </dl>
           </CardContent>
         </Card>
@@ -392,7 +371,7 @@ export default function TailoringDetail() {
                   label: 'Recommended',
                   sortable: true,
                   render: (row) => (
-                    <span className="font-medium">{row.recommended}</span>
+                    <span className="font-mono font-medium text-foreground">{row.recommended}</span>
                   ),
                 },
               ] as TableColumn<typeof tableData[0]>[]}
@@ -405,15 +384,9 @@ export default function TailoringDetail() {
       <ScalingSection status={tailoring.status} />
 
       {!tailoring.status.lastAnalysis && (
-        <Card className="text-center py-12">
-          <CardContent>
-            <Scissors className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-            <CardTitle className="mb-2">No Analysis Available</CardTitle>
-            <CardDescription>
-              Recommendations will appear here once the controller has analyzed this workload.
-            </CardDescription>
-          </CardContent>
-        </Card>
+        <EmptyState icon={<Scissors />} title="No Analysis Available">
+          Recommendations will appear here once the controller has analyzed this workload.
+        </EmptyState>
       )}
 
       {/* PR Status */}
@@ -423,63 +396,51 @@ export default function TailoringDetail() {
             <CardTitle>PR Status</CardTitle>
             <CardDescription>Git PR information for this tailoring</CardDescription>
           </CardHeader>
-          <CardContent>
-            <dl className="space-y-2">
-              <div>
-                <dt className="text-sm text-muted-foreground">PR State</dt>
-                <dd className="text-sm font-medium">
-                  {tailoring.status.prState === 'merged' && (
-                    <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">
-                      <CheckCircle className="w-3 h-3 mr-1" />
-                      Merged
-                    </Badge>
-                  )}
-                  {tailoring.status.prState === 'open' && (
-                    <Badge variant="outline" className="bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 border-blue-300 dark:border-blue-700">
-                      <Clock className="w-3 h-3 mr-1" />
-                      Open
-                    </Badge>
-                  )}
-                  {tailoring.status.prState === 'closed' && (
-                    <Badge variant="destructive">
-                      <XCircle className="w-3 h-3 mr-1" />
-                      Closed
-                    </Badge>
-                  )}
-                  {!['merged', 'open', 'closed'].includes(tailoring.status.prState) && (
-                    <Badge variant="outline">
-                      {tailoring.status.prState}
-                    </Badge>
-                  )}
-                </dd>
-              </div>
+          <CardContent className="pt-0">
+            <dl>
+              <Field label="PR State">
+                {tailoring.status.prState === 'merged' && (
+                  <Pill tone="good">
+                    <CheckCircle />
+                    Merged
+                  </Pill>
+                )}
+                {tailoring.status.prState === 'open' && (
+                  <Pill tone="info">
+                    <Clock />
+                    Open
+                  </Pill>
+                )}
+                {tailoring.status.prState === 'closed' && (
+                  <Pill tone="bad">
+                    <XCircle />
+                    Closed
+                  </Pill>
+                )}
+                {!['merged', 'open', 'closed'].includes(tailoring.status.prState) && <Pill>{tailoring.status.prState}</Pill>}
+              </Field>
               {tailoring.status.prUrl && (
-                <div>
-                  <dt className="text-sm text-muted-foreground">PR URL</dt>
-                  <dd className="text-sm font-medium">
-                    <a
-                      href={tailoring.status.prUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-primary hover:underline flex items-center gap-1"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      View PR
-                    </a>
-                  </dd>
-                </div>
+                <Field label="PR URL">
+                  <a
+                    href={tailoring.status.prUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    View PR
+                  </a>
+                </Field>
               )}
               {tailoring.status.prNumber && (
-                <div>
-                  <dt className="text-sm text-muted-foreground">PR Number</dt>
-                  <dd className="text-sm font-medium">#{tailoring.status.prNumber}</dd>
-                </div>
+                <Field label="PR Number">
+                  <span className="font-mono">#{tailoring.status.prNumber}</span>
+                </Field>
               )}
               {tailoring.status.branchName && (
-                <div>
-                  <dt className="text-sm text-muted-foreground">Branch</dt>
-                  <dd className="text-sm font-medium font-mono">{tailoring.status.branchName}</dd>
-                </div>
+                <Field label="Branch">
+                  <span className="font-mono text-xs">{tailoring.status.branchName}</span>
+                </Field>
               )}
             </dl>
           </CardContent>
@@ -488,7 +449,7 @@ export default function TailoringDetail() {
 
       {/* Resource Charts */}
       {tailoring.status.lastAnalysis && tailoring.status.lastAnalysis.containers && tailoring.status.lastAnalysis.containers.length > 0 && (
-        <div className="space-y-8">
+        <div className="space-y-6">
           {tailoring.status.lastAnalysis.containers.map((container) => {
             // Time series data (may be empty if Prometheus not connected)
             const cpuTimeSeries: TimeSeriesDataPoint[] = (cpuMetricsData?.[container.name] || []).map(p => ({
@@ -517,13 +478,15 @@ export default function TailoringDetail() {
             if (!hasCPUData && !hasMemoryData && !cpuBounds.error && !memoryBounds.error) return null;
 
             return (
-              <div key={container.name} className="space-y-6">
+              <div key={container.name} className="space-y-4">
                 {/* Container header */}
-                <div className="flex items-center gap-2 border-b pb-3">
-                  <Activity className="w-5 h-5 text-primary" />
+                <div className="flex items-center gap-2 border-b border-border pb-2">
+                  <Activity className="h-4 w-4 text-primary" />
                   <div>
-                    <h3 className="text-xl font-semibold">Container: {container.name}</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">
+                    <h3 className="text-sm font-semibold">
+                      Container: <span className="font-mono">{container.name}</span>
+                    </h3>
+                    <p className="text-[11px] text-subtle">
                       {hasPrometheusData 
                         ? 'Live metrics from Prometheus' 
                         : 'Prometheus data not available - showing resource limits only'}
@@ -532,7 +495,7 @@ export default function TailoringDetail() {
                 </div>
                 
                 {/* Charts - one per row for better visibility */}
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {/* CPU Chart */}
                   {(hasCPUData || cpuBounds.error) && (
                     <ContainerResourceChart
@@ -578,6 +541,7 @@ export default function TailoringDetail() {
           })}
         </div>
       )}
-    </div>
+      </PageBody>
+    </>
   );
 }

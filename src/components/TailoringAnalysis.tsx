@@ -1,14 +1,14 @@
 import { formatDistance } from 'date-fns';
 import { AlertTriangle, CheckCircle, Clock } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import type { TailoringSummary } from '@/lib/api';
 import { analysisHealth, describeAnalysis, type AnalysisDescription } from '@/lib/analytics';
+import { Pill, type PillTone } from './ops';
 
-const REASON_CLASSES: Record<AnalysisDescription['kind'], string> = {
-  failing: 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200',
-  warning: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-  pending: '',
-  analyzed: '',
+const REASON_TONES: Record<AnalysisDescription['kind'], PillTone> = {
+  failing: 'bad',
+  warning: 'warn',
+  pending: 'neutral',
+  analyzed: 'neutral',
 };
 
 const relative = (date: Date, now: Date) => formatDistance(date, now, { addSuffix: true });
@@ -29,22 +29,17 @@ export function AnalysisCell({ tailoring, now = new Date() }: { tailoring: Tailo
   const showReason = !!d.reason && d.kind !== 'analyzed';
 
   return (
-    <div className="space-y-1 text-sm">
-      <div className="text-muted-foreground">{d.lastAnalysis ? relative(d.lastAnalysis, now) : 'Never'}</div>
+    <div className="space-y-1">
+      <div className="whitespace-nowrap text-muted-foreground">{d.lastAnalysis ? relative(d.lastAnalysis, now) : 'Never'}</div>
       {showReason && (
-        <Badge
-          variant="outline"
-          title={d.message}
-          tabIndex={d.message ? 0 : undefined}
-          className={`cursor-help ${REASON_CLASSES[d.kind]}`}
-        >
-          {(d.kind === 'failing' || d.kind === 'warning') && <AlertTriangle className="w-3 h-3 mr-1" />}
-          {d.reason}
+        <Pill tone={REASON_TONES[d.kind]} title={d.message} tabIndex={d.message ? 0 : undefined} className="max-w-[16rem] cursor-help">
+          {(d.kind === 'failing' || d.kind === 'warning') && <AlertTriangle />}
+          <span className="truncate">{d.reason}</span>
           {d.message && <span className="sr-only">: {d.message}</span>}
-        </Badge>
+        </Pill>
       )}
       {(next || failures) && (
-        <div className="text-xs text-muted-foreground">{[next, failures].filter(Boolean).join(' · ')}</div>
+        <div className="text-[11px] text-subtle">{[next, failures].filter(Boolean).join(' · ')}</div>
       )}
     </div>
   );
@@ -55,38 +50,38 @@ export function AnalysisHealthSummary({ tailorings, now = new Date() }: { tailor
   if (tailorings.length === 0) return null;
   const health = analysisHealth(tailorings, now);
   return (
-    <div role="status" aria-label="Analysis health" className="flex flex-wrap items-center gap-2 text-sm">
-      <Badge variant="outline" className="bg-green-50 text-green-800 border-green-300 dark:bg-green-950/40 dark:text-green-200 dark:border-green-800">
-        <CheckCircle className="w-3 h-3 mr-1" />
+    <div role="status" aria-label="Analysis health" className="flex flex-wrap items-center gap-1.5">
+      <Pill tone="good">
+        <CheckCircle />
         {health.analyzed} analyzed
-      </Badge>
+      </Pill>
       {health.failing > 0 && (
-        <Badge variant="outline" className="bg-red-50 text-red-800 border-red-300 dark:bg-red-950/40 dark:text-red-200 dark:border-red-800">
-          <AlertTriangle className="w-3 h-3 mr-1" />
+        <Pill tone="bad">
+          <AlertTriangle />
           {health.failing} failing
-        </Badge>
+        </Pill>
       )}
       {health.failingByReason.map(({ reason, count }) => (
-        <Badge key={`failing-${reason}`} variant="outline" className="font-normal">
+        <Pill key={`failing-${reason}`} className="font-normal">
           {reason}: {count}
-        </Badge>
+        </Pill>
       ))}
       {health.warning > 0 && (
-        <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-800">
-          <AlertTriangle className="w-3 h-3 mr-1" />
+        <Pill tone="warn">
+          <AlertTriangle />
           {health.warning} with warnings
-        </Badge>
+        </Pill>
       )}
       {health.warningByReason.map(({ reason, count }) => (
-        <Badge key={`warning-${reason}`} variant="outline" className="font-normal">
+        <Pill key={`warning-${reason}`} className="font-normal">
           {reason}: {count}
-        </Badge>
+        </Pill>
       ))}
       {health.pending > 0 && (
-        <Badge variant="outline" className="text-muted-foreground">
-          <Clock className="w-3 h-3 mr-1" />
+        <Pill>
+          <Clock />
           {health.pending} not analyzed yet
-        </Badge>
+        </Pill>
       )}
     </div>
   );

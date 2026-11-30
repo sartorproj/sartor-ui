@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { AlertTriangle, ArrowLeftRight, Info } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Pill, type PillTone } from './ops';
 import { asList, asRecord, type Tailoring } from '@/lib/api';
 import { formatMemory } from '@/lib/quantity';
 import {
@@ -31,8 +31,11 @@ export const SCALING_UNAVAILABLE_NOTE =
   'The last analysis did not report how the recommendation accounts for autoscalers. This needs a newer Sartor server.';
 
 const DASH = '—';
-const th = 'py-2 px-3 text-left font-medium';
+const th = 'h-8 whitespace-nowrap px-3 text-left text-[10.5px] font-semibold uppercase tracking-wider text-subtle';
 const td = 'py-2 px-3 align-top';
+const h4 = 'mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle';
+
+const KIND_TONES: Record<string, PillTone> = { HPA: 'hpa', KEDA: 'keda', VPA: 'vpa' };
 
 const formatQuantity = (resource: 'cpu' | 'memory', value: string | undefined) =>
   !value ? DASH : resource === 'memory' ? formatMemory(value) : value;
@@ -64,12 +67,12 @@ export function ScalingSection({ status }: { status: Partial<Tailoring['status']
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ArrowLeftRight className="w-5 h-5" />
+          <ArrowLeftRight className="h-4 w-4 text-subtle" />
           Scaling
         </CardTitle>
         <CardDescription>How the last recommendation accounts for the workload's autoscalers and usage pattern</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent className="space-y-5">
         {conflicts.length > 0 && <ConflictsWarning conflicts={conflicts} />}
         {shift && (
           <Note tone="warn" title="Scaling point shifted">
@@ -90,16 +93,13 @@ export function ScalingSection({ status }: { status: Partial<Tailoring['status']
 }
 
 function Note({ tone, title, children }: { tone: 'warn' | 'info'; title?: string; children: ReactNode }) {
-  const classes =
-    tone === 'warn'
-      ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100'
-      : 'border-dashed border-border text-muted-foreground';
+  const classes = tone === 'warn' ? 'border-warn/30 bg-warn/10 text-foreground' : 'border-dashed border-border text-muted-foreground';
   const Icon = tone === 'warn' ? AlertTriangle : Info;
   return (
-    <div role={tone === 'warn' ? 'alert' : 'status'} className={`flex gap-2 rounded-lg border px-4 py-3 text-sm ${classes}`}>
-      <Icon className="w-4 h-4 mt-0.5 shrink-0" />
-      <div>
-        {title && <p className="font-medium">{title}</p>}
+    <div role={tone === 'warn' ? 'alert' : 'status'} className={`flex gap-2 rounded-md border px-3 py-2.5 text-[13px] ${classes}`}>
+      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${tone === 'warn' ? 'text-warn' : ''}`} />
+      <div className="min-w-0">
+        {title && <p className={`font-medium ${tone === 'warn' ? 'text-warn' : ''}`}>{title}</p>}
         <div>{children}</div>
       </div>
     </div>
@@ -114,9 +114,9 @@ function ConflictsWarning({ conflicts }: { conflicts: ScalingConflictView[] }) {
         {conflicts.map((c, i) => (
           <li key={i}>
             {c.resource && (
-              <Badge variant="outline" className="mr-1 border-amber-400 font-mono text-[11px] dark:border-amber-700">
+              <Pill tone="warn" className="mr-1 font-mono">
                 {c.resource}
-              </Badge>
+              </Pill>
             )}
             {c.autoscalers.length > 0 && <span className="font-mono text-xs">{c.autoscalers.join(' + ')}: </span>}
             {c.autoscalers.length > 0 ? c.message ?? 'act on the same resource.' : conflictText(c)}
@@ -129,19 +129,20 @@ function ConflictsWarning({ conflicts }: { conflicts: ScalingConflictView[] }) {
 }
 
 function AutoscalerBadge({ kind, name }: { kind: string; name?: string }) {
+  const short = shortKind(kind);
   return (
-    <Badge variant="outline" className="gap-1 font-normal">
-      <span className="font-semibold">{shortKind(kind) || 'Unknown'}</span>
-      {name && <span className="font-mono text-xs">{name}</span>}
-    </Badge>
+    <Pill tone={Object.hasOwn(KIND_TONES, short) ? KIND_TONES[short] : 'neutral'} className="max-w-full">
+      <span className="font-semibold">{short || 'Unknown'}</span>
+      {name && <span className="truncate font-mono font-normal">{name}</span>}
+    </Pill>
   );
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-sm font-medium">{children}</dd>
+      <dt className="text-xs text-subtle">{label}</dt>
+      <dd className="mt-1 text-[13px] font-medium">{children}</dd>
     </div>
   );
 }
@@ -163,7 +164,7 @@ function ScalingDetails({
 
   return (
     <>
-      {scaling.reason && <p className="text-sm">{scaling.reason}</p>}
+      {scaling.reason && <p className="text-[13px] text-muted-foreground">{scaling.reason}</p>}
       <dl className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Field label="Autoscalers">
           {scaling.autoscalers.length === 0 ? (
@@ -226,11 +227,11 @@ function targetText(a: DetectedAutoscalerView): string {
 function DetectedAutoscalers({ autoscalers }: { autoscalers: DetectedAutoscalerView[] }) {
   return (
     <div>
-      <h4 className="mb-2 text-sm font-semibold">Detected autoscalers</h4>
+      <h4 className={h4}>Detected autoscalers</h4>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="border-b border-border text-muted-foreground">
+            <tr className="border-b border-border">
               <th className={th}>Autoscaler</th>
               <th className={th}>Replicas</th>
               <th className={th}>Utilization targets</th>
@@ -258,22 +259,22 @@ function DetectedAutoscalers({ autoscalers }: { autoscalers: DetectedAutoscalerV
   );
 }
 
-const SIZING_CLASSES: Record<string, string> = {
-  HPAUtilization: 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200',
-  VPABaseline: 'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200',
+const SIZING_TONES: Record<string, PillTone> = {
+  HPAUtilization: 'hpa',
+  VPABaseline: 'vpa',
 };
 
 function ResourceRow({ container, resource, rs, first }: { container: string; resource: 'cpu' | 'memory'; rs: ResourceScalingView; first: boolean }) {
   const changed = !!rs.perPodRequest && !!rs.request && rs.perPodRequest !== rs.request;
-  const sizingClass = rs.sizing && Object.hasOwn(SIZING_CLASSES, rs.sizing) ? SIZING_CLASSES[rs.sizing] : '';
+  const sizingTone = rs.sizing && Object.hasOwn(SIZING_TONES, rs.sizing) ? SIZING_TONES[rs.sizing] : 'neutral';
   return (
     <tr className={first ? 'border-t border-border' : ''}>
       <td className={`${td} font-medium`}>{first ? container || <span className="italic text-muted-foreground">(unnamed)</span> : ''}</td>
       <td className={td}>{resource === 'cpu' ? 'CPU' : 'Memory'}</td>
       <td className={td}>
-        <Badge variant="outline" className={`font-normal whitespace-nowrap ${sizingClass}`}>
+        <Pill tone={sizingTone} className="font-normal">
           {sizingLabel(rs.sizing)}
-        </Badge>
+        </Pill>
       </td>
       <td className={`${td} font-mono`}>{formatQuantity(resource, rs.perPodRequest)}</td>
       <td className={`${td} font-mono ${changed ? 'font-semibold' : ''}`}>{formatQuantity(resource, rs.request)}</td>
@@ -282,9 +283,9 @@ function ResourceRow({ container, resource, rs, first }: { container: string; re
       <td className={`${td} whitespace-nowrap`}>
         <span className="font-mono">{formatPeakToBaseline(rs.peakToBaseline)}</span>
         {rs.spiky && (
-          <Badge variant="outline" className="ml-2 border-amber-300 text-amber-800 dark:border-amber-700 dark:text-amber-200">
+          <Pill tone="warn" className="ml-2">
             Spiky
-          </Badge>
+          </Pill>
         )}
       </td>
       <td className={`${td} max-w-md text-xs text-muted-foreground`}>{rs.reason ?? DASH}</td>
@@ -301,12 +302,12 @@ function ContainerSizing({ containers, withoutScaling }: { containers: Container
   if (rows.length === 0 && withoutScaling.length === 0) return null;
   return (
     <div>
-      <h4 className="mb-2 text-sm font-semibold">Request sizing per container</h4>
+      <h4 className={h4}>Request sizing per container</h4>
       {rows.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-[13px]">
             <thead>
-              <tr className="text-muted-foreground">
+              <tr>
                 <th className={th}>Container</th>
                 <th className={th}>Resource</th>
                 <th className={th}>Sizing</th>
@@ -343,26 +344,20 @@ function VPABounds({ vpa }: { vpa: VPARecommendationView }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <h4 className="text-sm font-semibold">VPA bounds</h4>
+        <h4 className={h4.replace('mb-2 ', '')}>VPA bounds</h4>
         <AutoscalerBadge kind="VerticalPodAutoscaler" name={vpa.name} />
-        <Badge variant="outline" className="font-normal">
-          updateMode {vpa.updateMode ?? DASH}
-        </Badge>
+        <Pill className="font-normal">updateMode {vpa.updateMode ?? DASH}</Pill>
         {vpa.writeBack ? (
-          <Badge variant="outline" className="border-green-300 bg-green-50 text-green-800 dark:border-green-800 dark:bg-green-950/40 dark:text-green-200">
-            Applied by write-back
-          </Badge>
+          <Pill tone="good">Applied by write-back</Pill>
         ) : (
-          <Badge variant="outline" className="text-muted-foreground">
-            {off ? 'Recommendation only (updateMode Off)' : 'Recommendation only, not written back'}
-          </Badge>
+          <Pill className="font-normal">{off ? 'Recommendation only (updateMode Off)' : 'Recommendation only, not written back'}</Pill>
         )}
       </div>
       {vpa.containers.length > 0 ? (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-[13px]">
             <thead>
-              <tr className="border-b border-border text-muted-foreground">
+              <tr className="border-b border-border">
                 <th className={th}>Container</th>
                 <th className={th}>Recommended minAllowed</th>
                 <th className={th}>Recommended maxAllowed</th>
