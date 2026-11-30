@@ -354,7 +354,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
   } else if (maxPts.length === 0) {
     body = (
       <div className="flex h-[160px] items-center justify-center px-6 text-center text-[13px] text-subtle">
-        No {RESOURCE_LABELS[resource].toLowerCase()} samples for container {container || '(unnamed)'} in the {windowText(window) ?? 'window'}. The pods may
+        No {resource === 'cpu' ? 'CPU' : 'memory'} samples for container {container || '(unnamed)'} in the {windowText(window) ?? 'window'}. The pods may
         not have run, or Prometheus has no data for them.
       </div>
     );

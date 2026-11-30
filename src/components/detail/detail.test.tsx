@@ -215,7 +215,7 @@ describe('UsageSection', () => {
 
   test('no samples is explained, not drawn as zero', () => {
     const t = text(withClient(<UsageSection target={target} containers={containers} ctx={ctx} />, (c) => c.setQueryData(key('max'), normalizeUsageSeries({ aggregation: 'max', points: [], podCount: [] }))));
-    expect(t).toContain('No cpu samples for container app');
+    expect(t).toContain('No CPU samples for container app');
     expect(t).not.toContain('0m');
   });
 });
