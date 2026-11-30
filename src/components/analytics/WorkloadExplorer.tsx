@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { DIRECTION_LABELS, rangeText } from '@/lib/workloadDisplay';
 import { activeFilterCount, hasActiveFilters, isFilterableValue, PAGE_SIZES, toggleValue, WORKLOAD_SORT_KEYS, type WorkloadFilters } from '@/lib/workloadQuery';
 import { Button } from '../ui/button';
+import { SelectField } from '../ui/select-field';
 import { EmptyState } from '../ops';
 import { ClusterBars } from './ClusterBars';
 import { SavingsHeadline } from './SavingsHeadline';
@@ -106,20 +107,15 @@ function Footer({ explorer }: { explorer: WorkloadExplorer }) {
       </span>
       {explorer.page.isFetching && <RefreshCw aria-label="Updating" className="h-3 w-3 animate-spin" />}
       <div className="ml-auto flex items-center gap-2">
-        <label className="flex items-center gap-1.5">
-          Rows
-          <select
-            value={state.limit}
-            onChange={(e) => explorer.setLimit(Number(e.target.value))}
-            className="h-6 rounded border border-border bg-muted px-1 font-mono text-[11px] text-foreground"
-          >
-            {[...new Set([...PAGE_SIZES, state.limit])].sort((a, b) => a - b).map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SelectField
+          label="Rows"
+          mono
+          value={state.limit}
+          options={[...new Set([...PAGE_SIZES, state.limit])].sort((a, b) => a - b)}
+          onChange={explorer.setLimit}
+          className="text-[11.5px]"
+          triggerClassName="h-6 text-[11px]"
+        />
         <span className="whitespace-nowrap font-mono tabular-nums">
           page {formatCount(pageNumber)} / {formatCount(pages)}
         </span>

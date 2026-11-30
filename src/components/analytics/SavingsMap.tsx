@@ -38,7 +38,7 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
           aria-pressed={value === v}
           onClick={() => onChange(v)}
           className={cn(
-            'rounded px-2 py-0.5 text-[11px] font-medium',
+            'rounded px-2 py-0.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
             value === v ? 'bg-background text-foreground shadow-sm ring-1 ring-border' : 'text-subtle hover:text-foreground',
           )}
         >
