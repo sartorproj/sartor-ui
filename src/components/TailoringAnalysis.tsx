@@ -29,7 +29,7 @@ export function AnalysisCell({ tailoring, now = new Date() }: { tailoring: Tailo
   const showReason = !!d.reason && d.kind !== 'analyzed';
 
   return (
-    <div className="space-y-1">
+    <div className="min-w-[12rem] space-y-1">
       <div className="whitespace-nowrap text-muted-foreground">{d.lastAnalysis ? relative(d.lastAnalysis, now) : 'Never'}</div>
       {showReason && (
         <Pill tone={REASON_TONES[d.kind]} title={d.message} tabIndex={d.message ? 0 : undefined} className="max-w-[16rem] cursor-help">
@@ -39,7 +39,7 @@ export function AnalysisCell({ tailoring, now = new Date() }: { tailoring: Tailo
         </Pill>
       )}
       {(next || failures) && (
-        <div className="text-[11px] text-subtle">{[next, failures].filter(Boolean).join(' · ')}</div>
+        <div className="max-w-[15rem] text-[11px] text-subtle">{[next, failures].filter(Boolean).join(' · ')}</div>
       )}
     </div>
   );

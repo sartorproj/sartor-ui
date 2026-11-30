@@ -89,7 +89,12 @@ export default function Tailorings() {
               label: 'Namespace',
               sortable: true,
               filterable: true,
-              render: (t) => <span className="font-mono text-xs text-muted-foreground">{t.namespace}</span>,
+              className: 'hidden 2xl:table-cell',
+              render: (t) => (
+                <span className="block max-w-[12rem] truncate whitespace-nowrap font-mono text-xs text-muted-foreground" title={t.namespace}>
+                  {t.namespace}
+                </span>
+              ),
             },
             {
               key: 'targetName',
@@ -109,7 +114,11 @@ export default function Tailorings() {
               sortable: true,
               filterable: true,
               getFilterValue: (t) => t.fitProfile || t.intent || '',
-              render: (t) => <span className="text-muted-foreground">{t.fitProfile || t.intent || '-'}</span>,
+              render: (t) => (
+                <span className="block max-w-[12rem] truncate whitespace-nowrap text-muted-foreground" title={t.fitProfile || t.intent || undefined}>
+                  {displayText(t.fitProfile || t.intent, '-')}
+                </span>
+              ),
             },
             {
               key: 'autoscalers',

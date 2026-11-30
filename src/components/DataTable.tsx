@@ -1,4 +1,5 @@
 import * as React from "react"
+import { cn } from '@/lib/utils'
 import { Search, ArrowUpDown, ArrowUp, ArrowDown, Filter, X } from "lucide-react"
 import {
   Table,
@@ -27,6 +28,7 @@ export interface TableColumn<T> {
   filterable?: boolean
   filterOptions?: string[] // explicit filter options
   getFilterValue?: (item: T) => string // function to get the filter value from item
+  className?: string // applied to the header and every cell, e.g. to hide a column on narrow screens
 }
 
 interface DataTableProps<T> {
@@ -264,7 +266,7 @@ export function DataTable<T extends Record<string, any>>({
               {columns.map((column) => (
                 <TableHead
                   key={column.key}
-                  className={column.sortable ? 'cursor-pointer select-none hover:text-foreground' : ''}
+                  className={cn(column.sortable && 'cursor-pointer select-none hover:text-foreground', column.className)}
                   aria-sort={sortConfig?.key === column.key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined}
                   onClick={() => column.sortable && handleSort(column.key)}
                 >
@@ -291,7 +293,7 @@ export function DataTable<T extends Record<string, any>>({
                   onClick={() => onRowClick?.(item)}
                 >
                   {columns.map((column) => (
-                    <TableCell key={column.key}>
+                    <TableCell key={column.key} className={column.className}>
                       {column.render ? column.render(item) : item[column.key]}
                     </TableCell>
                   ))}
