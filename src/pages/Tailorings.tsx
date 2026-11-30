@@ -5,8 +5,10 @@ import { Scissors, Pause, CheckCircle, AlertCircle, ExternalLink } from 'lucide-
 import { DataTable, type TableColumn } from '../components/DataTable';
 import { AnalysisCell, AnalysisHealthSummary } from '../components/TailoringAnalysis';
 import { TailoringAutoscalers } from '../components/AutoscalerIndicator';
-import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
+import { displayText } from '@/lib/format';
+
+const PR_TONES: Record<string, PillTone> = { open: 'info', merged: 'good', closed: 'neutral' };
 
 export default function Tailorings() {
   const { data: tailorings, isLoading } = useQuery<TailoringSummary[]>({
@@ -15,62 +17,58 @@ export default function Tailorings() {
     refetchInterval: 30000,
   });
 
+  const header = (
+    <PageHeader
+      crumbs={[{ label: 'Tailorings' }]}
+      description="Manage resource optimization for your workloads"
+      actions={tailorings && tailorings.length > 0 ? <span className="font-mono text-subtle">{tailorings.length} total</span> : undefined}
+    />
+  );
+
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
-      </div>
+      <>
+        {header}
+        <PageLoading label="Loading Tailorings" />
+      </>
     );
   }
 
   const getStatusBadge = (tailoring: TailoringSummary) => {
     if (tailoring.paused) {
       return (
-        <Badge variant="outline" className="bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200 border-yellow-300 dark:border-yellow-700">
-          <Pause className="w-3 h-3 mr-1" />
+        <Pill tone="warn">
+          <Pause />
           Paused
-        </Badge>
+        </Pill>
       );
     }
     if (tailoring.readyCondition === 'True') {
       return (
-        <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">
-          <CheckCircle className="w-3 h-3 mr-1" />
+        <Pill tone="good">
+          <CheckCircle />
           Ready
-        </Badge>
+        </Pill>
       );
     }
     return (
-      <Badge variant="destructive">
-        <AlertCircle className="w-3 h-3 mr-1" />
+      <Pill tone="bad">
+        <AlertCircle />
         Not Ready
-      </Badge>
+      </Pill>
     );
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Tailorings</h1>
-          <p className="mt-2 text-muted-foreground">
-            Manage resource optimization for your workloads
-          </p>
-        </div>
-      </div>
-
+    <>
+      {header}
+      <PageBody>
       <AnalysisHealthSummary tailorings={tailorings ?? []} />
 
       {tailorings && tailorings.length === 0 ? (
-        <Card className="text-center py-12">
-          <CardContent>
-            <Scissors className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-            <CardTitle className="mb-2">No Tailorings Found</CardTitle>
-            <CardDescription>
-              Create a Tailoring to start optimizing your workloads
-            </CardDescription>
-          </CardContent>
-        </Card>
+        <EmptyState icon={<Scissors />} title="No Tailorings Found">
+          Create a Tailoring to start optimizing your workloads
+        </EmptyState>
       ) : (
         <DataTable
           data={tailorings || []}
@@ -80,9 +78,9 @@ export default function Tailorings() {
               label: 'Name',
               sortable: true,
               render: (t) => (
-                <div>
-                  <div className="text-sm font-medium">{t.name}</div>
-                  <div className="text-sm text-muted-foreground">{t.namespace}</div>
+                <div className="min-w-0">
+                  <div className="max-w-[16rem] truncate font-medium" title={t.name}>{t.name}</div>
+                  <div className="max-w-[16rem] truncate text-xs text-subtle">{t.namespace}</div>
                 </div>
               ),
             },
@@ -91,7 +89,12 @@ export default function Tailorings() {
               label: 'Namespace',
               sortable: true,
               filterable: true,
-              render: (t) => <span className="text-sm">{t.namespace}</span>,
+              className: 'hidden 2xl:table-cell',
+              render: (t) => (
+                <span className="block max-w-[12rem] truncate whitespace-nowrap font-mono text-xs text-muted-foreground" title={t.namespace}>
+                  {t.namespace}
+                </span>
+              ),
             },
             {
               key: 'targetName',
@@ -99,9 +102,9 @@ export default function Tailorings() {
               sortable: true,
               filterable: true,
               render: (t) => (
-                <div>
-                  <div className="text-sm">{t.targetName}</div>
-                  <div className="text-sm text-muted-foreground">{t.targetKind}</div>
+                <div className="min-w-0">
+                  <div className="max-w-[16rem] truncate" title={t.targetName}>{t.targetName}</div>
+                  <div className="text-xs text-subtle">{t.targetKind}</div>
                 </div>
               ),
             },
@@ -111,7 +114,11 @@ export default function Tailorings() {
               sortable: true,
               filterable: true,
               getFilterValue: (t) => t.fitProfile || t.intent || '',
-              render: (t) => <span className="text-sm">{t.fitProfile || t.intent || '-'}</span>,
+              render: (t) => (
+                <span className="block max-w-[12rem] truncate whitespace-nowrap text-muted-foreground" title={t.fitProfile || t.intent || undefined}>
+                  {displayText(t.fitProfile || t.intent, '-')}
+                </span>
+              ),
             },
             {
               key: 'autoscalers',
@@ -130,17 +137,8 @@ export default function Tailorings() {
               sortable: true,
               filterable: true,
               render: (t) => {
-                if (!t.prState) return <span className="text-sm text-muted-foreground">-</span>;
-                const stateColors: Record<string, string> = {
-                  'open': 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-                  'merged': 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-                  'closed': 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200',
-                };
-                return (
-                  <Badge variant="outline" className={stateColors[t.prState] || ''}>
-                    {t.prState}
-                  </Badge>
-                );
+                if (!t.prState) return <span className="text-subtle">-</span>;
+                return <Pill tone={Object.hasOwn(PR_TONES, t.prState) ? PR_TONES[t.prState] : 'neutral'}>{displayText(t.prState)}</Pill>;
               },
             },
             {
@@ -148,14 +146,14 @@ export default function Tailorings() {
               label: 'PR #',
               sortable: true,
               render: (t) => {
-                if (!t.prNumber) return <span className="text-sm text-muted-foreground">-</span>;
+                if (!t.prNumber) return <span className="text-subtle">-</span>;
                 return (
                   <a
                     href={t.prUrl || '#'}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
-                    className="text-sm text-primary hover:underline inline-flex items-center gap-1"
+                    className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs text-primary hover:underline"
                   >
                     #{t.prNumber}
                     <ExternalLink className="w-3 h-3" />
@@ -167,7 +165,7 @@ export default function Tailorings() {
               key: 'containerCount',
               label: 'Containers',
               sortable: true,
-              render: (t) => <span className="text-sm">{t.containerCount}</span>,
+              render: (t) => <span className="font-mono tabular-nums">{displayText(t.containerCount)}</span>,
             },
             {
               key: 'lastAnalysis',
@@ -183,6 +181,7 @@ export default function Tailorings() {
           }}
         />
       )}
-    </div>
+      </PageBody>
+    </>
   );
 }

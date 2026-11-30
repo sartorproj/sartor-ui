@@ -61,8 +61,8 @@ describe('AnalysisCell', () => {
     expect(html).toContain('about 1 hour ago');
     expect(html).toContain('FitProfileFallback');
     expect(html).toContain('title="Resource analysis completed with a fallback: unknown strategy"');
-    expect(html).toContain('text-amber-800');
-    expect(html).not.toContain('text-red-800');
+    expect(html).toContain('text-warn');
+    expect(html).not.toContain('text-bad');
     expect(html).toContain('Next analysis in about 1 hour');
     expect(html).not.toContain('Retry');
   });

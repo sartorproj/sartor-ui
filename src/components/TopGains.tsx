@@ -67,7 +67,7 @@ export function TopGainsView({ query, defaultResource = 'cpu' }: TopGainsViewPro
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Trophy className="w-5 h-5" />
+              <Trophy className="h-4 w-4 text-subtle" />
               Biggest gains
             </CardTitle>
             <CardDescription>Containers whose recommendations free up the most requested {RESOURCE_LABEL[resource]}, multiplied by replicas</CardDescription>
@@ -86,27 +86,27 @@ export function TopGainsView({ query, defaultResource = 'cpu' }: TopGainsViewPro
       </CardHeader>
       <CardContent>
         {query.isLoading && !report ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Loading biggest gains…</p>
+          <p className="py-6 text-center text-[13px] text-subtle">Loading biggest gains…</p>
         ) : query.error && !report ? (
           <ErrorNote error={query.error} onRetry={query.refetch} what="biggest gains" />
         ) : rows.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
+          <p className="py-6 text-center text-[13px] text-subtle">
             {!report || report.tailorings.included === 0
               ? 'No gains to show yet. They appear once Tailorings have recommendations.'
               : `No container has reclaimable ${RESOURCE_LABEL[resource]}.`}
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto rounded-md border border-border">
+            <table className="w-full text-[13px]">
               <thead>
-                <tr className="border-b border-border text-muted-foreground">
-                  <th className="py-2 px-3 text-left font-medium w-8">#</th>
-                  <th className="py-2 px-3 text-left font-medium">Tailoring / container</th>
-                  {showCluster && <th className="py-2 px-3 text-left font-medium">Cluster</th>}
-                  <th className="py-2 px-3 text-right font-medium">Reclaimable {RESOURCE_LABEL[resource]}</th>
-                  <th className="py-2 px-3 text-right font-medium">Request per pod</th>
-                  <th className="py-2 px-3 text-right font-medium">{other === 'cpu' ? 'CPU' : 'Memory'} change</th>
-                  <th className="py-2 px-3 text-right font-medium">Replicas</th>
+                <tr className="border-b border-border bg-panel text-[10.5px] uppercase tracking-wider text-subtle">
+                  <th className="h-8 w-8 whitespace-nowrap px-3 text-left font-semibold">#</th>
+                  <th className="h-8 whitespace-nowrap px-3 text-left font-semibold">Tailoring / container</th>
+                  {showCluster && <th className="h-8 whitespace-nowrap px-3 text-left font-semibold">Cluster</th>}
+                  <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Reclaimable {RESOURCE_LABEL[resource]}</th>
+                  <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Request per pod</th>
+                  <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">{other === 'cpu' ? 'CPU' : 'Memory'} change</th>
+                  <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Replicas</th>
                 </tr>
               </thead>
               <tbody>
@@ -116,8 +116,8 @@ export function TopGainsView({ query, defaultResource = 'cpu' }: TopGainsViewPro
                     ? `${gain.workloadKind} ${gain.workloadNamespace && gain.workloadNamespace !== gain.namespace ? `${gain.workloadNamespace}/` : ''}${gain.workloadName}`
                     : undefined;
                   return (
-                    <tr key={`${gain.cluster}/${gain.namespace}/${gain.tailoring}/${gain.container}/${index}`} className="border-b border-border/50 hover:bg-muted/50">
-                      <td className="py-2 px-3 text-muted-foreground">{index + 1}</td>
+                    <tr key={`${gain.cluster}/${gain.namespace}/${gain.tailoring}/${gain.container}/${index}`} className="border-b border-border/60 last:border-0 hover:bg-muted/50">
+                      <td className="py-2 px-3 font-mono text-xs text-subtle">{index + 1}</td>
                       <td className="py-2 px-3">
                         {gain.tailoring && gain.namespace ? (
                           <Link to={tailoringPath(gain.namespace, gain.tailoring)} className="font-medium text-primary hover:underline">
@@ -126,17 +126,17 @@ export function TopGainsView({ query, defaultResource = 'cpu' }: TopGainsViewPro
                         ) : (
                           <span className="font-medium">{title}</span>
                         )}
-                        <div className="text-xs text-muted-foreground">
+                        <div className="font-mono text-[11px] text-subtle">
                           {gain.container || '(unnamed container)'}
                           {workload ? ` · ${workload}` : ''}
                         </div>
                       </td>
                       {showCluster && <td className="py-2 px-3">{clusterLabel(gain.cluster)}</td>}
-                      <td className="py-2 px-3 text-right font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                      <td className="py-2 px-3 text-right font-mono font-semibold whitespace-nowrap text-good">
                         {formatSaving(gainSaving(gain, resource), resource)}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono text-muted-foreground">{requestChange(gain, resource) ?? '-'}</td>
-                      <td className="py-2 px-3 text-right font-mono text-muted-foreground">{formatSaving(gainSaving(gain, other), other)}</td>
+                      <td className="py-2 px-3 text-right font-mono whitespace-nowrap text-muted-foreground">{requestChange(gain, resource) ?? '-'}</td>
+                      <td className="py-2 px-3 text-right font-mono whitespace-nowrap text-muted-foreground">{formatSaving(gainSaving(gain, other), other)}</td>
                       <td className="py-2 px-3 text-right font-mono">{gain.replicas}</td>
                     </tr>
                   );

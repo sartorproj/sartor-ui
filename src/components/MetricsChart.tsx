@@ -311,11 +311,11 @@ export function MetricsChart({
         <CardHeader className="pb-2">
           <div className="flex items-center gap-2">
             {resourceType === 'cpu' ? (
-              <Cpu className="h-5 w-5 text-primary" />
+              <Cpu className="h-4 w-4 text-subtle" />
             ) : (
-              <HardDrive className="h-5 w-5 text-primary" />
+              <HardDrive className="h-4 w-4 text-subtle" />
             )}
-            <CardTitle className="text-lg">{title}</CardTitle>
+            <CardTitle>{title}</CardTitle>
           </div>
           {description && <CardDescription>{description}</CardDescription>}
         </CardHeader>
@@ -328,7 +328,7 @@ export function MetricsChart({
               <p className="text-sm">No data available</p>
               <p className="text-xs mt-1">No resource limits or Prometheus metrics found</p>
               {percentileBoundsError && (
-                <p role="status" className="text-xs mt-2 text-red-600 dark:text-red-400">{percentileBoundsError}</p>
+                <p role="status" className="text-xs mt-2 text-bad">{percentileBoundsError}</p>
               )}
             </div>
           </div>
@@ -384,12 +384,12 @@ export function MetricsChart({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             {resourceType === 'cpu' ? (
-              <Cpu className="h-5 w-5 text-primary" />
+              <Cpu className="h-4 w-4 text-subtle" />
             ) : (
-              <HardDrive className="h-5 w-5 text-primary" />
+              <HardDrive className="h-4 w-4 text-subtle" />
             )}
             <div>
-              <CardTitle className="text-lg">{title}</CardTitle>
+              <CardTitle>{title}</CardTitle>
               {description && <CardDescription className="text-xs">{description}</CardDescription>}
             </div>
           </div>
@@ -399,8 +399,8 @@ export function MetricsChart({
             {stats && (
               <div className="hidden lg:flex items-center gap-2">
                 <Badge variant="outline" className="text-xs font-mono gap-1">
-                  {stats.trend === 'up' && <TrendingUp className="h-3 w-3 text-orange-500" />}
-                  {stats.trend === 'down' && <TrendingDown className="h-3 w-3 text-green-500" />}
+                  {stats.trend === 'up' && <TrendingUp className="h-3 w-3 text-warn" />}
+                  {stats.trend === 'down' && <TrendingDown className="h-3 w-3 text-good" />}
                   {stats.trend === 'stable' && <Minus className="h-3 w-3 text-muted-foreground" />}
                   {formatValue(stats.latest)}
                 </Badge>
@@ -530,7 +530,7 @@ export function MetricsChart({
         {notices.length > 0 && (
           <div role="status" className="mb-3 space-y-1 text-center text-xs">
             {notices.map((notice) => (
-              <p key={notice.text} className={notice.tone === 'error' ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}>
+              <p key={notice.text} className={notice.tone === 'error' ? 'text-bad' : 'text-muted-foreground'}>
                 {notice.text}
               </p>
             ))}

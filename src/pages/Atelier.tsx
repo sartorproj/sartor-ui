@@ -1,9 +1,50 @@
+import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api';
 import type { AtelierSummary } from '../lib/api';
 import { Settings, CheckCircle, XCircle, Database, GitBranch, Activity, DollarSign } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState, Field, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
+import { displayText, formatCount } from '@/lib/format';
+
+function ConnectionPill({ connected }: { connected: unknown }) {
+  return connected === true ? (
+    <Pill tone="good">
+      <CheckCircle />
+      Connected
+    </Pill>
+  ) : (
+    <Pill tone="bad">
+      <XCircle />
+      Disconnected
+    </Pill>
+  );
+}
+
+function Panel({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <span className="text-subtle [&_svg]:size-4">{icon}</span>
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <dl>{children}</dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Url({ value }: { value: unknown }) {
+  const text = displayText(value, 'Not configured');
+  return (
+    <span className="font-mono" title={text}>
+      {text}
+    </span>
+  );
+}
 
 export default function Atelier() {
   const { data: atelier, isLoading } = useQuery<AtelierSummary>({
@@ -12,216 +53,93 @@ export default function Atelier() {
     refetchInterval: 30000,
   });
 
+  const header = (
+    <PageHeader
+      crumbs={[{ label: 'Atelier Configuration' }]}
+      description="Global configuration and connection status"
+      actions={atelier ? <span className="font-mono text-subtle">{displayText(atelier.name, '')}</span> : undefined}
+    />
+  );
+
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
-      </div>
+      <>
+        {header}
+        <PageLoading label="Loading Atelier" />
+      </>
     );
   }
 
   if (!atelier) {
     return (
-      <Card className="text-center py-12">
-        <CardContent>
-          <Settings className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-          <CardTitle className="mb-2">No Atelier Found</CardTitle>
-          <CardDescription>
+      <>
+        {header}
+        <PageBody>
+          <EmptyState icon={<Settings />} title="No Atelier Found">
             Create an Atelier resource to configure Sartor
-          </CardDescription>
-        </CardContent>
-      </Card>
+          </EmptyState>
+        </PageBody>
+      </>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Atelier Configuration</h1>
-        <p className="mt-2 text-muted-foreground">
-          Global configuration and connection status
-        </p>
-      </div>
+    <>
+      {header}
+      <PageBody>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Panel icon={<Database />} title="Prometheus">
+            <Field label="URL">
+              <Url value={atelier.prometheusUrl} />
+            </Field>
+            <Field label="Connection Status">
+              <ConnectionPill connected={atelier.prometheusConnected} />
+            </Field>
+          </Panel>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Prometheus Configuration */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center">
-              <Database className="w-6 h-6 text-primary mr-3" />
-              <CardTitle>Prometheus</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <label className="text-sm font-medium text-muted-foreground">
-                URL
-              </label>
-              <p className="mt-1 text-sm">
-                {atelier.prometheusUrl || 'Not configured'}
-              </p>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-              <span className="text-sm font-medium">
-                Connection Status
-              </span>
-              {atelier.prometheusConnected ? (
-                <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">
-                  <CheckCircle className="w-4 h-4 mr-1" />
-                  Connected
-                </Badge>
-              ) : (
-                <Badge variant="destructive">
-                  <XCircle className="w-4 h-4 mr-1" />
-                  Disconnected
-                </Badge>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+          <Panel icon={<GitBranch />} title="Git Provider">
+            <Field label="Type">
+              <span className="capitalize">{displayText(atelier.gitProviderType, 'Not configured')}</span>
+            </Field>
+            <Field label="Connection Status">
+              <ConnectionPill connected={atelier.gitProviderConnected} />
+            </Field>
+          </Panel>
 
-        {/* Git Provider Configuration */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center">
-              <GitBranch className="w-6 h-6 text-primary mr-3" />
-              <CardTitle>Git Provider</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <label className="text-sm font-medium text-muted-foreground">
-                Type
-              </label>
-              <p className="mt-1 text-sm capitalize">
-                {atelier.gitProviderType || 'Not configured'}
-              </p>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-              <span className="text-sm font-medium">
-                Connection Status
-              </span>
-              {atelier.gitProviderConnected ? (
-                <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">
-                  <CheckCircle className="w-4 h-4 mr-1" />
-                  Connected
-                </Badge>
-              ) : (
-                <Badge variant="destructive">
-                  <XCircle className="w-4 h-4 mr-1" />
-                  Disconnected
-                </Badge>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+          {atelier.argoCDEnabled && (
+            <Panel icon={<Activity />} title="ArgoCD">
+              <Field label="Enabled">
+                <Pill tone="good">Yes</Pill>
+              </Field>
+              <Field label="Connection Status">
+                <ConnectionPill connected={atelier.argoCDConnected} />
+              </Field>
+            </Panel>
+          )}
 
-        {/* ArgoCD Configuration */}
-        {atelier.argoCDEnabled && (
-          <Card>
-            <CardHeader>
-              <div className="flex items-center">
-                <Activity className="w-6 h-6 text-primary mr-3" />
-                <CardTitle>ArgoCD</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                <span className="text-sm font-medium">
-                  Enabled
-                </span>
-                <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">
-                  Yes
-                </Badge>
-              </div>
-              <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                <span className="text-sm font-medium">
-                  Connection Status
-                </span>
-                {atelier.argoCDConnected ? (
-                  <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">
-                    <CheckCircle className="w-4 h-4 mr-1" />
-                    Connected
-                  </Badge>
-                ) : (
-                  <Badge variant="destructive">
-                    <XCircle className="w-4 h-4 mr-1" />
-                    Disconnected
-                  </Badge>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* OpenCost Configuration */}
-        {atelier.openCostEnabled && (
-          <Card>
-            <CardHeader>
-              <div className="flex items-center">
-                <DollarSign className="w-6 h-6 text-primary mr-3" />
-                <CardTitle>OpenCost</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          {atelier.openCostEnabled && (
+            <Panel icon={<DollarSign />} title="OpenCost">
               {atelier.openCostUrl && (
-                <div>
-                  <label className="text-sm font-medium text-muted-foreground">
-                    URL
-                  </label>
-                  <p className="mt-1 text-sm">
-                    {atelier.openCostUrl}
-                  </p>
-                </div>
+                <Field label="URL">
+                  <Url value={atelier.openCostUrl} />
+                </Field>
               )}
-              <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                <span className="text-sm font-medium">
-                  Connection Status
-                </span>
-                {atelier.openCostConnected ? (
-                  <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">
-                    <CheckCircle className="w-4 h-4 mr-1" />
-                    Connected
-                  </Badge>
-                ) : (
-                  <Badge variant="destructive">
-                    <XCircle className="w-4 h-4 mr-1" />
-                    Disconnected
-                  </Badge>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        )}
+              <Field label="Connection Status">
+                <ConnectionPill connected={atelier.openCostConnected} />
+              </Field>
+            </Panel>
+          )}
 
-        {/* Statistics */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center">
-              <Activity className="w-6 h-6 text-primary mr-3" />
-              <CardTitle>Statistics</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-              <span className="text-sm font-medium">
-                Managed Tailorings
-              </span>
-              <span className="text-lg font-semibold">
-                {atelier.managedTailorings}
-              </span>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-              <span className="text-sm font-medium">
-                Batch Mode
-              </span>
-              <Badge variant={atelier.batchMode ? "default" : "secondary"}>
-                {atelier.batchMode ? 'Enabled' : 'Disabled'}
-              </Badge>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+          <Panel icon={<Activity />} title="Statistics">
+            <Field label="Managed Tailorings">
+              <span className="font-mono text-base tabular-nums">{formatCount(atelier.managedTailorings)}</span>
+            </Field>
+            <Field label="Batch Mode">
+              <Pill tone={atelier.batchMode ? 'info' : 'neutral'}>{atelier.batchMode ? 'Enabled' : 'Disabled'}</Pill>
+            </Field>
+          </Panel>
+        </div>
+      </PageBody>
+    </>
   );
 }

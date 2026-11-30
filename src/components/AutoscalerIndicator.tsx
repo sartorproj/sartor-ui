@@ -1,28 +1,41 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { apiClient, type TailoringSummary } from '@/lib/api';
-import { autoscalerOverview, concurrencyLimiter, type AutoscalerOverview } from '@/lib/scaling';
+import { autoscalerOverview, concurrencyLimiter, listAutoscalers, type AutoscalerOverview } from '@/lib/scaling';
+import { conflictCountLabel } from '@/lib/workloadDisplay';
+import { Pill, type PillTone } from './ops';
 
-const KIND_CLASSES: Record<string, string> = {
-  HPA: 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200',
-  KEDA: 'border-teal-300 bg-teal-50 text-teal-800 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-200',
-  VPA: 'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200',
-};
+const KIND_TONES: Record<string, PillTone> = { HPA: 'hpa', KEDA: 'keda', VPA: 'vpa' };
+
+/** HPA / KEDA / VPA badges; unknown kinds are shown as reported. */
+export function AutoscalerKindBadges({ kinds }: { kinds: string[] }) {
+  return (
+    <>
+      {kinds.map((kind) => (
+        <Pill key={kind} tone={Object.hasOwn(KIND_TONES, kind) ? KIND_TONES[kind] : 'neutral'} className="max-w-[8rem] truncate">
+          {kind}
+        </Pill>
+      ))}
+    </>
+  );
+}
 
 export interface AutoscalerIndicatorProps {
   overview?: AutoscalerOverview;
+  /** Conflicts known only by number, from the list endpoint. */
+  conflictCount?: number;
   loading?: boolean;
   /** The Tailoring could not be loaded; the overview is a fallback from the list. */
   failed?: boolean;
 }
 
 /** Compact HPA / KEDA / VPA badges and a warning icon when autoscalers conflict. */
-export function AutoscalerIndicator({ overview, loading, failed }: AutoscalerIndicatorProps) {
+export function AutoscalerIndicator({ overview, conflictCount = 0, loading, failed }: AutoscalerIndicatorProps) {
   const kinds = overview?.kinds ?? [];
   const conflicts = overview?.conflicts ?? [];
   if (loading && kinds.length === 0) {
     return (
-      <span className="text-sm text-muted-foreground" aria-label="Loading autoscalers">
+      <span className="text-sm text-subtle" aria-label="Loading autoscalers">
         …
       </span>
     );
@@ -35,26 +48,23 @@ export function AutoscalerIndicator({ overview, loading, failed }: AutoscalerInd
       : kinds.length === 0
         ? 'No autoscaler detected'
         : undefined;
+  const conflictLabel =
+    conflicts.length > 0
+      ? `${conflicts.length === 1 ? 'Autoscaler conflict' : `${conflicts.length} autoscaler conflicts`}: ${conflicts.join('; ')}`
+      : conflictCount > 0
+        ? conflictCountLabel(conflictCount)
+        : undefined;
   return (
     <div className="flex items-center gap-1 whitespace-nowrap" title={title}>
-      {kinds.length === 0 && <span className="text-sm text-muted-foreground">{failed ? '?' : '-'}</span>}
-      {kinds.map((kind) => (
-        <span
-          key={kind}
-          className={`inline-flex items-center rounded border px-1.5 py-0 text-[11px] font-semibold leading-5 ${
-            Object.hasOwn(KIND_CLASSES, kind) ? KIND_CLASSES[kind] : 'border-border text-muted-foreground'
-          }`}
-        >
-          {kind}
-        </span>
-      ))}
-      {conflicts.length > 0 && (
+      {kinds.length === 0 && <span className="text-sm text-subtle">{failed ? '?' : '-'}</span>}
+      <AutoscalerKindBadges kinds={kinds} />
+      {conflictLabel && (
         <span
           role="img"
           tabIndex={0}
-          aria-label={`${conflicts.length === 1 ? 'Autoscaler conflict' : `${conflicts.length} autoscaler conflicts`}: ${conflicts.join('; ')}`}
-          title={conflicts.join('\n')}
-          className="inline-flex text-amber-600 dark:text-amber-400 cursor-help"
+          aria-label={conflictLabel}
+          title={conflicts.length > 0 ? conflicts.join('\n') : conflictLabel}
+          className="inline-flex cursor-help text-warn"
         >
           <AlertTriangle className="w-4 h-4" />
         </span>
@@ -63,12 +73,11 @@ export function AutoscalerIndicator({ overview, loading, failed }: AutoscalerInd
   );
 }
 
-// The list endpoint carries no autoscaler fields, so every row loads its
-// Tailoring; this keeps those requests from crowding out the rest.
+// Older servers' list entries carry no autoscaler fields, so those rows load
+// their Tailoring; this keeps those requests from crowding out the rest.
 const limitTailoringRequests = concurrencyLimiter(4);
 
-/** The autoscaler indicator of a Tailorings list row, loaded from the Tailoring itself. */
-export function TailoringAutoscalers({ summary }: { summary: TailoringSummary }) {
+function FetchedTailoringAutoscalers({ summary }: { summary: TailoringSummary }) {
   const query = useQuery({
     queryKey: ['tailoring', summary.namespace, summary.name],
     queryFn: () => limitTailoringRequests(() => apiClient.getTailoring(summary.namespace, summary.name)),
@@ -79,4 +88,15 @@ export function TailoringAutoscalers({ summary }: { summary: TailoringSummary })
   if (query.data) return <AutoscalerIndicator overview={autoscalerOverview(query.data.status)} />;
   const fallback = autoscalerOverview({ vpaDetected: summary.vpaDetected === true });
   return <AutoscalerIndicator overview={fallback} loading={query.isLoading} failed={!!query.error} />;
+}
+
+/**
+ * The autoscaler indicator of a Tailorings list row, from the list entry's
+ * autoscalerKinds and autoscalerConflicts. Servers that predate those fields
+ * get the Tailoring loaded per row instead.
+ */
+export function TailoringAutoscalers({ summary }: { summary: TailoringSummary }) {
+  const listed = listAutoscalers(summary);
+  if (!listed) return <FetchedTailoringAutoscalers summary={summary} />;
+  return <AutoscalerIndicator overview={{ kinds: listed.kinds, names: [], conflicts: [] }} conflictCount={listed.conflicts} />;
 }

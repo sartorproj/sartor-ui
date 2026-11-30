@@ -23,7 +23,7 @@ const queryClient = new QueryClient({
 
 function App() {
   return (
-    <ThemeProvider defaultTheme="system" storageKey="sartor-ui-theme">
+    <ThemeProvider defaultTheme="dark" storageKey="sartor-ui-theme">
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <Layout>

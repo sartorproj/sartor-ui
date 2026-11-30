@@ -80,7 +80,7 @@ describe('ScalingSection', () => {
     const html = render({ lastAnalysis: lastAnalysis('app'), scaling, autoscalers });
     expect(html).toContain('Scaling');
     expect(html).toContain(scaling.reason);
-    expect(html).toMatch(/<span class="font-semibold">HPA<\/span><span class="font-mono text-xs">example-app<\/span>/);
+    expect(html).toMatch(/<span class="font-semibold">HPA<\/span><span class="truncate font-mono font-normal">example-app<\/span>/);
     expect(html).toContain('2 / 4 / 8');
     expect(html).toContain('from replica history');
     expect(html).toContain('>cpu</span>');

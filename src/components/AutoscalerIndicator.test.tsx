@@ -100,4 +100,43 @@ describe('TailoringAutoscalers', () => {
   test('falls back to vpaDetected from the list while loading', () => {
     expect(render(new QueryClient())).toContain('>VPA<');
   });
+
+  const renderListed = (extra: Record<string, unknown>) => {
+    const client = new QueryClient();
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <TailoringAutoscalers summary={{ ...summary, ...extra } as TailoringSummary} />
+      </QueryClientProvider>,
+    );
+    return { html, client };
+  };
+
+  test('uses autoscalerKinds and autoscalerConflicts from the list without loading the Tailoring', () => {
+    const { html, client } = renderListed({ autoscalerKinds: ['VPA', 'HPA'], autoscalerConflicts: 2 });
+    expect(html.indexOf('>HPA<')).toBeGreaterThan(-1);
+    expect(html.indexOf('>HPA<')).toBeLessThan(html.indexOf('>VPA<'));
+    expect(html).toContain('aria-label="2 autoscaler conflicts; open the Tailoring for details"');
+    expect(client.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  test('an empty autoscalerKinds list means no autoscaler, even with vpaDetected', () => {
+    const { html, client } = renderListed({ autoscalerKinds: [], autoscalerConflicts: 0 });
+    expect(html).toContain('title="No autoscaler detected"');
+    expect(html).not.toContain('>VPA<');
+    expect(html).not.toContain('conflict;');
+    expect(client.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  test('tolerates garbage list fields', () => {
+    const { html } = renderListed({ autoscalerKinds: ['hpa', null, { k: 1 }, 'HPA', 'CustomScaler'], autoscalerConflicts: 'x' });
+    expect(html.match(/>HPA</g)).toHaveLength(1);
+    expect(html).toContain('>CustomScaler<');
+    expect(html).not.toContain('conflict');
+    expect(html).not.toContain('[object Object]');
+    expect(renderListed({ autoscalerKinds: ['KEDA'], autoscalerConflicts: Infinity }).html).not.toContain('Infinity');
+  });
+
+  test('a single conflict reads in the singular', () => {
+    expect(renderListed({ autoscalerKinds: ['HPA', 'VPA'], autoscalerConflicts: 1 }).html).toContain('aria-label="Autoscaler conflict; open the Tailoring for details"');
+  });
 });
