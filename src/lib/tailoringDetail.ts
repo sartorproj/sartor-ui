@@ -490,8 +490,18 @@ export function typicalReplicas(ctx: AutoscalerContext): number | undefined {
   return isFiniteNumber(n) && n > 0 ? n : undefined;
 }
 
-function partialNote(total: { set: number; of: number }) {
-  return total.of > 1 && total.set > 0 && total.set < total.of ? ` · set on ${total.set} of ${total.of} containers` : '';
+type FieldTotal = ReturnType<typeof podTotal>;
+
+/** Which side of a per-pod total covers only some containers, so the comparison is not read as like for like. */
+function partialNote(cur: FieldTotal, rec: FieldTotal) {
+  const partial = (t: FieldTotal) => t.of > 1 && t.set > 0 && t.set < t.of;
+  if (cur.value !== undefined && rec.value !== undefined) {
+    if (partial(cur)) return ` · today set on ${cur.set} of ${cur.of} containers`;
+    if (partial(rec)) return ` · recommended for ${rec.set} of ${rec.of} containers`;
+    return '';
+  }
+  const only = rec.value !== undefined ? rec : cur;
+  return partial(only) ? ` · set on ${only.set} of ${only.of} containers` : '';
 }
 
 function requestTile(containers: ContainerResources[], field: 'cpuRequest' | 'memoryRequest', replicas: number | undefined): SummaryTile {
@@ -517,7 +527,7 @@ function requestTile(containers: ContainerResources[], field: 'cpuRequest' | 'me
     label: `${label} · per pod`,
     current: cur.value === undefined ? 'none' : formatResource(resource, cur.value, unit),
     recommended: rec.value === undefined ? undefined : formatResource(resource, rec.value, unit),
-    detail: detail + partialNote(rec.value !== undefined ? rec : cur),
+    detail: detail + partialNote(cur, rec),
     tone: change.tone,
   };
 }
@@ -539,7 +549,7 @@ function limitTile(containers: ContainerResources[]): SummaryTile {
     label: 'CPU limit · per pod',
     current: cur.value === undefined ? 'none' : formatCpu(cur.value),
     recommended: rec.value === undefined ? (cur.value === undefined ? undefined : 'none') : formatCpu(rec.value),
-    detail: detail + partialNote(rec.value !== undefined ? rec : cur),
+    detail: detail + partialNote(cur, rec),
     tone: cur.value === undefined && rec.value !== undefined ? 'warn' : change.tone,
   };
 }
