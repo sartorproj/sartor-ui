@@ -1,0 +1,142 @@
+import type { ReactNode } from 'react';
+import { Info } from 'lucide-react';
+import type { ExplanationBasis } from '@/lib/api';
+import { BASIS_LABELS } from '@/lib/tailoringDetail';
+import { cn } from '@/lib/utils';
+
+/** A titled panel of the detail page: plain heading, optional description and header controls. */
+export function Section({
+  id,
+  title,
+  description,
+  actions,
+  children,
+  className,
+  bodyClassName,
+}: {
+  id?: string;
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+}) {
+  const headingId = id ? `${id}-title` : undefined;
+  return (
+    <section id={id} aria-labelledby={headingId} className={cn('min-w-0 rounded-lg border border-border bg-card', className)}>
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-5 py-3">
+        <div className="min-w-0">
+          <h2 id={headingId} className="text-[14px] font-semibold text-foreground">
+            {title}
+          </h2>
+          {description && <p className="mt-0.5 text-[12px] text-subtle">{description}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </header>
+      <div className={cn('p-5', bodyClassName)}>{children}</div>
+    </section>
+  );
+}
+
+export interface SegmentedOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+/** A row of mutually exclusive buttons. */
+export function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly SegmentedOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex shrink-0 overflow-hidden rounded-md border border-border text-[12px]">
+      {options.map((o, i) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            'whitespace-nowrap px-3 py-1 transition-colors',
+            i > 0 && 'border-l border-border',
+            o.value === value ? 'bg-accent text-foreground' : 'text-subtle hover:text-foreground',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A compact native select, for lists that may be long (containers). */
+export function CompactSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: ReadonlyArray<string | SegmentedOption<string>>;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="flex min-w-0 items-center gap-1.5 text-[12px] text-subtle">
+      <span className="shrink-0">{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-7 min-w-0 max-w-[14rem] truncate rounded-md border border-border bg-muted px-1.5 font-mono text-[12px] text-foreground"
+      >
+        {options.map((o) => {
+          const { value: v, label: text } = typeof o === 'string' ? { value: o, label: o || '(unnamed)' } : o;
+          return (
+            <option key={v} value={v}>
+              {text}
+            </option>
+          );
+        })}
+      </select>
+    </label>
+  );
+}
+
+const BASIS_CLASSES: Record<ExplanationBasis, string> = {
+  total: 'border-border bg-muted text-muted-foreground',
+  averagePerPod: 'border-info/30 bg-info/10 text-info',
+  busiestPod: 'border-busiest/30 bg-busiest/10 text-busiest',
+  rule: 'border-good/30 bg-good/10 text-good',
+};
+
+/** Which pods a number comes from: Total, Average per pod, Busiest pod or Sartor rule. */
+export function BasisTag({ basis }: { basis: ExplanationBasis }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-3 tracking-wide',
+        BASIS_CLASSES[basis],
+      )}
+    >
+      {BASIS_LABELS[basis]}
+    </span>
+  );
+}
+
+/** A short note in place of a section's content, e.g. on an older server. */
+export function InlineNote({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div role="status" className={cn('flex items-start gap-2 rounded-md border border-dashed border-border px-3 py-2.5 text-[12.5px] text-muted-foreground', className)}>
+      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <div className="min-w-0 [overflow-wrap:anywhere]">{children}</div>
+    </div>
+  );
+}
