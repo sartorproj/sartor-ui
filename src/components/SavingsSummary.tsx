@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, TrendingDown } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Eyebrow, Pill } from './ops';
 import { apiClient, EndpointUnavailableError, type SavingsGroup, type SavingsReport } from '@/lib/api';
 import { ErrorNote, UnavailableNote } from './AnalyticsNotes';
 import {
@@ -68,7 +68,7 @@ export function SavingsSummaryView({ query, defaultExpanded = false }: SavingsSu
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <TrendingDown className="w-5 h-5" />
+              <TrendingDown className="h-4 w-4 text-subtle" />
               Right-sizing savings
             </CardTitle>
             <CardDescription>
@@ -78,13 +78,13 @@ export function SavingsSummaryView({ query, defaultExpanded = false }: SavingsSu
           </div>
           {data && (
             <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-              <Badge variant="outline">
+              <Pill className="font-mono font-normal">
                 {data.tailorings.included} of {data.tailorings.total} Tailorings included
-              </Badge>
+              </Pill>
               {skipped.map(({ key, label, count }) => (
-                <Badge key={key} variant="outline" className="border-amber-300 text-amber-800 dark:border-amber-700 dark:text-amber-200">
+                <Pill key={key} tone="warn" className="font-normal">
                   {count} skipped: {label}
-                </Badge>
+                </Pill>
               ))}
             </div>
           )}
@@ -92,11 +92,11 @@ export function SavingsSummaryView({ query, defaultExpanded = false }: SavingsSu
       </CardHeader>
       <CardContent>
         {query.isLoading && !data ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Loading savings…</p>
+          <p className="py-6 text-center text-[13px] text-subtle">Loading savings…</p>
         ) : query.error && !data ? (
           <ErrorNote error={query.error} onRetry={query.refetch} what="savings" />
         ) : !data || clusters.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
+          <p className="py-6 text-center text-[13px] text-subtle">
             No savings to show yet. They appear once Tailorings have recommendations.
           </p>
         ) : (
@@ -141,26 +141,26 @@ export function SavingsSummaryView({ query, defaultExpanded = false }: SavingsSu
               </div>
             )}
             {data.totals.cost && (
-              <p className="text-sm text-muted-foreground">
+              <p className="font-mono text-xs text-muted-foreground">
                 Estimated cost at the given prices: {formatCostPerHour(data.totals.cost.reclaimablePerHour)} reclaimable,{' '}
                 {formatCostPerHour(data.totals.cost.increasePerHour)} increase, {formatCostPerHour(data.totals.cost.netPerHour)} net
               </p>
             )}
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="overflow-x-auto rounded-md border border-border">
+              <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-border text-muted-foreground">
-                    <th className="py-2 px-3 text-left font-medium">Cluster / namespace</th>
-                    <th className="py-2 px-3 text-right font-medium">Tailorings</th>
-                    {showRequested && <th className="py-2 px-3 text-right font-medium">Requested CPU</th>}
-                    <th className="py-2 px-3 text-right font-medium">Reclaimable CPU</th>
-                    <th className="py-2 px-3 text-right font-medium">CPU increase</th>
-                    <th className="py-2 px-3 text-right font-medium">Net CPU</th>
-                    {showRequested && <th className="py-2 px-3 text-right font-medium">Requested memory</th>}
-                    <th className="py-2 px-3 text-right font-medium">Reclaimable memory</th>
-                    <th className="py-2 px-3 text-right font-medium">Memory increase</th>
-                    <th className="py-2 px-3 text-right font-medium">Net memory</th>
-                    {showCost && <th className="py-2 px-3 text-right font-medium">Net cost</th>}
+                  <tr className="border-b border-border bg-panel text-[10.5px] uppercase tracking-wider text-subtle">
+                    <th className="h-8 whitespace-nowrap px-3 text-left font-semibold">Cluster / namespace</th>
+                    <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Tailorings</th>
+                    {showRequested && <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Requested CPU</th>}
+                    <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Reclaimable CPU</th>
+                    <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">CPU increase</th>
+                    <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Net CPU</th>
+                    {showRequested && <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Requested memory</th>}
+                    <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Reclaimable memory</th>
+                    <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Memory increase</th>
+                    <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Net memory</th>
+                    {showCost && <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Net cost</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -169,12 +169,12 @@ export function SavingsSummaryView({ query, defaultExpanded = false }: SavingsSu
                     const isOpen = expanded.has(key);
                     const label = clusterLabel(cluster.cluster);
                     return [
-                      <tr key={key} className="border-b border-border/50 font-medium">
+                      <tr key={key} className="border-b border-border/60 font-medium">
                         <td className="py-2 px-3">
                           {cluster.namespaces.length > 0 ? (
                             <button
                               type="button"
-                              className="inline-flex items-center gap-1 hover:underline"
+                              className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
                               aria-expanded={isOpen}
                               onClick={() => toggle(key)}
                             >
@@ -191,8 +191,8 @@ export function SavingsSummaryView({ query, defaultExpanded = false }: SavingsSu
                       </tr>,
                       ...(isOpen
                         ? cluster.namespaces.map((ns, nsIndex) => (
-                            <tr key={`${key}/${ns.namespace || nsIndex}`} className="border-b border-border/30 text-muted-foreground">
-                              <td className="py-1.5 px-3 pl-10">{ns.namespace || <span className="italic">(no namespace)</span>}</td>
+                            <tr key={`${key}/${ns.namespace || nsIndex}`} className="border-b border-border/40 bg-panel/60 text-muted-foreground">
+                              <td className="py-1.5 px-3 pl-10 font-mono text-xs">{ns.namespace || <span className="italic">(no namespace)</span>}</td>
                               <AmountCells group={ns} showCost={showCost} showRequested={showRequested} />
                             </tr>
                           ))
@@ -218,8 +218,8 @@ function tone(value: number | undefined, kind: 'reclaimable' | 'increase' | 'net
 }
 
 const TONE_CLASSES: Record<Tone, string> = {
-  good: 'text-emerald-700 dark:text-emerald-400',
-  warn: 'text-amber-700 dark:text-amber-400',
+  good: 'text-good',
+  warn: 'text-warn',
   neutral: 'text-muted-foreground',
   plain: '',
 };
@@ -229,10 +229,10 @@ const formatOptional = (value: number | undefined, format: (v: number) => string
 
 function Stat({ label, value, tone, detail, title }: { label: string; value: string; tone: Tone; detail?: ReactNode; title?: string }) {
   return (
-    <div className="rounded-lg bg-muted/50 p-3" title={title}>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-xl font-bold font-mono ${TONE_CLASSES[tone]}`}>{value}</p>
-      {detail && <p className="mt-0.5 text-xs text-muted-foreground font-mono">{detail}</p>}
+    <div className="min-w-0 rounded-md border border-border bg-background px-3 py-2.5" title={title}>
+      <Eyebrow className="truncate">{label}</Eyebrow>
+      <p className={`mt-1 truncate whitespace-nowrap font-mono text-xl tabular-nums ${TONE_CLASSES[tone]}`}>{value}</p>
+      {detail && <p className="mt-0.5 truncate whitespace-nowrap font-mono text-[11px] text-subtle">{detail}</p>}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Copy, Check, Sparkles, Scissors, Loader2 } from 'lucide-react';
 import { apiClient, type FitProfile, type Strategy } from '../lib/api';
+import { PageBody, PageHeader } from '@/components/ops';
 
 export default function YAMLGenerator() {
   const [copied, setCopied] = useState(false);
@@ -214,7 +215,7 @@ spec:
               id={`param-${key}`}
               checked={value === true}
               onChange={(e) => onChange(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300"
+              className="h-4 w-4 rounded border-input accent-primary"
             />
             <Label htmlFor={`param-${key}`} className="cursor-pointer text-sm text-muted-foreground">
               {description || key}
@@ -279,27 +280,22 @@ spec:
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">YAML Generator</h1>
-        <p className="mt-2 text-muted-foreground">
-          Generate ready-to-use YAML for FitProfile and Tailoring resources
-        </p>
-      </div>
-
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'fitprofile' | 'tailoring')}>
-        <TabsList className="grid w-full grid-cols-2">
+    <>
+      <PageHeader crumbs={[{ label: 'YAML Generator' }]} description="Generate ready-to-use YAML for FitProfile and Tailoring resources" />
+      <PageBody className="grid grid-cols-1 items-start gap-4 space-y-0 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'fitprofile' | 'tailoring')} className="min-w-0">
+        <TabsList>
           <TabsTrigger value="fitprofile">
-            <Sparkles className="w-4 h-4 mr-2" />
+            <Sparkles className="mr-1.5 h-3.5 w-3.5" />
             FitProfile
           </TabsTrigger>
           <TabsTrigger value="tailoring">
-            <Scissors className="w-4 h-4 mr-2" />
+            <Scissors className="mr-1.5 h-3.5 w-3.5" />
             Tailoring
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="fitprofile" className="space-y-6">
+        <TabsContent value="fitprofile" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle>FitProfile Configuration</CardTitle>
@@ -396,7 +392,7 @@ spec:
 
               {/* Strategy-specific parameters */}
               {selectedStrategy && selectedStrategy.parametersSchema && (
-                <div className="space-y-4 border-t pt-4">
+                <div className="space-y-4 border-t border-border pt-4">
                   <div>
                     <Label>Strategy Parameters</Label>
                     <p className="text-xs text-muted-foreground mb-4">
@@ -425,7 +421,7 @@ spec:
           </Card>
         </TabsContent>
 
-        <TabsContent value="tailoring" className="space-y-6">
+        <TabsContent value="tailoring" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle>Tailoring Configuration</CardTitle>
@@ -598,7 +594,7 @@ spec:
                   id="t-paused"
                   checked={tailoringPaused}
                   onChange={(e) => setTailoringPaused(e.target.checked)}
-                  className="h-4 w-4 rounded border-input"
+                  className="h-4 w-4 rounded border-input accent-primary"
                 />
                 <Label htmlFor="t-paused" className="cursor-pointer">
                   Paused (dry-run mode)
@@ -610,7 +606,7 @@ spec:
       </Tabs>
 
       {/* Generated YAML */}
-      <Card>
+      <Card className="min-w-0 xl:sticky xl:top-[4.75rem] xl:mt-11">
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
@@ -627,12 +623,12 @@ spec:
             >
               {copied ? (
                 <>
-                  <Check className="w-4 h-4 mr-2" />
+                  <Check className="mr-1.5 h-3.5 w-3.5 text-good" />
                   Copied!
                 </>
               ) : (
                 <>
-                  <Copy className="w-4 h-4 mr-2" />
+                  <Copy className="mr-1.5 h-3.5 w-3.5" />
                   Copy
                 </>
               )}
@@ -641,17 +637,16 @@ spec:
         </CardHeader>
         <CardContent>
           <div className="relative">
-            <pre className="bg-muted p-4 rounded-lg overflow-x-auto text-sm font-mono max-h-[600px]">
-              <code className="text-foreground">{getGeneratedYAML()}</code>
-            </pre>
+            <pre className="max-h-[600px] overflow-auto rounded-md border border-border bg-background p-4 font-mono text-xs leading-relaxed"><code className="text-foreground">{getGeneratedYAML()}</code></pre>
           </div>
           {getGeneratedYAML().startsWith('#') && (
-            <p className="text-sm text-muted-foreground mt-2">
+            <p className="mt-2 text-xs text-subtle">
               Fill in all required fields to generate YAML
             </p>
           )}
         </CardContent>
       </Card>
-    </div>
+      </PageBody>
+    </>
   );
 }

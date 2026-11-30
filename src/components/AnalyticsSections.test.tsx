@@ -126,8 +126,8 @@ describe('SavingsSummaryView', () => {
       expect(html).toContain('Requested memory');
       expect(html).toContain('title="412 cores requested, net -20 cores (-4.9%)"');
       expect(html).toContain('title="1.5 TiB requested, net 30 GiB (2%)"');
-      expect(html).toMatch(/Net -20 cores <span class="text-amber-700[^"]*">\(-4\.9%\)<\/span>/);
-      expect(html).toMatch(/Net 30 GiB <span class="text-emerald-700[^"]*">\(2%\)<\/span>/);
+      expect(html).toMatch(/Net -20 cores <span class="text-warn">\(-4\.9%\)<\/span>/);
+      expect(html).toMatch(/Net 30 GiB <span class="text-good">\(2%\)<\/span>/);
       expect(html).toContain('a negative one is a net increase');
     });
 
@@ -137,7 +137,7 @@ describe('SavingsSummaryView', () => {
       expect(html).toContain('>Requested memory</th>');
       expect(html).toContain('title="400 cores requested, net -20 cores (-5%)"');
       expect(html).toContain('title="0 cores requested, net 0 cores (—)"');
-      expect(html).toMatch(/<div class="text-xs text-amber-700[^"]*">-5%<\/div>/);
+      expect(html).toMatch(/<div class="text-xs text-warn">-5%<\/div>/);
       expect(html).toMatch(/<div class="text-xs text-muted-foreground">—<\/div>/);
       expect(html).not.toContain('NaN');
       expect(html).not.toContain('undefined');
