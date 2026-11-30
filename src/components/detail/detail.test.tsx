@@ -258,6 +258,28 @@ describe('TailoringDetail page', () => {
     expect(t).not.toContain('Nobody');
   });
 
+  test('a Tailoring that was never analysed', () => {
+    const t = page(tailoring({ lastAnalysis: undefined }));
+    expect(t).toContain('No Analysis Available');
+    expect(t).not.toMatch(/\b0m\b|NaN|undefined/);
+  });
+
+  test('a failing explanation endpoint shows the error, not the older-server note', () => {
+    const t = page(tailoring(HPA_STATUS), (c) => {
+      c.getQueryCache()
+        .build(c, { queryKey: ['tailoring-explanation', 'apps', 'example-api', '2026-01-01T00:00:00Z'] })
+        .setState({ status: 'error', error: new Error('HTTP 500'), fetchStatus: 'idle', data: undefined });
+    });
+    expect(t).toContain('Could not load the calculation: HTTP 500');
+    expect(t).not.toContain(CALCULATION_UNAVAILABLE_NOTE);
+  });
+
+  test('an unnamed container', () => {
+    const t = tailoring();
+    t.status.lastAnalysis!.containers![0].name = '';
+    expect(page(t)).not.toMatch(/NaN|undefined/);
+  });
+
   test('a very long name still renders', () => {
     const long = tailoring();
     long.metadata.name = `example-api-${'x'.repeat(200)}`;
