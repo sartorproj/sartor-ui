@@ -434,7 +434,8 @@ export function prometheusMetricsParams(
   containerName: string,
   resourceType: 'cpu' | 'memory',
   window?: string,
-  target?: PrometheusMetricsTarget
+  target?: PrometheusMetricsTarget,
+  aggregation?: MetricsAggregation
 ): Record<string, string> {
   const params: Record<string, string> = {
     namespace,
@@ -451,7 +452,225 @@ export function prometheusMetricsParams(
   if (target?.kind) {
     params.kind = target.kind;
   }
+  if (aggregation) {
+    params.aggregation = aggregation;
+  }
   return params;
+}
+
+/**
+ * How the metrics endpoint reduces the pods of a workload at each step: the
+ * busiest pod (max), the average pod (avg) or all pods together (sum).
+ */
+export const METRICS_AGGREGATIONS = ['max', 'avg', 'sum'] as const;
+export type MetricsAggregation = (typeof METRICS_AGGREGATIONS)[number];
+
+/** Seconds since the epoch; cores for CPU, MiB for memory. */
+export interface UsagePoint {
+  timestamp: number;
+  value: number;
+}
+
+/**
+ * A response of the metrics endpoint. Servers that predate the aggregation
+ * parameter answer with a bare array of max points; for those aggregation is
+ * undefined, whatever was requested.
+ */
+export interface UsageSeries {
+  aggregation?: MetricsAggregation;
+  points: UsagePoint[];
+  /** Running pods at each step; empty when the server sent none. */
+  podCount: UsagePoint[];
+}
+
+function usagePoints(raw: unknown, field = 'value'): UsagePoint[] {
+  const byTimestamp = new Map<number, number>();
+  for (const item of asList(raw)) {
+    const p = asRecord(item);
+    const timestamp = optionalNumber(p.timestamp);
+    const value = optionalNumber(p[field]);
+    if (timestamp !== undefined && value !== undefined && value >= 0) byTimestamp.set(timestamp, value);
+  }
+  return [...byTimestamp.entries()].sort(([a], [b]) => a - b).map(([timestamp, value]) => ({ timestamp, value }));
+}
+
+/** Coerces a metrics response (array or object form) into UsageSeries, dropping malformed points. */
+export function normalizeUsageSeries(raw: unknown): UsageSeries {
+  if (Array.isArray(raw)) {
+    return { points: usagePoints(raw), podCount: usagePoints(raw, 'pods') };
+  }
+  const r = asRecord(raw);
+  const aggregation = METRICS_AGGREGATIONS.find((a) => a === (typeof r.aggregation === 'string' ? r.aggregation.trim().toLowerCase() : ''));
+  const points = usagePoints(r.points ?? r.series ?? r.data);
+  const podCount = usagePoints(r.podCount ?? r.pods);
+  return { aggregation, points, podCount: podCount.length > 0 ? podCount : usagePoints(r.points, 'pods') };
+}
+
+/** Where a calculation step's number comes from. */
+export const EXPLANATION_BASES = ['total', 'averagePerPod', 'busiestPod', 'rule'] as const;
+export type ExplanationBasis = (typeof EXPLANATION_BASES)[number];
+
+/**
+ * A value in an explanation. The unit tells how to read a number: cores, bytes,
+ * percent, pods or ratio. Strings are Kubernetes quantities or display text.
+ */
+export interface ExplanationValue {
+  value: number | string;
+  unit?: string;
+}
+
+export interface ExplanationInput {
+  name: string;
+  value: ExplanationValue;
+}
+
+export interface ExplanationStep {
+  key: string;
+  label: string;
+  inputs: ExplanationInput[];
+  output?: ExplanationValue;
+  /** undefined for a basis this UI does not know. */
+  basis?: ExplanationBasis;
+  /** Which recommended value the step feeds: request or limit. */
+  field?: string;
+  /** e.g. "780m ÷ 20 pods"; the inputs are listed when it is missing. */
+  formula?: string;
+  note?: string;
+}
+
+export interface ContainerExplanation {
+  name: string;
+  cpu: ExplanationStep[];
+  memory: ExplanationStep[];
+}
+
+/** HPA, KEDA, VPA or None (nothing adjusts the resource). */
+export type AutoscalerController = string;
+
+export interface ResourceFit {
+  currentController: AutoscalerController;
+  suggestedController: AutoscalerController;
+  reason?: string;
+  evidence: string[];
+}
+
+export interface AutoscalingFit {
+  cpu?: ResourceFit;
+  memory?: ResourceFit;
+}
+
+export interface RecommendationExplanation {
+  containers: ContainerExplanation[];
+  /** undefined when the server sent none. */
+  autoscalingFit?: AutoscalingFit;
+}
+
+function explanationValue(raw: unknown): ExplanationValue | undefined {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? { value: raw } : undefined;
+  if (typeof raw === 'string') return raw.trim() ? { value: raw.trim() } : undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = asRecord(raw);
+  const inner = explanationValue(r.value ?? r.quantity);
+  if (!inner) return undefined;
+  const unit = nonEmptyString(r.unit);
+  return unit ? { ...inner, unit } : inner;
+}
+
+function explanationInputs(raw: unknown): ExplanationInput[] {
+  const entries: Array<[unknown, unknown]> = Array.isArray(raw)
+    ? raw.map((item) => {
+        const r = asRecord(item);
+        return [r.name ?? r.label ?? r.key, r.unit !== undefined ? { value: r.value, unit: r.unit } : r.value];
+      })
+    : Object.entries(asRecord(raw));
+  const inputs: ExplanationInput[] = [];
+  for (const [name, value] of entries) {
+    const n = nonEmptyString(name);
+    const v = explanationValue(value);
+    if (n && v) inputs.push({ name: n, value: v });
+  }
+  return inputs;
+}
+
+function explanationSteps(raw: unknown): ExplanationStep[] {
+  const list = Array.isArray(raw) ? raw : asList(asRecord(raw).steps);
+  return list
+    .filter((s) => s && typeof s === 'object' && !Array.isArray(s))
+    .map((s, i) => {
+      const r = asRecord(s);
+      const label = nonEmptyString(r.label) ?? nonEmptyString(r.key) ?? `Step ${i + 1}`;
+      const step: ExplanationStep = {
+        key: nonEmptyString(r.key) ?? `step-${i}`,
+        label,
+        inputs: explanationInputs(r.inputs),
+        output: explanationValue(r.output),
+        basis: EXPLANATION_BASES.find((b) => b.toLowerCase() === String(r.basis ?? '').trim().toLowerCase()),
+      };
+      setIfDefined(step, 'field', nonEmptyString(r.field));
+      setIfDefined(step, 'formula', nonEmptyString(r.formula) ?? nonEmptyString(r.expression));
+      setIfDefined(step, 'note', nonEmptyString(r.note) ?? nonEmptyString(r.description));
+      return step;
+    });
+}
+
+function resourceFit(raw: unknown): ResourceFit | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = asRecord(raw);
+  const current = nonEmptyString(r.currentController);
+  const suggested = nonEmptyString(r.suggestedController);
+  if (!current && !suggested) return undefined;
+  const evidence = asList(r.evidence)
+    .map((e) => nonEmptyString(e) ?? nonEmptyString(asRecord(e).text) ?? nonEmptyString(asRecord(e).label))
+    .filter((e): e is string => e !== undefined);
+  return {
+    currentController: current ?? 'None',
+    suggestedController: suggested ?? current ?? 'None',
+    reason: nonEmptyString(r.reason),
+    evidence,
+  };
+}
+
+/**
+ * Coerces an explanation response into RecommendationExplanation. Steps may be
+ * given per container as cpu/memory arrays (or { steps }), or as a resources
+ * list of { resource, steps }.
+ */
+export function normalizeExplanation(raw: unknown): RecommendationExplanation {
+  const r = asRecord(raw);
+  const containers = asList(r.containers)
+    .filter((c) => c && typeof c === 'object' && !Array.isArray(c))
+    .map((c) => {
+      const container = asRecord(c);
+      const byResource: Record<'cpu' | 'memory', ExplanationStep[]> = { cpu: [], memory: [] };
+      const resources = container.resources;
+      if (Array.isArray(resources)) {
+        for (const item of resources) {
+          const res = asRecord(item);
+          const name = String(res.resource ?? '').trim().toLowerCase();
+          if (name === 'cpu' || name === 'memory') byResource[name].push(...explanationSteps(res.steps));
+        }
+      } else {
+        const source = resources && typeof resources === 'object' ? asRecord(resources) : container;
+        byResource.cpu = explanationSteps(source.cpu);
+        byResource.memory = explanationSteps(source.memory);
+      }
+      return { name: nonEmptyString(container.name) ?? '', ...byResource };
+    });
+  const explanation: RecommendationExplanation = { containers };
+  const fitRaw = asRecord(r.autoscalingFit);
+  const fit: AutoscalingFit = {};
+  setIfDefined(fit, 'cpu', resourceFit(fitRaw.cpu));
+  setIfDefined(fit, 'memory', resourceFit(fitRaw.memory));
+  if (fit.cpu || fit.memory) explanation.autoscalingFit = fit;
+  return explanation;
+}
+
+/** The explanation embedded in a Tailoring response (top level or status), if the server sends it there. */
+export function embeddedExplanation(tailoring: unknown): RecommendationExplanation | undefined {
+  const r = asRecord(tailoring);
+  const raw = r.explanation ?? asRecord(r.status).explanation;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  return normalizeExplanation(raw);
 }
 
 export const DEFAULT_FORECAST_HORIZON = '24h';
@@ -1014,7 +1233,7 @@ export function savingsParams(pricing?: SavingsPricing): Record<string, string> 
   return params;
 }
 
-async function getAnalytics<T>(path: string, what: string, params: Record<string, string> | URLSearchParams): Promise<T | undefined> {
+async function getEndpointData<T>(path: string, what: string, params: Record<string, string> | URLSearchParams): Promise<T | undefined> {
   let body: ApiResponse<T>;
   try {
     body = (await api.get<ApiResponse<T>>(path, { params })).data;
@@ -1197,41 +1416,33 @@ export const apiClient = {
     };
   },
 
-  // Prometheus Metrics
+  /**
+   * A container's usage over time, reduced over the workload's pods with
+   * `aggregation`. Check the returned aggregation: a server that predates the
+   * parameter ignores it and always returns the max.
+   */
   getPrometheusMetrics: async (
     namespace: string,
     podNamePrefix: string,
     containerName: string,
     resourceType: 'cpu' | 'memory',
     window?: string,
-    target?: PrometheusMetricsTarget
-  ): Promise<Array<{ timestamp: number; value: number; pod?: string }>> => {
-    const params = prometheusMetricsParams(namespace, podNamePrefix, containerName, resourceType, window, target);
-    const response = await api.get<ApiResponse<Array<{ timestamp: number; value: number; pod?: string }>>>(
-      '/api/v1/prometheus/metrics',
-      { params }
-    );
-    return response.data.data || [];
+    target?: PrometheusMetricsTarget,
+    aggregation?: MetricsAggregation
+  ): Promise<UsageSeries> => {
+    const params = prometheusMetricsParams(namespace, podNamePrefix, containerName, resourceType, window, target, aggregation);
+    const response = await api.get<ApiResponse<unknown>>('/api/v1/prometheus/metrics', { params });
+    return normalizeUsageSeries(response.data?.data);
   },
 
-  // Prometheus Metrics with per-pod breakdown
-  getPrometheusMetricsPerPod: async (
-    namespace: string,
-    podNamePrefix: string,
-    containerName: string,
-    resourceType: 'cpu' | 'memory',
-    window?: string,
-    target?: PrometheusMetricsTarget
-  ): Promise<Array<{ timestamp: number; value: number; pod: string }>> => {
-    const params = {
-      ...prometheusMetricsParams(namespace, podNamePrefix, containerName, resourceType, window, target),
-      perPod: 'true',
-    };
-    const response = await api.get<ApiResponse<Array<{ timestamp: number; value: number; pod: string }>>>(
-      '/api/v1/prometheus/metrics',
-      { params }
-    );
-    return response.data.data || [];
+  /**
+   * How the last recommendation was calculated. A server without the endpoint
+   * rejects with EndpointUnavailableError.
+   */
+  getTailoringExplanation: async (namespace: string, name: string): Promise<RecommendationExplanation> => {
+    const path = `/api/v1/tailorings/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/explanation`;
+    const data = await getEndpointData<unknown>(path, 'Explanation', {});
+    return normalizeExplanation(data);
   },
 
   // Unlike the metrics calls, failures are thrown with the server's message
@@ -1261,12 +1472,12 @@ export const apiClient = {
   // Right-sizing analytics; these do not depend on OpenCost. A server without
   // the endpoint rejects with EndpointUnavailableError.
   getSavingsSummary: async (pricing?: SavingsPricing): Promise<SavingsReport> =>
-    normalizeSavings(await getAnalytics<unknown>(ANALYTICS_PATHS.savings, 'Savings', savingsParams(pricing))),
+    normalizeSavings(await getEndpointData<unknown>(ANALYTICS_PATHS.savings, 'Savings', savingsParams(pricing))),
 
   // The server accepts a limit from 1 to MAX_TOP_GAINS_LIMIT.
   /** One page of workloads; params come from workloadsApiParams(). */
   getWorkloadSavings: async (params: URLSearchParams): Promise<WorkloadSavingsReport> =>
-    normalizeWorkloadSavings(await getAnalytics<unknown>(ANALYTICS_PATHS.workloads, 'Workload savings', params)),
+    normalizeWorkloadSavings(await getEndpointData<unknown>(ANALYTICS_PATHS.workloads, 'Workload savings', params)),
 
   /**
    * Every workload, unfiltered, read page by page up to maxRows; the analytics
@@ -1278,7 +1489,7 @@ export const apiClient = {
     let total = 0;
     for (;;) {
       const params = new URLSearchParams({ sort: 'cluster', order: 'asc', limit: String(WORKLOAD_SCAN_PAGE), offset: String(offset) });
-      const page = normalizeWorkloadSavings(await getAnalytics<unknown>(ANALYTICS_PATHS.workloads, 'Workload savings', params));
+      const page = normalizeWorkloadSavings(await getEndpointData<unknown>(ANALYTICS_PATHS.workloads, 'Workload savings', params));
       rows.push(...page.workloads);
       total = Math.max(total, page.total, rows.length);
       if (page.nextOffset === null || page.workloads.length === 0 || page.nextOffset <= offset || rows.length >= maxRows) break;
@@ -1291,7 +1502,7 @@ export const apiClient = {
   getTopGains: async (limit = 10): Promise<TopGainsReport> => {
     const n = Number.isFinite(limit) ? Math.min(MAX_TOP_GAINS_LIMIT, Math.max(1, Math.floor(limit))) : 10;
     const params = { limit: String(n) };
-    return normalizeTopGains(await getAnalytics<unknown>(ANALYTICS_PATHS.topGains, 'Top gains', params));
+    return normalizeTopGains(await getEndpointData<unknown>(ANALYTICS_PATHS.topGains, 'Top gains', params));
   },
 
   // OpenCost APIs

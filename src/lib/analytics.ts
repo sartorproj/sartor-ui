@@ -274,3 +274,21 @@ export function openCostProblem(health: QueryView<OpenCostHealthStatus>): string
   if (!health.data.connected) return `Unable to connect to OpenCost: ${health.data.error || 'Unknown error'}`;
   return undefined;
 }
+
+/** The id of the Resources & cost section of the analytics page. */
+export const ANALYTICS_RESOURCES_SECTION = 'resources';
+
+/**
+ * Links from when the analytics page had Savings / Biggest gains / Resources
+ * & cost sub-tabs carry ?view=. They land on the one page, keeping the other
+ * parameters; ?view=resources jumps to its section. undefined when there is
+ * nothing to rewrite.
+ */
+export function legacyAnalyticsView(search: string, hash: string): { search: string; hash: string } | undefined {
+  const params = new URLSearchParams(search);
+  const view = params.get('view');
+  if (view === null) return undefined;
+  params.delete('view');
+  const rest = params.toString();
+  return { search: rest ? `?${rest}` : '', hash: view.trim().toLowerCase() === ANALYTICS_RESOURCES_SECTION ? `#${ANALYTICS_RESOURCES_SECTION}` : hash };
+}

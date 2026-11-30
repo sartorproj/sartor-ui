@@ -1,0 +1,288 @@
+import { describe, expect, test } from 'bun:test';
+import type { ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { EndpointUnavailableError, normalizeExplanation, normalizeUsageSeries, type Tailoring } from '@/lib/api';
+import {
+  autoscalerContext,
+  autoscalingFitModel,
+  containerResources,
+  recommendationGroups,
+  summaryTiles,
+  verdict,
+  type ContainerResources,
+} from '@/lib/tailoringDetail';
+import TailoringDetail from '@/pages/TailoringDetail';
+import { ADVICE_ONLY, AUTOSCALING_UNAVAILABLE_NOTE, AutoscalingFitSection } from './AutoscalingFitSection';
+import { CALCULATION_UNAVAILABLE_NOTE, CalculationCard } from './CalculationCard';
+import { COLLAPSED_CONTAINERS, RecommendationCard } from './RecommendationCard';
+import { SummaryCard } from './SummaryCard';
+import { LEGACY_USAGE_NOTE, UsageSection } from './UsageSection';
+import { usageQueryOptions } from './usageQueries';
+
+const html = (node: ReactNode) => renderToStaticMarkup(node);
+/** Text without tags, so assertions do not depend on markup. */
+const text = (node: ReactNode) => html(node).replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+
+const RAW_EXPLANATION = {
+  containers: [
+    {
+      name: 'app',
+      cpu: [
+        { key: 'total', label: 'Total CPU at P95', basis: 'total', inputs: [{ name: 'sum of pods', value: 0.78, unit: 'cores' }], output: { value: 0.78, unit: 'cores' } },
+        { key: 'avg', label: 'Average per pod', basis: 'averagePerPod', formula: '780m ÷ 20 pods', output: { value: 0.039, unit: 'cores' } },
+        { key: 'busiest', label: 'Busiest pod P99', basis: 'busiestPod', field: 'limit', output: { value: 0.5, unit: 'cores' } },
+        { key: 'floor', label: 'Round up to the 100m floor', basis: 'rule', output: { value: 100, unit: 'millicores' }, note: 'never below 100m' },
+      ],
+      memory: [{ key: 'mem', label: 'Busiest pod P95 + 20%', basis: 'busiestPod', output: { value: 2048, unit: 'MiB' } }],
+    },
+  ],
+  autoscalingFit: {
+    cpu: { currentController: 'HPA', suggestedController: 'HPA', reason: 'CPU follows traffic.', evidence: ['CPU tracks request rate'] },
+    memory: { currentController: 'none', suggestedController: 'VPA', reason: 'Memory is flat per pod.', evidence: ['memory flat per pod'] },
+  },
+};
+const explanation = normalizeExplanation(RAW_EXPLANATION)!;
+
+const tailoring = (status: Partial<Tailoring['status']> = {}, containers = 1): Tailoring =>
+  ({
+    metadata: { name: 'example-api', namespace: 'apps', creationTimestamp: '2026-01-01T00:00:00Z' },
+    spec: {
+      target: { kind: 'Deployment', name: 'example-api' },
+      fitProfileRef: { name: 'balanced' },
+      writeBack: { repository: 'example/apps', path: 'apps/example-api', type: 'github' },
+      paused: false,
+    },
+    status: {
+      lastAnalysis: {
+        timestamp: '2026-01-01T00:00:00Z',
+        containers: Array.from({ length: containers }, (_, i) => ({
+          name: i === 0 ? 'app' : `sidecar-${i}`,
+          current: { requests: { cpu: '1', memory: '4Gi' }, limits: { cpu: '2' } },
+          recommended: { requests: { cpu: '100m', memory: '2Gi' }, limits: { cpu: '500m' } },
+          p95CPU: '80m',
+          p99CPU: '120m',
+        })),
+      },
+      ...status,
+    },
+  }) as unknown as Tailoring;
+
+const HPA_STATUS = {
+  autoscalers: [{ kind: 'HorizontalPodAutoscaler', name: 'example-api', minReplicas: 20, maxReplicas: 40, utilizationTargets: [{ resource: 'cpu', averageUtilization: 60 }] }],
+  scaling: { replicas: { min: 20, typical: 20, max: 24 }, containers: [{ name: 'app', cpu: { sizing: 'HPAUtilization', perPodUsage: '39m' } }] },
+} as unknown as Partial<Tailoring['status']>;
+
+describe('CalculationCard', () => {
+  const props = { containers: ['app'], hideAveragePerPod: false, reasons: [] };
+
+  test('renders numbered steps with their basis and results', () => {
+    const t = text(<CalculationCard {...props} explanation={explanation} />);
+    expect(t).toContain('Total CPU at P95');
+    expect(t).toContain('sum of pods 780m');
+    expect(t).toContain('780m ÷ 20 pods');
+    expect(t).toMatch(/Busiest pod P99.*500m/);
+    expect(t).toContain('never below 100m');
+    for (const tag of ['Total', 'Average per pod', 'Busiest pod', 'Sartor rule']) expect(t).toContain(tag);
+    expect(html(<CalculationCard {...props} explanation={explanation} />)).toMatch(/<ol[\s\S]*<li[\s\S]*<li[\s\S]*<li[\s\S]*<li/);
+  });
+
+  test('an older server gets a short note and what the analysis reported', () => {
+    const t = text(<CalculationCard {...props} unavailable reasons={['Fit profile balanced.']} />);
+    expect(t).toContain(CALCULATION_UNAVAILABLE_NOTE);
+    expect(t).toContain('Fit profile balanced.');
+  });
+
+  test('a failed request offers a retry', () => {
+    const t = text(<CalculationCard {...props} error="timeout" onRetry={() => {}} />);
+    expect(t).toContain('Could not load the calculation: timeout');
+    expect(t).toContain('Retry');
+  });
+
+  test('a container without steps says so', () => {
+    const t = text(<CalculationCard {...props} containers={['other']} explanation={explanation} />);
+    expect(t).toMatch(/The last analysis has no CPU steps for container other\s*\./);
+  });
+});
+
+describe('AutoscalingFitSection', () => {
+  const containers = containerResources(tailoring());
+
+  test('form B: today, suggested, evidence, why and advice only', () => {
+    const model = autoscalingFitModel(autoscalerContext(HPA_STATUS as Tailoring['status']), containers, explanation.autoscalingFit);
+    const t = text(<AutoscalingFitSection model={model} conflicts={[]} />);
+    expect(t).toContain('Today');
+    expect(t).toContain('Suggested');
+    expect(t).toContain('controlledResources: [memory]');
+    expect(t).toContain('CPU tracks request rate');
+    expect(t).toContain('Memory is flat per pod.');
+    expect(t).toContain(ADVICE_ONLY);
+    expect(t).not.toMatch(/\bApply\b/);
+    expect(html(<AutoscalingFitSection model={model} conflicts={[]} />)).not.toContain('<button');
+  });
+
+  test('without suggestions it shows the note instead', () => {
+    const model = autoscalingFitModel(autoscalerContext({} as Tailoring['status']), containers, undefined);
+    const t = text(<AutoscalingFitSection model={model} conflicts={[]} />);
+    expect(t).toContain(AUTOSCALING_UNAVAILABLE_NOTE);
+    expect(t).toContain('Not reported');
+    expect(t).not.toContain('Nobody');
+  });
+
+  test('lists conflicts', () => {
+    const model = autoscalingFitModel(autoscalerContext(HPA_STATUS as Tailoring['status']), containers, undefined);
+    expect(text(<AutoscalingFitSection model={model} conflicts={['HPA and VPA both act on cpu']} />)).toContain('HPA and VPA both act on cpu');
+  });
+});
+
+describe('RecommendationCard', () => {
+  const groups = (n: number) => recommendationGroups({ containers: containerResources(tailoring({}, n)), ctx: autoscalerContext({} as Tailoring['status']) });
+
+  test('collapses many containers behind a show-all toggle', () => {
+    const t = text(<RecommendationCard groups={groups(40)} limitWarnings={new Set()} vpa={[]} />);
+    expect(t).toContain('sidecar-5');
+    expect(t).not.toContain(`sidecar-${COLLAPSED_CONTAINERS}`);
+    expect(t).toContain('Show all 40 containers');
+  });
+
+  test('a single container needs no toggle and shows units', () => {
+    const t = text(<RecommendationCard groups={groups(1)} totals="CPU 20 cores → 2 cores" replicas={20} limitWarnings={new Set(['app'])} vpa={[]} />);
+    expect(t).not.toContain('Show all');
+    expect(t).toContain('1000m');
+    expect(t).toContain('−900m (−90%)');
+    expect(t).toContain('CPU 20 cores → 2 cores');
+  });
+
+  test('an empty analysis says so', () => {
+    expect(text(<RecommendationCard groups={[]} limitWarnings={new Set()} vpa={[]} />)).toContain('The last analysis has no containers.');
+  });
+});
+
+describe('SummaryCard', () => {
+  test('verdict, tiles and warnings', () => {
+    const containers = containerResources(tailoring(HPA_STATUS));
+    const ctx = autoscalerContext(HPA_STATUS as Tailoring['status']);
+    const t = text(
+      <SummaryCard
+        verdict={verdict(containers, ctx)}
+        tiles={summaryTiles(containers, ctx)}
+        warnings={[{ key: 'limit', title: 'CPU limit 500m is below the observed max of 600m', detail: ', so the top bursts would be throttled.' }]}
+      />,
+    );
+    expect(t).toContain('CPU request is 10× higher than the HPA needs');
+    expect(t).toContain('CPU request · per pod');
+    expect(t).toContain('Replicas (HPA 20–40)');
+    expect(t).toContain('CPU limit 500m is below the observed max of 600m');
+    expect(t).not.toMatch(/[$€£]/);
+  });
+});
+
+const target = { namespace: 'apps', name: 'example-api', kind: 'Deployment' };
+const points = [
+  { timestamp: 1767225600, value: 0.4 },
+  { timestamp: 1767225900, value: 0.5 },
+];
+
+function withClient(node: ReactNode, setup: (client: QueryClient) => void) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
+  setup(client);
+  return <QueryClientProvider client={client}>{node}</QueryClientProvider>;
+}
+
+describe('UsageSection', () => {
+  const containers: ContainerResources[] = containerResources(tailoring());
+  const ctx = autoscalerContext({} as Tailoring['status']);
+  const key = (aggregation: 'max' | 'avg') => usageQueryOptions(target, 'app', 'cpu', aggregation).queryKey;
+
+  test('an older server: busiest pod only, no toggle, a short note', () => {
+    const node = withClient(<UsageSection target={target} containers={containers} ctx={ctx} />, (c) => c.setQueryData(key('max'), normalizeUsageSeries(points)));
+    expect(text(node)).toContain(LEGACY_USAGE_NOTE);
+    expect(text(node)).toContain('Busiest pod');
+    expect(html(node)).not.toContain('aria-label="Aggregation"');
+  });
+
+  test('a newer server offers the three views', () => {
+    const t = text(
+      withClient(<UsageSection target={target} containers={containers} ctx={ctx} />, (c) => {
+        c.setQueryData(key('max'), normalizeUsageSeries({ aggregation: 'max', points, podCount: points.map((p) => ({ ...p, value: 3 })) }));
+        c.setQueryData(key('avg'), normalizeUsageSeries({ aggregation: 'avg', points }));
+      }),
+    );
+    expect(t).not.toContain(LEGACY_USAGE_NOTE);
+    expect(t).toContain('Busiest pod Average per pod Total');
+  });
+
+  test('no samples is explained, not drawn as zero', () => {
+    const t = text(withClient(<UsageSection target={target} containers={containers} ctx={ctx} />, (c) => c.setQueryData(key('max'), normalizeUsageSeries({ aggregation: 'max', points: [], podCount: [] }))));
+    expect(t).toContain('No CPU samples for container app');
+    expect(t).not.toContain('0m');
+  });
+});
+
+describe('TailoringDetail page', () => {
+  function page(t: Tailoring, setup: (client: QueryClient) => void = () => {}) {
+    return text(
+      withClient(
+        <MemoryRouter initialEntries={['/tailorings/apps/example-api']}>
+          <Routes>
+            <Route path="/tailorings/:namespace/:name" element={<TailoringDetail />} />
+          </Routes>
+        </MemoryRouter>,
+        (c) => {
+          c.setQueryData(['tailoring', 'apps', 'example-api'], t);
+          setup(c);
+        },
+      ),
+    );
+  }
+
+  test('sections in order, without tabs', () => {
+    const t = page(tailoring({ ...HPA_STATUS, explanation: RAW_EXPLANATION } as Partial<Tailoring['status']>));
+    const order = ['Over-provisioned', 'Autoscaling fit', 'Recommendation', 'How it was calculated', 'Usage'].map((s) => t.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(t).toContain('Total CPU at P95');
+    expect(t).toContain(ADVICE_ONLY);
+  });
+
+  test('an older server falls back with short notes', () => {
+    const t = page(tailoring(), (c) => {
+      c.getQueryCache()
+        .build(c, { queryKey: ['tailoring-explanation', 'apps', 'example-api', '2026-01-01T00:00:00Z'] })
+        .setState({ status: 'error', error: new EndpointUnavailableError(), fetchStatus: 'idle', data: undefined });
+    });
+    expect(t).toContain(CALCULATION_UNAVAILABLE_NOTE);
+    expect(t).toContain(AUTOSCALING_UNAVAILABLE_NOTE);
+    expect(t).toContain('replica counts need a newer Sartor server');
+    expect(t).not.toContain('Nobody');
+  });
+
+  test('a Tailoring that was never analysed', () => {
+    const t = page(tailoring({ lastAnalysis: undefined }));
+    expect(t).toContain('No Analysis Available');
+    expect(t).not.toMatch(/\b0m\b|NaN|undefined/);
+  });
+
+  test('a failing explanation endpoint shows the error, not the older-server note', () => {
+    const t = page(tailoring(HPA_STATUS), (c) => {
+      c.getQueryCache()
+        .build(c, { queryKey: ['tailoring-explanation', 'apps', 'example-api', '2026-01-01T00:00:00Z'] })
+        .setState({ status: 'error', error: new Error('HTTP 500'), fetchStatus: 'idle', data: undefined });
+    });
+    expect(t).toContain('Could not load the calculation: HTTP 500');
+    expect(t).not.toContain(CALCULATION_UNAVAILABLE_NOTE);
+  });
+
+  test('an unnamed container', () => {
+    const t = tailoring();
+    t.status.lastAnalysis!.containers![0].name = '';
+    expect(page(t)).not.toMatch(/NaN|undefined/);
+  });
+
+  test('a very long name still renders', () => {
+    const long = tailoring();
+    long.metadata.name = `example-api-${'x'.repeat(200)}`;
+    expect(() => page(long)).not.toThrow();
+  });
+});

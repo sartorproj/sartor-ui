@@ -38,6 +38,8 @@
   --color-hpa: hsl(201 90% 34%);
   --color-keda: hsl(263 70% 50%);
   --color-vpa: hsl(175 84% 28%);
+  /* Usage of the busiest pod, on the Tailoring detail page */
+  --color-busiest: hsl(292 70% 42%);
 
   --color-chart-1: hsl(200 98% 39%);
   --color-chart-2: hsl(161 94% 30%);
@@ -82,6 +84,7 @@
   --color-hpa: hsl(199 95% 74%);
   --color-keda: hsl(252 95% 85%);
   --color-vpa: hsl(171 77% 64%);
+  --color-busiest: hsl(292 91% 73%);
 
   --color-chart-1: hsl(198 93% 60%);
   --color-chart-2: hsl(158 64% 52%);

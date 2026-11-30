@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { EndpointUnavailableError, normalizeWorkloadSavings, type WorkloadSavingsRow } from '@/lib/api';
+import { legacyAnalyticsView } from '@/lib/analytics';
 import { exampleRow, excludedRow, increaseRow, workloadsBody } from '@/lib/testFixtures';
 import { clusterBreakdown, savingsGroups, workloadFacets } from '@/lib/workloadFacets';
 import { EMPTY_FILTERS, parseWorkloadViewState, workloadsApiParams } from '@/lib/workloadQuery';
@@ -249,5 +250,52 @@ describe('Analytics page', () => {
     expect(html).toContain('needs a newer Sartor server');
     expect(html).not.toContain('aria-label="Filters"');
     expect(html).toContain('Right-sizing savings');
+    expect(html).toContain('Biggest gains');
+    expect(html).toContain('Resources &amp; cost');
+  });
+
+  test('is one page: no sub-tabs, the breadcrumb is just Analytics, Resources & cost is a section', () => {
+    const html = renderPage('/analytics?namespaces=example-apps', (c) => {
+      c.setQueryData(pageKey('namespaces=example-apps'), report(rows));
+    });
+    expect(html).not.toContain('role="tablist"');
+    expect(html).not.toContain('role="tab"');
+    expect(html).toMatch(/<h1[^>]*>Analytics<\/h1>/);
+    expect(html).not.toContain('Analytics / Savings');
+    expect(html).toContain('id="resources"');
+    expect(html).toContain('Resources &amp; cost');
+    expect(html).toContain('example-app');
+    expectClean(html);
+  });
+
+  test.each(['gains', 'resources', 'savings', 'unknown'])('an old ?view=%s link still shows the single page', (view) => {
+    const html = renderPage(`/analytics?view=${view}`, (c) => {
+      c.setQueryData(pageKey(''), report(rows));
+    });
+    expect(html).toContain('Savings map');
+    expect(html).toContain('example-app');
+    expect(html).toContain('id="resources"');
+    expect(html).not.toContain('role="tablist"');
+  });
+});
+
+describe('legacyAnalyticsView', () => {
+  test('drops view and keeps the other parameters', () => {
+    expect(legacyAnalyticsView('?view=gains&namespaces=example-apps&sort=cpu.netCores', '')).toEqual({
+      search: '?namespaces=example-apps&sort=cpu.netCores',
+      hash: '',
+    });
+  });
+
+  test('?view=resources jumps to the Resources & cost section', () => {
+    expect(legacyAnalyticsView('?view=resources', '')).toEqual({ search: '', hash: '#resources' });
+    expect(legacyAnalyticsView('?view=Resources&view=gains', '#top')).toEqual({ search: '', hash: '#resources' });
+  });
+
+  test('keeps the hash for other views and does nothing without view', () => {
+    expect(legacyAnalyticsView('?view=savings', '#top')).toEqual({ search: '', hash: '#top' });
+    expect(legacyAnalyticsView('?view=', '')).toEqual({ search: '', hash: '' });
+    expect(legacyAnalyticsView('?namespaces=example-apps', '')).toBeUndefined();
+    expect(legacyAnalyticsView('', '')).toBeUndefined();
   });
 });

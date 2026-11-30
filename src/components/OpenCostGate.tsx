@@ -16,7 +16,7 @@ export function OpenCostGate({ health, children }: { health: QueryView<OpenCostH
       <div className="min-w-0">
         <h3 className="font-semibold text-warn">OpenCost Integration Required</h3>
         <p className="mt-1 text-foreground [overflow-wrap:anywhere]">{problem}</p>
-        <p className="mt-1 text-muted-foreground">The cluster resource and cost panels need OpenCost; the Savings and Biggest gains tabs do not.</p>
+        <p className="mt-1 text-muted-foreground">The resource and cost panels need OpenCost; the savings explorer does not.</p>
       </div>
     </div>
   );
