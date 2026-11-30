@@ -20,30 +20,13 @@ import { COLLAPSED_CONTAINERS, RecommendationCard } from './RecommendationCard';
 import { SummaryCard } from './SummaryCard';
 import { LEGACY_USAGE_NOTE, UsageSection } from './UsageSection';
 import { usageQueryOptions } from './usageQueries';
+import { EMBEDDED_EXPLANATION, EXPLANATION_NOT_RECORDED_RESPONSE, USAGE_SERIES_RESPONSE } from '@/lib/serverContract.fixtures';
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
 /** Text without tags, so assertions do not depend on markup. */
 const text = (node: ReactNode) => html(node).replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
-const RAW_EXPLANATION = {
-  containers: [
-    {
-      name: 'app',
-      cpu: [
-        { key: 'total', label: 'Total CPU at P95', basis: 'total', inputs: [{ name: 'sum of pods', value: 0.78, unit: 'cores' }], output: { value: 0.78, unit: 'cores' } },
-        { key: 'avg', label: 'Average per pod', basis: 'averagePerPod', formula: '780m ÷ 20 pods', output: { value: 0.039, unit: 'cores' } },
-        { key: 'busiest', label: 'Busiest pod P99', basis: 'busiestPod', field: 'limit', output: { value: 0.5, unit: 'cores' } },
-        { key: 'floor', label: 'Round up to the 100m floor', basis: 'rule', output: { value: 100, unit: 'millicores' }, note: 'never below 100m' },
-      ],
-      memory: [{ key: 'mem', label: 'Busiest pod P95 + 20%', basis: 'busiestPod', output: { value: 2048, unit: 'MiB' } }],
-    },
-  ],
-  autoscalingFit: {
-    cpu: { currentController: 'HPA', suggestedController: 'HPA', reason: 'CPU follows traffic.', evidence: ['CPU tracks request rate'] },
-    memory: { currentController: 'none', suggestedController: 'VPA', reason: 'Memory is flat per pod.', evidence: ['memory flat per pod'] },
-  },
-};
-const explanation = normalizeExplanation(RAW_EXPLANATION)!;
+const explanation = normalizeExplanation(EMBEDDED_EXPLANATION);
 
 const tailoring = (status: Partial<Tailoring['status']> = {}, containers = 1): Tailoring =>
   ({
@@ -77,15 +60,27 @@ const HPA_STATUS = {
 describe('CalculationCard', () => {
   const props = { containers: ['app'], hideAveragePerPod: false, reasons: [] };
 
-  test('renders numbered steps with their basis and results', () => {
-    const t = text(<CalculationCard {...props} explanation={explanation} />);
-    expect(t).toContain('Total CPU at P95');
-    expect(t).toContain('sum of pods 780m');
-    expect(t).toContain('780m ÷ 20 pods');
-    expect(t).toMatch(/Busiest pod P99.*500m/);
-    expect(t).toContain('never below 100m');
+  test('renders the request and the limit derivations separately', () => {
+    const node = <CalculationCard {...props} explanation={explanation} />;
+    const t = text(node);
+    expect(t).toMatch(/CPU request 100m .*Median over the analysis window of the cpu usage summed over all pods.*780m ÷ 20 replicas = 39m.*39m ÷ 60% = 65m.*max\(65m, rail 100m\) = 100m/);
+    expect(t).toMatch(/CPU limit 123m .*P99 CPU usage of the busiest pod.*95m \+ 30% = 123m/);
+    expect(t).toContain('Sized so the 60% cpu Utilization target');
     for (const tag of ['Total', 'Average per pod', 'Busiest pod', 'Sartor rule']) expect(t).toContain(tag);
-    expect(html(<CalculationCard {...props} explanation={explanation} />)).toMatch(/<ol[\s\S]*<li[\s\S]*<li[\s\S]*<li[\s\S]*<li/);
+    expect(html(node).match(/<ol/g)).toHaveLength(2);
+    expect(t.indexOf('CPU request')).toBeLessThan(t.indexOf('CPU limit'));
+  });
+
+  test('a value without steps shows the server reason', () => {
+    const sparse = normalizeExplanation({ containers: [{ name: 'app', cpu: { request: {}, limit: { reason: 'No cpu usage was measured.' } } }] });
+    const t = text(<CalculationCard {...props} explanation={sparse} />);
+    expect(t).toMatch(/CPU limit not recommended No cpu usage was measured\./);
+  });
+
+  test('an analysis without a recorded explanation shows the server reason', () => {
+    const t = text(<CalculationCard {...props} explanation={normalizeExplanation(EXPLANATION_NOT_RECORDED_RESPONSE.data)} />);
+    expect(t).toContain('The last analysis did not record an explanation; it is recorded from the next analysis on.');
+    expect(t).not.toContain(CALCULATION_UNAVAILABLE_NOTE);
   });
 
   test('an older server gets a short note and what the analysis reported', () => {
@@ -102,7 +97,7 @@ describe('CalculationCard', () => {
 
   test('a container without steps says so', () => {
     const t = text(<CalculationCard {...props} containers={['other']} explanation={explanation} />);
-    expect(t).toMatch(/The last analysis has no CPU steps for container other\s*\./);
+    expect(t).toMatch(/The last analysis has no calculation for container other\s*\./);
   });
 });
 
@@ -115,8 +110,9 @@ describe('AutoscalingFitSection', () => {
     expect(t).toContain('Today');
     expect(t).toContain('Suggested');
     expect(t).toContain('controlledResources: [memory]');
-    expect(t).toContain('CPU tracks request rate');
-    expect(t).toContain('Memory is flat per pod.');
+    expect(t).toContain('CPU spiky · peak 2.11× baseline');
+    expect(t).toContain('Memory steady · peak 1.13× baseline');
+    expect(t).toContain('Add a VPA for memory only, so the HPA keeps CPU');
     expect(t).toContain(ADVICE_ONLY);
     expect(t).not.toMatch(/\bApply\b/);
     expect(html(<AutoscalingFitSection model={model} conflicts={[]} />)).not.toContain('<button');
@@ -205,12 +201,13 @@ describe('UsageSection', () => {
   test('a newer server offers the three views', () => {
     const t = text(
       withClient(<UsageSection target={target} containers={containers} ctx={ctx} />, (c) => {
-        c.setQueryData(key('max'), normalizeUsageSeries({ aggregation: 'max', points, podCount: points.map((p) => ({ ...p, value: 3 })) }));
-        c.setQueryData(key('avg'), normalizeUsageSeries({ aggregation: 'avg', points }));
+        c.setQueryData(key('max'), normalizeUsageSeries({ ...USAGE_SERIES_RESPONSE.data, aggregation: 'max' }));
+        c.setQueryData(key('avg'), normalizeUsageSeries(USAGE_SERIES_RESPONSE.data));
       }),
     );
     expect(t).not.toContain(LEGACY_USAGE_NOTE);
     expect(t).toContain('Busiest pod Average per pod Total');
+    expect(t).toContain('5-minute rate');
   });
 
   test('no samples is explained, not drawn as zero', () => {
@@ -238,11 +235,13 @@ describe('TailoringDetail page', () => {
   }
 
   test('sections in order, without tabs', () => {
-    const t = page(tailoring({ ...HPA_STATUS, explanation: RAW_EXPLANATION } as Partial<Tailoring['status']>));
+    const withExplanation = tailoring(HPA_STATUS);
+    Object.assign(withExplanation.status.lastAnalysis!, { explanation: EMBEDDED_EXPLANATION });
+    const t = page(withExplanation);
     const order = ['Over-provisioned', 'Autoscaling fit', 'Recommendation', 'How it was calculated', 'Usage'].map((s) => t.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(t).toContain('Total CPU at P95');
+    expect(t).toContain('780m ÷ 20 replicas = 39m');
     expect(t).toContain(ADVICE_ONLY);
   });
 
@@ -278,6 +277,14 @@ describe('TailoringDetail page', () => {
     const t = tailoring();
     t.status.lastAnalysis!.containers![0].name = '';
     expect(page(t)).not.toMatch(/NaN|undefined/);
+  });
+
+  test('an analysis without a recorded explanation shows the server reason in both sections', () => {
+    const t = page(tailoring(HPA_STATUS), (c) =>
+      c.setQueryData(['tailoring-explanation', 'apps', 'example-api', '2026-01-01T00:00:00Z'], normalizeExplanation(EXPLANATION_NOT_RECORDED_RESPONSE.data)),
+    );
+    expect(t.match(/did not record an explanation/g)).toHaveLength(2);
+    expect(t).not.toContain(CALCULATION_UNAVAILABLE_NOTE);
   });
 
   test('a very long name still renders', () => {

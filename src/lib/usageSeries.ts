@@ -216,3 +216,14 @@ export function dayTicks(from: number, to: number): number[] {
   }
   return ticks;
 }
+
+/** A Go duration rate window as text: "5m0s" -> "5-minute rate"; undefined when missing or unreadable. */
+export function rateWindowText(window: string | undefined): string | undefined {
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(window?.trim() ?? '');
+  if (!m || !window?.trim()) return undefined;
+  const seconds = Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+  if (seconds <= 0) return undefined;
+  if (seconds % 3600 === 0) return `${seconds / 3600}-hour rate`;
+  if (seconds % 60 === 0) return `${seconds / 60}-minute rate`;
+  return `${seconds}-second rate`;
+}

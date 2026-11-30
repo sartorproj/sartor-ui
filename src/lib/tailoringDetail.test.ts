@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { normalizeExplanation, type Tailoring } from './api';
-import { GIB } from './resourceUnits';
+import { EMBEDDED_EXPLANATION, EXPLANATION_SPARSE_RESPONSE } from './serverContract.fixtures';
 import {
   analysisLine,
   autoscalerChips,
@@ -8,6 +8,7 @@ import {
   autoscalingFitModel,
   basedOn,
   containerResources,
+  derivationText,
   formatExplanationValue,
   normalizeController,
   recommendationGroups,
@@ -183,27 +184,17 @@ describe('summaryWarnings', () => {
   });
 });
 
-describe('recommendation table', () => {
-  const explanation = normalizeExplanation({
-    containers: [
-      {
-        name: 'app',
-        cpu: [
-          { key: 'avg', label: 'Average per pod at P95', basis: 'averagePerPod', output: { value: 0.039, unit: 'cores' } },
-          { key: 'request', label: 'Request for the HPA target', basis: 'rule', output: { value: 100, unit: 'millicores' } },
-          { key: 'limit', label: 'Busiest pod P99', basis: 'busiestPod', field: 'limit', output: { value: 0.5, unit: 'cores' } },
-        ],
-      },
-    ],
-  });
+const explanation = normalizeExplanation(EMBEDDED_EXPLANATION);
+const sparse = normalizeExplanation(EXPLANATION_SPARSE_RESPONSE.data);
 
-  test('rows carry units, change and basis', () => {
+describe('recommendation table', () => {
+  test('rows carry units, change and a short basis from the server steps', () => {
     const [group] = recommendationGroups({ containers: resources(container('app')), explanation, ctx: hpaCtx() });
-    const cpu = group.rows.find((r) => r.field === 'cpuRequest')!;
-    expect(cpu).toMatchObject({ currentText: '1000m', recommendedText: '100m', changeText: '−900m (−90%)', changeTone: 'good' });
-    expect(cpu.basedOn).toEqual({ basis: 'averagePerPod', text: 'average per pod at P95, then a Sartor rule' });
-    const limit = group.rows.find((r) => r.field === 'cpuLimit')!;
-    expect(limit.basedOn.basis).toBe('busiestPod');
+    const row = (field: string) => group.rows.find((r) => r.field === field)!;
+    expect(row('cpuRequest')).toMatchObject({ currentText: '1000m', recommendedText: '100m', changeText: '−900m (−90%)', changeTone: 'good' });
+    expect(row('cpuRequest').basedOn).toEqual({ basis: 'averagePerPod', text: 'total median ÷ 20 replicas ÷ 60% target, then a Sartor rule' });
+    expect(row('cpuLimit').basedOn).toEqual({ basis: 'busiestPod', text: 'busiest pod P99 + 30%' });
+    expect(row('memoryRequest').basedOn).toEqual({ basis: 'busiestPod', text: 'busiest pod P95 + 20%' });
   });
 
   test('without an HPA the average-per-pod tag is dropped', () => {
@@ -222,6 +213,7 @@ describe('recommendation table', () => {
   test('falls back to the sizing mode, then the fit profile', () => {
     expect(basedOn({ container: 'app', field: 'cpuRequest', sizing: { sizing: 'PerPod', spiky: false }, hideAveragePerPod: true })).toEqual({ basis: 'busiestPod', text: 'busiest pod usage' });
     expect(basedOn({ container: 'app', field: 'memoryRequest', fitProfileName: 'balanced', hideAveragePerPod: true })).toEqual({ text: 'fit profile balanced' });
+    expect(basedOn({ container: 'app', field: 'cpuLimit', explanation: sparse, fitProfileName: 'balanced', hideAveragePerPod: true })).toEqual({ text: 'fit profile balanced' });
   });
 
   test('workload totals need a replica count', () => {
@@ -232,61 +224,102 @@ describe('recommendation table', () => {
 });
 
 describe('calculation steps', () => {
-  test('formats values in the page units', () => {
-    expect(formatExplanationValue({ value: 0.0386, unit: 'cores' }, 'cpu')).toBe('39m');
-    expect(formatExplanationValue({ value: 0.0045, unit: 'cores' }, 'cpu')).toBe('4.5m');
-    expect(formatExplanationValue({ value: 250, unit: 'millicores' }, 'cpu')).toBe('250m');
-    expect(formatExplanationValue({ value: 2 * GIB, unit: 'bytes' }, 'memory')).toBe('2Gi');
-    expect(formatExplanationValue({ value: 1536, unit: 'MiB' }, 'memory')).toBe('1.5Gi');
-    expect(formatExplanationValue({ value: 0.6, unit: 'fraction' }, 'cpu')).toBe('60%');
-    expect(formatExplanationValue({ value: 1, unit: 'pods' }, 'cpu')).toBe('1 pod');
-    expect(formatExplanationValue({ value: '250m' }, 'cpu')).toBe('250m');
-    expect(formatExplanationValue({ value: '512Mi' }, 'memory')).toBe('512Mi');
-    expect(formatExplanationValue(undefined, 'cpu')).toBe('');
+  test.each([
+    [{ value: 780, unit: 'millicores' }, '780m'],
+    [{ value: 4.5, unit: 'millicores' }, '4.5m'],
+    [{ value: 419430400, unit: 'bytes' }, '400Mi'],
+    [{ value: 2147483648, unit: 'bytes' }, '2Gi'],
+    [{ value: 60, unit: 'percent' }, '60%'],
+    [{ value: 33.333, unit: 'percent' }, '33.3%'],
+    [{ value: 20, unit: 'replicas' }, '20 replicas'],
+    [{ value: 1, unit: 'replicas' }, '1 replica'],
+    [{ unit: 'millicores' }, 'not set'],
+    [undefined, ''],
+  ])('formats %p as %p', (value, text) => {
+    expect(formatExplanationValue(value)).toBe(text);
   });
 
-  test('numbers the steps and builds a formula from the inputs', () => {
-    const steps = normalizeExplanation({
-      containers: [
-        {
-          name: 'app',
-          cpu: [
-            { key: 'total', label: 'Total P95', basis: 'total', inputs: [{ name: 'sum', value: 0.78, unit: 'cores' }], output: { value: 0.78, unit: 'cores' } },
-            { key: 'avg', label: 'Average per pod', basis: 'averagePerPod', inputs: { total: { value: 0.78, unit: 'cores' }, pods: { value: 20, unit: 'pods' } }, output: { value: 0.039, unit: 'cores' } },
-          ],
-        },
-      ],
-    })!.containers[0].cpu;
-    const views = stepViews(steps, 'cpu');
+  test('the documented CPU request: numbered, tagged, with formulas and results', () => {
+    const views = stepViews(explanation.containers[0].cpu.request.steps);
     expect(views.map((v) => [v.n, v.basis, v.formula, v.result])).toEqual([
-      [1, 'total', 'sum 780m', '780m'],
-      [2, 'averagePerPod', 'total 780m · pods 20 pods', '39m'],
+      [1, 'total', '', '780m'],
+      [2, 'averagePerPod', '780m ÷ 20 replicas', '39m'],
+      [3, 'averagePerPod', '39m ÷ 60%', '65m'],
+      [4, 'rule', 'max(65m, rail 100m)', '100m'],
     ]);
-    expect(stepViews(steps, 'cpu', { hideAveragePerPod: true })[1].basis).toBeUndefined();
+    expect(stepViews(explanation.containers[0].cpu.request.steps, { hideAveragePerPod: true })[1].basis).toBeUndefined();
+  });
+
+  test('the documented memory request and limit, in Mi', () => {
+    const { request, limit } = explanation.containers[0].memory;
+    expect(stepViews(request.steps).map((v) => [v.formula, v.result])).toEqual([
+      ['', '400Mi'],
+      ['400Mi + 20%', '480Mi'],
+    ]);
+    expect(stepViews(limit.steps).map((v) => v.result)).toEqual(['430Mi', '559Mi']);
+  });
+
+  test('unknown steps list their inputs by name', () => {
+    const [view] = stepViews([
+      {
+        key: 'maxChange',
+        label: 'Limited to a 50% change from the current CPU request',
+        basis: 'rule',
+        inputs: [
+          { name: 'value', value: 100, unit: 'millicores' },
+          { name: 'current', value: 1000, unit: 'millicores' },
+          { name: 'maxChange', value: 50, unit: 'percent' },
+        ],
+        output: { value: 500, unit: 'millicores' },
+      },
+    ]);
+    expect(view.formula).toBe('value 100m · current 1000m · max change 50%');
+  });
+
+  test('derivationText', () => {
+    expect(derivationText(explanation.containers[0].cpu.request.steps)).toBe('total median ÷ 20 replicas ÷ 60% target, then a Sartor rule');
+    expect(derivationText([])).toBe('');
   });
 });
 
 describe('autoscaling fit (form B)', () => {
-  const fit = normalizeExplanation({
-    containers: [],
-    autoscalingFit: {
-      cpu: { currentController: 'HPA', suggestedController: 'HPA', reason: 'CPU follows traffic.', evidence: ['CPU tracks request rate'] },
-      memory: { currentController: 'none', suggestedController: 'VPA', reason: 'Memory is flat per pod.', evidence: [{ text: 'memory flat per pod' }] },
-    },
-  })!.autoscalingFit;
-
-  test('today and suggested per resource, with evidence and why', () => {
-    const model = autoscalingFitModel(hpaCtx(), resources(container('app')), fit);
+  test('the documented fit: keep the HPA on CPU, add a VPA for memory', () => {
+    const model = autoscalingFitModel(hpaCtx(), resources(container('app')), explanation.autoscalingFit);
     expect(model.available).toBe(true);
     expect(model.headline).toBe('Add a VPA for memory only, so the HPA keeps CPU');
     const [cpu, memory] = model.rows;
-    expect(cpu.today.controller).toBe('HPA');
+    expect(cpu.today).toMatchObject({ controller: 'HPA', detail: 'adds pods at 60% avg' });
     expect(cpu.suggested).toMatchObject({ controller: 'HPA', unchanged: true });
     expect(memory.today).toMatchObject({ controller: 'Nobody', detail: 'fixed 4Gi request, set by hand' });
-    expect(memory.suggested).toMatchObject({ controller: 'VPA', extra: 'controlledResources: [memory]' });
-    expect(model.evidence.map((e) => e.text)).toEqual(['CPU tracks request rate', 'memory flat per pod']);
-    expect(model.why).toBe('CPU follows traffic. Memory is flat per pod.');
+    expect(memory.suggested).toMatchObject({ controller: 'VPA', extra: 'controlledResources: [memory]', unchanged: false });
+    expect(model.evidence).toEqual([
+      { resource: 'cpu', text: 'CPU spiky · peak 2.11× baseline' },
+      { resource: 'memory', text: 'Memory steady · peak 1.13× baseline' },
+    ]);
+    expect(model.why).toContain('Keep HPA example-api scaling on cpu Utilization');
+    expect(model.why).toContain('a VPA with controlledResources [memory]');
     expect(model.replicas).toBe('Replicas: HPA 20–40, scaling on cpu 60%');
+  });
+
+  test('Go zero values: no kind means nobody, and nothing changes', () => {
+    const model = autoscalingFitModel(noHpaCtx(), resources(container('app')), sparse.autoscalingFit);
+    expect(model.rows.map((r) => [r.today.controller, r.suggested?.unchanged])).toEqual([
+      ['Nobody', true],
+      ['Nobody', true],
+    ]);
+    expect(model.headline).toBe('Keep the current setup: CPU set by hand, memory set by hand');
+    expect(model.evidence).toEqual([]);
+    expect(model.why).toBeUndefined();
+  });
+
+  test('"same" keeps the current controller', () => {
+    const fit = normalizeExplanation({
+      containers: [],
+      autoscalingFit: { cpu: { currentController: { kind: 'keda', name: 'example-queue', metric: 'External queue_depth' }, suggestedController: 'same', change: false, reason: 'Keep KEDA.' } },
+    }).autoscalingFit;
+    const [cpu] = autoscalingFitModel(hpaCtx(), resources(container('app')), fit).rows;
+    expect(cpu.today).toMatchObject({ controller: 'KEDA', detail: 'scales on External queue_depth' });
+    expect(cpu.suggested).toMatchObject({ controller: 'KEDA', unchanged: true });
   });
 
   test('without a suggestion it still shows who controls what today', () => {
@@ -313,10 +346,11 @@ describe('autoscaling fit (form B)', () => {
   });
 
   test.each([
-    ['HorizontalPodAutoscaler', 'HPA'],
+    ['hpa', 'HPA'],
     ['keda', 'KEDA'],
-    ['hpa+vpa', 'HPA + VPA'],
-    ['nobody', 'None'],
+    ['vpa', 'VPA'],
+    ['none', 'None'],
+    ['HorizontalPodAutoscaler', 'HPA'],
     ['', 'None'],
     [undefined, 'None'],
   ])('normalizeController(%p) is %p', (raw, controller) => {

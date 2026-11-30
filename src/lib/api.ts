@@ -454,6 +454,7 @@ export function prometheusMetricsParams(
   }
   if (aggregation) {
     params.aggregation = aggregation;
+    params.include = 'podCount';
   }
   return params;
 }
@@ -472,38 +473,47 @@ export interface UsagePoint {
 }
 
 /**
- * A response of the metrics endpoint. Servers that predate the aggregation
- * parameter answer with a bare array of max points; for those aggregation is
- * undefined, whatever was requested.
+ * A response of the metrics endpoint. Without `aggregation` the server answers
+ * with a bare array of the busiest pod's points (as servers that predate the
+ * parameter always do); aggregation is then undefined, whatever was requested.
  */
 export interface UsageSeries {
   aggregation?: MetricsAggregation;
+  /** Steps where no pod had samples (value null) are left out. */
   points: UsagePoint[];
-  /** Running pods at each step; empty when the server sent none. */
+  /** Pods with samples at each step; empty when the server sent none. */
   podCount: UsagePoint[];
+  /** "cores" or "MiB". */
+  unit?: string;
+  /** CPU only, a Go duration such as "5m0s". */
+  rateWindow?: string;
+  stepSeconds?: number;
+  /** Why there are no points, when no pod has samples in the window. */
+  reason?: string;
 }
 
-function usagePoints(raw: unknown, field = 'value'): UsagePoint[] {
+function usagePoints(raw: unknown): UsagePoint[] {
   const byTimestamp = new Map<number, number>();
   for (const item of asList(raw)) {
     const p = asRecord(item);
     const timestamp = optionalNumber(p.timestamp);
-    const value = optionalNumber(p[field]);
+    const value = optionalNumber(p.value);
     if (timestamp !== undefined && value !== undefined && value >= 0) byTimestamp.set(timestamp, value);
   }
   return [...byTimestamp.entries()].sort(([a], [b]) => a - b).map(([timestamp, value]) => ({ timestamp, value }));
 }
 
-/** Coerces a metrics response (array or object form) into UsageSeries, dropping malformed points. */
+/** Coerces the `data` of a metrics response (legacy array or UsageSeriesResponse) into UsageSeries, dropping malformed points. */
 export function normalizeUsageSeries(raw: unknown): UsageSeries {
-  if (Array.isArray(raw)) {
-    return { points: usagePoints(raw), podCount: usagePoints(raw, 'pods') };
-  }
+  if (Array.isArray(raw)) return { points: usagePoints(raw), podCount: [] };
   const r = asRecord(raw);
   const aggregation = METRICS_AGGREGATIONS.find((a) => a === (typeof r.aggregation === 'string' ? r.aggregation.trim().toLowerCase() : ''));
-  const points = usagePoints(r.points ?? r.series ?? r.data);
-  const podCount = usagePoints(r.podCount ?? r.pods);
-  return { aggregation, points, podCount: podCount.length > 0 ? podCount : usagePoints(r.points, 'pods') };
+  const series: UsageSeries = { aggregation, points: usagePoints(r.points), podCount: usagePoints(r.podCount) };
+  setIfDefined(series, 'unit', nonEmptyString(r.unit));
+  setIfDefined(series, 'rateWindow', nonEmptyString(r.rateWindow));
+  setIfDefined(series, 'stepSeconds', nonNegative(r.stepSeconds));
+  setIfDefined(series, 'reason', nonEmptyString(r.reason));
+  return series;
 }
 
 /** Where a calculation step's number comes from. */
@@ -511,166 +521,204 @@ export const EXPLANATION_BASES = ['total', 'averagePerPod', 'busiestPod', 'rule'
 export type ExplanationBasis = (typeof EXPLANATION_BASES)[number];
 
 /**
- * A value in an explanation. The unit tells how to read a number: cores, bytes,
- * percent, pods or ratio. Strings are Kubernetes quantities or display text.
+ * A number used or produced by a step. The server sends decimal strings in
+ * millicores, bytes, percent or replicas; value is undefined when it sent an
+ * empty one (a quantity that was not set).
  */
 export interface ExplanationValue {
-  value: number | string;
+  value?: number;
   unit?: string;
 }
 
-export interface ExplanationInput {
+export interface ExplanationInput extends ExplanationValue {
   name: string;
-  value: ExplanationValue;
 }
 
 export interface ExplanationStep {
   key: string;
   label: string;
-  inputs: ExplanationInput[];
-  output?: ExplanationValue;
   /** undefined for a basis this UI does not know. */
   basis?: ExplanationBasis;
-  /** Which recommended value the step feeds: request or limit. */
-  field?: string;
-  /** e.g. "780m ÷ 20 pods"; the inputs are listed when it is missing. */
-  formula?: string;
-  note?: string;
+  inputs: ExplanationInput[];
+  output?: ExplanationValue;
+}
+
+/** How one recommended value was calculated. */
+export interface ValueDerivation {
+  /** The recommended quantity, e.g. "100m"; undefined when none is recommended. */
+  value?: string;
+  steps: ExplanationStep[];
+  /** Why there is no value. */
+  reason?: string;
+}
+
+export interface ResourceExplanation {
+  request: ValueDerivation;
+  limit: ValueDerivation;
+  /** How the autoscalers affected the request (status.scaling); undefined without autoscalers. */
+  reason?: string;
 }
 
 export interface ContainerExplanation {
   name: string;
-  cpu: ExplanationStep[];
-  memory: ExplanationStep[];
+  cpu: ResourceExplanation;
+  memory: ResourceExplanation;
 }
 
-/** HPA, KEDA, VPA or None (nothing adjusts the resource). */
-export type AutoscalerController = string;
+/** hpa, keda, vpa or none. */
+export type ControllerKind = string;
+
+export interface ControllerRef {
+  kind: ControllerKind;
+  name?: string;
+  /** What a horizontal autoscaler scales on, e.g. "cpu Utilization". */
+  metric?: string;
+  targetUtilization?: number;
+  updateMode?: string;
+  controlledResources: string[];
+  /** The containers a VPA controls the resource of, when not all of them. */
+  containers: string[];
+}
+
+export interface FitEvidence {
+  /** The highest P99/P50 ratio over the containers. */
+  peakToBaseline?: number;
+  container?: string;
+  spikeThreshold?: number;
+  /** undefined when unknown. */
+  steady?: boolean;
+}
 
 export interface ResourceFit {
-  currentController: AutoscalerController;
-  suggestedController: AutoscalerController;
+  currentController: ControllerRef;
+  /** The current controller again when the server answers "same". */
+  suggestedController: ControllerRef;
+  change: boolean;
   reason?: string;
-  evidence: string[];
+  evidence: FitEvidence;
 }
 
 export interface AutoscalingFit {
+  /** The rule that suggests a change, or noChange. */
+  rule?: string;
   cpu?: ResourceFit;
   memory?: ResourceFit;
 }
 
 export interface RecommendationExplanation {
   containers: ContainerExplanation[];
-  /** undefined when the server sent none. */
+  strategy?: string;
+  /** undefined when the server sent none (no container was analysed). */
   autoscalingFit?: AutoscalingFit;
+  /** Why there is nothing to explain, from the explanation endpoint. */
+  reason?: string;
 }
+
+const isObject = (raw: unknown): raw is Record<string, unknown> => !!raw && typeof raw === 'object' && !Array.isArray(raw);
 
 function explanationValue(raw: unknown): ExplanationValue | undefined {
-  if (typeof raw === 'number') return Number.isFinite(raw) ? { value: raw } : undefined;
-  if (typeof raw === 'string') return raw.trim() ? { value: raw.trim() } : undefined;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  const r = asRecord(raw);
-  const inner = explanationValue(r.value ?? r.quantity);
-  if (!inner) return undefined;
-  const unit = nonEmptyString(r.unit);
-  return unit ? { ...inner, unit } : inner;
-}
-
-function explanationInputs(raw: unknown): ExplanationInput[] {
-  const entries: Array<[unknown, unknown]> = Array.isArray(raw)
-    ? raw.map((item) => {
-        const r = asRecord(item);
-        return [r.name ?? r.label ?? r.key, r.unit !== undefined ? { value: r.value, unit: r.unit } : r.value];
-      })
-    : Object.entries(asRecord(raw));
-  const inputs: ExplanationInput[] = [];
-  for (const [name, value] of entries) {
-    const n = nonEmptyString(name);
-    const v = explanationValue(value);
-    if (n && v) inputs.push({ name: n, value: v });
-  }
-  return inputs;
+  if (!isObject(raw)) return undefined;
+  const out: ExplanationValue = {};
+  setIfDefined(out, 'value', optionalNumber(raw.value));
+  setIfDefined(out, 'unit', nonEmptyString(raw.unit));
+  return out;
 }
 
 function explanationSteps(raw: unknown): ExplanationStep[] {
-  const list = Array.isArray(raw) ? raw : asList(asRecord(raw).steps);
-  return list
-    .filter((s) => s && typeof s === 'object' && !Array.isArray(s))
-    .map((s, i) => {
-      const r = asRecord(s);
-      const label = nonEmptyString(r.label) ?? nonEmptyString(r.key) ?? `Step ${i + 1}`;
+  return asList(raw)
+    .filter(isObject)
+    .map((r, i) => {
       const step: ExplanationStep = {
         key: nonEmptyString(r.key) ?? `step-${i}`,
-        label,
-        inputs: explanationInputs(r.inputs),
-        output: explanationValue(r.output),
-        basis: EXPLANATION_BASES.find((b) => b.toLowerCase() === String(r.basis ?? '').trim().toLowerCase()),
+        label: nonEmptyString(r.label) ?? nonEmptyString(r.key) ?? `Step ${i + 1}`,
+        inputs: asList(r.inputs)
+          .filter(isObject)
+          .map((input, j) => ({ ...explanationValue(input), name: nonEmptyString(input.name) ?? `input ${j + 1}` })),
       };
-      setIfDefined(step, 'field', nonEmptyString(r.field));
-      setIfDefined(step, 'formula', nonEmptyString(r.formula) ?? nonEmptyString(r.expression));
-      setIfDefined(step, 'note', nonEmptyString(r.note) ?? nonEmptyString(r.description));
+      setIfDefined(step, 'basis', EXPLANATION_BASES.find((b) => b === r.basis));
+      setIfDefined(step, 'output', explanationValue(r.output));
       return step;
     });
 }
 
-function resourceFit(raw: unknown): ResourceFit | undefined {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+function valueDerivation(raw: unknown): ValueDerivation {
   const r = asRecord(raw);
-  const current = nonEmptyString(r.currentController);
-  const suggested = nonEmptyString(r.suggestedController);
-  if (!current && !suggested) return undefined;
-  const evidence = asList(r.evidence)
-    .map((e) => nonEmptyString(e) ?? nonEmptyString(asRecord(e).text) ?? nonEmptyString(asRecord(e).label))
-    .filter((e): e is string => e !== undefined);
-  return {
-    currentController: current ?? 'None',
-    suggestedController: suggested ?? current ?? 'None',
-    reason: nonEmptyString(r.reason),
+  const out: ValueDerivation = { steps: explanationSteps(r.steps) };
+  setIfDefined(out, 'value', quantityString(r.value));
+  setIfDefined(out, 'reason', nonEmptyString(r.reason));
+  return out;
+}
+
+function resourceExplanation(raw: unknown): ResourceExplanation {
+  const r = asRecord(raw);
+  const out: ResourceExplanation = { request: valueDerivation(r.request), limit: valueDerivation(r.limit) };
+  setIfDefined(out, 'reason', nonEmptyString(r.reason));
+  return out;
+}
+
+function controllerRef(raw: unknown): ControllerRef {
+  const r = asRecord(raw);
+  const ref: ControllerRef = {
+    kind: nonEmptyString(r.kind)?.toLowerCase() ?? 'none',
+    controlledResources: asList(r.controlledResources).map(nonEmptyString).filter((x): x is string => !!x),
+    containers: asList(r.containers).map(nonEmptyString).filter((x): x is string => !!x),
+  };
+  setIfDefined(ref, 'name', nonEmptyString(r.name));
+  setIfDefined(ref, 'metric', nonEmptyString(r.metric));
+  setIfDefined(ref, 'targetUtilization', optionalNumber(r.targetUtilization));
+  setIfDefined(ref, 'updateMode', nonEmptyString(r.updateMode));
+  return ref;
+}
+
+const sameController = (a: ControllerRef, b: ControllerRef) => a.kind === b.kind && (a.name ?? '') === (b.name ?? '');
+
+function resourceFit(raw: unknown): ResourceFit | undefined {
+  if (!isObject(raw) || !isObject(raw.currentController)) return undefined;
+  const current = controllerRef(raw.currentController);
+  const same = typeof raw.suggestedController === 'string' && raw.suggestedController.trim().toLowerCase() === 'same';
+  const suggested = same || !isObject(raw.suggestedController) ? current : controllerRef(raw.suggestedController);
+  const e = asRecord(raw.evidence);
+  const evidence: FitEvidence = {};
+  setIfDefined(evidence, 'peakToBaseline', optionalNumber(e.peakToBaseline));
+  setIfDefined(evidence, 'container', nonEmptyString(e.container));
+  setIfDefined(evidence, 'spikeThreshold', optionalNumber(e.spikeThreshold));
+  setIfDefined(evidence, 'steady', typeof e.steady === 'boolean' ? e.steady : undefined);
+  const fit: ResourceFit = {
+    currentController: current,
+    suggestedController: suggested,
+    change: same ? false : typeof raw.change === 'boolean' ? raw.change : !sameController(current, suggested),
     evidence,
   };
+  setIfDefined(fit, 'reason', nonEmptyString(raw.reason));
+  return fit;
 }
 
 /**
- * Coerces an explanation response into RecommendationExplanation. Steps may be
- * given per container as cpu/memory arrays (or { steps }), or as a resources
- * list of { resource, steps }.
+ * Coerces status.lastAnalysis.explanation, or the data of the explanation
+ * endpoint, into RecommendationExplanation.
  */
 export function normalizeExplanation(raw: unknown): RecommendationExplanation {
   const r = asRecord(raw);
   const containers = asList(r.containers)
-    .filter((c) => c && typeof c === 'object' && !Array.isArray(c))
-    .map((c) => {
-      const container = asRecord(c);
-      const byResource: Record<'cpu' | 'memory', ExplanationStep[]> = { cpu: [], memory: [] };
-      const resources = container.resources;
-      if (Array.isArray(resources)) {
-        for (const item of resources) {
-          const res = asRecord(item);
-          const name = String(res.resource ?? '').trim().toLowerCase();
-          if (name === 'cpu' || name === 'memory') byResource[name].push(...explanationSteps(res.steps));
-        }
-      } else {
-        const source = resources && typeof resources === 'object' ? asRecord(resources) : container;
-        byResource.cpu = explanationSteps(source.cpu);
-        byResource.memory = explanationSteps(source.memory);
-      }
-      return { name: nonEmptyString(container.name) ?? '', ...byResource };
-    });
+    .filter(isObject)
+    .map((c) => ({ name: nonEmptyString(c.name) ?? '', cpu: resourceExplanation(c.cpu), memory: resourceExplanation(c.memory) }));
   const explanation: RecommendationExplanation = { containers };
-  const fitRaw = asRecord(r.autoscalingFit);
-  const fit: AutoscalingFit = {};
-  setIfDefined(fit, 'cpu', resourceFit(fitRaw.cpu));
-  setIfDefined(fit, 'memory', resourceFit(fitRaw.memory));
-  if (fit.cpu || fit.memory) explanation.autoscalingFit = fit;
+  setIfDefined(explanation, 'strategy', nonEmptyString(r.strategy));
+  setIfDefined(explanation, 'reason', nonEmptyString(r.reason));
+  if (isObject(r.autoscalingFit)) {
+    const fit: AutoscalingFit = {};
+    setIfDefined(fit, 'rule', nonEmptyString(r.autoscalingFit.rule));
+    setIfDefined(fit, 'cpu', resourceFit(r.autoscalingFit.cpu));
+    setIfDefined(fit, 'memory', resourceFit(r.autoscalingFit.memory));
+    if (fit.cpu || fit.memory) explanation.autoscalingFit = fit;
+  }
   return explanation;
 }
 
-/** The explanation embedded in a Tailoring response (top level or status), if the server sends it there. */
+/** status.lastAnalysis.explanation of a Tailoring; undefined for analyses (or servers) that predate it. */
 export function embeddedExplanation(tailoring: unknown): RecommendationExplanation | undefined {
-  const r = asRecord(tailoring);
-  const raw = r.explanation ?? asRecord(r.status).explanation;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  return normalizeExplanation(raw);
+  const raw = asRecord(asRecord(asRecord(tailoring).status).lastAnalysis).explanation;
+  return isObject(raw) ? normalizeExplanation(raw) : undefined;
 }
 
 export const DEFAULT_FORECAST_HORIZON = '24h';
@@ -1441,8 +1489,13 @@ export const apiClient = {
    */
   getTailoringExplanation: async (namespace: string, name: string): Promise<RecommendationExplanation> => {
     const path = `/api/v1/tailorings/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/explanation`;
-    const data = await getEndpointData<unknown>(path, 'Explanation', {});
-    return normalizeExplanation(data);
+    try {
+      return normalizeExplanation(await getEndpointData<unknown>(path, 'Explanation', {}));
+    } catch (err) {
+      // Older servers route the path to the Tailoring handler, which rejects the extra segment.
+      if (err instanceof BadRequestError && /invalid path/i.test(err.message)) throw new EndpointUnavailableError();
+      throw err;
+    }
   },
 
   // Unlike the metrics calls, failures are thrown with the server's message

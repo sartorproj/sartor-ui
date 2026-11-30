@@ -34,6 +34,7 @@ import {
   supportsAggregation,
   usageChartRows,
   type UsageView,
+  rateWindowText,
 } from '@/lib/usageSeries';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
@@ -284,9 +285,8 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
       : undefined;
   const spiky = scalingView?.spiky ?? (isFiniteNumber(peakToBaseline) && peakToBaseline >= 2);
 
-  const description = supported
-    ? `${RESOURCE_LABELS[resource]} ${resource === 'memory' ? 'working set' : 'usage'}, ${windowText(window)}, 5-minute rate.`
-    : `${RESOURCE_LABELS[resource]} ${resource === 'memory' ? 'working set' : 'usage'}, ${windowText(window)}.`;
+  const rate = supported ? rateWindowText(maxQ.data?.rateWindow) : undefined;
+  const description = `${RESOURCE_LABELS[resource]} ${resource === 'memory' ? 'working set' : 'usage'}, ${windowText(window)}${rate ? `, ${rate}` : ''}.`;
 
   const forecastInfo = describeForecast(forecastQ.data);
   const h = ctx.horizontal[0];

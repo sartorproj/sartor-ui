@@ -1,7 +1,17 @@
-import type { ExplanationBasis, ExplanationStep, ExplanationValue, FitProfile, RecommendationExplanation, ResourceFit, Tailoring } from './api';
+import type {
+  ContainerExplanation,
+  ControllerRef,
+  ExplanationBasis,
+  ExplanationStep,
+  ExplanationValue,
+  FitProfile,
+  RecommendationExplanation,
+  ResourceFit,
+  Tailoring,
+  ValueDerivation,
+} from './api';
 import { asRecord } from './api';
 import { isFiniteNumber, type Tone } from './format';
-import { parseQuantity } from './quantity';
 import {
   formatCpu,
   formatMemoryBytes,
@@ -12,7 +22,6 @@ import {
   formatTotal,
   memoryUnitFor,
   parseResource,
-  GIB,
   MIB,
   type MemoryUnit,
   type Resource,
@@ -242,51 +251,30 @@ export const BASIS_KEY_TEXT: Record<ExplanationBasis, string> = {
 };
 
 const trimNumber = (n: number, digits = 3) => String(Number(n.toFixed(digits)));
-const CPU_SUFFIX = /^[+-]?(\d+(\.\d*)?|\.\d+)(n|u|m)$/;
-const MEMORY_SUFFIX = /^[+-]?(\d+(\.\d*)?|\.\d+)(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)$/;
 
 /** An explanation value in the page's units: m for CPU, Mi/Gi for memory. */
-export function formatExplanationValue(v: ExplanationValue | undefined, resource: Resource): string {
+export function formatExplanationValue(v: ExplanationValue | undefined): string {
   if (!v) return '';
-  const unit = v.unit?.trim().toLowerCase();
-  const n = typeof v.value === 'number' ? v.value : Number(v.value);
-  const numeric = typeof v.value === 'number' || (v.value.trim() !== '' && Number.isFinite(n));
-  if (unit && numeric) {
-    switch (unit) {
-      case 'cores':
-      case 'core':
-        return formatCpu(n);
-      case 'millicores':
-      case 'm':
-        return formatCpu(n / 1000);
-      case 'bytes':
-      case 'byte':
-        return formatMemoryBytes(n);
-      case 'mib':
-        return formatMemoryBytes(n * MIB);
-      case 'gib':
-        return formatMemoryBytes(n * GIB);
-      case 'percent':
-      case '%':
-        return `${trimNumber(n, 1)}%`;
-      case 'fraction':
-        return `${trimNumber(n * 100, 1)}%`;
-      case 'pods':
-      case 'replicas':
-        return `${trimNumber(n, 1)} ${n === 1 ? unit.replace(/s$/, '') : unit}`;
-      case 'ratio':
-      case 'x':
-      case '×':
-        return formatRatio(n);
-      default:
-        return `${trimNumber(n)} ${v.unit}`;
-    }
+  if (v.value === undefined) return 'not set';
+  const n = v.value;
+  switch (v.unit?.toLowerCase()) {
+    case 'millicores':
+      return formatCpu(n / 1000);
+    case 'cores':
+      return formatCpu(n);
+    case 'bytes':
+      return formatMemoryBytes(n);
+    case 'mib':
+      return formatMemoryBytes(n * MIB);
+    case 'percent':
+      return `${trimNumber(n, 1)}%`;
+    case 'replicas':
+      return `${trimNumber(n, 1)} ${n === 1 ? 'replica' : 'replicas'}`;
+    case undefined:
+      return trimNumber(n);
+    default:
+      return `${trimNumber(n)} ${v.unit}`;
   }
-  if (typeof v.value === 'number') return trimNumber(v.value);
-  const text = v.value.trim();
-  if (resource === 'cpu' && CPU_SUFFIX.test(text)) return formatCpu(parseQuantity(text));
-  if (resource === 'memory' && MEMORY_SUFFIX.test(text)) return formatMemoryBytes(parseQuantity(text));
-  return unit ? `${text} ${v.unit}` : text;
 }
 
 export interface StepView {
@@ -297,7 +285,26 @@ export interface StepView {
   basis?: ExplanationBasis;
   formula: string;
   result: string;
-  note?: string;
+}
+
+// Rule steps record the value before the rule and the bound it applied.
+const RAISE_STEPS = new Set(['minCPU', 'minMemory', 'minimumValue', 'oomFloor', 'limitCoversRequest']);
+const CAP_STEPS = new Set(['maxCPU', 'maxMemory', 'maxValue', 'resourceQuota']);
+const DIVIDE_STEPS = new Set(['divideByReplicas', 'divideByTargetUtilization']);
+const BUFFER_STEPS = new Set(['requestsBuffer', 'limitsBuffer', 'baselineBuffer']);
+
+/** "typicalReplicas" -> "typical replicas". */
+const inputName = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+
+function stepFormula(s: ExplanationStep): string {
+  const v = s.inputs.map((input) => formatExplanationValue(input));
+  if (s.inputs.length === 2) {
+    if (DIVIDE_STEPS.has(s.key)) return `${v[0]} ÷ ${v[1]}`;
+    if (BUFFER_STEPS.has(s.key) && s.inputs[1].unit === 'percent') return `${v[0]} + ${v[1]}`;
+    if (RAISE_STEPS.has(s.key)) return `max(${v[0]}, ${inputName(s.inputs[1].name)} ${v[1]})`;
+    if (CAP_STEPS.has(s.key)) return `min(${v[0]}, ${inputName(s.inputs[1].name)} ${v[1]})`;
+  }
+  return s.inputs.map((input, i) => `${inputName(input.name)} ${v[i]}`).join(' · ');
 }
 
 /**
@@ -305,19 +312,15 @@ export interface StepView {
  * autoscaler the average-per-pod tag is dropped: nothing scales on the
  * average then, so it would suggest an HPA that is not there.
  */
-export function stepViews(steps: ExplanationStep[], resource: Resource, { hideAveragePerPod = false } = {}): StepView[] {
-  return steps.map((s, i) => {
-    const formula = s.formula ?? s.inputs.map((input) => `${input.name} ${formatExplanationValue(input.value, resource)}`).join(' · ');
-    return {
-      n: i + 1,
-      key: `${s.key}-${i}`,
-      label: s.label,
-      basis: s.basis === 'averagePerPod' && hideAveragePerPod ? undefined : s.basis,
-      formula,
-      result: formatExplanationValue(s.output, resource),
-      note: s.note,
-    };
-  });
+export function stepViews(steps: ExplanationStep[], { hideAveragePerPod = false } = {}): StepView[] {
+  return steps.map((s, i) => ({
+    n: i + 1,
+    key: `${s.key}-${i}`,
+    label: s.label,
+    basis: s.basis === 'averagePerPod' && hideAveragePerPod ? undefined : s.basis,
+    formula: stepFormula(s),
+    result: formatExplanationValue(s.output),
+  }));
 }
 
 /** Bases that appear in the steps, in key order, for the legend. */
@@ -326,15 +329,14 @@ export function basesIn(views: StepView[]): ExplanationBasis[] {
   return (Object.keys(BASIS_LABELS) as ExplanationBasis[]).filter((b) => seen.has(b));
 }
 
-export function explanationFor(explanation: RecommendationExplanation | undefined, container: string) {
+export function explanationFor(explanation: RecommendationExplanation | undefined, container: string): ContainerExplanation | undefined {
   return explanation?.containers.find((c) => c.name === container);
 }
 
-const isLimitStep = (s: ExplanationStep) => (s.field ? s.field.toLowerCase() === 'limit' : /limit/i.test(`${s.key} ${s.label}`));
-
-/** The steps behind one recommended value. */
-export function stepsForField(steps: ExplanationStep[], kind: 'request' | 'limit'): ExplanationStep[] {
-  return steps.filter((s) => (kind === 'limit' ? isLimitStep(s) : !isLimitStep(s)));
+/** The derivation behind one recommended value. */
+export function derivationFor(explanation: RecommendationExplanation | undefined, container: string, field: ResourceField): ValueDerivation | undefined {
+  const { resource, kind } = FIELDS[field];
+  return explanationFor(explanation, container)?.[resource][kind];
 }
 
 /* ------------------------------------------------------------------ */
@@ -370,6 +372,43 @@ const SIZING_BASIS: Record<string, BasisText> = {
   VPABaseline: { text: 'usage baseline, for the VPA' },
 };
 
+// The step that a usage-based value starts from, by step key.
+const SOURCE_TEXT: Record<string, string> = {
+  p95: 'busiest pod P95',
+  p99: 'busiest pod P99',
+  totalMedian: 'total median',
+  busiestPodMedian: 'busiest pod median',
+  baselineP50: 'busiest pod median',
+  forecastUpperBound: 'forecast upper bound',
+  dspPrediction: 'DSP prediction',
+  dspPredictionMax: 'DSP prediction',
+};
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** A short summary of a derivation: "total median ÷ 20 replicas ÷ 60% target, then a Sartor rule". */
+export function derivationText(steps: ExplanationStep[]): string {
+  let parts: string[] = [];
+  let rule = false;
+  for (const s of steps) {
+    if (s.basis === 'rule') {
+      rule = true;
+      continue;
+    }
+    const last = formatExplanationValue(s.inputs[s.inputs.length - 1]);
+    if (Object.hasOwn(SOURCE_TEXT, s.key)) {
+      parts = [SOURCE_TEXT[s.key]];
+      rule = false;
+    } else if (s.key === 'divideByReplicas' && last) parts.push(`÷ ${last}`);
+    else if (s.key === 'divideByTargetUtilization' && last) parts.push(`÷ ${last} target`);
+    else if (BUFFER_STEPS.has(s.key) && last) parts.push(`+ ${last}`);
+    else parts = [lowerFirst(s.label)];
+  }
+  const text = parts.join(' ');
+  if (!text) return rule ? 'a Sartor rule' : '';
+  return rule ? `${text}, then a Sartor rule` : text;
+}
+
 export function basedOn({
   container,
   field,
@@ -387,15 +426,11 @@ export function basedOn({
   fitProfileName?: string;
   hideAveragePerPod: boolean;
 }): BasisText {
-  const { resource, kind } = FIELDS[field];
-  const steps = stepsForField(explanationFor(explanation, container)?.[resource] ?? [], kind);
+  const { kind } = FIELDS[field];
+  const steps = derivationFor(explanation, container, field)?.steps ?? [];
   const main = [...steps].reverse().find((s) => s.basis !== 'rule') ?? steps[steps.length - 1];
   const hide = (b: BasisText): BasisText => (b.basis === 'averagePerPod' && hideAveragePerPod ? { text: b.text } : b);
-  if (main) {
-    const ruleAfter = steps.indexOf(main) < steps.length - 1 && steps[steps.length - 1].basis === 'rule';
-    const text = main.label.charAt(0).toLowerCase() + main.label.slice(1);
-    return hide({ basis: main.basis, text: ruleAfter ? `${text}, then a Sartor rule` : text });
-  }
+  if (main) return hide({ basis: main.basis, text: derivationText(steps) });
   if (kind === 'request' && sizing?.sizing && Object.hasOwn(SIZING_BASIS, sizing.sizing)) return hide(SIZING_BASIS[sizing.sizing]);
   const strategy = fitProfile?.spec?.strategy?.trim();
   if (strategy) return { text: `${strategy} strategy of fit profile ${fitProfile?.metadata?.name ?? fitProfileName ?? ''}`.trim() };
@@ -809,7 +844,7 @@ export interface FitModel {
   reported: boolean;
 }
 
-/** HPA, KEDA, VPA, "HPA + VPA" or None, in the server's or our spelling. */
+/** HPA, KEDA, VPA, "HPA + VPA" or None, from a status.autoscalers kind or our own spelling. */
 export function normalizeController(raw: string | undefined): string {
   const text = (raw ?? '').trim();
   if (!text || /^(none|nobody|manual|fixed|-)$/i.test(text)) return 'None';
@@ -821,6 +856,9 @@ export function normalizeController(raw: string | undefined): string {
     })
     .join(' + ');
 }
+
+/** The controller of an autoscalingFit entry: kind hpa, keda, vpa or none. */
+export const controllerOf = (ref: ControllerRef) => normalizeController(ref.kind);
 
 function controllerTone(controller: string): ControllerTone {
   if (controller.includes('+')) return 'warn';
@@ -901,13 +939,36 @@ function replicasNote(ctx: AutoscalerContext): string {
   return `Replicas: ${h.kind}${range ? ` ${range}` : ''}${on ? `, scaling on ${on}` : ''}`;
 }
 
+/** What a server ControllerRef adds to the derived detail: its target, metric or VPA mode. */
+function refDetail(ref: ControllerRef | undefined, controller: string): string | undefined {
+  if (!ref) return undefined;
+  if (controller === 'HPA' || controller === 'KEDA') {
+    if (isFiniteNumber(ref.targetUtilization)) return `adds pods at ${ref.targetUtilization}% avg`;
+    if (ref.metric) return `scales on ${ref.metric}`;
+  }
+  if (controller === 'VPA' && ref.updateMode) return `sets requests · updateMode ${ref.updateMode}`;
+  return undefined;
+}
+
+function evidenceText(resource: Resource, fit: ResourceFit, multi: boolean): string | undefined {
+  const e = fit.evidence;
+  const state = e.steady === true ? 'steady' : e.steady === false ? 'spiky' : undefined;
+  const ratio = isFiniteNumber(e.peakToBaseline) ? `peak ${trimNumber(e.peakToBaseline, 2)}× baseline` : undefined;
+  if (!state && !ratio) return undefined;
+  const head = [RESOURCE_LABELS[resource], state].filter(Boolean).join(' ');
+  return [head, ratio, multi && e.container ? `container ${e.container}` : undefined].filter(Boolean).join(' · ');
+}
+
 export function autoscalingFitModel(ctx: AutoscalerContext, containers: ContainerResources[], fit: RecommendationExplanation['autoscalingFit']): FitModel {
-  const plan: Array<{ resource: Resource; current: string; suggested?: string; fit?: ResourceFit }> = RESOURCES.map((resource) => {
+  const plan = RESOURCES.map((resource) => {
     const f = fit?.[resource];
-    const current = f ? normalizeController(f.currentController) : derivedController(ctx, resource);
-    return { resource, current, suggested: f ? normalizeController(f.suggestedController) : undefined, fit: f };
+    return {
+      resource,
+      current: f ? controllerOf(f.currentController) : derivedController(ctx, resource),
+      suggested: f ? controllerOf(f.suggestedController) : undefined,
+      fit: f,
+    };
   });
-  const vpaResources = plan.filter((p) => p.suggested === 'VPA').map((p) => p.resource);
   const reported = ctx.reported || !!fit?.cpu || !!fit?.memory;
   const rows: FitRow[] = plan.map((p) => {
     const unknown = !reported && p.current === 'None';
@@ -916,26 +977,35 @@ export function autoscalingFitModel(ctx: AutoscalerContext, containers: Containe
       : {
           controller: controllerLabel(p.current),
           tone: controllerTone(p.current),
-          detail: todayDetail(ctx, p.resource, p.current, containers),
+          detail: refDetail(p.fit?.currentController, p.current) ?? todayDetail(ctx, p.resource, p.current, containers),
         };
-    if (!p.suggested) return { resource: p.resource, today };
-    const unchanged = p.suggested === p.current;
+    if (!p.suggested || !p.fit) return { resource: p.resource, today };
+    const unchanged = !p.fit.change;
     const suggested: FitCell = {
       controller: controllerLabel(p.suggested),
       tone: controllerTone(p.suggested),
       detail: suggestedDetail(ctx, p.resource, p.suggested, containers, unchanged),
       unchanged,
     };
-    if (p.suggested === 'VPA' && !unchanged) suggested.extra = `controlledResources: [${vpaResources.join(', ')}]`;
+    const ref = p.fit.suggestedController;
+    if (p.suggested === 'VPA' && !unchanged && ref.controlledResources.length > 0) {
+      suggested.extra = `controlledResources: [${ref.controlledResources.join(', ')}]${ref.containers.length > 0 ? ` · ${ref.containers.join(', ')}` : ''}`;
+    }
     return { resource: p.resource, today, suggested };
   });
   const available = plan.some((p) => p.suggested !== undefined);
-  const evidence = plan.flatMap((p) => (p.fit?.evidence ?? []).map((text) => ({ resource: p.resource, text })));
-  const reasons = plan.map((p) => p.fit?.reason).filter((r): r is string => !!r);
+  const multi = containers.length > 1;
+  const evidence = plan.flatMap((p) => {
+    const text = p.fit ? evidenceText(p.resource, p.fit, multi) : undefined;
+    return text ? [{ resource: p.resource, text }] : [];
+  });
+  const reasons = [...new Set(plan.map((p) => p.fit?.reason).filter((r): r is string => !!r))];
   return {
     rows,
     available,
-    headline: available ? headlineFor(plan.map((p) => ({ resource: p.resource, current: p.current, suggested: p.suggested ?? p.current }))) : undefined,
+    headline: available
+      ? headlineFor(plan.map((p) => ({ resource: p.resource, current: p.current, suggested: p.fit && !p.fit.change ? p.current : (p.suggested ?? p.current) })))
+      : undefined,
     evidence,
     why: reasons.length > 0 ? reasons.join(' ') : undefined,
     replicas: reported ? replicasNote(ctx) : 'Replicas: not reported by this server',
