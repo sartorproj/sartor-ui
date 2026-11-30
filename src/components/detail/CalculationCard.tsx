@@ -11,7 +11,8 @@ import {
   type StepView,
 } from '@/lib/tailoringDetail';
 import { Button } from '../ui/button';
-import { BasisTag, CompactSelect, InlineNote, Section, Segmented } from './primitives';
+import { SelectField } from '@/components/ui/select-field';
+import { BasisTag, InlineNote, Section, Segmented } from './primitives';
 
 export const CALCULATION_UNAVAILABLE_NOTE = `How the recommendation was calculated: ${NEWER_SERVER_NOTE.charAt(0).toLowerCase()}${NEWER_SERVER_NOTE.slice(1)}`;
 
@@ -100,7 +101,7 @@ export function CalculationCard({ containers, explanation, loading, unavailable,
       actions={
         ready && (
           <>
-            {containers.length > 1 && <CompactSelect label="Container" value={container ?? ''} options={containers} onChange={setPicked} />}
+            {containers.length > 1 && <SelectField label="Container" mono value={container ?? ''} options={containers} onChange={setPicked} />}
             <Segmented label="Resource" options={RESOURCE_OPTIONS} value={resource} onChange={setResource} />
           </>
         )

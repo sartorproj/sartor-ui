@@ -65,7 +65,7 @@ export function Segmented<T extends string>({
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'whitespace-nowrap px-3 py-1 transition-colors',
+            'whitespace-nowrap px-3 py-1 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring',
             i > 0 && 'border-l border-border',
             o.value === value ? 'bg-accent text-foreground' : 'text-subtle hover:text-foreground',
           )}
@@ -74,39 +74,6 @@ export function Segmented<T extends string>({
         </button>
       ))}
     </div>
-  );
-}
-
-/** A compact native select, for lists that may be long (containers). */
-export function CompactSelect({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: ReadonlyArray<string | SegmentedOption<string>>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="flex min-w-0 items-center gap-1.5 text-[12px] text-subtle">
-      <span className="shrink-0">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-7 min-w-0 max-w-[14rem] truncate rounded-md border border-border bg-muted px-1.5 font-mono text-[12px] text-foreground"
-      >
-        {options.map((o) => {
-          const { value: v, label: text } = typeof o === 'string' ? { value: o, label: o || '(unnamed)' } : o;
-          return (
-            <option key={v} value={v}>
-              {text}
-            </option>
-          );
-        })}
-      </select>
-    </label>
   );
 }
 

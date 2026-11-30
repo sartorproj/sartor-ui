@@ -38,7 +38,8 @@ import {
 } from '@/lib/usageSeries';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
-import { CompactSelect, InlineNote, Section, Segmented } from './primitives';
+import { SelectField } from '@/components/ui/select-field';
+import { InlineNote, Section, Segmented } from './primitives';
 import { DEFAULT_USAGE_WINDOW, USAGE_WINDOWS, errorMessage, usageQueryOptions } from './usageQueries';
 
 const CHART_HEIGHT = 300;
@@ -550,10 +551,10 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
       description={description}
       actions={
         <>
-          {names.length > 1 && <CompactSelect label="Container" value={container} options={names} onChange={setPicked} />}
+          {names.length > 1 && <SelectField label="Container" mono value={container} options={names} onChange={setPicked} />}
           <Segmented label="Resource" options={RESOURCE_OPTIONS} value={resource} onChange={setResource} />
           {supported && <Segmented label="Aggregation" options={VIEW_OPTIONS} value={view} onChange={setView} />}
-          <CompactSelect label="Window" value={window} options={USAGE_WINDOWS} onChange={setWindow} />
+          <SelectField label="Window" value={window} options={USAGE_WINDOWS} onChange={setWindow} />
           <Button
             variant={forecastOn ? 'secondary' : 'outline'}
             size="sm"
