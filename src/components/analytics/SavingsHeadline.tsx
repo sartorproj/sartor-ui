@@ -1,0 +1,139 @@
+import type { WorkloadSavingsReport } from '@/lib/api';
+import {
+  changeTone,
+  formatChangePercent,
+  formatCompactAmount as formatAmount,
+  formatCount,
+  formatSignedCompactAmount as formatSignedAmount,
+  isFiniteNumber,
+  requestChangePercent,
+  TONE_TEXT,
+} from '@/lib/format';
+import { cn } from '@/lib/utils';
+import { StatStrip, StatTile } from '../ops';
+
+function Arrow() {
+  return <span className="px-1 text-subtle">→</span>;
+}
+
+function Unit({ children }: { children: string }) {
+  return <span className="ml-1 font-sans text-xs text-subtle">{children}</span>;
+}
+
+function Delta({ change }: { change: number | null }) {
+  return <span className={cn('font-mono text-xs tabular-nums', TONE_TEXT[changeTone(change)])}>{formatChangePercent(change)}</span>;
+}
+
+function RequestedTile({
+  label,
+  requested,
+  net,
+  netPercent,
+  unit,
+  loading,
+}: {
+  label: string;
+  requested: number | undefined;
+  net: number;
+  netPercent: number | undefined;
+  unit: string;
+  loading?: boolean;
+}) {
+  const recommended = isFiniteNumber(requested) && isFiniteNumber(net) ? requested - net : undefined;
+  return (
+    <StatTile
+      label={label}
+      loading={loading}
+      title={`Requested now → recommended, over all matching workloads, in ${unit}`}
+      value={
+        <>
+          {formatAmount(requested)}
+          <Arrow />
+          {formatAmount(recommended)}
+          <Unit>{unit}</Unit>
+        </>
+      }
+      detail={
+        <>
+          <Delta change={requestChangePercent(netPercent)} /> change of requests
+        </>
+      }
+    />
+  );
+}
+
+function NetTile({ label, net, freed, added, unit, loading }: { label: string; net: number; freed: number; added: number; unit: string; loading?: boolean }) {
+  const change = isFiniteNumber(net) ? -net : null;
+  return (
+    <StatTile
+      label={label}
+      loading={loading}
+      title={`Requests freed minus requests added, in ${unit}`}
+      value={
+        <span className={TONE_TEXT[changeTone(change)]}>
+          {formatSignedAmount(change)}
+          <Unit>{unit}</Unit>
+        </span>
+      }
+      detail={`${formatAmount(freed)} freed · ${formatAmount(added)} added`}
+    />
+  );
+}
+
+/** The KPI strip over the explorer: totals of every workload matching the filters, across all pages. */
+export function SavingsHeadline({ report, loading }: { report?: WorkloadSavingsReport; loading?: boolean }) {
+  const pending = !!loading;
+  const cpu = report?.totals.cpu;
+  const memory = report?.totals.memory;
+  const cost = report?.totals.cost;
+  const counts = report?.tailorings;
+  const excluded = counts ? Math.max(0, counts.total - counts.included) : 0;
+  return (
+    <StatStrip aria-label="Savings totals">
+      <RequestedTile
+        label="CPU requests"
+        unit="cores"
+        loading={pending}
+        requested={cpu?.totalRequestedCores}
+        net={cpu?.netCores ?? 0}
+        netPercent={cpu?.netPercent}
+      />
+      <RequestedTile
+        label="Memory requests"
+        unit="GiB"
+        loading={pending}
+        requested={memory?.totalRequestedGiB}
+        net={memory?.netGiB ?? 0}
+        netPercent={memory?.netPercent}
+      />
+      <NetTile label="Net CPU" unit="cores" loading={pending} net={cpu?.netCores ?? 0} freed={cpu?.reclaimableCores ?? 0} added={cpu?.increaseCores ?? 0} />
+      <NetTile label="Net memory" unit="GiB" loading={pending} net={memory?.netGiB ?? 0} freed={memory?.reclaimableGiB ?? 0} added={memory?.increaseGiB ?? 0} />
+      {cost && (
+        <StatTile
+          label="Net cost"
+          loading={pending}
+          title="Hourly cost of the request change at the prices sent with the request"
+          value={
+            <span className={TONE_TEXT[changeTone(-cost.netPerHour)]}>
+              {formatSignedAmount(-cost.netPerHour)}
+              <Unit>/ h</Unit>
+            </span>
+          }
+          detail={`${formatAmount(cost.reclaimablePerHour)} freed · ${formatAmount(cost.increasePerHour)} added`}
+        />
+      )}
+      <StatTile
+        label="Workloads"
+        loading={pending}
+        title="Matching Tailorings with an analysis, replica count and current request are included in the totals"
+        value={
+          <>
+            {formatCount(counts?.included)}
+            <Unit>included</Unit>
+          </>
+        }
+        detail={`of ${formatCount(counts?.total)} · ${formatCount(excluded)} excluded`}
+      />
+    </StatStrip>
+  );
+}

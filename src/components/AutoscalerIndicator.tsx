@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { apiClient, type TailoringSummary } from '@/lib/api';
 import { autoscalerOverview, concurrencyLimiter, listAutoscalers, type AutoscalerOverview } from '@/lib/scaling';
+import { conflictCountLabel } from '@/lib/workloadDisplay';
 import { Pill, type PillTone } from './ops';
 
 const KIND_TONES: Record<string, PillTone> = { HPA: 'hpa', KEDA: 'keda', VPA: 'vpa' };
@@ -17,10 +18,6 @@ export function AutoscalerKindBadges({ kinds }: { kinds: string[] }) {
       ))}
     </>
   );
-}
-
-export function conflictCountLabel(count: number): string {
-  return `${count === 1 ? 'Autoscaler conflict' : `${count} autoscaler conflicts`}; open the Tailoring for details`;
 }
 
 export interface AutoscalerIndicatorProps {

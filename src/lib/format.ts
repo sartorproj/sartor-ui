@@ -35,6 +35,12 @@ export function formatAmount(value: number | null | undefined): string {
   return `${value < 0 ? MINUS : ''}${magnitude(abs)}`;
 }
 
+/** Like formatAmount, but 10,000 and above become "48.9K" so KPI tiles stay narrow. */
+export function formatCompactAmount(value: number | null | undefined): string {
+  if (isFiniteNumber(value) && Math.abs(value) >= 1e4 && Math.abs(value) < 1e15) return `${value < 0 ? MINUS : ''}${compact.format(Math.abs(value))}`;
+  return formatAmount(value);
+}
+
 /** A signed change, e.g. "+1.6", "−7.2", "0". */
 export function formatSignedAmount(value: number | null | undefined): string {
   if (!isFiniteNumber(value)) return DASH;
@@ -42,6 +48,11 @@ export function formatSignedAmount(value: number | null | undefined): string {
   const abs = Math.abs(value);
   if (abs < 0.0005) return value < 0 ? `>${MINUS}0.001` : '<+0.001';
   return `${value < 0 ? MINUS : '+'}${magnitude(abs)}`;
+}
+
+export function formatSignedCompactAmount(value: number | null | undefined): string {
+  if (isFiniteNumber(value) && Math.abs(value) >= 1e4 && Math.abs(value) < 1e15) return `${value < 0 ? MINUS : '+'}${compact.format(Math.abs(value))}`;
+  return formatSignedAmount(value);
 }
 
 export function formatCount(value: number | null | undefined): string {

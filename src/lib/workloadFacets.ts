@@ -140,7 +140,7 @@ export function groupLevel(rows: WorkloadSavingsRow[]): GroupLevel {
 export function savingsGroups(rows: WorkloadSavingsRow[], f: WorkloadFilters, resource: SavingsResource): { level: GroupLevel; groups: SavingsGroupView[] } {
   const matching = rows.filter((r) => r.included && matchesWorkloadFilters(r, f));
   const level = groupLevel(matching);
-  const singleCluster = new Set(rows.map((r) => r.cluster)).size <= 1;
+  const singleCluster = new Set(matching.map((r) => r.cluster)).size <= 1;
   const groups = new Map<string, SavingsGroupView>();
   for (const row of matching) {
     const a = amounts(row, resource);

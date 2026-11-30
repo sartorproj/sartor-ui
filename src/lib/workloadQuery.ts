@@ -94,6 +94,14 @@ const NAMESPACE_PATTERN = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
 const KIND_PATTERN = /^[A-Za-z][A-Za-z0-9]{0,62}$/;
 const INTEGER_PATTERN = /^\d+$/;
 
+/** Whether a facet value can be sent as a filter: the server splits on commas and validates namespaces and kinds. */
+export function isFilterableValue(key: 'cluster' | 'namespace' | 'kind', value: string): boolean {
+  if (value !== value.trim() || value === '' || value.includes(',')) return false;
+  if (key === 'namespace') return NAMESPACE_PATTERN.test(value);
+  if (key === 'kind') return KIND_PATTERN.test(value);
+  return true;
+}
+
 /** Every value of a list parameter, repeated or comma-separated, trimmed, empty ones dropped. */
 function listValues(params: URLSearchParams, name: string): string[] {
   return params
