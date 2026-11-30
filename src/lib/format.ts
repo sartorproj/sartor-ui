@@ -100,3 +100,21 @@ export function displayText(value: unknown, fallback = DASH): string {
   if (isFiniteNumber(value)) return String(value);
   return fallback;
 }
+
+/** "1 Tailoring", "3 Tailorings"; anything that is not a finite count reads as zero. */
+export function pluralCount(value: unknown, noun: string): string {
+  const n = isFiniteNumber(value) && value > 0 ? Math.round(value) : 0;
+  return `${formatCount(n)} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+const compactCurrency = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
+
+/** Dollars: "$12.40", "$3.52K", "$1.2M", "−$5.00"; amounts below $1 keep `smallDigits` decimals. */
+export function formatUsd(value: unknown, smallDigits = 2): string {
+  if (!isFiniteNumber(value)) return DASH;
+  const abs = Math.abs(value);
+  const sign = value < 0 ? MINUS : '';
+  if (abs >= 1e15) return `${sign}$${abs.toExponential(1).replace('e+', 'e')}`;
+  if (abs >= 1000) return `${sign}$${compactCurrency.format(abs)}`;
+  return `${sign}$${abs.toFixed(abs !== 0 && abs < 1 ? smallDigits : 2)}`;
+}

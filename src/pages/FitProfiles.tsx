@@ -4,8 +4,8 @@ import { apiClient } from '../lib/api';
 import type { FitProfile } from '../lib/api';
 import { Sparkles, CheckCircle, XCircle } from 'lucide-react';
 import { DataTable, type TableColumn } from '../components/DataTable';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/card';
+import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
+import { displayText, pluralCount } from '@/lib/format';
 
 export default function FitProfiles() {
   const navigate = useNavigate();
@@ -15,11 +15,20 @@ export default function FitProfiles() {
     refetchInterval: 30000,
   });
 
+  const header = (
+    <PageHeader
+      crumbs={[{ label: 'Fit Profiles' }]}
+      description="Manage optimization profiles with strategy-specific configurations"
+      actions={fitProfiles && fitProfiles.length > 0 ? <span className="font-mono text-subtle">{fitProfiles.length} total</span> : undefined}
+    />
+  );
+
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
-      </div>
+      <>
+        {header}
+        <PageLoading label="Loading Fit Profiles" />
+      </>
     );
   }
 
@@ -29,39 +38,28 @@ export default function FitProfiles() {
     
     if (isValid) {
       return (
-        <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">
-          <CheckCircle className="w-3 h-3 mr-1" />
+        <Pill tone="good">
+          <CheckCircle />
           Valid
-        </Badge>
+        </Pill>
       );
     }
     return (
-      <Badge variant="destructive">
-        <XCircle className="w-3 h-3 mr-1" />
+      <Pill tone="bad">
+        <XCircle />
         Invalid
-      </Badge>
+      </Pill>
     );
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Fit Profiles</h1>
-        <p className="mt-2 text-muted-foreground">
-          Manage optimization profiles with strategy-specific configurations
-        </p>
-      </div>
-
+    <>
+      {header}
+      <PageBody>
       {fitProfiles && fitProfiles.length === 0 ? (
-        <Card className="text-center py-12">
-          <CardContent>
-            <Sparkles className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-            <CardTitle className="mb-2">No Fit Profiles Found</CardTitle>
-            <CardDescription>
-              Create a Fit Profile to define custom optimization strategies
-            </CardDescription>
-          </CardContent>
-        </Card>
+        <EmptyState icon={<Sparkles />} title="No Fit Profiles Found">
+          Create a Fit Profile to define custom optimization strategies
+        </EmptyState>
       ) : (
         <DataTable
           data={fitProfiles || []}
@@ -71,13 +69,11 @@ export default function FitProfiles() {
               label: 'Name',
               sortable: true,
               render: (p) => (
-                <div>
-                  <div className="text-sm font-medium">
-                    {p.spec.displayName || p.metadata.name}
+                <div className="max-w-[18rem] min-w-0">
+                  <div className="truncate font-medium" title={displayText(p.spec.displayName || p.metadata.name)}>
+                    {displayText(p.spec.displayName || p.metadata.name)}
                   </div>
-                  <div className="text-sm text-muted-foreground">
-                    {p.metadata.namespace}
-                  </div>
+                  <div className="truncate font-mono text-[11px] text-subtle">{p.metadata.name}</div>
                 </div>
               ),
             },
@@ -87,7 +83,7 @@ export default function FitProfiles() {
               sortable: true,
               filterable: true,
               getFilterValue: (p) => p.metadata.namespace,
-              render: (p) => <span className="text-sm">{p.metadata.namespace}</span>,
+              render: (p) => <span className="font-mono text-xs text-muted-foreground">{p.metadata.namespace}</span>,
             },
             {
               key: 'spec.strategy',
@@ -96,9 +92,7 @@ export default function FitProfiles() {
               filterable: true,
               getFilterValue: (p) => p.spec.strategy,
               render: (p) => (
-                <Badge variant="outline" className="font-mono">
-                  {p.spec.strategy}
-                </Badge>
+                <Pill className="font-mono font-normal">{displayText(p.spec.strategy)}</Pill>
               ),
             },
             {
@@ -106,8 +100,8 @@ export default function FitProfiles() {
               label: 'Description',
               sortable: false,
               render: (p) => (
-                <span className="text-sm text-muted-foreground max-w-[200px] truncate block">
-                  {p.spec.description || '-'}
+                <span className="block max-w-[24rem] truncate text-muted-foreground" title={p.spec.description || undefined}>
+                  {displayText(p.spec.description)}
                 </span>
               ),
             },
@@ -116,8 +110,8 @@ export default function FitProfiles() {
               label: 'Usage',
               sortable: true,
               render: (p) => (
-                <span className="text-sm">
-                  {p.status?.usageCount || 0} Tailoring{(p.status?.usageCount || 0) !== 1 ? 's' : ''}
+                <span className="whitespace-nowrap font-mono text-xs">
+                  {pluralCount(p.status?.usageCount, 'Tailoring')}
                 </span>
               ),
             },
@@ -133,6 +127,7 @@ export default function FitProfiles() {
           onRowClick={(p) => navigate(`/fitprofiles/${p.metadata.namespace}/${p.metadata.name}`)}
         />
       )}
-    </div>
+      </PageBody>
+    </>
   );
 }

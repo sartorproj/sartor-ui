@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { BarChart, Bar, CartesianGrid, Cell, Legend, Pie, PieChart, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiClient, type ClusterResourceSummary, type CostAnalytics, type ResourceAnalytics } from '@/lib/api';
 import { chartAxisStroke, chartAxisTick, chartCursorFill, chartGridStroke, chartMutedFill, chartTooltipContentStyle, chartTooltipLabelStyle } from '@/lib/chartTheme';
-import { DASH, formatAmount, formatCount, isFiniteNumber } from '@/lib/format';
+import { DASH, formatAmount, formatCount, formatUsd, isFiniteNumber } from '@/lib/format';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { Eyebrow, StatStrip, StatTile } from '../ops';
@@ -22,11 +22,7 @@ function formatBytes(bytes: unknown): string {
   return `${formatAmount(bytes / 1024 ** i)} ${sizes[i]}`;
 }
 
-function formatCurrency(value: unknown): string {
-  if (!isFiniteNumber(value)) return DASH;
-  if (Math.abs(value) >= 1000) return `$${formatAmount(value / 1000)}k`;
-  return `$${value.toFixed(value !== 0 && Math.abs(value) < 1 ? 4 : 2)}`;
-}
+const formatCurrency = (value: unknown) => formatUsd(value, 4);
 
 function formatPercentValue(value: unknown): string {
   return isFiniteNumber(value) ? `${value.toFixed(1)}%` : DASH;

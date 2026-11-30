@@ -1,11 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
-import { useParams, Link } from 'react-router';
+import { useParams } from 'react-router';
 import { apiClient } from '../lib/api';
 import type { FitProfile } from '../lib/api';
-import { ArrowLeft, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
+import { CheckCircle, XCircle, AlertCircle, AlertTriangle } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { EmptyState, Eyebrow, Field, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
+import { displayText, pluralCount } from '@/lib/format';
+
+function YesNo({ value }: { value: unknown }) {
+  return value === true ? <Pill tone="good">Yes</Pill> : <Pill tone="bad">No</Pill>;
+}
+
+function formatTimestamp(value: unknown): string {
+  if (typeof value !== 'string') return displayText(value);
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? displayText(value) : date.toLocaleString();
+}
 
 export default function FitProfileDetail() {
   const { namespace, name } = useParams<{ namespace: string; name: string }>();
@@ -16,33 +26,31 @@ export default function FitProfileDetail() {
     enabled: !!namespace && !!name,
   });
 
+  const crumbs = [
+    { label: 'Fit Profiles', to: '/fitprofiles' },
+    { label: namespace ?? '' },
+    { label: fitProfile ? displayText(fitProfile.spec?.displayName || fitProfile.metadata?.name, name) : (name ?? '') },
+  ];
+
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
-      </div>
+      <>
+        <PageHeader crumbs={crumbs} />
+        <PageLoading label="Loading Fit Profile" />
+      </>
     );
   }
 
   if (error || !fitProfile) {
     return (
-      <div className="space-y-6">
-        <Link to="/fitprofiles">
-          <Button variant="ghost">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Fit Profiles
-          </Button>
-        </Link>
-        <Card className="text-center py-12">
-          <CardContent>
-            <AlertCircle className="w-16 h-16 text-destructive mx-auto mb-4" />
-            <CardTitle className="mb-2">Fit Profile Not Found</CardTitle>
-            <CardDescription>
-              {error instanceof Error ? error.message : 'The requested fit profile could not be found'}
-            </CardDescription>
-          </CardContent>
-        </Card>
-      </div>
+      <>
+        <PageHeader crumbs={crumbs} />
+        <PageBody>
+          <EmptyState icon={<AlertCircle className="text-bad" />} title="Fit Profile Not Found">
+            {error instanceof Error ? error.message : 'The requested fit profile could not be found'}
+          </EmptyState>
+        </PageBody>
+      </>
     );
   }
 
@@ -50,56 +58,35 @@ export default function FitProfileDetail() {
     (fitProfile.status?.parametersValid && fitProfile.status?.strategyValid);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <Link to="/fitprofiles">
-            <Button variant="ghost">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Fit Profiles
-            </Button>
-          </Link>
-          <h1 className="text-3xl font-bold mt-4">
-            {fitProfile.spec.displayName || fitProfile.metadata.name}
-          </h1>
-          <p className="mt-2 text-muted-foreground">
-            Namespace: {fitProfile.metadata.namespace}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {isValid ? (
-            <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">
-              <CheckCircle className="w-4 h-4 mr-1" />
+    <>
+      <PageHeader
+        crumbs={crumbs}
+        actions={
+          isValid ? (
+            <Pill tone="good">
+              <CheckCircle />
               Valid
-            </Badge>
+            </Pill>
           ) : (
-            <Badge variant="destructive">
-              <XCircle className="w-4 h-4 mr-1" />
+            <Pill tone="bad">
+              <XCircle />
               Invalid
-            </Badge>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            </Pill>
+          )
+        }
+      />
+      <PageBody>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Configuration</CardTitle>
           </CardHeader>
           <CardContent>
-            <dl className="space-y-2">
-              <div>
-                <dt className="text-sm text-muted-foreground">Strategy</dt>
-                <dd className="text-sm font-medium">{fitProfile.spec.strategy}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted-foreground">Priority</dt>
-                <dd className="text-sm font-medium">{fitProfile.spec.priority ?? 'Default'}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted-foreground">Usage Count</dt>
-                <dd className="text-sm font-medium">{fitProfile.status?.usageCount ?? 0} Tailoring{fitProfile.status?.usageCount !== 1 ? 's' : ''}</dd>
-              </div>
+            <dl>
+              <Field label="Namespace"><span className="font-mono">{displayText(fitProfile.metadata.namespace)}</span></Field>
+              <Field label="Strategy"><span className="font-mono">{displayText(fitProfile.spec.strategy)}</span></Field>
+              <Field label="Priority"><span className="font-mono">{displayText(fitProfile.spec.priority, 'Default')}</span></Field>
+              <Field label="Usage Count"><span className="font-mono">{pluralCount(fitProfile.status?.usageCount, 'Tailoring')}</span></Field>
             </dl>
           </CardContent>
         </Card>
@@ -109,34 +96,11 @@ export default function FitProfileDetail() {
             <CardTitle>Status</CardTitle>
           </CardHeader>
           <CardContent>
-            <dl className="space-y-2">
-              <div>
-                <dt className="text-sm text-muted-foreground">Strategy Valid</dt>
-                <dd className="text-sm font-medium">
-                  {fitProfile.status?.strategyValid ? (
-                    <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">Yes</Badge>
-                  ) : (
-                    <Badge variant="destructive">No</Badge>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted-foreground">Parameters Valid</dt>
-                <dd className="text-sm font-medium">
-                  {fitProfile.status?.parametersValid ? (
-                    <Badge variant="outline" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 border-green-300 dark:border-green-700">Yes</Badge>
-                  ) : (
-                    <Badge variant="destructive">No</Badge>
-                  )}
-                </dd>
-              </div>
+            <dl>
+              <Field label="Strategy Valid"><YesNo value={fitProfile.status?.strategyValid} /></Field>
+              <Field label="Parameters Valid"><YesNo value={fitProfile.status?.parametersValid} /></Field>
               {fitProfile.status?.lastValidated && (
-                <div>
-                  <dt className="text-sm text-muted-foreground">Last Validated</dt>
-                  <dd className="text-sm font-medium">
-                    {new Date(fitProfile.status.lastValidated).toLocaleString()}
-                  </dd>
-                </div>
+                <Field label="Last Validated"><span className="font-mono">{formatTimestamp(fitProfile.status.lastValidated)}</span></Field>
               )}
             </dl>
           </CardContent>
@@ -149,7 +113,7 @@ export default function FitProfileDetail() {
             <CardTitle>Description</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-muted-foreground">{fitProfile.spec.description}</p>
+            <p className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{displayText(fitProfile.spec.description)}</p>
           </CardContent>
         </Card>
       )}
@@ -179,24 +143,20 @@ export default function FitProfileDetail() {
                 if (params && typeof params === 'object' && !Array.isArray(params)) {
                   const entries = Object.entries(params);
                   return (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                       {entries.map(([key, value]) => (
-                        <Card key={key}>
-                          <CardHeader className="pb-2">
-                            <CardTitle className="text-sm font-medium">{key}</CardTitle>
-                          </CardHeader>
-                          <CardContent>
-                            <div className="text-sm text-muted-foreground">
-                              {typeof value === 'object' && value !== null ? (
-                                <pre className="text-xs bg-muted p-2 rounded mt-1 overflow-x-auto">
-                                  {JSON.stringify(value, null, 2)}
-                                </pre>
-                              ) : (
-                                <span className="font-mono break-all">{String(value)}</span>
-                              )}
-                            </div>
-                          </CardContent>
-                        </Card>
+                        <div key={key} className="min-w-0 rounded-md border border-border bg-background px-3 py-2.5">
+                          <Eyebrow className="truncate normal-case tracking-normal" title={key}>{key}</Eyebrow>
+                          <div className="mt-1 text-[13px] text-foreground">
+                            {typeof value === 'object' && value !== null ? (
+                              <pre className="mt-1 overflow-x-auto rounded bg-muted p-2 font-mono text-xs">
+                                {JSON.stringify(value, null, 2)}
+                              </pre>
+                            ) : (
+                              <span className="break-all font-mono">{String(value)}</span>
+                            )}
+                          </div>
+                        </div>
                       ))}
                     </div>
                   );
@@ -204,14 +164,14 @@ export default function FitProfileDetail() {
                 
                 // Fallback to raw JSON display
                 return (
-                  <pre className="bg-muted p-4 rounded-lg overflow-x-auto text-sm">
+                  <pre className="overflow-x-auto rounded-md bg-muted p-4 font-mono text-xs">
                     {JSON.stringify(params, null, 2)}
                   </pre>
                 );
               } catch {
                 // If parsing fails, show raw value
                 return (
-                  <pre className="bg-muted p-4 rounded-lg overflow-x-auto text-sm">
+                  <pre className="overflow-x-auto rounded-md bg-muted p-4 font-mono text-xs">
                     {JSON.stringify(fitProfile.spec.parameters, null, 2)}
                   </pre>
                 );
@@ -222,16 +182,15 @@ export default function FitProfileDetail() {
       )}
 
       {fitProfile.status?.validationMessage && (
-        <Card className="bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800">
-          <CardHeader>
-            <CardTitle className="text-yellow-800 dark:text-yellow-200">Validation Message</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-yellow-800 dark:text-yellow-200">{fitProfile.status.validationMessage}</p>
-          </CardContent>
-        </Card>
+        <div role="alert" className="flex gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2.5 text-[13px]">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
+          <div className="min-w-0">
+            <p className="font-medium text-warn">Validation Message</p>
+            <p className="text-foreground [overflow-wrap:anywhere]">{displayText(fitProfile.status.validationMessage)}</p>
+          </div>
+        </div>
       )}
-
-    </div>
+      </PageBody>
+    </>
   );
 }

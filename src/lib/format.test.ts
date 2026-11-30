@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import {
   changeTone,
   displayText,
+  pluralCount,
+  formatUsd,
   formatAmount,
   formatChangePercent,
   formatCount,
@@ -101,10 +103,28 @@ describe('formatCount and displayText', () => {
     expect(displayText({}, '?')).toBe('?');
   });
 
+  test('pluralCount pluralises and treats non-counts as zero', () => {
+    expect(pluralCount(1, 'Tailoring')).toBe('1 Tailoring');
+    expect(pluralCount(12345, 'Tailoring')).toBe('12,345 Tailorings');
+    expect(pluralCount(-3, 'Tailoring')).toBe('0 Tailorings');
+    expect(pluralCount('7', 'Tailoring')).toBe('0 Tailorings');
+  });
+
+  test('formatUsd stays short at any magnitude', () => {
+    expect(formatUsd(12.4)).toBe('$12.40');
+    expect(formatUsd(0)).toBe('$0.00');
+    expect(formatUsd(0.0042, 4)).toBe('$0.0042');
+    expect(formatUsd(3518.6)).toBe('$3.52K');
+    expect(formatUsd(1e12)).toBe('$1T');
+    expect(formatUsd(-5)).toBe('−$5.00');
+    expect(formatUsd(1e300)).toBe('$1.0e300');
+    expect(formatUsd('12')).toBe('—');
+  });
+
   test('no helper ever prints NaN, Infinity, undefined, null or [object Object]', () => {
     for (const v of GARBAGE) {
       const out = [formatAmount, formatSignedAmount, formatChangePercent, formatCount].map((f) => f(v as number));
-      out.push(displayText(v));
+      out.push(displayText(v), pluralCount(v, 'Tailoring'), formatUsd(v));
       for (const s of out) expect(s).not.toMatch(BROKEN);
     }
   });
