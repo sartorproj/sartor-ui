@@ -257,7 +257,7 @@ export default function TailoringDetail() {
                   : !embedded && explanationQ.error
                     ? `Could not load autoscaling suggestions: ${errorMessage(explanationQ.error)}`
                     : explanation
-                      ? NO_SUGGESTION_NOTE
+                      ? (explanation.containers.length === 0 && explanation.reason) || NO_SUGGESTION_NOTE
                       : AUTOSCALING_UNAVAILABLE_NOTE
               }
             />

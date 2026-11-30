@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { normalizeUsageSeries } from './api';
 import { GIB, MIB } from './resourceUnits';
-import { busiestToAverageRatio, dayTicks, layoutLineLabels, niceScale, pointsFor, projectPods, supportsAggregation, usageChartRows } from './usageSeries';
+import { busiestToAverageRatio, dayTicks, layoutLineLabels, niceScale, pointsFor, projectPods, rateWindowText, supportsAggregation, usageChartRows } from './usageSeries';
 
 const pts = (...values: number[]) => values.map((value, i) => ({ timestamp: 1000 + i * 300, value }));
 
@@ -143,5 +143,19 @@ describe('dayTicks', () => {
 
   test('is empty for short windows', () => {
     expect(dayTicks(0, 86400)).toEqual([]);
+  });
+});
+
+describe('rateWindowText', () => {
+  test.each([
+    ['5m0s', '5-minute rate'],
+    ['1h0m0s', '1-hour rate'],
+    ['30s', '30-second rate'],
+    ['0s', undefined],
+    ['', undefined],
+    [undefined, undefined],
+    ['soon', undefined],
+  ])('%p is %p', (window, text) => {
+    expect(rateWindowText(window)).toBe(text);
   });
 });

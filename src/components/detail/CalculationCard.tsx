@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { RecommendationExplanation } from '@/lib/api';
-import type { Resource } from '@/lib/resourceUnits';
+import type { RecommendationExplanation, ValueDerivation } from '@/lib/api';
+import { formatResource, parseResource, type Resource } from '@/lib/resourceUnits';
 import {
   BASIS_KEY_TEXT,
   NEWER_SERVER_NOTE,
@@ -41,7 +41,6 @@ export function StepList({ steps }: { steps: StepView[] }) {
                 {s.result && <span className="font-medium text-foreground">{s.result}</span>}
               </div>
             )}
-            {s.note && <div className="mt-1 text-[12px] text-subtle">{s.note}</div>}
           </div>
         </li>
       ))}
@@ -62,13 +61,36 @@ export interface CalculationCardProps {
   reasons: string[];
 }
 
+const KIND_LABELS = { request: 'Request', limit: 'Limit' } as const;
+
+function Derivation({ kind, resource, derivation, hideAveragePerPod }: { kind: 'request' | 'limit'; resource: Resource; derivation?: ValueDerivation; hideAveragePerPod: boolean }) {
+  const steps = stepViews(derivation?.steps ?? [], { hideAveragePerPod });
+  const value = parseResource(derivation?.value);
+  return (
+    <section aria-label={`${RESOURCE_LABELS[resource]} ${kind}`} className="min-w-0">
+      <h3 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-[12px] font-semibold uppercase tracking-wider text-subtle">
+        {RESOURCE_LABELS[resource]} {KIND_LABELS[kind].toLowerCase()}
+        <span className="font-mono text-[13px] normal-case tracking-normal text-foreground">
+          {value !== undefined ? formatResource(resource, value) : 'not recommended'}
+        </span>
+      </h3>
+      {steps.length > 0 ? (
+        <StepList steps={steps} />
+      ) : (
+        <p className="text-[12.5px] text-subtle [overflow-wrap:anywhere]">{derivation?.reason ?? `The last analysis recorded no steps for the ${kind}.`}</p>
+      )}
+    </section>
+  );
+}
+
 export function CalculationCard({ containers, explanation, loading, unavailable, error, onRetry, hideAveragePerPod, reasons }: CalculationCardProps) {
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const [resource, setResource] = useState<Resource>('cpu');
   const container = picked !== undefined && containers.includes(picked) ? picked : containers[0];
   const ready = !!explanation && !unavailable && !error;
-  const steps = ready && container !== undefined ? stepViews(explanationFor(explanation, container)?.[resource] ?? [], resource, { hideAveragePerPod }) : [];
-  const bases = basesIn(steps);
+  const entry = ready && container !== undefined ? explanationFor(explanation, container) : undefined;
+  const res = entry?.[resource];
+  const bases = basesIn(stepViews([...(res?.request.steps ?? []), ...(res?.limit.steps ?? [])], { hideAveragePerPod }));
 
   return (
     <Section
@@ -111,16 +133,22 @@ export function CalculationCard({ containers, explanation, loading, unavailable,
             </Button>
           )}
         </div>
-      ) : steps.length === 0 ? (
-        <p className="text-[13px] text-subtle">
-          The last analysis has no {RESOURCE_LABELS[resource]} steps
-          {container !== undefined && (
+      ) : !res ? (
+        <p className="text-[13px] text-subtle [overflow-wrap:anywhere]">
+          {explanation?.containers.length === 0 && explanation.reason ? (
+            explanation.reason
+          ) : (
             <>
-              {' '}
-              for container <span className="font-mono [overflow-wrap:anywhere]">{container || '(unnamed)'}</span>
+              The last analysis has no calculation
+              {container !== undefined && (
+                <>
+                  {' '}
+                  for container <span className="font-mono">{container || '(unnamed)'}</span>
+                </>
+              )}
+              .
             </>
           )}
-          .
         </p>
       ) : (
         <>
@@ -135,7 +163,11 @@ export function CalculationCard({ containers, explanation, loading, unavailable,
               ))}
             </div>
           )}
-          <StepList steps={steps} />
+          <div className="space-y-5">
+            <Derivation kind="request" resource={resource} derivation={res.request} hideAveragePerPod={hideAveragePerPod} />
+            <Derivation kind="limit" resource={resource} derivation={res.limit} hideAveragePerPod={hideAveragePerPod} />
+          </div>
+          {res.reason && <p className="mt-4 border-t border-border pt-3 text-[12px] text-muted-foreground [overflow-wrap:anywhere]">{res.reason}</p>}
         </>
       )}
     </Section>

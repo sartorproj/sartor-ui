@@ -45,6 +45,18 @@ const {
   tailoringAnalysisState,
   tailoringMetricsTarget,
 } = await import('./api');
+const {
+  EMBEDDED_EXPLANATION,
+  EXPLANATION_NOT_ANALYZED_RESPONSE,
+  EXPLANATION_NOT_RECORDED_RESPONSE,
+  EXPLANATION_OLDER_SERVER_ERROR,
+  EXPLANATION_RESPONSE,
+  EXPLANATION_SPARSE_RESPONSE,
+  LEGACY_USAGE_RESPONSE,
+  USAGE_SERIES_MEMORY_RESPONSE,
+  USAGE_SERIES_NO_SAMPLES_RESPONSE,
+  USAGE_SERIES_RESPONSE,
+} = await import('./serverContract.fixtures');
 // Another test file may have loaded the module first, with the default base URL.
 axiosInstance.defaults.baseURL = server.url.origin;
 type Tailoring = import('./api').Tailoring;
@@ -206,7 +218,7 @@ describe('metrics requests for a Tailoring', () => {
     });
   });
 
-  test('getPrometheusMetrics sends the aggregation with the target', async () => {
+  test('getPrometheusMetrics sends the aggregation and asks for pod counts', async () => {
     const target = tailoringMetricsTarget(crossNamespace);
     await apiClient.getPrometheusMetrics(target.namespace, target.name, 'app', 'memory', '6h', target, 'avg');
     expect(Object.fromEntries(lastQuery!)).toEqual({
@@ -218,50 +230,56 @@ describe('metrics requests for a Tailoring', () => {
       cluster: 'example-cluster',
       kind: 'StatefulSet',
       aggregation: 'avg',
+      include: 'podCount',
     });
   });
 });
 
-describe('getPrometheusMetrics aggregation', () => {
+// The responses below are the server's own (serverContract.fixtures.ts), so these prove the parsers against it.
+describe('server contract: usage time series', () => {
   afterAll(() => {
     metricsResponse = () => Response.json({ success: true, data: [{ timestamp: 1, value: 2 }] });
   });
 
-  test('reads the aggregation, points and pod counts of a newer server', async () => {
-    metricsResponse = () =>
-      Response.json({
-        success: true,
-        data: {
-          aggregation: 'sum',
-          points: [
-            { timestamp: 2, value: 4 },
-            { timestamp: 1, value: 3 },
-          ],
-          podCount: [
-            { timestamp: 1, value: 20 },
-            { timestamp: 2, value: 21 },
-          ],
-        },
-      });
-    expect(await apiClient.getPrometheusMetrics('default', 'example-app', 'app', 'cpu', '1h', undefined, 'sum')).toEqual({
-      aggregation: 'sum',
-      points: [
-        { timestamp: 1, value: 3 },
-        { timestamp: 2, value: 4 },
-      ],
+  test('the documented aggregated response, with a null step', async () => {
+    metricsResponse = () => Response.json(USAGE_SERIES_RESPONSE);
+    expect(await apiClient.getPrometheusMetrics('apps', 'example-api', 'app', 'cpu', '168h', undefined, 'avg')).toEqual({
+      aggregation: 'avg',
+      points: [{ timestamp: 1767606624, value: 0.039 }],
       podCount: [
-        { timestamp: 1, value: 20 },
-        { timestamp: 2, value: 21 },
+        { timestamp: 1767606624, value: 20 },
+        { timestamp: 1767609648, value: 0 },
       ],
+      unit: 'cores',
+      rateWindow: '5m0s',
+      stepSeconds: 3024,
     });
-    expect(lastQuery!.get('aggregation')).toBe('sum');
   });
 
-  test('an older server answers any aggregation with the bare max array', async () => {
-    metricsResponse = () => Response.json({ success: true, data: [{ timestamp: 1, value: 2 }] });
-    const series = await apiClient.getPrometheusMetrics('default', 'example-app', 'app', 'cpu', '1h', undefined, 'avg');
-    expect(series.aggregation).toBeUndefined();
-    expect(series.points).toEqual([{ timestamp: 1, value: 2 }]);
+  test('memory without pod counts', async () => {
+    metricsResponse = () => Response.json(USAGE_SERIES_MEMORY_RESPONSE);
+    const series = await apiClient.getPrometheusMetrics('apps', 'example-api', 'app', 'memory', '1h', undefined, 'max');
+    expect(series).toMatchObject({ aggregation: 'max', unit: 'MiB', podCount: [], points: [{ timestamp: 1767606624, value: 412.5 }] });
+    expect(series.rateWindow).toBeUndefined();
+  });
+
+  test('no samples keeps the reason', async () => {
+    metricsResponse = () => Response.json(USAGE_SERIES_NO_SAMPLES_RESPONSE);
+    const series = await apiClient.getPrometheusMetrics('apps', 'example-api', 'app', 'cpu', '1h', undefined, 'avg');
+    expect(series.points).toEqual([]);
+    expect(series.reason).toContain('No cpu samples');
+  });
+
+  test('the legacy array, which is also what an older server answers to any aggregation', async () => {
+    metricsResponse = () => Response.json(LEGACY_USAGE_RESPONSE);
+    const series = await apiClient.getPrometheusMetrics('apps', 'example-api', 'app', 'cpu', '1h', undefined, 'avg');
+    expect(series).toEqual({
+      points: [
+        { timestamp: 1767606624, value: 0.051 },
+        { timestamp: 1767609648, value: 0.047 },
+      ],
+      podCount: [],
+    });
   });
 
   test('an empty or missing body is an empty series', async () => {
@@ -271,7 +289,7 @@ describe('getPrometheusMetrics aggregation', () => {
 });
 
 describe('normalizeUsageSeries', () => {
-  test('drops malformed and negative points and keeps the last duplicate', () => {
+  test('drops malformed, null and negative points and keeps the last duplicate', () => {
     expect(
       normalizeUsageSeries([
         { timestamp: 3, value: 1 },
@@ -284,115 +302,154 @@ describe('normalizeUsageSeries', () => {
     ).toEqual([{ timestamp: 3, value: 5 }]);
   });
 
-  test('accepts series/pods aliases and per-point pod counts', () => {
-    expect(normalizeUsageSeries({ aggregation: 'MAX', series: [{ timestamp: 1, value: 1 }], pods: [{ timestamp: 1, value: 0 }] })).toEqual({
-      aggregation: 'max',
-      points: [{ timestamp: 1, value: 1 }],
-      podCount: [{ timestamp: 1, value: 0 }],
-    });
-    expect(normalizeUsageSeries({ aggregation: 'avg', points: [{ timestamp: 1, value: 1, pods: 3 }] }).podCount).toEqual([{ timestamp: 1, value: 3 }]);
-  });
-
   test('an unknown aggregation is treated as absent', () => {
     expect(normalizeUsageSeries({ aggregation: 'p95', points: [] }).aggregation).toBeUndefined();
   });
 
-  test.each([undefined, null, 'text', 42, {}])('survives %p', (raw) => {
+  test.each([[undefined], [null], ['text'], [42], [{}]])('survives %p', (raw) => {
     expect(normalizeUsageSeries(raw)).toEqual({ points: [], podCount: [] });
   });
 });
 
-describe('normalizeExplanation', () => {
-  const step = (key: string, basis: string, extra: Record<string, unknown> = {}) => ({ key, label: `Label ${key}`, basis, ...extra });
+describe('server contract: explanation', () => {
+  afterAll(() => {
+    tailoringResponse = () => Response.json({ success: true, data: {} });
+  });
 
-  test('reads steps per container and resource, in order', () => {
-    const result = normalizeExplanation({
-      containers: [
-        {
-          name: 'app',
-          cpu: [
-            step('total', 'total', { inputs: [{ name: 'Total CPU', value: 0.78, unit: 'cores' }], output: { value: 0.78, unit: 'cores' } }),
-            step('perPod', 'averagePerPod', { inputs: { 'Total CPU': '780m', Pods: 20 }, output: 0.039, formula: '780m ÷ 20 pods' }),
-          ],
-          memory: { steps: [step('busiest', 'BusiestPod', { output: '2.6Gi', field: 'request' })] },
-        },
-      ],
-    });
-    expect(result.containers).toHaveLength(1);
+  test('the documented example: request and limit derivations per resource', async () => {
+    tailoringResponse = () => Response.json(EXPLANATION_RESPONSE);
+    const result = await apiClient.getTailoringExplanation('apps', 'example-api');
+    expect(lastPath).toBe('/api/v1/tailorings/apps/example-api/explanation');
+    expect(result.strategy).toBe('percentile');
     const [app] = result.containers;
     expect(app.name).toBe('app');
-    expect(app.cpu.map((s) => s.key)).toEqual(['total', 'perPod']);
-    expect(app.cpu[0].inputs).toEqual([{ name: 'Total CPU', value: { value: 0.78, unit: 'cores' } }]);
-    expect(app.cpu[1].inputs).toEqual([
-      { name: 'Total CPU', value: { value: '780m' } },
-      { name: 'Pods', value: { value: 20 } },
+    expect(app.cpu.request.value).toBe('100m');
+    expect(app.cpu.request.steps.map((s) => [s.key, s.basis])).toEqual([
+      ['totalMedian', 'total'],
+      ['divideByReplicas', 'averagePerPod'],
+      ['divideByTargetUtilization', 'averagePerPod'],
+      ['minCPU', 'rule'],
     ]);
-    expect(app.cpu[1].formula).toBe('780m ÷ 20 pods');
-    expect(app.memory[0]).toMatchObject({ basis: 'busiestPod', field: 'request', output: { value: '2.6Gi' } });
+    expect(app.cpu.request.steps[1]).toEqual({
+      key: 'divideByReplicas',
+      label: 'Divided by 20 typical replicas (the median replica count over the analysis window, within the bounds of HorizontalPodAutoscaler example-api)',
+      basis: 'averagePerPod',
+      inputs: [
+        { name: 'total', value: 780, unit: 'millicores' },
+        { name: 'typicalReplicas', value: 20, unit: 'replicas' },
+      ],
+      output: { value: 39, unit: 'millicores' },
+    });
+    expect(app.cpu.limit.value).toBe('123m');
+    expect(app.cpu.limit.steps.map((s) => s.key)).toEqual(['p99', 'limitsBuffer']);
+    expect(app.cpu.reason).toContain('60% cpu Utilization target');
+    expect(app.memory.request.steps[1].output).toEqual({ value: 503316480, unit: 'bytes' });
+    expect(app.memory.limit.value).toBe('559Mi');
+  });
+
+  test('the documented autoscaling fit', async () => {
+    tailoringResponse = () => Response.json(EXPLANATION_RESPONSE);
+    const { autoscalingFit } = await apiClient.getTailoringExplanation('apps', 'example-api');
+    expect(autoscalingFit?.rule).toBe('hpaCPUWithSteadyMemory');
+    expect(autoscalingFit?.cpu).toMatchObject({
+      currentController: { kind: 'hpa', name: 'example-api', metric: 'cpu Utilization', targetUtilization: 60, controlledResources: [] },
+      change: false,
+      evidence: { peakToBaseline: 2.11, container: 'app', spikeThreshold: 2, steady: false },
+    });
+    expect(autoscalingFit?.memory).toMatchObject({
+      currentController: { kind: 'none' },
+      suggestedController: { kind: 'vpa', controlledResources: ['memory'] },
+      change: true,
+      evidence: { peakToBaseline: 1.13, steady: true },
+    });
+  });
+
+  test('status.lastAnalysis.explanation of the Tailoring is the same shape', () => {
+    const embedded = embeddedExplanation({ status: { lastAnalysis: { explanation: EMBEDDED_EXPLANATION } } });
+    expect(embedded).toEqual(normalizeExplanation(EXPLANATION_RESPONSE.data));
+    expect(embedded?.containers[0].cpu.request.steps).toHaveLength(4);
+  });
+
+  test.each([
+    ['not analysed', EXPLANATION_NOT_ANALYZED_RESPONSE, 'not been analyzed'],
+    ['analysed before the explanation was recorded', EXPLANATION_NOT_RECORDED_RESPONSE, 'did not record an explanation'],
+  ])('%s: no containers and a reason', async (_, response, reason) => {
+    tailoringResponse = () => Response.json(response);
+    const result = await apiClient.getTailoringExplanation('apps', 'example-api');
+    expect(result.containers).toEqual([]);
+    expect(result.reason).toContain(reason);
     expect(result.autoscalingFit).toBeUndefined();
   });
 
-  test('reads the resources list form', () => {
-    const result = normalizeExplanation({
-      containers: [{ name: 'app', resources: [{ resource: 'CPU', steps: [step('rule', 'rule')] }, { resource: 'gpu', steps: [step('x', 'total')] }] }],
-    });
-    expect(result.containers[0].cpu.map((s) => s.basis)).toEqual(['rule']);
-    expect(result.containers[0].memory).toEqual([]);
+  test('Go zero values: a limit with only a reason and controllers without a kind', async () => {
+    tailoringResponse = () => Response.json(EXPLANATION_SPARSE_RESPONSE);
+    const result = await apiClient.getTailoringExplanation('apps', 'example-api');
+    const [app] = result.containers;
+    expect(app.cpu.limit).toEqual({ steps: [], reason: 'No cpu usage was measured.' });
+    expect(app.memory.request).toEqual({ steps: [] });
+    expect(result.autoscalingFit).toMatchObject({ rule: 'noChange', cpu: { currentController: { kind: 'none' }, change: false } });
+    expect(result.autoscalingFit?.cpu?.reason).toBeUndefined();
   });
 
-  test('keeps an unknown basis as undefined and names unnamed steps', () => {
-    const [s] = normalizeExplanation({ containers: [{ name: 'app', cpu: [{ basis: 'p95' }] }] }).containers[0].cpu;
-    expect(s).toEqual({ key: 'step-0', label: 'Step 1', inputs: [], output: undefined, basis: undefined });
+  test('an older server rejects the path with 400 Invalid path: EndpointUnavailableError', async () => {
+    tailoringResponse = () => Response.json(EXPLANATION_OLDER_SERVER_ERROR, { status: 400 });
+    expect(await apiClient.getTailoringExplanation('apps', 'example-api').catch((e) => e)).toBeInstanceOf(EndpointUnavailableError);
   });
 
-  test('reads the autoscaling fit with string or object evidence', () => {
-    const { autoscalingFit } = normalizeExplanation({
+  test('a plain 404 is EndpointUnavailableError', async () => {
+    tailoringResponse = () => new Response('404 page not found\n', { status: 404 });
+    expect(await apiClient.getTailoringExplanation('apps', 'example-api').catch((e) => e)).toBeInstanceOf(EndpointUnavailableError);
+  });
+
+  test('an unknown Tailoring keeps the server message', async () => {
+    tailoringResponse = () => Response.json({ success: false, error: 'tailoring "missing" not found' }, { status: 404 });
+    const err = await apiClient.getTailoringExplanation('apps', 'missing').catch((e) => e);
+    expect(err).not.toBeInstanceOf(EndpointUnavailableError);
+    expect(err.message).toContain('not found');
+  });
+
+  test('encodes the names in the path', async () => {
+    tailoringResponse = () => Response.json(EXPLANATION_NOT_ANALYZED_RESPONSE);
+    await apiClient.getTailoringExplanation('example ns', 'example-api');
+    expect(lastPath).toBe('/api/v1/tailorings/example%20ns/example-api/explanation');
+  });
+});
+
+describe('normalizeExplanation', () => {
+  test('"same" as the suggested controller is the current one, unchanged', () => {
+    const fit = normalizeExplanation({
       containers: [],
-      autoscalingFit: {
-        cpu: { currentController: 'HPA', suggestedController: 'HPA', evidence: ['CPU follows traffic'] },
-        memory: { currentController: 'None', suggestedController: 'VPA', reason: 'Memory is flat', evidence: [{ text: 'Flat memory' }, 7, ''] },
-      },
-    });
-    expect(autoscalingFit).toEqual({
-      cpu: { currentController: 'HPA', suggestedController: 'HPA', reason: undefined, evidence: ['CPU follows traffic'] },
-      memory: { currentController: 'None', suggestedController: 'VPA', reason: 'Memory is flat', evidence: ['Flat memory'] },
-    });
+      autoscalingFit: { rule: 'noChange', cpu: { currentController: { kind: 'HPA', name: 'example-api' }, suggestedController: 'same', change: true, evidence: {} } },
+    }).autoscalingFit?.cpu;
+    expect(fit?.suggestedController).toEqual(fit!.currentController);
+    expect(fit?.currentController.kind).toBe('hpa');
+    expect(fit?.change).toBe(false);
+  });
+
+  test('without a change flag, change is derived from the controllers', () => {
+    const fit = normalizeExplanation({
+      containers: [],
+      autoscalingFit: { memory: { currentController: { kind: 'none' }, suggestedController: { kind: 'vpa' } } },
+    }).autoscalingFit?.memory;
+    expect(fit?.change).toBe(true);
+  });
+
+  test('an empty step value is kept as not set, an unknown basis as undefined', () => {
+    const [step] = normalizeExplanation({
+      containers: [{ name: 'app', cpu: { request: { steps: [{ key: 'p95', basis: 'p95', output: { value: '', unit: 'millicores' } }] } } }],
+    }).containers[0].cpu.request.steps;
+    expect(step).toEqual({ key: 'p95', label: 'p95', inputs: [], output: { unit: 'millicores' } });
   });
 
   test.each([[undefined], [null], [[]], ['text'], [{ containers: 'nope', autoscalingFit: [] }]])('survives %p', (raw) => {
     expect(normalizeExplanation(raw)).toEqual({ containers: [] });
   });
 
-  test('embeddedExplanation reads the top level or status, and nothing else', () => {
-    expect(embeddedExplanation({ explanation: { containers: [{ name: 'a' }] } })?.containers[0].name).toBe('a');
-    expect(embeddedExplanation({ status: { explanation: { containers: [] } } })).toEqual({ containers: [] });
-    expect(embeddedExplanation({ status: {} })).toBeUndefined();
-    expect(embeddedExplanation({ explanation: 'text' })).toBeUndefined();
-  });
-});
-
-describe('apiClient.getTailoringExplanation', () => {
-  afterAll(() => {
-    tailoringResponse = () => Response.json({ success: true, data: {} });
-  });
-
-  test('requests the explanation path with encoded names', async () => {
-    tailoringResponse = () => Response.json({ success: true, data: { containers: [{ name: 'app', cpu: [{ key: 'a', label: 'A', basis: 'total' }] }] } });
-    const result = await apiClient.getTailoringExplanation('example ns', 'example-api');
-    expect(lastPath).toBe('/api/v1/tailorings/example%20ns/example-api/explanation');
-    expect(result.containers[0].cpu[0].key).toBe('a');
-  });
-
-  test('a plain 404 from an older server is EndpointUnavailableError', async () => {
-    tailoringResponse = () => new Response('404 page not found\n', { status: 404 });
-    expect(await apiClient.getTailoringExplanation('apps', 'example-api').catch((e) => e)).toBeInstanceOf(EndpointUnavailableError);
-  });
-
-  test('a JSON 404 keeps the server message', async () => {
-    tailoringResponse = () => Response.json({ success: false, error: 'tailoring not found' }, { status: 404 });
-    const err = await apiClient.getTailoringExplanation('apps', 'example-api').catch((e) => e);
-    expect(err).not.toBeInstanceOf(EndpointUnavailableError);
-    expect(err.message).toContain('tailoring not found');
+  test('embeddedExplanation reads only status.lastAnalysis.explanation', () => {
+    expect(embeddedExplanation({ status: { lastAnalysis: { explanation: { containers: [{ name: 'a' }] } } } })?.containers[0].name).toBe('a');
+    expect(embeddedExplanation({ status: { lastAnalysis: {} } })).toBeUndefined();
+    expect(embeddedExplanation({ status: { explanation: { containers: [] } } })).toBeUndefined();
+    expect(embeddedExplanation({ status: { lastAnalysis: { explanation: 'text' } } })).toBeUndefined();
   });
 });
 
