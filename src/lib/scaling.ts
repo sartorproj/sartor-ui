@@ -1,4 +1,4 @@
-import { asList, asRecord, quantityString, type Tailoring } from './api';
+import { asList, asRecord, normalizeAutoscalerKinds, quantityString, type Tailoring, type TailoringSummary } from './api';
 
 export const CONDITION_AUTOSCALER_CONFLICT = 'AutoscalerConflict';
 export const CONDITION_SCALING_POINT_SHIFTED = 'ScalingPointShifted';
@@ -314,6 +314,17 @@ export function autoscalerOverview(status: Partial<Tailoring['status']> | undefi
     names,
     conflicts: scalingConflicts(scaling, normalizeConditions(s.conditions)).map(conflictText),
   };
+}
+
+/**
+ * The autoscaler kinds and conflict count of a Tailorings list entry, or
+ * undefined when the server predates those fields.
+ */
+export function listAutoscalers(summary: Partial<TailoringSummary>): { kinds: string[]; conflicts: number } | undefined {
+  const s = asRecord(summary);
+  if (!Array.isArray(s.autoscalerKinds)) return undefined;
+  const n = typeof s.autoscalerConflicts === 'number' && Number.isFinite(s.autoscalerConflicts) ? Math.round(s.autoscalerConflicts) : 0;
+  return { kinds: normalizeAutoscalerKinds(s.autoscalerKinds), conflicts: Math.max(0, n) };
 }
 
 export function conflictText(conflict: ScalingConflictView): string {
