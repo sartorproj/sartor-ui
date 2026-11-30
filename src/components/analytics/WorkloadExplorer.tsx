@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Info, RefreshCw, SearchX, X } from 'lucide-react';
 import { clusterLabel } from '@/lib/analytics';
 import { formatCount } from '@/lib/format';
@@ -253,7 +254,8 @@ function AttentionBanner({ explorer }: { explorer: WorkloadExplorer }) {
 }
 
 /** Everything right of the filter sidebar on the savings tab. */
-export function WorkloadExplorerMain({ explorer }: { explorer: WorkloadExplorer }) {
+/** The explorer column; `after` is rendered below the footer, and the column then scrolls as one page. */
+export function WorkloadExplorerMain({ explorer, after }: { explorer: WorkloadExplorer; after?: ReactNode }) {
   const { scan, derived, state } = explorer;
   const scanLoading = scan.isLoading;
   return (
@@ -287,10 +289,11 @@ export function WorkloadExplorerMain({ explorer }: { explorer: WorkloadExplorer 
           error={explorer.scanError}
         />
       </div>
-      <div className="min-h-[22rem] flex-1 overflow-auto">
+      <div className={cn('min-h-[22rem] overflow-auto', after ? 'max-h-[75vh] shrink-0' : 'flex-1')}>
         <TableArea explorer={explorer} />
       </div>
       <Footer explorer={explorer} />
+      {after}
     </div>
   );
 }

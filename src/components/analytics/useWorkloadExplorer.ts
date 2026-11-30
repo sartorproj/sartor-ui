@@ -25,8 +25,6 @@ import {
 } from '@/lib/workloadQuery';
 import type { SavingsMapView } from './SavingsMap';
 
-/** URL parameters of the analytics page that are not part of the workload view. */
-const PAGE_PARAMS = ['view'];
 const SEARCH_DEBOUNCE_MS = 300;
 
 const noRetryFor = (count: number, error: unknown) =>
@@ -54,13 +52,9 @@ export function useWorkloadExplorer() {
   const write = useCallback(
     (next: WorkloadViewState, options: { replace?: boolean; notice?: string } = {}) => {
       const params = serializeWorkloadViewState(next);
-      for (const name of PAGE_PARAMS) {
-        const value = searchParams.get(name);
-        if (value !== null) params.set(name, value);
-      }
       setSearchParams(params, { replace: options.replace, state: options.notice ? { workloadNotice: options.notice } : null });
     },
-    [searchParams, setSearchParams],
+    [setSearchParams],
   );
 
   useEffect(() => {

@@ -1,11 +1,9 @@
-import { useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Link2 } from 'lucide-react';
 import { apiClient, type OpenCostHealthStatus } from '@/lib/api';
-import { isOpenCostReady } from '@/lib/analytics';
-import { viewLabel } from '@/lib/workloadDisplay';
-import { cn } from '@/lib/utils';
+import { ANALYTICS_RESOURCES_SECTION, isOpenCostReady, legacyAnalyticsView, type QueryView } from '@/lib/analytics';
 import { OpenCostGate } from '@/components/OpenCostGate';
 import { SavingsSummary } from '@/components/SavingsSummary';
 import { TopGains } from '@/components/TopGains';
@@ -14,17 +12,21 @@ import { Button } from '@/components/ui/button';
 import { FilterSidebar } from '@/components/analytics/FilterSidebar';
 import { OpenCostPanels } from '@/components/analytics/OpenCostPanels';
 import { Banner, FilterChips, WorkloadExplorerMain } from '@/components/analytics/WorkloadExplorer';
-import { useWorkloadExplorer, type WorkloadExplorer } from '@/components/analytics/useWorkloadExplorer';
+import { useWorkloadExplorer } from '@/components/analytics/useWorkloadExplorer';
 
-const TABS = [
-  ['savings', 'Savings'],
-  ['gains', 'Biggest gains'],
-  ['resources', 'Resources & cost'],
-] as const;
-type Tab = (typeof TABS)[number][0];
+const RESOURCES_HASH = `#${ANALYTICS_RESOURCES_SECTION}`;
 
-function parseTab(value: string | null): Tab {
-  return TABS.find(([t]) => t === value)?.[0] ?? 'savings';
+function useLegacyViewRedirect() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const target = legacyAnalyticsView(location.search, location.hash);
+  const search = target?.search;
+  const hash = target?.hash;
+  const state = location.state;
+  useEffect(() => {
+    if (search === undefined || hash === undefined) return;
+    navigate({ search, hash }, { replace: true, state });
+  }, [search, hash, state, navigate]);
 }
 
 function CopyLink() {
@@ -51,7 +53,27 @@ function OpenCostStatus({ health }: { health: { data?: OpenCostHealthStatus; isL
   return isOpenCostReady(health.data) ? <Pill tone="good">OpenCost live</Pill> : <Pill tone="neutral">OpenCost unavailable</Pill>;
 }
 
-function LegacySavings() {
+/** Cluster capacity, utilisation and cost from OpenCost; nothing else on the page shows these. */
+function ResourcesSection({ health, ready = true }: { health: QueryView<OpenCostHealthStatus>; ready?: boolean }) {
+  const { hash } = useLocation();
+  // Content above loads after the first render and would push the section down, so jump again once it has.
+  useEffect(() => {
+    if (hash === RESOURCES_HASH) document.getElementById(ANALYTICS_RESOURCES_SECTION)?.scrollIntoView({ block: 'start' });
+  }, [hash, ready]);
+  return (
+    <section id={ANALYTICS_RESOURCES_SECTION} aria-labelledby="resources-title" className="shrink-0 scroll-mt-2 border-t border-border px-5 py-5">
+      <h2 id="resources-title" className="text-[14px] font-semibold text-foreground">
+        Resources &amp; cost
+      </h2>
+      <p className="mb-4 mt-0.5 text-[12px] text-subtle">Cluster capacity, utilisation and cost from OpenCost.</p>
+      <OpenCostGate health={health}>
+        <OpenCostPanels />
+      </OpenCostGate>
+    </section>
+  );
+}
+
+function LegacySavings({ health }: { health: QueryView<OpenCostHealthStatus> }) {
   return (
     <div className="flex-1 overflow-y-auto">
       <Banner tone="warn">
@@ -60,19 +82,15 @@ function LegacySavings() {
       </Banner>
       <PageBody>
         <SavingsSummary />
+        <TopGains />
       </PageBody>
+      <ResourcesSection health={health} />
     </div>
   );
 }
 
-function SavingsTab({ explorer }: { explorer: WorkloadExplorer }) {
-  if (explorer.unavailable) return <LegacySavings />;
-  return <WorkloadExplorerMain explorer={explorer} />;
-}
-
 export default function Analytics() {
-  const [params, setParams] = useSearchParams();
-  const tab = parseTab(params.get('view'));
+  useLegacyViewRedirect();
   const explorer = useWorkloadExplorer();
   const health = useQuery<OpenCostHealthStatus>({
     queryKey: ['opencost-health'],
@@ -80,23 +98,14 @@ export default function Analytics() {
     refetchInterval: 60000,
   });
 
-  const setTab = (next: Tab) => {
-    const p = new URLSearchParams(params);
-    if (next === 'savings') p.delete('view');
-    else p.set('view', next);
-    setParams(p);
-  };
-  const showSidebar = tab === 'savings' && !explorer.unavailable;
-  const facetsLoading = explorer.scan.isLoading;
-
   return (
     <div className="flex h-screen overflow-hidden">
-      {showSidebar && (
+      {!explorer.unavailable && (
         <FilterSidebar
           className="hidden md:flex"
           filters={explorer.state}
           facets={explorer.derived?.facets}
-          facetsLoading={facetsLoading}
+          facetsLoading={explorer.scan.isLoading}
           facetsPartial={explorer.scan.data?.truncated}
           facetsError={explorer.scanError}
           searchValue={explorer.searchValue}
@@ -107,7 +116,7 @@ export default function Analytics() {
       )}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <PageHeader
-          crumbs={[{ label: 'Analytics' }, { label: tab === 'savings' ? viewLabel(explorer.state) : TABS.find(([t]) => t === tab)![1] }]}
+          crumbs={[{ label: 'Analytics' }]}
           actions={
             <>
               <OpenCostStatus health={health} />
@@ -115,41 +124,15 @@ export default function Analytics() {
             </>
           }
         >
-          <div role="tablist" aria-label="Analytics views" className="ml-2 inline-flex shrink-0 rounded-md border border-border bg-muted p-0.5">
-            {TABS.map(([t, label]) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={cn(
-                  'whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium',
-                  tab === t ? 'bg-background text-foreground shadow-sm ring-1 ring-border' : 'text-subtle hover:text-foreground',
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {tab === 'savings' && <FilterChips explorer={explorer} />}
+          <FilterChips explorer={explorer} />
         </PageHeader>
-        {tab === 'savings' && <SavingsTab explorer={explorer} />}
-        {tab === 'gains' && (
-          <div className="flex-1 overflow-y-auto">
-            <PageBody>
-              <TopGains />
-            </PageBody>
-          </div>
-        )}
-        {tab === 'resources' && (
-          <div className="flex-1 overflow-y-auto">
-            <PageBody>
-              <OpenCostGate health={health}>
-                <OpenCostPanels />
-              </OpenCostGate>
-            </PageBody>
-          </div>
+        {explorer.unavailable ? (
+          <LegacySavings health={health} />
+        ) : (
+          <WorkloadExplorerMain
+            explorer={explorer}
+            after={<ResourcesSection health={health} ready={!!explorer.report && !explorer.scan.isLoading && !health.isLoading} />}
+          />
         )}
       </div>
     </div>
