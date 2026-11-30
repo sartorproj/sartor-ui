@@ -371,5 +371,9 @@ describe('analysis line', () => {
     expect(windowText('1h')).toBe('last 1 hour');
     expect(windowText('7d')).toBe('last 7 days');
     expect(windowText('P7D')).toBe('window P7D');
+    expect(windowText('168h0m0s')).toBe('last 7 days');
+    expect(windowText('1h30m0s')).toBe('last 90 min');
+    expect(windowText('30m0s')).toBe('last 30 min');
+    expect(windowText('0s')).toBe('window 0s');
   });
 });

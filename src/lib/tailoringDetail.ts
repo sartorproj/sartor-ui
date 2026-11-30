@@ -1028,15 +1028,15 @@ export function analysisLine(timestamp: string | undefined, window: string | und
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
-/** "168h" -> "last 7 days", "24h" -> "last 24 hours"; other text as sent. */
+/** "168h" or the server's "168h0m0s" -> "last 7 days", "24h" -> "last 24 hours"; other text as sent. */
 export function windowText(window: string | undefined): string | undefined {
   const text = window?.trim();
   if (!text) return undefined;
-  const m = /^(\d+)(h|d|m)$/.exec(text);
-  if (!m) return `window ${text}`;
-  const n = Number(m[1]);
-  const hours = m[2] === 'd' ? n * 24 : m[2] === 'm' ? n / 60 : n;
+  const m = /^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(text);
+  const minutes = m ? Number(m[1] ?? 0) * 1440 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) + Number(m[4] ?? 0) / 60 : 0;
+  if (!(minutes >= 1) || !Number.isInteger(minutes)) return `window ${text}`;
+  const hours = minutes / 60;
   if (hours >= 48 && hours % 24 === 0) return `last ${hours / 24} days`;
-  if (hours >= 1) return `last ${hours} hour${hours === 1 ? '' : 's'}`;
-  return `last ${n} min`;
+  if (hours >= 1 && Number.isInteger(hours)) return `last ${hours} hour${hours === 1 ? '' : 's'}`;
+  return `last ${minutes} min`;
 }
