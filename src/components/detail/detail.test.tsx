@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { EndpointUnavailableError, normalizeExplanation, normalizeUsageSeries, type Tailoring } from '@/lib/api';
+import { EndpointUnavailableError, normalizeExplanation, normalizeUsageSeries, type FitProfile, type Tailoring } from '@/lib/api';
 import {
   autoscalerContext,
   autoscalingFitModel,
@@ -13,6 +13,7 @@ import {
   verdict,
   type ContainerResources,
 } from '@/lib/tailoringDetail';
+import FitProfileDetail from '@/pages/FitProfileDetail';
 import TailoringDetail from '@/pages/TailoringDetail';
 import { ADVICE_ONLY, AUTOSCALING_UNAVAILABLE_NOTE, AutoscalingFitSection } from './AutoscalingFitSection';
 import { CALCULATION_UNAVAILABLE_NOTE, CalculationCard } from './CalculationCard';
@@ -294,6 +295,36 @@ describe('TailoringDetail page', () => {
     expect(() => page(long)).not.toThrow();
   });
 
+  test('the breadcrumb is Tailorings / name, and the namespace is shown in the header', () => {
+    const t = page(tailoring());
+    expect(t).toContain('Tailorings / example-api');
+    expect(t).not.toContain('Tailorings / apps');
+    expect(t).toContain('namespace apps');
+  });
+});
+
+describe('FitProfileDetail page', () => {
+  const fitProfile: FitProfile = {
+    metadata: { name: 'conservative-percentile', namespace: 'sartor' },
+    spec: { strategy: 'percentile', displayName: 'Conservative Percentile' },
+    status: { strategyValid: true, parametersValid: true },
+  };
+
+  test('the breadcrumb is Fit Profiles / name, and the namespace is shown on the page', () => {
+    const t = text(
+      withClient(
+        <MemoryRouter initialEntries={['/fitprofiles/sartor/conservative-percentile']}>
+          <Routes>
+            <Route path="/fitprofiles/:namespace/:name" element={<FitProfileDetail />} />
+          </Routes>
+        </MemoryRouter>,
+        (c) => c.setQueryData(['fitprofile', 'sartor', 'conservative-percentile'], fitProfile),
+      ),
+    );
+    expect(t).toContain('Fit Profiles / Conservative Percentile');
+    expect(t).not.toContain('Fit Profiles / sartor');
+    expect(t).toContain('Namespace sartor');
+  });
 });
 
 describe('CompactSelect', () => {
