@@ -811,6 +811,7 @@ export const ANALYTICS_PATHS = {
   workloads: '/api/v1/analytics/savings/workloads',
   topGains: '/api/v1/analytics/top-gains',
   fleet: '/api/v1/analytics/fleet',
+  verifiedSavings: '/api/v1/analytics/verified-savings',
 } as const;
 
 export const MAX_TOP_GAINS_LIMIT = 200;
@@ -1492,6 +1493,66 @@ export function normalizeFleet(raw: unknown): FleetReport {
   return report;
 }
 
+/** One merged pull or merge request and what was seen after its rollout. */
+export interface VerifiedChange {
+  cluster: string;
+  /** Namespace and name of the Tailoring. */
+  namespace: string;
+  tailoring: string;
+  provider: string;
+  prNumber?: number;
+  prUrl?: string;
+  /** AwaitingRollout, Observing, Verified, Regressed or Inconclusive; other values as sent. */
+  phase: string;
+  message?: string;
+  mergedAt?: string;
+  observeUntil?: string;
+  /**
+   * Decrease of the requests x replicas, negative when they grew; undefined when unknown.
+   * Of a verified change only what is still in place, of the others what was written.
+   */
+  cpuCores?: number;
+  memoryGiB?: number;
+}
+
+/** GET /api/v1/analytics/verified-savings: decreases are positive. */
+export interface VerifiedSavingsReport {
+  /** Verified changes only. */
+  totals: { cpuCores: number; memoryGiB: number; costPerMonth?: number };
+  pricing?: SavingsPricing;
+  /** Newest merge first. */
+  changes: VerifiedChange[];
+}
+
+export function normalizeVerifiedSavings(raw: unknown): VerifiedSavingsReport {
+  const r = asRecord(raw);
+  const totals = asRecord(r.totals);
+  return {
+    totals: {
+      cpuCores: finiteNumber(totals.cpuCores),
+      memoryGiB: finiteNumber(totals.memoryGiB),
+      costPerMonth: optionalNumber(asRecord(totals.cost).netPerMonth),
+    },
+    pricing: normalizePricing(r.pricing),
+    changes: asList(r.changes)
+      .map(asRecord)
+      .map((c) => ({
+        cluster: nonEmptyString(c.cluster) ?? '',
+        namespace: nonEmptyString(c.namespace) ?? '',
+        tailoring: nonEmptyString(c.tailoring) ?? '',
+        provider: nonEmptyString(c.provider) ?? '',
+        prNumber: optionalNumber(c.prNumber),
+        prUrl: nonEmptyString(c.prUrl),
+        phase: nonEmptyString(c.phase) ?? 'Unknown',
+        message: nonEmptyString(c.message),
+        mergedAt: nonEmptyString(c.mergedAt),
+        observeUntil: nonEmptyString(c.observeUntil),
+        cpuCores: optionalNumber(c.cpuCores),
+        memoryGiB: optionalNumber(c.memoryGiB),
+      })),
+  };
+}
+
 export interface WorkloadScan {
   rows: WorkloadSavingsRow[];
   /** Matching rows on the server; more than rows.length when the scan stopped at its cap. */
@@ -1788,6 +1849,9 @@ export const apiClient = {
     setIfDefined(scan, 'pricing', pricing);
     return scan;
   },
+
+  getVerifiedSavings: async (): Promise<VerifiedSavingsReport> =>
+    normalizeVerifiedSavings(await getEndpointData<unknown>(ANALYTICS_PATHS.verifiedSavings, 'Verified savings', {})),
 
   getTopGains: async (limit = 10): Promise<TopGainsReport> => {
     const n = Number.isFinite(limit) ? Math.min(MAX_TOP_GAINS_LIMIT, Math.max(1, Math.floor(limit))) : 10;

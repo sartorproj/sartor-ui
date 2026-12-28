@@ -1,7 +1,10 @@
 import { asList, asRecord, type Tailoring } from './api';
+import { changeRequestLabel } from './fleet';
 import { isFiniteNumber, type Tone } from './format';
+import { oomValue, parseSignals, throttlingValue } from './provisioning';
 import { formatResource, formatResourceChange, formatTotal, memoryUnitFor, parseResource, type Resource } from './resourceUnits';
-import { FIELDS, RESOURCE_LABELS, type ResourceField } from './tailoringDetail';
+import { FIELDS, RESOURCE_LABELS, windowText, type ResourceField } from './tailoringDetail';
+import { phaseLabel } from './verification';
 
 export interface ChangedValue {
   field: ResourceField;
@@ -10,6 +13,17 @@ export interface ChangedValue {
   written: string;
   change: string;
   tone: Tone;
+}
+
+/** What happened to the workload after the merge. */
+export interface ChangeVerificationView {
+  label: string;
+  tone: Tone;
+  message?: string;
+  /** OOM kills and throttling before the merge and since the rollout; empty until both periods were read. */
+  evidence: Array<{ container: string; signals: Array<{ label: string; before: string; after: string }> }>;
+  /** "7 days"; undefined when the server does not say. */
+  baselinePeriod?: string;
 }
 
 export interface ChangeView {
@@ -21,10 +35,14 @@ export interface ChangeView {
   state: string;
   createdAt?: Date;
   mergedAt?: Date;
+  /** When an analysis first saw the written values live. */
+  rolledOutAt?: Date;
   commit?: string;
   containers: Array<{ name: string; values: ChangedValue[] }>;
   /** "−1.5 cores CPU · −0.75 GiB memory requested at 3 pods"; undefined when nothing can be compared. */
   total?: string;
+  /** Undefined before the merge and on servers that do not check. */
+  verification?: ChangeVerificationView;
 }
 
 function text(value: unknown): string | undefined {
@@ -87,6 +105,37 @@ function totalText(before: Map<string, Quantities>, written: Map<string, Quantit
   return `${parts.join(' · ')} requested ${replicas === undefined ? 'per pod' : `at ${replicas} ${replicas === 1 ? 'pod' : 'pods'}`}`;
 }
 
+function byName(raw: unknown): Map<string, unknown> {
+  return new Map(asList(raw).map((s) => [text(asRecord(s).name) ?? '', s]));
+}
+
+function verificationView(change: Record<string, unknown>, written: Iterable<string>): ChangeVerificationView | undefined {
+  const v = asRecord(change.verification);
+  const phase = text(v.phase);
+  if (!phase) return undefined;
+  const before = byName(change.baseline);
+  const after = byName(v.after);
+  return {
+    ...phaseLabel(phase),
+    message: text(v.message),
+    evidence:
+      after.size === 0
+        ? []
+        : [...new Set([...written, ...before.keys(), ...after.keys()])].map((container) => {
+            const b = parseSignals(container, before.get(container));
+            const a = parseSignals(container, after.get(container));
+            return {
+              container,
+              signals: [
+                { label: 'OOM kills', before: oomValue(b).text, after: oomValue(a).text },
+                { label: 'CPU throttling', before: throttlingValue(b).text, after: throttlingValue(a).text },
+              ],
+            };
+          }),
+    baselinePeriod: windowText(text(change.baselineWindow))?.replace(/^last /, ''),
+  };
+}
+
 /** status.changes, newest first; empty on servers that keep no records. */
 export function changeHistory(tailoring: Pick<Tailoring, 'status'>): ChangeView[] {
   return asList(asRecord(tailoring.status).changes)
@@ -96,21 +145,22 @@ export function changeHistory(tailoring: Pick<Tailoring, 'status'>): ChangeView[
       const before = byContainer(r.before);
       const written = byContainer(r.written);
       const number = isFiniteNumber(r.prNumber) ? r.prNumber : undefined;
-      const gitlab = r.provider === 'gitlab';
       const replicas = isFiniteNumber(r.replicas) && r.replicas > 0 ? r.replicas : undefined;
       return {
         key: `${number ?? ''}-${i}`,
-        title: `${gitlab ? 'MR' : 'PR'}${number === undefined ? '' : ` ${gitlab ? '!' : '#'}${number}`}`,
+        title: changeRequestLabel({ provider: text(r.provider) ?? '', number: number ?? 0 }),
         url: webUrl(r.prUrl),
         state: text(r.state) ?? 'unknown',
         createdAt: date(r.createdAt),
         mergedAt: date(r.mergedAt),
+        rolledOutAt: date(r.rolledOutAt),
         commit: text(r.mergeCommitSHA)?.slice(0, 7),
         containers: [...written].map(([name, values]) => ({
           name,
           values: (Object.keys(FIELDS) as ResourceField[]).flatMap((field) => (values[field] === undefined ? [] : [changedValue(field, before.get(name)?.[field], values[field])])),
         })),
         total: totalText(before, written, replicas),
+        verification: verificationView(r, written.keys()),
       };
     });
 }

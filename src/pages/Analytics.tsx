@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Link2 } from 'lucide-react';
-import { apiClient, type OpenCostHealthStatus } from '@/lib/api';
+import { apiClient, EndpointUnavailableError, type OpenCostHealthStatus } from '@/lib/api';
 import { ANALYTICS_RESOURCES_SECTION, isOpenCostReady, legacyAnalyticsView, type QueryView } from '@/lib/analytics';
 import { OpenCostGate } from '@/components/OpenCostGate';
 import { SavingsSummary } from '@/components/SavingsSummary';
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { FilterSidebar } from '@/components/analytics/FilterSidebar';
 import { OpenCostPanels } from '@/components/analytics/OpenCostPanels';
 import { Banner, FilterChips, WorkloadExplorerMain } from '@/components/analytics/WorkloadExplorer';
+import { VerifiedSavings } from '@/components/analytics/VerifiedSavings';
 import { useWorkloadExplorer } from '@/components/analytics/useWorkloadExplorer';
 
 const RESOURCES_HASH = `#${ANALYTICS_RESOURCES_SECTION}`;
@@ -97,6 +98,12 @@ export default function Analytics() {
     queryFn: () => apiClient.getOpenCostHealth(),
     refetchInterval: 60000,
   });
+  const verified = useQuery({
+    queryKey: ['analytics-verified-savings'],
+    queryFn: () => apiClient.getVerifiedSavings(),
+    refetchInterval: 60000,
+    retry: (failures, err) => !(err instanceof EndpointUnavailableError) && failures < 1,
+  });
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -131,7 +138,12 @@ export default function Analytics() {
         ) : (
           <WorkloadExplorerMain
             explorer={explorer}
-            after={<ResourcesSection health={health} ready={!!explorer.report && !explorer.scan.isLoading && !health.isLoading} />}
+            after={
+              <>
+                <VerifiedSavings query={verified} />
+                <ResourcesSection health={health} ready={!!explorer.report && !explorer.scan.isLoading && !verified.isLoading && !health.isLoading} />
+              </>
+            }
           />
         )}
       </div>

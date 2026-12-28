@@ -48,6 +48,34 @@ describe('changeHistory', () => {
 });
 
 describe('ChangeHistoryCard', () => {
+  test('shows the result after the merge with its evidence', () => {
+    const shown = text(CHANGE_RECORDS);
+    expect(shown).toContain('Verified No OOM kills and no added cpu throttling in the 3 days after the rollout.');
+    expect(shown).toContain('OOM kills None → to None');
+    expect(shown).toContain('CPU throttling No CPU limit → to No CPU limit');
+    expect(shown).toContain('In the 7 days before the merge → since the rollout.');
+  });
+
+  test('a container without signals is unknown, not fine', () => {
+    const [v] = history([{ ...RECORD, baseline: [], verification: { phase: 'Inconclusive', after: [{ name: 'app', oomKills: 2 }] } }]).map((c) => c.verification);
+    expect(v?.evidence).toEqual([
+      {
+        container: 'app',
+        signals: [
+          { label: 'OOM kills', before: 'Unknown', after: '2' },
+          { label: 'CPU throttling', before: 'Unknown', after: 'Unknown' },
+        ],
+      },
+    ]);
+  });
+
+  test('shows no evidence before both periods were read, and nothing on older servers', () => {
+    expect(history([{ ...RECORD, verification: { phase: 'AwaitingRollout' } }])[0].verification).toMatchObject({ label: 'Awaiting rollout', evidence: [] });
+    expect(history([{ ...RECORD, verification: { phase: 'Paused' } }])[0].verification).toMatchObject({ label: 'Paused', tone: 'neutral' });
+    expect(history([{ ...RECORD, verification: undefined }])[0].verification).toBeUndefined();
+    expect(text([{ ...RECORD, verification: undefined }])).not.toContain('since the rollout');
+  });
+
   test('says when the values were not recorded', () => {
     expect(text([{ ...RECORD, before: [], written: [] }])).toContain('The values were not recorded for this change.');
   });

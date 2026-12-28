@@ -755,8 +755,60 @@ export const CHANGE_RECORDS = [
     "createdAt": "2026-12-01T08:12:40Z",
     "mergedAt": "2026-12-01T10:00:00Z",
     "mergeCommitSHA": "6f1c2d9e8b7a4c3d2e1f0a9b8c7d6e5f4a3b2c1d",
+    "rolledOutAt": "2026-12-01T14:12:00Z",
     "replicas": 3,
     "before": [{"name": "app", "requests": {"cpu": "1", "memory": "1Gi"}, "limits": {"memory": "2Gi"}}],
-    "written": [{"name": "app", "requests": {"cpu": "500m", "memory": "768Mi"}, "limits": {"memory": "1Gi"}}]
+    "written": [{"name": "app", "requests": {"cpu": "500m", "memory": "768Mi"}, "limits": {"memory": "1Gi"}}],
+    "baseline": [{"name": "app", "cpuThrottledPercent": 0, "noCPULimit": true, "oomKills": 0, "restarts": 0}],
+    "baselineWindow": "168h0m0s",
+    "verification": {
+      "phase": "Verified",
+      "observeUntil": "2026-12-04T14:12:00Z",
+      "checkedAt": "2026-12-04T14:20:00Z",
+      "message": "No OOM kills and no added cpu throttling in the 3 days after the rollout.",
+      "after": [{"name": "app", "cpuThrottledPercent": 0, "noCPULimit": true, "oomKills": 0, "restarts": 0}]
+    }
   }
 ];
+
+/** GET /api/v1/analytics/verified-savings, "Verified Savings" example. */
+export const VERIFIED_SAVINGS_RESPONSE = {
+  "success": true,
+  "data": {
+    "totals": {"cpuCores": 1.5, "memoryGiB": 0.75, "cost": {"netPerMonth": 46.54}},
+    "pricing": {"cpuPricePerCoreHour": 0.04, "memPricePerGiBHour": 0.005},
+    "counts": {"awaitingRollout": 0, "observing": 1, "verified": 1, "regressed": 0, "inconclusive": 0},
+    "changes": [
+      {
+        "cluster": "",
+        "namespace": "apps",
+        "tailoring": "example-web",
+        "provider": "github",
+        "prNumber": 14,
+        "prUrl": "https://github.com/example/platform/pull/14",
+        "phase": "Observing",
+        "message": "The values are live. Watching for OOM kills and cpu throttling until 2026-12-07 08:00 UTC.",
+        "mergedAt": "2026-12-04T07:10:00Z",
+        "rolledOutAt": "2026-12-04T08:00:00Z",
+        "observeUntil": "2026-12-07T08:00:00Z",
+        "cpuCores": 2,
+        "memoryGiB": 1
+      },
+      {
+        "cluster": "",
+        "namespace": "apps",
+        "tailoring": "example-api",
+        "provider": "github",
+        "prNumber": 12,
+        "prUrl": "https://github.com/example/platform/pull/12",
+        "phase": "Verified",
+        "message": "No OOM kills and no added cpu throttling in the 3 days after the rollout.",
+        "mergedAt": "2026-12-01T10:00:00Z",
+        "rolledOutAt": "2026-12-01T14:12:00Z",
+        "observeUntil": "2026-12-04T14:12:00Z",
+        "cpuCores": 1.5,
+        "memoryGiB": 0.75
+      }
+    ]
+  }
+};

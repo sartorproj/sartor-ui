@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react';
 import { ExternalLink, GitPullRequest } from 'lucide-react';
-import type { ChangeView } from '@/lib/changeHistory';
+import type { ChangeVerificationView, ChangeView } from '@/lib/changeHistory';
 import { TONE_TEXT } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Pill, type PillTone } from '../ops';
@@ -8,6 +9,48 @@ import { Section } from './primitives';
 const STATE_TONES: Record<string, PillTone> = { merged: 'good', open: 'info', closed: 'neutral' };
 
 const day = (d: Date) => d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+function BeforeAfter({ label, before, after, children }: { label: string; before: string; after: string; children?: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] text-subtle">{label}</dt>
+      <dd className="font-mono text-[12.5px] tabular-nums">
+        <span className="text-subtle">{before}</span>
+        <span aria-hidden className="text-subtle"> → </span>
+        <span className="sr-only"> to </span>
+        <span className="text-foreground">{after}</span>
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+function Verification({ verification: v }: { verification: ChangeVerificationView }) {
+  const multi = v.evidence.length > 1;
+  return (
+    <div className="mt-3 rounded-md border border-border bg-panel px-3 py-2.5">
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground">
+        <Pill tone={v.tone}>{v.label}</Pill>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{v.message ?? 'After the merge'}</span>
+      </p>
+      {v.evidence.map((e) => (
+        <div key={e.container} className="mt-2">
+          {multi && <div className="mb-1 font-mono text-[11.5px] text-subtle">{e.container || '(unnamed)'}</div>}
+          <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
+            {e.signals.map((s) => (
+              <BeforeAfter key={s.label} {...s} />
+            ))}
+          </dl>
+        </div>
+      ))}
+      {v.evidence.length > 0 && (
+        <p className="mt-1.5 text-[11.5px] text-subtle">
+          {v.baselinePeriod ? `In the ${v.baselinePeriod} before the merge` : 'Before the merge'} → since the rollout.
+        </p>
+      )}
+    </div>
+  );
+}
 
 function Change({ change }: { change: ChangeView }) {
   const multi = change.containers.length > 1;
@@ -30,6 +73,7 @@ function Change({ change }: { change: ChangeView }) {
           {[
             change.createdAt && `opened ${day(change.createdAt)}`,
             change.mergedAt && `merged ${day(change.mergedAt)}`,
+            change.rolledOutAt && `live since ${day(change.rolledOutAt)}`,
             change.commit && `commit ${change.commit}`,
           ]
             .filter(Boolean)
@@ -45,21 +89,15 @@ function Change({ change }: { change: ChangeView }) {
             {multi && <div className="mb-1 font-mono text-[11.5px] text-subtle">{c.name || '(unnamed)'}</div>}
             <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
               {c.values.map((v) => (
-                <div key={v.field} className="min-w-0">
-                  <dt className="text-[11px] text-subtle">{v.label}</dt>
-                  <dd className="font-mono text-[12.5px] tabular-nums">
-                    <span className="text-subtle">{v.before}</span>
-                    <span aria-hidden className="text-subtle"> → </span>
-                    <span className="sr-only"> to </span>
-                    <span className="text-foreground">{v.written}</span>
-                    <span className={cn('ml-2 text-[11.5px]', TONE_TEXT[v.tone])}>{v.change}</span>
-                  </dd>
-                </div>
+                <BeforeAfter key={v.field} label={v.label} before={v.before} after={v.written}>
+                  <span className={cn('ml-2 text-[11.5px]', TONE_TEXT[v.tone])}>{v.change}</span>
+                </BeforeAfter>
               ))}
             </dl>
           </div>
         ))
       )}
+      {change.verification && <Verification verification={change.verification} />}
     </li>
   );
 }
@@ -67,7 +105,7 @@ function Change({ change }: { change: ChangeView }) {
 /** What Sartor wrote to Git for this workload: the values before and after, per pull or merge request. */
 export function ChangeHistoryCard({ changes }: { changes: ChangeView[] }) {
   return (
-    <Section id="changes" title="Change history" description="What Sartor wrote to Git for this workload, newest first. The last 10 are kept." bodyClassName="p-0">
+    <Section id="changes" title="Change history" description="What Sartor wrote to Git for this workload and how it did after the merge, newest first. The last 10 are kept." bodyClassName="p-0">
       <ul>
         {changes.map((c) => (
           <Change key={c.key} change={c} />
