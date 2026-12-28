@@ -13,6 +13,7 @@ import {
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { SummaryCard } from '@/components/detail/SummaryCard';
 import { AUTOSCALING_UNAVAILABLE_NOTE, AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
+import { ChangeHistoryCard } from '@/components/detail/ChangeHistoryCard';
 import { ProfileRecommendationCard } from '@/components/detail/ProfileRecommendationCard';
 import { RecommendationCard } from '@/components/detail/RecommendationCard';
 import { SafetySignalsCard } from '@/components/detail/SafetySignalsCard';
@@ -37,6 +38,7 @@ import {
   type ContainerResources,
   type ObservedUsage,
 } from '@/lib/tailoringDetail';
+import { changeHistory } from '@/lib/changeHistory';
 import { containerSignals, safetyWarnings, withProvisioning } from '@/lib/provisioning';
 import { profileRecommendation } from '@/lib/profileRecommendation';
 import { median, peak, pointsFor, projectPods, supportsAggregation } from '@/lib/usageSeries';
@@ -222,6 +224,7 @@ export default function TailoringDetail() {
   const strategy = profile?.applied ? `sized with the recommended ${profile.recommended?.strategy} strategy` : fitProfile?.spec?.strategy?.trim();
   const groups = recommendationGroups({ containers, explanation, ctx, fitProfile, fitProfileName });
   const replicas = typicalReplicas(ctx);
+  const changes = changeHistory(tailoring);
   const signals = containerSignals(tailoring);
   const warnings = [...safetyWarnings(signals), ...summaryWarnings(containers, observed)];
   const shortage = tailoring.status.conditions?.find((c) => c.type === 'UnderProvisioned' && c.status === 'True')?.message;
@@ -297,6 +300,7 @@ export default function TailoringDetail() {
             <UsageSection target={target} containers={containers} ctx={ctx} />
           </>
         )}
+        {changes.length > 0 && <ChangeHistoryCard changes={changes} />}
       </PageBody>
     </>
   );

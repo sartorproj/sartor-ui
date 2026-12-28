@@ -714,3 +714,19 @@ export const SAFETY_SIGNALS_STATUS = {
     ]
   }
 };
+
+/** status.changes, "Change Records" example. */
+export const CHANGE_RECORDS = [
+  {
+    "provider": "github",
+    "prNumber": 12,
+    "prUrl": "https://github.com/example/platform/pull/12",
+    "state": "merged",
+    "createdAt": "2026-12-01T08:12:40Z",
+    "mergedAt": "2026-12-01T10:00:00Z",
+    "mergeCommitSHA": "6f1c2d9e8b7a4c3d2e1f0a9b8c7d6e5f4a3b2c1d",
+    "replicas": 3,
+    "before": [{"name": "app", "requests": {"cpu": "1", "memory": "1Gi"}, "limits": {"memory": "2Gi"}}],
+    "written": [{"name": "app", "requests": {"cpu": "500m", "memory": "768Mi"}, "limits": {"memory": "1Gi"}}]
+  }
+];

@@ -1,0 +1,116 @@
+import { asList, asRecord, type Tailoring } from './api';
+import { isFiniteNumber, type Tone } from './format';
+import { formatResource, formatResourceChange, formatTotal, memoryUnitFor, parseResource, type Resource } from './resourceUnits';
+import { FIELDS, RESOURCE_LABELS, type ResourceField } from './tailoringDetail';
+
+export interface ChangedValue {
+  field: ResourceField;
+  label: string;
+  before: string;
+  written: string;
+  change: string;
+  tone: Tone;
+}
+
+export interface ChangeView {
+  key: string;
+  /** "PR #12", or "MR !12" on GitLab. */
+  title: string;
+  url?: string;
+  /** open, merged or closed; other values as sent. */
+  state: string;
+  createdAt?: Date;
+  mergedAt?: Date;
+  commit?: string;
+  containers: Array<{ name: string; values: ChangedValue[] }>;
+  /** "−1.5 cores CPU · −0.75 GiB memory requested at 3 pods"; undefined when nothing can be compared. */
+  total?: string;
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function date(value: unknown): Date | undefined {
+  const ms = Date.parse(text(value) ?? '');
+  return Number.isNaN(ms) ? undefined : new Date(ms);
+}
+
+/** Only web links become links; the value comes from a custom resource. */
+export function webUrl(value: unknown): string | undefined {
+  const url = text(value);
+  return url && /^https?:\/\//i.test(url) ? url : undefined;
+}
+
+type Quantities = Partial<Record<ResourceField, number>>;
+
+function quantities(raw: unknown): Quantities {
+  const r = asRecord(raw);
+  const out: Quantities = {};
+  for (const field of Object.keys(FIELDS) as ResourceField[]) {
+    const { resource, kind } = FIELDS[field];
+    const value = asRecord(r[kind === 'request' ? 'requests' : 'limits'])[resource];
+    const parsed = typeof value === 'string' || typeof value === 'number' ? parseResource(String(value)) : undefined;
+    if (parsed !== undefined) out[field] = parsed;
+  }
+  return out;
+}
+
+function byContainer(raw: unknown): Map<string, Quantities> {
+  return new Map(asList(raw).map((c) => [text(asRecord(c).name) ?? '', quantities(c)]));
+}
+
+function changedValue(field: ResourceField, before: number | undefined, written: number): ChangedValue {
+  const { resource, label } = FIELDS[field];
+  const unit = resource === 'memory' ? memoryUnitFor(before, written) : undefined;
+  const value = { field, label, before: before === undefined ? 'none set' : formatResource(resource, before, unit), written: formatResource(resource, written, unit) };
+  if (before === undefined) return { ...value, change: 'new', tone: 'warn' };
+  const delta = written - before;
+  if (Math.abs(delta) < (resource === 'cpu' ? 0.0005 : 1)) return { ...value, change: 'no change', tone: 'neutral' };
+  return { ...value, change: formatResourceChange(resource, delta, unit), tone: delta < 0 ? 'good' : 'warn' };
+}
+
+function totalText(before: Map<string, Quantities>, written: Map<string, Quantities>, replicas: number | undefined): string | undefined {
+  const parts: string[] = [];
+  for (const [resource, field] of [['cpu', 'cpuRequest'], ['memory', 'memoryRequest']] as [Resource, ResourceField][]) {
+    let delta = 0;
+    for (const [name, values] of written) {
+      const from = before.get(name)?.[field];
+      const to = values[field];
+      if (from !== undefined && to !== undefined) delta += to - from;
+    }
+    delta *= replicas ?? 1;
+    if (Math.abs(delta) < (resource === 'cpu' ? 0.0005 : 1)) continue;
+    parts.push(`${RESOURCE_LABELS[resource]} ${delta < 0 ? '−' : '+'}${formatTotal(resource, Math.abs(delta))}`);
+  }
+  if (parts.length === 0) return undefined;
+  return `${parts.join(' · ')} requested ${replicas === undefined ? 'per pod' : `at ${replicas} ${replicas === 1 ? 'pod' : 'pods'}`}`;
+}
+
+/** status.changes, newest first; empty on servers that keep no records. */
+export function changeHistory(tailoring: Pick<Tailoring, 'status'>): ChangeView[] {
+  return asList(asRecord(tailoring.status).changes)
+    .filter((c) => c && typeof c === 'object' && !Array.isArray(c))
+    .map((raw, i) => {
+      const r = asRecord(raw);
+      const before = byContainer(r.before);
+      const written = byContainer(r.written);
+      const number = isFiniteNumber(r.prNumber) ? r.prNumber : undefined;
+      const gitlab = r.provider === 'gitlab';
+      const replicas = isFiniteNumber(r.replicas) && r.replicas > 0 ? r.replicas : undefined;
+      return {
+        key: `${number ?? ''}-${i}`,
+        title: `${gitlab ? 'MR' : 'PR'}${number === undefined ? '' : ` ${gitlab ? '!' : '#'}${number}`}`,
+        url: webUrl(r.prUrl),
+        state: text(r.state) ?? 'unknown',
+        createdAt: date(r.createdAt),
+        mergedAt: date(r.mergedAt),
+        commit: text(r.mergeCommitSHA)?.slice(0, 7),
+        containers: [...written].map(([name, values]) => ({
+          name,
+          values: (Object.keys(FIELDS) as ResourceField[]).flatMap((field) => (values[field] === undefined ? [] : [changedValue(field, before.get(name)?.[field], values[field])])),
+        })),
+        total: totalText(before, written, replicas),
+      };
+    });
+}
