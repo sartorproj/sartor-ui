@@ -7,7 +7,7 @@ interface LayoutProps {
 }
 
 const navItems = [
-  { path: '/', label: 'Dashboard', icon: LayoutDashboard, description: 'Overview and statistics' },
+  { path: '/', label: 'Overview', icon: LayoutDashboard, description: 'Requests, usage and system status' },
   { path: '/tailorings', label: 'Tailorings', icon: Scissors, description: 'Workload optimizations' },
   { path: '/fitprofiles', label: 'Fit Profiles', icon: Sparkles, description: 'Optimization strategies' },
   { path: '/analytics', label: 'Analytics', icon: BarChart3, description: 'Right-sizing savings and resource metrics' },

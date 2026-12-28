@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { AxiosError } from 'axios';
+import type { FleetQuery } from './api';
 
 let lastQuery: URLSearchParams | undefined;
 let lastPath: string | undefined;
@@ -38,6 +39,7 @@ const {
   forecastParams,
   embeddedExplanation,
   normalizeExplanation,
+  normalizeFleet,
   normalizeSavings,
   normalizeTopGains,
   normalizeUsageSeries,
@@ -52,6 +54,8 @@ const {
   EXPLANATION_OLDER_SERVER_ERROR,
   EXPLANATION_RESPONSE,
   EXPLANATION_SPARSE_RESPONSE,
+  FLEET_RESPONSE,
+  FLEET_UNSUPPORTED_RESPONSE,
   LEGACY_USAGE_RESPONSE,
   USAGE_SERIES_MEMORY_RESPONSE,
   USAGE_SERIES_NO_SAMPLES_RESPONSE,
@@ -891,5 +895,56 @@ describe('tailoringAnalysisState', () => {
     expect(state.nextAnalysisTime).toBeUndefined();
     expect(state.consecutiveFailures).toBe(0);
     expect(state.reason).toBeUndefined();
+  });
+});
+
+describe('apiClient.getFleet', () => {
+  const query: FleetQuery = { window: '336h', scope: 'all', clusters: ['example-east', 'example-west'], namespaces: ['apps'] };
+
+  test('sends the filters the server reads', async () => {
+    analyticsResponse = () => Response.json(FLEET_RESPONSE);
+    await apiClient.getFleet(query);
+    expect(lastPath).toBe('/api/v1/analytics/fleet');
+    expect(lastQuery?.toString()).toBe('window=336h&scope=all&cluster=example-east&cluster=example-west&namespace=apps');
+  });
+
+  test('keeps the documented response, with null for steps without data', async () => {
+    analyticsResponse = () => Response.json(FLEET_RESPONSE);
+    const report = await apiClient.getFleet(query);
+    expect(report).toEqual({
+      scope: 'managed',
+      workloads: 142,
+      excluded: { notAnalyzed: 2, invalidTarget: 0 },
+      stepSeconds: 3600,
+      supported: true,
+      partial: false,
+      dataFrom: Date.parse('2026-12-21T14:00:00Z') / 1000,
+      timestamps: FLEET_RESPONSE.data.timestamps,
+      cpu: FLEET_RESPONSE.data.cpu,
+      memory: FLEET_RESPONSE.data.memory,
+      errors: FLEET_RESPONSE.data.errors,
+    });
+  });
+
+  test('an unsupported metrics source has no series', async () => {
+    analyticsResponse = () => Response.json(FLEET_UNSUPPORTED_RESPONSE);
+    const report = await apiClient.getFleet(query);
+    expect(report).toMatchObject({ supported: false, timestamps: [], errors: [] });
+    expect(report.cpu).toBeUndefined();
+  });
+
+  test('short, malformed and negative values become null', () => {
+    const report = normalizeFleet({ supported: true, timestamps: [1, 2, 3], step: 'x', cpu: { requested: [1, 'x'], usage: 'no', limits: [-1, 2, null] } });
+    expect(report.cpu).toEqual({ requested: [1, null, null], usage: [null, null, null], limits: [null, 2, null] });
+    expect(report.memory).toBeUndefined();
+  });
+
+  test('tells a server without the endpoint from one without an Atelier', async () => {
+    analyticsResponse = () => new Response('404 page not found\n', { status: 404 });
+    expect(await apiClient.getFleet(query).catch((e) => e)).toBeInstanceOf(EndpointUnavailableError);
+    analyticsResponse = () => Response.json({ success: false, error: 'no Atelier found' }, { status: 404 });
+    const err = await apiClient.getFleet(query).catch((e) => e);
+    expect(err).not.toBeInstanceOf(EndpointUnavailableError);
+    expect(err.message).toBe('no Atelier found');
   });
 });
