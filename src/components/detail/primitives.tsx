@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { ExplanationBasis } from '@/lib/api';
 import { BASIS_LABELS } from '@/lib/tailoringDetail';
 import { cn } from '@/lib/utils';
@@ -77,7 +78,10 @@ export function Segmented<T extends string>({
   );
 }
 
-/** A compact native select, for lists that may be long (containers). */
+/** Radix Select reserves the empty string for "no value", so an unnamed option is stored under this key. */
+const EMPTY_OPTION_VALUE = '\u0000empty';
+
+/** A compact select, for lists that may be long (containers). */
 export function CompactSelect({
   label,
   value,
@@ -89,24 +93,31 @@ export function CompactSelect({
   options: ReadonlyArray<string | SegmentedOption<string>>;
   onChange: (value: string) => void;
 }) {
+  const labelId = useId();
+  const items = options.map((o) => (typeof o === 'string' ? { value: o, label: o || '(unnamed)' } : o));
+  const selected = items.find((o) => o.value === value) ?? items[0];
+  const encode = (v: string) => (v === '' ? EMPTY_OPTION_VALUE : v);
   return (
-    <label className="flex min-w-0 items-center gap-1.5 text-[12px] text-subtle">
-      <span className="shrink-0">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-7 min-w-0 max-w-[14rem] truncate rounded-md border border-border bg-muted px-1.5 font-mono text-[12px] text-foreground"
-      >
-        {options.map((o) => {
-          const { value: v, label: text } = typeof o === 'string' ? { value: o, label: o || '(unnamed)' } : o;
-          return (
-            <option key={v} value={v}>
-              {text}
-            </option>
-          );
-        })}
-      </select>
-    </label>
+    <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-subtle">
+      <span id={labelId} className="shrink-0">
+        {label}
+      </span>
+      <Select value={encode(selected?.value ?? value)} onValueChange={(v) => onChange(v === EMPTY_OPTION_VALUE ? '' : v)}>
+        <SelectTrigger
+          aria-labelledby={labelId}
+          className="h-7 w-auto min-w-0 max-w-[14rem] gap-1.5 border-border px-1.5 font-mono text-[12px] text-foreground [&>span]:truncate"
+        >
+          <SelectValue>{selected?.label}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((o) => (
+            <SelectItem key={o.value} value={encode(o.value)} className="font-mono text-[12px]">
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 

@@ -28,7 +28,6 @@ export default function FitProfileDetail() {
 
   const crumbs = [
     { label: 'Fit Profiles', to: '/fitprofiles' },
-    { label: namespace ?? '' },
     { label: fitProfile ? displayText(fitProfile.spec?.displayName || fitProfile.metadata?.name, name) : (name ?? '') },
   ];
 

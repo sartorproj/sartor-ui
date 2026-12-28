@@ -59,6 +59,11 @@ function DetailHeader({ tailoring, ctx, fitProfile }: { tailoring: Tailoring; ct
           {target.name}
         </span>
       </span>
+      {tailoring.metadata.namespace && (
+        <span className="min-w-0 truncate">
+          namespace <span className="font-mono text-foreground">{tailoring.metadata.namespace}</span>
+        </span>
+      )}
       {chips.length > 0 ? (
         chips.map((chip, i) => (
           <Pill key={`${chip.text}-${i}`} tone={CHIP_TONE[chip.kind] ?? 'neutral'} className="max-w-full truncate">
@@ -154,7 +159,7 @@ export default function TailoringDetail() {
     })),
   });
 
-  const crumbs = [{ label: 'Tailorings', to: '/tailorings' }, { label: namespace ?? '' }, { label: name ?? '' }];
+  const crumbs = [{ label: 'Tailorings', to: '/tailorings' }, { label: name ?? '' }];
 
   if (isLoading) {
     return (
