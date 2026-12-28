@@ -1,6 +1,7 @@
 import {
   tailoringAnalysisState,
   type ContainerGain,
+  type CostSavings,
   type OpenCostHealthStatus,
   type SavingsAmounts,
   type SavingsCounts,
@@ -79,11 +80,6 @@ export function memoryNetChangeText(memory: SavingsAmounts['memory']): string {
   return `${total} requested, net ${formatGiB(memory.netGiB)} (${formatPercent(memory.netPercent)})`;
 }
 
-/** Formats an hourly cost; the unit is whatever the prices were given in. */
-export function formatCostPerHour(amount: number): string {
-  return `${numberFormat(2).format(Number.isFinite(amount) ? amount : 0)}/h`;
-}
-
 export const UNNAMED_CLUSTER_LABEL = '(default)';
 
 /** Display name for a cluster; the server reports "" when no cluster label is configured. */
@@ -111,10 +107,8 @@ function addAmounts(target: SavingsGroup, group: SavingsGroup) {
   target.memory.totalRequestedGiB = sumKnown(target.memory.totalRequestedGiB, group.memory.totalRequestedGiB);
   target.memory.netPercent = percentOf(target.memory.netGiB, target.memory.totalRequestedGiB);
   if (group.cost) {
-    target.cost ??= { reclaimablePerHour: 0, increasePerHour: 0, netPerHour: 0 };
-    target.cost.reclaimablePerHour += group.cost.reclaimablePerHour;
-    target.cost.increasePerHour += group.cost.increasePerHour;
-    target.cost.netPerHour += group.cost.netPerHour;
+    target.cost ??= { reclaimablePerHour: 0, increasePerHour: 0, netPerHour: 0, reclaimablePerMonth: 0, increasePerMonth: 0, netPerMonth: 0 };
+    for (const key of Object.keys(target.cost) as (keyof CostSavings)[]) target.cost[key] += group.cost[key];
   }
 }
 

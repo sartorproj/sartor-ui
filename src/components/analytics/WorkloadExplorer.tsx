@@ -8,6 +8,7 @@ import { activeFilterCount, hasActiveFilters, isFilterableValue, PAGE_SIZES, tog
 import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { EmptyState } from '../ops';
+import { PricingNote } from '../PricingNote';
 import { ClusterBars } from './ClusterBars';
 import { SavingsHeadline } from './SavingsHeadline';
 import { SavingsMap } from './SavingsMap';
@@ -212,6 +213,7 @@ function TableArea({ explorer }: { explorer: WorkloadExplorer }) {
       sort={state.sort}
       order={state.order}
       onSort={explorer.setSort}
+      currency={report.pricing?.currency}
       expanded={explorer.expanded}
       onToggle={explorer.toggleExpanded}
       stale={page.isPlaceholderData}
@@ -269,6 +271,7 @@ export function WorkloadExplorerMain({ explorer, after }: { explorer: WorkloadEx
         </Banner>
       )}
       <SavingsHeadline report={explorer.report} loading={!explorer.report && !explorer.page.error} />
+      <PricingNote pricing={explorer.report?.pricing} className="border-b border-border px-5 py-2" />
       <AttentionBanner explorer={explorer} />
       <div className="grid shrink-0 grid-cols-1 gap-5 border-b border-border px-5 py-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <SavingsMap

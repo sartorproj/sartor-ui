@@ -5,7 +5,6 @@ import {
   cpuNetChangeText,
   describeAnalysis,
   formatCores,
-  formatCostPerHour,
   formatGiB,
   formatPercent,
   gainsFor,
@@ -122,14 +121,6 @@ describe('formatGiB', () => {
   });
 });
 
-describe('formatCostPerHour', () => {
-  test('formats an hourly amount without assuming a currency', () => {
-    expect(formatCostPerHour(12.345)).toBe('12.35/h');
-    expect(formatCostPerHour(-3)).toBe('-3/h');
-    expect(formatCostPerHour(NaN)).toBe('0/h');
-  });
-});
-
 describe('clusterLabel', () => {
   test('labels a cluster without a name', () => {
     expect(clusterLabel('')).toBe(UNNAMED_CLUSTER_LABEL);
@@ -184,7 +175,7 @@ describe('groupSavingsByCluster', () => {
     expect(cluster.tailorings).toBe(3);
     expect(cluster.cpu).toEqual({ reclaimableCores: 1.5, increaseCores: 0.25, netCores: 1.25 });
     expect(cluster.memory).toEqual({ reclaimableGiB: 1, increaseGiB: 0.25, netGiB: 0.75 });
-    expect(cluster.cost).toEqual({ reclaimablePerHour: 1, increasePerHour: 0, netPerHour: 1 });
+    expect(cluster.cost).toEqual({ reclaimablePerHour: 1, increasePerHour: 0, netPerHour: 1, reclaimablePerMonth: 730, increasePerMonth: 0, netPerMonth: 730 });
   });
 
   test('sums requested totals of derived clusters and recomputes the percentage from them', () => {

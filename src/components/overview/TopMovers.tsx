@@ -4,6 +4,7 @@ import type { WorkloadScan } from '@/lib/api';
 import { clusterLabel, tailoringPath, type QueryView } from '@/lib/analytics';
 import { FLEET_RESOURCE_LABELS, serializeFleetView, topMovers, type FleetResourceName, type FleetViewState } from '@/lib/fleet';
 import { changeTone, formatAmount, formatChangePercent, formatCount, formatSignedAmount, TONE_TEXT } from '@/lib/format';
+import { formatMoney } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
 import { ErrorNote } from '../AnalyticsNotes';
 import { Section, Segmented } from '../detail/primitives';
@@ -23,6 +24,7 @@ export interface TopMoversProps {
 export function TopMovers({ scan, view }: TopMoversProps) {
   const [resource, setResource] = useState<FleetResourceName>('cpu');
   const movers = scan.data ? topMovers(scan.data.rows, view, resource) : [];
+  const showCost = movers.some((m) => m.row.cost);
   const showCluster = movers.some((m) => m.row.cluster);
   const unit = resource === 'cpu' ? 'cores' : 'GiB';
   const filters = serializeFleetView({ window: '168h', clusters: view.clusters, namespaces: view.namespaces }).toString();
@@ -66,7 +68,8 @@ export function TopMovers({ scan, view }: TopMoversProps) {
                 {showCluster && <th className={cn(th, 'text-left')}>Cluster</th>}
                 <th className={cn(th, 'text-right')}>Replicas</th>
                 <th className={cn(th, 'text-right')}>Requested → recommended</th>
-                <th className={cn(th, 'pr-5 text-right')}>Change</th>
+                <th className={cn(th, 'text-right', !showCost && 'pr-5')}>Change</th>
+                {showCost && <th className={cn(th, 'pr-5 text-right')}>Savings / month</th>}
               </tr>
             </thead>
             <tbody>
@@ -82,10 +85,15 @@ export function TopMovers({ scan, view }: TopMoversProps) {
                   <td className={cn(num, 'text-muted-foreground')}>
                     {formatAmount(requested)} → {formatAmount(recommended)} {unit}
                   </td>
-                  <td className={cn(num, 'pr-5', TONE_TEXT[changeTone(change)])}>
+                  <td className={cn(num, !showCost && 'pr-5', TONE_TEXT[changeTone(change)])}>
                     {formatSignedAmount(change)} {unit}
                     <span className="ml-2 inline-block w-16 text-[11.5px]">{formatChangePercent(requested > 0 ? (change / requested) * 100 : null)}</span>
                   </td>
+                  {showCost && (
+                    <td className={cn(num, 'pr-5', TONE_TEXT[changeTone(row.cost && -row.cost.netPerMonth)])} title="CPU and memory together">
+                      {formatMoney(row.cost?.netPerMonth, scan.data?.pricing?.currency)}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

@@ -336,13 +336,24 @@ export interface FleetMover {
   change: number;
 }
 
+type FleetFilters = Pick<FleetViewState, 'clusters' | 'namespaces'>;
+
+const inTotals = (row: WorkloadSavingsRow, view: FleetFilters) =>
+  row.included &&
+  (view.clusters.length === 0 || view.clusters.includes(row.cluster)) &&
+  (view.namespaces.length === 0 || view.namespaces.includes(row.workloadNamespace));
+
+/** What applying every open recommendation would save in a month; undefined without a price. */
+export function openSavingsPerMonth(rows: WorkloadSavingsRow[], view: FleetFilters): number | undefined {
+  const costs = rows.filter((row) => row.cost && inTotals(row, view)).map((row) => row.cost!.netPerMonth);
+  return costs.length > 0 ? costs.reduce((sum, v) => sum + v, 0) : undefined;
+}
+
 /** The workloads whose recommendation changes total requests the most, in either direction. */
-export function topMovers(rows: WorkloadSavingsRow[], view: Pick<FleetViewState, 'clusters' | 'namespaces'>, resource: FleetResourceName, limit = 5): FleetMover[] {
+export function topMovers(rows: WorkloadSavingsRow[], view: FleetFilters, resource: FleetResourceName, limit = 5): FleetMover[] {
   const movers: FleetMover[] = [];
   for (const row of rows) {
-    if (!row.included || !row.tailoring) continue;
-    if (view.clusters.length > 0 && !view.clusters.includes(row.cluster)) continue;
-    if (view.namespaces.length > 0 && !view.namespaces.includes(row.workloadNamespace)) continue;
+    if (!row.tailoring || !inTotals(row, view)) continue;
     const requested = resource === 'cpu' ? row.cpu?.totalRequestedCores : row.memory?.totalRequestedGiB;
     const net = resource === 'cpu' ? row.cpu?.netCores : row.memory?.netGiB;
     if (!isFiniteNumber(requested) || !isFiniteNumber(net) || net === 0) continue;

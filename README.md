@@ -4,7 +4,7 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 
 ## Features
 
-- 📊 **Overview** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, savings and efficiency, the largest open recommendations, and system status
+- 📊 **Overview** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
 - ✂️ **Tailorings** - Manage resource optimization for workloads
 - 🔀 **Cuts** - View Git PRs and commits created by Sartor
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations

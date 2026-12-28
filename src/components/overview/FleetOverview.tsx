@@ -1,7 +1,8 @@
 import { BadRequestError, EndpointUnavailableError } from '@/lib/api';
-import { FLEET_WINDOW_OPTIONS, scopeLabel } from '@/lib/fleet';
+import { FLEET_WINDOW_OPTIONS, openSavingsPerMonth, scopeLabel } from '@/lib/fleet';
 import { UnavailableNote } from '../AnalyticsNotes';
 import { Segmented } from '../detail/primitives';
+import { PricingNote } from '../PricingNote';
 import { Button } from '../ui/button';
 import { FleetHeadline } from './FleetHeadline';
 import { FleetSection } from './FleetSection';
@@ -20,6 +21,7 @@ export function FleetOverview() {
 
   const filtered = view.clusters.length + view.namespaces.length > 0;
   const report = fleet.data;
+  const pricing = report?.savings?.pricing ?? scan.data?.pricing;
   const headline = report ? report.supported : !fleet.error;
   return (
     <>
@@ -48,7 +50,8 @@ export function FleetOverview() {
           <Segmented label="Window" options={FLEET_WINDOW_OPTIONS} value={view.window} onChange={(window) => update({ window })} />
         </div>
       </div>
-      {headline && <FleetHeadline report={report} />}
+      {headline && <FleetHeadline report={report} pricing={pricing} openPerMonth={scan.data && openSavingsPerMonth(scan.data.rows, view)} />}
+      <PricingNote pricing={pricing} />
       <FleetSection
         report={report}
         error={fleet.error}
