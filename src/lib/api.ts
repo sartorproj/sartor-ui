@@ -411,7 +411,6 @@ export interface DashboardStats {
   closedPRs: number;
   ignoredPRs: number;
   totalFitProfiles: number;
-  totalSavings?: string;
 }
 
 export interface ApiResponse<T> {
@@ -789,6 +788,7 @@ export const ANALYTICS_PATHS = {
   savings: '/api/v1/analytics/savings',
   workloads: '/api/v1/analytics/savings/workloads',
   topGains: '/api/v1/analytics/top-gains',
+  fleet: '/api/v1/analytics/fleet',
 } as const;
 
 export const MAX_TOP_GAINS_LIMIT = 200;
@@ -1260,6 +1260,117 @@ export function normalizeWorkloadSavings(raw: unknown): WorkloadSavingsReport {
   return report;
 }
 
+export const FLEET_SCOPES = ['managed', 'all'] as const;
+/** Workloads with a Tailoring, or every pod the metrics backend knows. */
+export type FleetScope = (typeof FLEET_SCOPES)[number];
+
+export const FLEET_WINDOWS = ['168h', '336h', '720h'] as const;
+export type FleetWindow = (typeof FLEET_WINDOWS)[number];
+
+export interface FleetQuery {
+  window: FleetWindow;
+  scope: FleetScope;
+  clusters: string[];
+  namespaces: string[];
+}
+
+/** One value per timestamp; null where there is no data. */
+export type FleetValues = Array<number | null>;
+
+export interface FleetResource {
+  requested: FleetValues;
+  limits: FleetValues;
+  /** The average over the step that ends at the timestamp. */
+  usage: FleetValues;
+  /** At the last timestamp; undefined when unknown. */
+  containersWithoutLimit?: number;
+}
+
+export interface FleetSeriesError {
+  resource: string;
+  series: string;
+  message: string;
+}
+
+/** GET /api/v1/analytics/fleet: totals over all replicas, CPU in cores and memory in GiB. */
+export interface FleetReport {
+  scope: FleetScope;
+  /** Workloads with a Tailoring that match the filters, in both scopes. */
+  workloads: number;
+  /** Matching Tailorings whose workload is not in the totals. */
+  excluded: { notAnalyzed: number; invalidTarget: number };
+  stepSeconds: number;
+  /** false when the metrics source cannot total a fleet. */
+  supported: boolean;
+  /** Some of the window was not read in time and is null; repeating the request gets it. */
+  partial: boolean;
+  /** First step with data, in Unix seconds; undefined without data and while partial. */
+  dataFrom?: number;
+  timestamps: number[];
+  cpu?: FleetResource;
+  memory?: FleetResource;
+  errors: FleetSeriesError[];
+}
+
+export function fleetParams(query: FleetQuery): URLSearchParams {
+  const params = new URLSearchParams({ window: query.window, scope: query.scope });
+  for (const cluster of query.clusters) params.append('cluster', cluster);
+  for (const namespace of query.namespaces) params.append('namespace', namespace);
+  return params;
+}
+
+function unixSeconds(value: unknown): number | undefined {
+  if (typeof value !== 'string') return undefined;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? undefined : ms / 1000;
+}
+
+function normalizeFleetValues(raw: unknown, length: number): FleetValues {
+  const values = asList(raw);
+  return Array.from({ length }, (_, i) => nonNegative(values[i]) ?? null);
+}
+
+function normalizeFleetResource(raw: unknown, length: number): FleetResource | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = asRecord(raw);
+  const resource: FleetResource = {
+    requested: normalizeFleetValues(r.requested, length),
+    limits: normalizeFleetValues(r.limits, length),
+    usage: normalizeFleetValues(r.usage, length),
+  };
+  setIfDefined(resource, 'containersWithoutLimit', nonNegative(r.containersWithoutLimit));
+  return resource;
+}
+
+/** Coerces a fleet response into FleetReport, tolerating missing or malformed fields. */
+export function normalizeFleet(raw: unknown): FleetReport {
+  const r = asRecord(raw);
+  const timestamps = asList(r.timestamps).map(finiteNumber);
+  const excluded = asRecord(r.excluded);
+  const hours = /^(\d+)h$/.exec(typeof r.step === 'string' ? r.step : '');
+  const report: FleetReport = {
+    scope: r.scope === 'all' ? 'all' : 'managed',
+    workloads: count(r.workloads),
+    excluded: { notAnalyzed: count(excluded.notAnalyzed), invalidTarget: count(excluded.invalidTarget) },
+    stepSeconds: hours ? Number(hours[1]) * 3600 : timestamps.length > 1 ? timestamps[1] - timestamps[0] : 3600,
+    supported: r.supported === true,
+    partial: r.partial === true,
+    timestamps,
+    errors: asList(r.errors).map((e) => {
+      const error = asRecord(e);
+      return {
+        resource: nonEmptyString(error.resource) ?? '',
+        series: nonEmptyString(error.series) ?? '',
+        message: nonEmptyString(error.message) ?? '',
+      };
+    }),
+  };
+  setIfDefined(report, 'dataFrom', unixSeconds(r.dataFrom));
+  setIfDefined(report, 'cpu', normalizeFleetResource(r.cpu, timestamps.length));
+  setIfDefined(report, 'memory', normalizeFleetResource(r.memory, timestamps.length));
+  return report;
+}
+
 export interface WorkloadScan {
   rows: WorkloadSavingsRow[];
   /** Matching rows on the server; more than rows.length when the scan stopped at its cap. */
@@ -1557,6 +1668,10 @@ export const apiClient = {
     const params = { limit: String(n) };
     return normalizeTopGains(await getEndpointData<unknown>(ANALYTICS_PATHS.topGains, 'Top gains', params));
   },
+
+  /** Total requests, limits and usage over time. */
+  getFleet: async (query: FleetQuery): Promise<FleetReport> =>
+    normalizeFleet(await getEndpointData<unknown>(ANALYTICS_PATHS.fleet, 'Fleet overview', fleetParams(query))),
 
   // OpenCost APIs
   getOpenCostAllocations: async (
