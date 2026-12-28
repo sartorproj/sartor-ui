@@ -12,7 +12,7 @@ metadata:
   name: default
 spec:
   prometheus:
-    url: "http://prometheus:9090"
+    url: http://prometheus:9090
   gitProvider:
     type: github
     secretRef:
@@ -37,16 +37,16 @@ spec:
   metricsSource:
     type: clickhouse
     clickhouse:
-      url: "http://clickhouse:8123"
-      database: "otel"
+      url: http://clickhouse:8123
+      database: otel
       secretRef:
         name: clickhouse-auth
       insecureSkipVerify: true
       preset: prometheus-names
-      clusterAttribute: "k8s.cluster.name"
+      clusterAttribute: k8s.cluster.name
       maxExecutionTime: 1m
       tables:
-        gauge: "gauge"
+        gauge: gauge
   gitProvider:`);
     expect(yaml).not.toContain('  prometheus:');
   });
@@ -56,15 +56,19 @@ spec:
     const signoz = atelierYaml({ ...clickhouse, ...tables, preset: 'signoz' });
     expect(signoz).toContain(`      preset: signoz
       tables:
-        samples: "samples"
-        timeSeries: "series"
+        samples: samples
+        timeSeries: series
   gitProvider:`);
     expect(signoz).not.toContain('database');
     const otel = atelierYaml({ ...clickhouse, ...tables });
-    expect(otel).toContain('gauge: "gauge"');
+    expect(otel).toContain('gauge: gauge');
     expect(otel).not.toContain('samples');
     expect(atelierYaml({ ...clickhouse, preset: 'signoz', gaugeTable: 'a-b' })).toContain('preset: signoz');
     expect(atelierErrors({ ...clickhouse, preset: 'signoz', samplesTable: 'a-b' })).toHaveProperty('samplesTable');
+  });
+
+  test('a name of digits stays a string', () => {
+    expect(atelierYaml({ ...prometheus, name: '123', gitSecret: '456' })).toContain('name: "456"');
   });
 
   test('asks for the required fields', () => {
