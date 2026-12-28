@@ -1333,7 +1333,7 @@ export interface FleetSavings {
   /** What the freed requests cost in a month, at today's prices for every step; undefined without a price. */
   costPerMonth?: FleetValues;
   pricing?: SavingsPricing;
-  /** "merged" counts a change from its merge, "verified" once it was checked after the rollout. */
+  /** "merged" counts every merged change; "verified" only those that passed the check after the rollout. Both count from the merge. */
   basis: string;
 }
 
