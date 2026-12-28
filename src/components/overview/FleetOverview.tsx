@@ -5,8 +5,10 @@ import { Segmented } from '../detail/primitives';
 import { Button } from '../ui/button';
 import { FleetHeadline } from './FleetHeadline';
 import { FleetSection } from './FleetSection';
+import { MergedChanges } from './MergedChanges';
 import { MultiSelect } from './MultiSelect';
 import { TopMovers } from './TopMovers';
+import { TrendSection } from './TrendSection';
 import { useFleetOverview } from './useFleetOverview';
 
 export const FLEET_UNAVAILABLE_NOTE = 'Requests and usage over time need a newer Sartor server.';
@@ -53,6 +55,12 @@ export function FleetOverview() {
         onRetry={fleet.error instanceof BadRequestError ? undefined : () => fleet.refetch()}
         noTailorings={noTailorings}
       />
+      {report?.supported && (
+        <>
+          <MergedChanges report={report} />
+          <TrendSection report={report} />
+        </>
+      )}
       {!(scan.error instanceof EndpointUnavailableError) && <TopMovers scan={scan} view={view} />}
     </>
   );

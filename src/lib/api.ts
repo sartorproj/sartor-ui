@@ -1282,6 +1282,8 @@ export interface FleetResource {
   limits: FleetValues;
   /** The average over the step that ends at the timestamp. */
   usage: FleetValues;
+  /** Requested with each day's recommendations applied; undefined when none are recorded in the window. */
+  recommended?: FleetValues;
   /** At the last timestamp; undefined when unknown. */
   containersWithoutLimit?: number;
 }
@@ -1290,6 +1292,32 @@ export interface FleetSeriesError {
   resource: string;
   series: string;
   message: string;
+}
+
+/** A pull or merge request of Sartor that was merged in the window. */
+export interface FleetEvent {
+  /** When it was merged, in Unix seconds; requests drop later, once it is deployed. */
+  time: number;
+  provider: string;
+  number?: number;
+  url?: string;
+  cluster: string;
+  /** Namespace and name of the Tailoring. */
+  namespace: string;
+  tailoring: string;
+  /** Change of the requests over all replicas, negative when they shrink; undefined when unknown. */
+  cpuCores?: number;
+  memoryGiB?: number;
+  /** What was observed after the rollout, e.g. "Verified" or "Regressed"; only from servers that check it. */
+  verification?: string;
+}
+
+/** Running total of the request decreases since the start of the window; null before every change is recorded. */
+export interface FleetSavings {
+  cpuCores: FleetValues;
+  memoryGiB: FleetValues;
+  /** "merged" counts a change from its merge, "verified" once it was checked after the rollout. */
+  basis: string;
 }
 
 /** GET /api/v1/analytics/fleet: totals over all replicas, CPU in cores and memory in GiB. */
@@ -1309,6 +1337,13 @@ export interface FleetReport {
   timestamps: number[];
   cpu?: FleetResource;
   memory?: FleetResource;
+  /** First step with a recommended value; undefined without any and while partial. */
+  recommendedFrom?: number;
+  /** Oldest first; undefined from a server that does not record merges. */
+  events?: FleetEvent[];
+  /** Since when every change is recorded; events before it can be incomplete. */
+  eventsFrom?: number;
+  savings?: FleetSavings;
   errors: FleetSeriesError[];
 }
 
@@ -1325,9 +1360,43 @@ function unixSeconds(value: unknown): number | undefined {
   return Number.isNaN(ms) ? undefined : ms / 1000;
 }
 
-function normalizeFleetValues(raw: unknown, length: number): FleetValues {
+function normalizeFleetValues(raw: unknown, length: number, parse = nonNegative): FleetValues {
   const values = asList(raw);
-  return Array.from({ length }, (_, i) => nonNegative(values[i]) ?? null);
+  return Array.from({ length }, (_, i) => parse(values[i]) ?? null);
+}
+
+function httpUrl(value: unknown): string | undefined {
+  const text = nonEmptyString(value);
+  return text && /^https?:\/\//i.test(text) ? text : undefined;
+}
+
+function normalizeFleetEvent(raw: unknown): FleetEvent | undefined {
+  const r = asRecord(raw);
+  const time = unixSeconds(r.time);
+  if (time === undefined || (r.type !== undefined && r.type !== 'merged')) return undefined;
+  const event: FleetEvent = {
+    time,
+    provider: nonEmptyString(r.provider) ?? '',
+    cluster: nonEmptyString(r.cluster) ?? '',
+    namespace: nonEmptyString(r.namespace) ?? '',
+    tailoring: nonEmptyString(r.tailoring) ?? '',
+  };
+  setIfDefined(event, 'number', count(r.number) || undefined);
+  setIfDefined(event, 'url', httpUrl(r.url));
+  setIfDefined(event, 'cpuCores', optionalNumber(r.cpuCores));
+  setIfDefined(event, 'memoryGiB', optionalNumber(r.memoryGiB));
+  setIfDefined(event, 'verification', nonEmptyString(r.verification));
+  return event;
+}
+
+function normalizeFleetSavings(raw: unknown, length: number): FleetSavings | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = asRecord(raw);
+  return {
+    cpuCores: normalizeFleetValues(r.cpuCores, length, optionalNumber),
+    memoryGiB: normalizeFleetValues(r.memoryGiB, length, optionalNumber),
+    basis: nonEmptyString(r.basis) ?? 'merged',
+  };
 }
 
 function normalizeFleetResource(raw: unknown, length: number): FleetResource | undefined {
@@ -1338,6 +1407,7 @@ function normalizeFleetResource(raw: unknown, length: number): FleetResource | u
     limits: normalizeFleetValues(r.limits, length),
     usage: normalizeFleetValues(r.usage, length),
   };
+  if (Array.isArray(r.recommended)) resource.recommended = normalizeFleetValues(r.recommended, length);
   setIfDefined(resource, 'containersWithoutLimit', nonNegative(r.containersWithoutLimit));
   return resource;
 }
@@ -1368,6 +1438,15 @@ export function normalizeFleet(raw: unknown): FleetReport {
   setIfDefined(report, 'dataFrom', unixSeconds(r.dataFrom));
   setIfDefined(report, 'cpu', normalizeFleetResource(r.cpu, timestamps.length));
   setIfDefined(report, 'memory', normalizeFleetResource(r.memory, timestamps.length));
+  setIfDefined(report, 'recommendedFrom', unixSeconds(r.recommendedFrom));
+  setIfDefined(report, 'eventsFrom', unixSeconds(r.eventsFrom));
+  if (Array.isArray(r.events)) {
+    report.events = r.events
+      .map(normalizeFleetEvent)
+      .filter((e) => e !== undefined)
+      .sort((a, b) => a.time - b.time);
+  }
+  setIfDefined(report, 'savings', normalizeFleetSavings(r.savings, timestamps.length));
   return report;
 }
 

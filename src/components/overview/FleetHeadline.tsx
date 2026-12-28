@@ -1,16 +1,18 @@
 import type { FleetReport } from '@/lib/api';
+import { formatPercent } from '@/lib/analytics';
 import {
   FLEET_RESOURCES,
   FLEET_RESOURCE_LABELS,
   fleetChange,
+  fleetEfficiency,
   fleetProgress,
   fleetUnit,
   formatDay,
-  formatStep,
-  lastValue,
+  markerTone,
+  mergedTotals,
   type FleetResourceName,
 } from '@/lib/fleet';
-import { changeTone, formatChangePercent, formatCompactAmount, formatSignedCompactAmount, isFiniteNumber, TONE_TEXT } from '@/lib/format';
+import { changeTone, formatChangePercent, formatCompactAmount, formatCount, formatSignedCompactAmount, isFiniteNumber, TONE_TEXT } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { StatStrip, StatTile } from '../ops';
 
@@ -46,20 +48,46 @@ function RequestedTile({ resource, report }: { resource: FleetResourceName; repo
   );
 }
 
+/** Averages over the last day, since usage follows the time of day. */
 function UsedTile({ resource, report }: { resource: FleetResourceName; report?: FleetReport }) {
-  const label = `${FLEET_RESOURCE_LABELS[resource]} used`;
+  const label = `${FLEET_RESOURCE_LABELS[resource]} used, last day`;
   if (!report) return <StatTile label={label} value="" loading />;
-  const used = lastValue(report[resource]?.usage);
+  const efficiency = fleetEfficiency(report[resource], report.stepSeconds);
+  const loading = (fleetProgress(report)?.missing.length ?? 0) > 0;
   return (
     <StatTile
       label={label}
-      value={<Amount resource={resource} value={used} />}
-      detail={used === undefined ? 'no data' : `average over the last ${formatStep(report.stepSeconds)}`}
+      title="Average usage, and its share of the requests now and on the first day of the window"
+      value={<Amount resource={resource} value={efficiency?.used} />}
+      detail={
+        efficiency
+          ? `${formatPercent(efficiency.percent)} of requested${efficiency.before !== undefined && !loading ? `, was ${formatPercent(efficiency.before)}` : ''}`
+          : loading
+            ? 'reading…'
+            : 'no data'
+      }
     />
   );
 }
 
-/** Requests now against the start of the window, and usage. */
+function MergedTile({ report }: { report: FleetReport }) {
+  const totals = mergedTotals(report);
+  if (!totals) return null;
+  const sizes = [
+    totals.cpuCores !== undefined && `${formatSignedCompactAmount(totals.cpuCores)} cores`,
+    totals.memoryGiB !== undefined && `${formatSignedCompactAmount(totals.memoryGiB)} GiB`,
+  ].filter(Boolean);
+  return (
+    <StatTile
+      label="Merged changes"
+      title="Pull and merge requests of Sartor merged in this window, and how much they changed the requests"
+      value={formatCount(totals.merged)}
+      detail={totals.merged === 0 ? 'in this window' : <span className={TONE_TEXT[markerTone(totals)]}>{sizes.join(' · ') || 'size not recorded'}</span>}
+    />
+  );
+}
+
+/** Requests now against the start of the window, how much of them is used, and what was merged. */
 export function FleetHeadline({ report }: { report?: FleetReport }) {
   return (
     <StatStrip aria-label="Fleet totals" className="rounded-lg border">
@@ -67,6 +95,7 @@ export function FleetHeadline({ report }: { report?: FleetReport }) {
         <RequestedTile key={`${r}-requested`} resource={r} report={report} />,
         <UsedTile key={`${r}-used`} resource={r} report={report} />,
       ])}
+      {report && <MergedTile report={report} />}
     </StatStrip>
   );
 }

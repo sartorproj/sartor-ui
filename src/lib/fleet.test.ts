@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { normalizeFleet, normalizeWorkloadRow } from './api';
 import {
+  changeRequestLabel,
+  efficiencySeries,
   fleetChange,
   fleetChartSummary,
+  fleetEfficiency,
   fleetErrorTitle,
   fleetFilterOptions,
+  fleetMarkers,
   fleetNotes,
   fleetProgress,
   fleetRefetchInterval,
@@ -12,9 +16,14 @@ import {
   formatFleetAmount,
   fullScale,
   keepLoadedSteps,
+  labelledMarkers,
+  markerLabel,
+  markerTone,
+  mergedTotals,
   parseFleetView,
   requestedScale,
   serializeFleetView,
+  signedScale,
   topMovers,
 } from './fleet';
 import { exampleRow, excludedRow, increaseRow } from './testFixtures';
@@ -71,12 +80,17 @@ describe('partial reports', () => {
     const days = fleet({ partial: true, timestamps: steps(72), cpu: { requested: [...fill(24, null), ...fill(48, 5)] }, memory: undefined });
     expect(fleetProgress(days)).toEqual({ days: 3, loadedDays: 2, missing: [[T0, T0 + 23 * HOUR]] });
     expect(fleetProgress(fleet())).toBeUndefined();
+    const early = fleet({ partial: true, timestamps: steps(24), cpu: { recommended: fill(24, 5) }, memory: undefined });
+    expect(fleetProgress(early)).toMatchObject({ days: 1, loadedDays: 0 });
   });
 
   test('keep the values an earlier answer already had', () => {
     const merged = keepLoadedSteps(fleet(), fleet({ partial: true, cpu }));
     expect(merged.cpu?.requested).toEqual([400, 400, 200, 200]);
     expect(merged.partial).toBe(true);
+    const recommended = fill(4, 150);
+    const known = fleet({ cpu: { ...cpu, recommended } });
+    expect(keepLoadedSteps(known, fleet({ partial: true, cpu })).cpu?.recommended).toEqual(recommended);
     const complete = fleet({ cpu });
     expect(keepLoadedSteps(fleet(), complete)).toBe(complete);
   });
@@ -172,5 +186,89 @@ describe('workload rows', () => {
     expect(options.namespaces).toContain('gone');
     expect(options.namespaces).toContain(rows[0].workloadNamespace);
     expect(options.clusters).not.toContain('');
+  });
+});
+
+describe('merges', () => {
+  const at = (hours: number) => new Date((T0 + hours * HOUR) * 1000).toISOString();
+  const merge = (hours: number, tailoring: string, cpuCores?: number, memoryGiB?: number) => ({ time: at(hours), type: 'merged', provider: 'github', number: 1, namespace: 'apps', tailoring, cpuCores, memoryGiB });
+  const week = (events: unknown[], over: Record<string, unknown> = {}) => fleet({ timestamps: steps(168), events, cpu: { requested: fill(168, 5) }, memory: undefined, ...over });
+
+  test('in the same step share a marker, largest change first', () => {
+    const markers = fleetMarkers(week([merge(10.1, 'small', -2, -1), merge(10.6, 'big', -14, -4), merge(10.9, 'unknown'), merge(60, 'alone', 3)]));
+    expect(markers).toHaveLength(2);
+    expect(markers[0].events.map((e) => e.tailoring)).toEqual(['big', 'small', 'unknown']);
+    expect(markerLabel(markers[0])).toBe('3 merged, −16.0 cores');
+    expect(markerLabel(markers[0], 'memory')).toBe('3 merged, −5.0 GiB');
+    expect(markerTone(markers[0])).toBe('good');
+    expect(markerLabel(markers[1])).toBe('+3.0 cores');
+    expect(markerTone(markers[1])).toBe('warn');
+  });
+
+  test('of unknown size are counted but not measured', () => {
+    const [marker] = fleetMarkers(week([merge(10, 'a')]));
+    expect(markerLabel(marker)).toBe('1 merged');
+    expect(markerTone(marker)).toBe('neutral');
+    expect(marker.cpuCores).toBeUndefined();
+  });
+
+  test('stay readable with thousands of events, and none is lost', () => {
+    const events = Array.from({ length: 3228 }, (_, i) => merge((i * 167) / 3228, `example-${i}`, -1));
+    const report = week(events);
+    const markers = fleetMarkers(report);
+    expect(markers.length).toBeLessThanOrEqual(41);
+    expect(markers.reduce((n, m) => n + m.events.length, 0)).toBe(3228);
+    expect(labelledMarkers(markers, report.timestamps[0], report.timestamps[167]).size).toBeLessThanOrEqual(8);
+  });
+
+  test('outside the charted steps sit at the edge', () => {
+    const report = week([merge(-0.5, 'a', -1), merge(167.5, 'b', -1)]);
+    expect(fleetMarkers(report).map((m) => m.time)).toEqual([report.timestamps[0], report.timestamps[167]]);
+    expect(fleetMarkers(fleet())).toEqual([]);
+  });
+
+  test('labels go to the largest changes that are far enough apart', () => {
+    const report = week([merge(10, 'a', -5), merge(20, 'b', -50), merge(100, 'c', -1)]);
+    const labelled = labelledMarkers(fleetMarkers(report), report.timestamps[0], report.timestamps[167]);
+    expect([...labelled].map((m) => m.events[0].tailoring)).toEqual(['b', 'c']);
+  });
+
+  test('total by the running savings, or by the events without them', () => {
+    const events = [merge(10, 'a', -5, -2), merge(20, 'b', 1), merge(30, 'c')];
+    expect(mergedTotals(week(events))).toEqual({ merged: 3, cpuCores: -4, memoryGiB: -2 });
+    expect(mergedTotals(week(events, { savings: { cpuCores: fill(168, 9), memoryGiB: [] } }))).toEqual({ merged: 3, cpuCores: -9, memoryGiB: -2 });
+    expect(mergedTotals(week([]))).toEqual({ merged: 0, cpuCores: undefined, memoryGiB: undefined });
+    expect(mergedTotals(fleet())).toBeUndefined();
+  });
+
+  test('are named the way their provider does', () => {
+    expect(changeRequestLabel({ provider: 'github', number: 12 })).toBe('PR #12');
+    expect(changeRequestLabel({ provider: 'gitlab', number: 12 })).toBe('MR !12');
+    expect(changeRequestLabel({ provider: '' })).toBe('PR');
+  });
+});
+
+describe('efficiency', () => {
+  test('is usage divided by requests, null where one is missing', () => {
+    const { cpu } = fleet({ cpu: { requested: [100, 0, null, 50], usage: [25, 5, 5, null] } });
+    expect(efficiencySeries(cpu, 4)).toEqual([25, null, null, null]);
+    expect(efficiencySeries(undefined, 2)).toEqual([null, null]);
+  });
+
+  test('compares the last day with the first', () => {
+    const { cpu } = fleet({ timestamps: steps(72), cpu: { requested: [...fill(36, 400), ...fill(36, 100)], usage: fill(72, 50) } });
+    expect(fleetEfficiency(cpu, HOUR)).toEqual({ used: 50, percent: 50, before: 12.5 });
+    const { cpu: short } = fleet({ timestamps: steps(30), cpu: { requested: fill(30, 100), usage: fill(30, 50) } });
+    expect(fleetEfficiency(short, HOUR)?.before).toBeUndefined();
+    expect(fleetEfficiency(undefined, HOUR)).toBeUndefined();
+  });
+
+  test('a trend that goes below zero keeps zero on its axis', () => {
+    const { domain, ticks } = signedScale([null, -6, 247], fleetUnit('cpu', 247));
+    expect(domain[0]).toBeLessThanOrEqual(-6);
+    expect(domain[1]).toBeGreaterThanOrEqual(247);
+    expect(ticks).toContain(0);
+    expect(signedScale([-3, -1], fleetUnit('cpu', 0)).ticks).toContain(0);
+    expect(signedScale([null], fleetUnit('cpu', 0)).domain[0]).toBe(0);
   });
 });

@@ -1,5 +1,6 @@
 import {
   FLEET_WINDOWS,
+  type FleetEvent,
   type FleetQuery,
   type FleetReport,
   type FleetResource,
@@ -8,7 +9,7 @@ import {
   type FleetWindow,
   type WorkloadSavingsRow,
 } from './api';
-import { formatAmount, formatCompactAmount, formatCount, isFiniteNumber, pluralCount } from './format';
+import { changeTone, formatAmount, formatCompactAmount, formatCount, formatSignedAmount, isFiniteNumber, pluralCount, type Tone } from './format';
 import { niceScale } from './usageSeries';
 import { isFilterableValue } from './workloadQuery';
 
@@ -16,16 +17,18 @@ export type FleetResourceName = 'cpu' | 'memory';
 export const FLEET_RESOURCES: readonly FleetResourceName[] = ['cpu', 'memory'];
 export const FLEET_RESOURCE_LABELS: Record<FleetResourceName, string> = { cpu: 'CPU', memory: 'Memory' };
 
-export const FLEET_SERIES = ['requested', 'limits', 'usage'] as const;
+export const FLEET_SERIES = ['requested', 'recommended', 'limits', 'usage'] as const;
 export type FleetSeriesName = (typeof FLEET_SERIES)[number];
 export const FLEET_SERIES_LABELS: Record<FleetSeriesName, string> = {
   requested: 'Requested',
+  recommended: 'Recommended',
   limits: 'Limits',
   usage: 'Average usage',
 };
 
 export const FLEET_SERIES_STYLE: Record<FleetSeriesName, { color: string; dash?: string }> = {
   requested: { color: 'var(--color-foreground)' },
+  recommended: { color: 'var(--color-good)' },
   limits: { color: 'var(--color-warn)', dash: '3 3' },
   usage: { color: 'var(--color-chart-usage)' },
 };
@@ -110,15 +113,20 @@ export function keepLoadedSteps(previous: FleetReport | undefined, next: FleetRe
     if (!before || !after) continue;
     const resource: FleetResource = { ...after };
     for (const series of FLEET_SERIES) {
-      resource[series] = fillMissing(after[series], new Map(previous.timestamps.map((t, i) => [t, before[series][i]])), next.timestamps);
+      const known = before[series];
+      if (!known) continue;
+      resource[series] = fillMissing(after[series] ?? next.timestamps.map(() => null), new Map(previous.timestamps.map((t, i) => [t, known[i]])), next.timestamps);
     }
     merged[name] = resource;
   }
   return merged;
 }
 
-function hasDataAt(report: FleetReport, index: number): boolean {
-  return FLEET_RESOURCES.some((r) => FLEET_SERIES.some((s) => isFiniteNumber(report[r]?.[s][index])));
+/** Recommendations are read apart from the metrics, and often arrive before them. */
+const METRIC_SERIES = FLEET_SERIES.filter((s) => s !== 'recommended');
+
+function hasDataAt(report: FleetReport, index: number, series: readonly FleetSeriesName[] = FLEET_SERIES): boolean {
+  return FLEET_RESOURCES.some((r) => series.some((s) => isFiniteNumber(report[r]?.[s]?.[index])));
 }
 
 export function hasFleetData(report: FleetReport): boolean {
@@ -128,7 +136,7 @@ export function hasFleetData(report: FleetReport): boolean {
 export interface FleetProgress {
   days: number;
   loadedDays: number;
-  /** Runs of steps without any value yet, as [from, to] in Unix seconds. */
+  /** Runs of steps without any request, limit or usage yet, as [from, to] in Unix seconds. */
   missing: Array<[number, number]>;
 }
 
@@ -138,7 +146,7 @@ export function fleetProgress(report: FleetReport): FleetProgress | undefined {
   const missing: Array<[number, number]> = [];
   let loaded = 0;
   report.timestamps.forEach((t, i) => {
-    if (hasDataAt(report, i)) {
+    if (hasDataAt(report, i, METRIC_SERIES)) {
       loaded++;
       return;
     }
@@ -198,7 +206,13 @@ export function formatFleetTick(value: number, unit: FleetUnit): string {
 export type FleetChartRow = { timestamp: number } & Record<FleetSeriesName, number | null>;
 
 export function fleetChartRows(timestamps: number[], resource: FleetResource): FleetChartRow[] {
-  return timestamps.map((timestamp, i) => ({ timestamp, requested: resource.requested[i], limits: resource.limits[i], usage: resource.usage[i] }));
+  return timestamps.map((timestamp, i) => ({
+    timestamp,
+    requested: resource.requested[i],
+    recommended: resource.recommended?.[i] ?? null,
+    limits: resource.limits[i],
+    usage: resource.usage[i],
+  }));
 }
 
 export interface FleetScale {
@@ -206,8 +220,8 @@ export interface FleetScale {
   ticks: number[];
 }
 
-function extent(values: FleetValues): [number, number] | undefined {
-  const finite = values.filter(isFiniteNumber);
+function extent(values: FleetValues | undefined): [number, number] | undefined {
+  const finite = values?.filter(isFiniteNumber) ?? [];
   if (finite.length === 0) return undefined;
   return [finite.reduce((a, b) => Math.min(a, b)), finite.reduce((a, b) => Math.max(a, b))];
 }
@@ -222,6 +236,17 @@ export function fullScale(resource: FleetResource, visible: readonly FleetSeries
   return niceScale(fleetMax(resource, visible), unit.size, 4);
 }
 
+/** Round ticks around [lo, hi], given in display units. */
+function rangeScale(lo: number, hi: number, unit: FleetUnit): FleetScale {
+  const rough = (hi - lo) / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const step = ([1, 2, 2.5, 5, 10].find((m) => m * magnitude >= rough) ?? 10) * magnitude;
+  const start = Math.floor(lo / step + 1e-9);
+  const end = Math.ceil(hi / step - 1e-9);
+  const ticks = Array.from({ length: end - start + 1 }, (_, i) => Number(((start + i) * step).toPrecision(12)) * unit.size);
+  return { domain: [ticks[0], ticks[ticks.length - 1]], ticks };
+}
+
 /**
  * Fitted to the requested total, so that a change that is small against a
  * large fleet is still easy to see. It usually does not start at zero.
@@ -231,15 +256,13 @@ export function requestedScale(resource: FleetResource, unit: FleetUnit): FleetS
   if (!range) return undefined;
   const [lo, hi] = range.map((v) => v / unit.size);
   const pad = hi > lo ? (hi - lo) * 0.15 : Math.max(hi * 0.05, 0.001);
-  const from = Math.max(0, lo - pad);
-  const to = hi + pad;
-  const rough = (to - from) / 4;
-  const magnitude = 10 ** Math.floor(Math.log10(rough));
-  const step = ([1, 2, 2.5, 5, 10].find((m) => m * magnitude >= rough) ?? 10) * magnitude;
-  const start = Math.floor(from / step + 1e-9);
-  const end = Math.ceil(to / step - 1e-9);
-  const ticks = Array.from({ length: end - start + 1 }, (_, i) => Number(((start + i) * step).toPrecision(12)) * unit.size);
-  return { domain: [ticks[0], ticks[ticks.length - 1]], ticks };
+  return rangeScale(Math.max(0, lo - pad), hi + pad, unit);
+}
+
+/** Includes zero and any negative values. */
+export function signedScale(values: FleetValues, unit: FleetUnit): FleetScale {
+  const [lo, hi] = (extent(values) ?? [0, 0]).map((v) => v / unit.size);
+  return lo < 0 ? rangeScale(lo, Math.max(0, hi), unit) : niceScale(hi, unit.size, 4);
 }
 
 export function formatDay(seconds: number): string {
@@ -257,6 +280,12 @@ export function fleetNotes(report: FleetReport): string[] {
   const first = report.timestamps[0];
   if (report.dataFrom !== undefined && first !== undefined && report.dataFrom > first + report.stepSeconds) {
     notes.push(`Data starts ${formatDay(report.dataFrom)}: the metrics backend has nothing older for these workloads.`);
+  }
+  if (report.recommendedFrom !== undefined && first !== undefined && report.recommendedFrom > Math.max(first, report.dataFrom ?? first) + report.stepSeconds) {
+    notes.push(`Recommended is recorded since ${formatDay(report.recommendedFrom)}.`);
+  }
+  if (report.events && report.events.length > 0) {
+    notes.push('A marker is at the merge. Requests change later, when the merge is deployed and the pods are replaced.');
   }
   for (const name of FLEET_RESOURCES) {
     const n = report[name]?.containersWithoutLimit ?? 0;
@@ -334,3 +363,146 @@ export function fleetChartSummary(resource: FleetResourceName, timestamps: numbe
 
 export const scopeLabel = (scope: FleetScope, workloads?: number): string =>
   scope === 'all' ? 'All workloads' : workloads === undefined ? 'Workloads with a Tailoring' : `Workloads with a Tailoring (${formatCount(workloads)})`;
+
+/** Merges close to each other on the time axis, shown as one marker. */
+export interface FleetMarker {
+  /** Time of the first merge, in Unix seconds. */
+  time: number;
+  /** Largest change first. */
+  events: FleetEvent[];
+  /** Sums of the known sizes; undefined when none is known. */
+  cpuCores?: number;
+  memoryGiB?: number;
+}
+
+/** Sums the known values of a field; undefined when no event has one. */
+function sumKnown(events: FleetEvent[], field: 'cpuCores' | 'memoryGiB'): number | undefined {
+  return events.reduce<number | undefined>((sum, e) => (e[field] === undefined ? sum : (sum ?? 0) + e[field]), undefined);
+}
+
+/** Orders by CPU change, then memory, in either direction; unknown sizes come last. */
+export function byEventSize(a: FleetEvent, b: FleetEvent): number {
+  return Math.abs(b.cpuCores ?? 0) - Math.abs(a.cpuCores ?? 0) || Math.abs(b.memoryGiB ?? 0) - Math.abs(a.memoryGiB ?? 0) || b.time - a.time;
+}
+
+/** Markers stay clickable next to each other as long as no more than this many share the axis. */
+const MAX_MARKERS = 40;
+
+/**
+ * Groups merges in the same step, or closer than a marker is wide. A merge
+ * after the last step, which is not charted yet, sits at the end.
+ */
+export function fleetMarkers(report: Pick<FleetReport, 'timestamps' | 'stepSeconds' | 'events'>): FleetMarker[] {
+  const { timestamps, events = [], stepSeconds } = report;
+  if (timestamps.length === 0) return [];
+  const from = timestamps[0];
+  const to = timestamps[timestamps.length - 1];
+  const gap = Math.max(stepSeconds, (to - from) / MAX_MARKERS);
+  const groups: Array<{ time: number; events: FleetEvent[] }> = [];
+  for (const event of events) {
+    const time = Math.min(to, Math.max(from, event.time));
+    const last = groups.at(-1);
+    if (last && time - last.time < gap) last.events.push(event);
+    else groups.push({ time, events: [event] });
+  }
+  return groups.map((g) => ({
+    time: g.time,
+    events: g.events.sort(byEventSize),
+    cpuCores: sumKnown(g.events, 'cpuCores'),
+    memoryGiB: sumKnown(g.events, 'memoryGiB'),
+  }));
+}
+
+/** "−192 cores", "3 merged, −14 cores", "1 merged" when the size is unknown; the other resource stands in when `first` did not change. */
+export function markerLabel(marker: FleetMarker, first: FleetResourceName = 'cpu'): string {
+  const { events, cpuCores, memoryGiB } = marker;
+  const cpu = cpuCores ? `${formatSignedAmount(cpuCores)} cores` : undefined;
+  const memory = memoryGiB ? `${formatSignedAmount(memoryGiB)} GiB` : undefined;
+  const size = first === 'cpu' ? (cpu ?? memory) : (memory ?? cpu);
+  if (events.length === 1 && size) return size;
+  return [`${formatCount(events.length)} merged`, size].filter(Boolean).join(', ');
+}
+
+export function markerTone(marker: Pick<FleetMarker, 'cpuCores' | 'memoryGiB'>): Tone {
+  return changeTone(marker.cpuCores || marker.memoryGiB);
+}
+
+/** Share of the axis one character of a label takes on the narrowest chart that shows several labels. */
+const LABEL_CHARACTER_SHARE = 0.0085;
+
+/** Labels at the ends of the axis start or end at their marker, so that they stay inside the chart. */
+export function labelAlign(share: number): 'start' | 'center' | 'end' {
+  return share < 0.06 ? 'start' : share > 0.94 ? 'end' : 'center';
+}
+
+/** The markers that get their size written next to them, largest first, as long as the labels do not overlap. */
+export function labelledMarkers(markers: FleetMarker[], from: number, to: number): Set<FleetMarker> {
+  const chosen = new Map<FleetMarker, [number, number]>();
+  const bySize = [...markers].sort((a, b) => Math.abs(b.cpuCores ?? 0) - Math.abs(a.cpuCores ?? 0) || Math.abs(b.memoryGiB ?? 0) - Math.abs(a.memoryGiB ?? 0));
+  for (const m of bySize) {
+    const share = (m.time - from) / (to - from);
+    const width = (markerLabel(m).length + 2) * LABEL_CHARACTER_SHARE;
+    const start = share - { start: 0, center: width / 2, end: width }[labelAlign(share)];
+    if ([...chosen.values()].every(([left, right]) => start >= right || start + width <= left)) chosen.set(m, [start, start + width]);
+  }
+  return new Set(chosen.keys());
+}
+
+/** "PR #128", "MR !128". */
+export function changeRequestLabel(event: Pick<FleetEvent, 'provider' | 'number'>): string {
+  const gitlab = event.provider.toLowerCase() === 'gitlab';
+  return `${gitlab ? 'MR' : 'PR'}${event.number ? ` ${gitlab ? '!' : '#'}${event.number}` : ''}`;
+}
+
+export interface MergedTotals {
+  merged: number;
+  /** Change of the requests, negative when they shrank. */
+  cpuCores?: number;
+  memoryGiB?: number;
+}
+
+/** The merges of the window and what they changed, by the server's running total when it has one. */
+export function mergedTotals(report: Pick<FleetReport, 'events' | 'savings'>): MergedTotals | undefined {
+  if (!report.events) return undefined;
+  const change = (saved: number | undefined, field: 'cpuCores' | 'memoryGiB') => (saved === undefined ? sumKnown(report.events ?? [], field) : 0 - saved);
+  return {
+    merged: report.events.length,
+    cpuCores: change(lastValue(report.savings?.cpuCores), 'cpuCores'),
+    memoryGiB: change(lastValue(report.savings?.memoryGiB), 'memoryGiB'),
+  };
+}
+
+/** Usage as a percentage of the requests, per step. */
+export function efficiencySeries(resource: FleetResource | undefined, length: number): FleetValues {
+  return Array.from({ length }, (_, i) => {
+    const used = resource?.usage[i];
+    const requested = resource?.requested[i];
+    return isFiniteNumber(used) && isFiniteNumber(requested) && requested > 0 ? (used / requested) * 100 : null;
+  });
+}
+
+export interface FleetEfficiency {
+  /** Average usage over the last day. */
+  used: number;
+  /** used as a percentage of the requests of the same day. */
+  percent: number;
+  /** The same for the first day of the window. */
+  before?: number;
+}
+
+/** The last day against the first one: whole days, so the time of day does not matter. */
+export function fleetEfficiency(resource: FleetResource | undefined, stepSeconds: number): FleetEfficiency | undefined {
+  if (!resource) return undefined;
+  const pairs = resource.usage.flatMap((used, i) => {
+    const requested = resource.requested[i];
+    return isFiniteNumber(used) && isFiniteNumber(requested) ? [{ used, requested }] : [];
+  });
+  const perDay = Math.round(DAY / stepSeconds);
+  const share = (part: typeof pairs) => {
+    const used = part.reduce((sum, p) => sum + p.used, 0);
+    const requested = part.reduce((sum, p) => sum + p.requested, 0);
+    return requested > 0 ? { used: used / part.length, percent: (used / requested) * 100 } : undefined;
+  };
+  const last = share(pairs.slice(-perDay));
+  return last && { ...last, before: pairs.length >= 2 * perDay ? share(pairs.slice(0, perDay))?.percent : undefined };
+}

@@ -922,6 +922,22 @@ describe('apiClient.getFleet', () => {
       timestamps: FLEET_RESPONSE.data.timestamps,
       cpu: FLEET_RESPONSE.data.cpu,
       memory: FLEET_RESPONSE.data.memory,
+      recommendedFrom: Date.parse('2026-12-22T00:00:00Z') / 1000,
+      eventsFrom: Date.parse('2026-12-20T09:12:00Z') / 1000,
+      events: [
+        {
+          time: Date.parse('2026-12-28T12:40:00Z') / 1000,
+          provider: 'github',
+          number: 12,
+          url: 'https://github.com/example/apps/pull/12',
+          cluster: '',
+          namespace: 'apps',
+          tailoring: 'example-api',
+          cpuCores: -22.25,
+          memoryGiB: -82,
+        },
+      ],
+      savings: FLEET_RESPONSE.data.savings,
       errors: FLEET_RESPONSE.data.errors,
     });
   });
@@ -937,6 +953,29 @@ describe('apiClient.getFleet', () => {
     const report = normalizeFleet({ supported: true, timestamps: [1, 2, 3], step: 'x', cpu: { requested: [1, 'x'], usage: 'no', limits: [-1, 2, null] } });
     expect(report.cpu).toEqual({ requested: [1, null, null], usage: [null, null, null], limits: [null, 2, null] });
     expect(report.memory).toBeUndefined();
+  });
+
+  test('what is not recorded stays absent, and unusable events are dropped', () => {
+    const base = { supported: true, timestamps: [1, 2], cpu: { requested: [1, 1] } };
+    const older = normalizeFleet(base);
+    expect(older.events).toBeUndefined();
+    expect(older.savings).toBeUndefined();
+    expect(older.cpu?.recommended).toBeUndefined();
+    const { events, savings } = normalizeFleet({
+      ...base,
+      events: [
+        { time: '2026-12-28T12:00:00Z', type: 'merged', number: 2, url: 'javascript:alert(1)', namespace: 'apps', tailoring: 'b', verification: 'Verified' },
+        { time: '2026-12-27T12:00:00Z', type: 'merged', namespace: 'apps', tailoring: 'a', cpuCores: null },
+        { time: 'yesterday', type: 'merged' },
+        { time: '2026-12-27T12:00:00Z', type: 'closed' },
+      ],
+      savings: { cpuCores: [null, -3] },
+    });
+    expect(events?.map((e) => e.tailoring)).toEqual(['a', 'b']);
+    expect(events?.[0]).not.toHaveProperty('cpuCores');
+    expect(events?.[1]).not.toHaveProperty('url');
+    expect(events?.[1].verification).toBe('Verified');
+    expect(savings).toEqual({ cpuCores: [null, -3], memoryGiB: [null, null], basis: 'merged' });
   });
 
   test('tells a server without the endpoint from one without an Atelier', async () => {
