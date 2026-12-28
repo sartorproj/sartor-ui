@@ -355,7 +355,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
     body = (
       <div className="flex h-[160px] items-center justify-center px-6 text-center text-[13px] text-subtle">
         No {resource === 'cpu' ? 'CPU' : 'memory'} samples for container {container || '(unnamed)'} in the {windowText(window) ?? 'window'}. The pods may
-        not have run, or Prometheus has no data for them.
+        not have run, or the metrics source has no data for them.
       </div>
     );
   } else if (viewLoading) {

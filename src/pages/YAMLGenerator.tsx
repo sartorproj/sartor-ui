@@ -7,13 +7,19 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Copy, Check, Sparkles, Scissors, Loader2 } from 'lucide-react';
+import { Copy, Check, Sparkles, Scissors, Settings, Loader2 } from 'lucide-react';
 import { apiClient, type FitProfile, type Strategy } from '../lib/api';
+import { AtelierForm } from '@/components/generator/AtelierForm';
 import { PageBody, PageHeader } from '@/components/ops';
+import { atelierYaml, EMPTY_ATELIER } from '@/lib/atelierYaml';
+import { DEFAULT_MIN_CONFIDENCE } from '@/lib/profileRecommendation';
+
+type GeneratorTab = 'fitprofile' | 'tailoring' | 'atelier';
 
 export default function YAMLGenerator() {
   const [copied, setCopied] = useState(false);
-  const [activeTab, setActiveTab] = useState<'fitprofile' | 'tailoring'>('fitprofile');
+  const [activeTab, setActiveTab] = useState<GeneratorTab>('fitprofile');
+  const [atelier, setAtelier] = useState(EMPTY_ATELIER);
 
   // Load strategies and FitProfiles
   const { data: strategies, isLoading: strategiesLoading } = useQuery<Strategy[]>({
@@ -56,6 +62,8 @@ export default function YAMLGenerator() {
   const [tailoringHelmValuePath, setTailoringHelmValuePath] = useState('');
   const [tailoringAnalysisWindow, setTailoringAnalysisWindow] = useState('168h');
   const [tailoringPaused, setTailoringPaused] = useState(false);
+  const [tailoringProfileMode, setTailoringProfileMode] = useState('recommend');
+  const [tailoringMinConfidence, setTailoringMinConfidence] = useState(String(DEFAULT_MIN_CONFIDENCE));
 
   // Reset parameters to the strategy's examples whenever a different strategy loads
   const [paramsStrategy, setParamsStrategy] = useState<string>();
@@ -173,6 +181,15 @@ spec:
       yaml += `\n    namespace: ${tailoringFitProfileNamespace}`;
     }
 
+    // recommend is the default, and older servers do not know the field.
+    if (tailoringProfileMode === 'auto') {
+      yaml += '\n  fitProfileMode: auto';
+      const confidence = Math.round(Number(tailoringMinConfidence));
+      if (tailoringMinConfidence.trim() !== '' && confidence >= 0 && confidence <= 100 && confidence !== DEFAULT_MIN_CONFIDENCE) {
+        yaml += `\n  fitProfileMinConfidence: ${confidence}`;
+      }
+    }
+
     yaml += `\n  writeBack:
     repository: ${tailoringRepository}
     path: ${tailoringFilePath}
@@ -196,6 +213,7 @@ spec:
   };
 
   const getGeneratedYAML = () => {
+    if (activeTab === 'atelier') return atelierYaml(atelier);
     return activeTab === 'fitprofile' ? generateFitProfileYAML() : generateTailoringYAML();
   };
 
@@ -281,9 +299,9 @@ spec:
 
   return (
     <>
-      <PageHeader crumbs={[{ label: 'YAML Generator' }]} description="Generate ready-to-use YAML for FitProfile and Tailoring resources" />
+      <PageHeader crumbs={[{ label: 'YAML Generator' }]} description="Generate ready-to-use YAML for FitProfile, Tailoring and Atelier resources" />
       <PageBody className="grid grid-cols-1 items-start gap-4 space-y-0 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'fitprofile' | 'tailoring')} className="min-w-0">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as GeneratorTab)} className="min-w-0">
         <TabsList>
           <TabsTrigger value="fitprofile">
             <Sparkles className="mr-1.5 h-3.5 w-3.5" />
@@ -292,6 +310,10 @@ spec:
           <TabsTrigger value="tailoring">
             <Scissors className="mr-1.5 h-3.5 w-3.5" />
             Tailoring
+          </TabsTrigger>
+          <TabsTrigger value="atelier">
+            <Settings className="mr-1.5 h-3.5 w-3.5" />
+            Atelier
           </TabsTrigger>
         </TabsList>
 
@@ -526,6 +548,40 @@ spec:
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
+                  <Label htmlFor="t-profile-mode">Recommended Profile</Label>
+                  <Select value={tailoringProfileMode} onValueChange={setTailoringProfileMode}>
+                    <SelectTrigger id="t-profile-mode">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="recommend">Only show it</SelectItem>
+                      <SelectItem value="auto">Use it automatically</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {tailoringProfileMode === 'auto'
+                      ? 'Sartor sizes with the settings that suit the usage pattern; the FitProfile above stays the fallback. Needs a Sartor version that recommends profiles.'
+                      : 'The FitProfile above decides how the workload is sized'}
+                  </p>
+                </div>
+                {tailoringProfileMode === 'auto' && (
+                  <div className="space-y-2">
+                    <Label htmlFor="t-min-confidence">Minimum Confidence (%)</Label>
+                    <Input
+                      id="t-min-confidence"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={tailoringMinConfidence}
+                      onChange={(e) => setTailoringMinConfidence(e.target.value)}
+                      placeholder={String(DEFAULT_MIN_CONFIDENCE)}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
                   <Label htmlFor="t-repository">Repository *</Label>
                   <Input
                     id="t-repository"
@@ -602,6 +658,10 @@ spec:
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="atelier" className="space-y-4">
+          <AtelierForm value={atelier} onChange={setAtelier} />
         </TabsContent>
       </Tabs>
 

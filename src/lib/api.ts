@@ -274,6 +274,9 @@ export interface Strategy {
 
 export interface AtelierSummary {
   name: string;
+  /** The metrics backend in use; older servers omit it. Read it through metricsSource(). */
+  metricsSource?: { type: string; url: string; connected: boolean; message?: string; preset?: string };
+  /** Of spec.prometheus; not connected when Prometheus is not the backend. */
   prometheusUrl: string;
   prometheusConnected: boolean;
   gitProviderType: string;

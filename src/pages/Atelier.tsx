@@ -6,6 +6,7 @@ import { Settings, CheckCircle, XCircle, Database, GitBranch, Activity, DollarSi
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, Field, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { displayText, formatCount } from '@/lib/format';
+import { metricsSource } from '@/lib/metricsSource';
 
 function ConnectionPill({ connected }: { connected: unknown }) {
   return connected === true ? (
@@ -37,8 +38,10 @@ function Panel({ icon, title, children }: { icon: ReactNode; title: string; chil
   );
 }
 
+/** The server hides credentials in URLs, and sends an empty one when it cannot tell what to hide. */
 function Url({ value }: { value: unknown }) {
-  const text = displayText(value, 'Not configured');
+  const text = displayText(value, '');
+  if (!text) return <span className="text-subtle">Not set, or not a valid URL</span>;
   return (
     <span className="font-mono" title={text}>
       {text}
@@ -83,18 +86,28 @@ export default function Atelier() {
     );
   }
 
+  const source = metricsSource(atelier);
+
   return (
     <>
       {header}
       <PageBody>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Panel icon={<Database />} title="Prometheus">
+          <Panel icon={<Database />} title="Metrics Source">
+            <Field label="Type">{source.label}</Field>
             <Field label="URL">
-              <Url value={atelier.prometheusUrl} />
+              <Url value={source.url} />
             </Field>
+            {source.preset && <Field label="Reads">{source.preset}</Field>}
             <Field label="Connection Status">
-              <ConnectionPill connected={atelier.prometheusConnected} />
+              <ConnectionPill connected={source.connected} />
             </Field>
+            {source.problem && (
+              <div className="pt-2.5 text-[12.5px]">
+                <dt className="text-subtle">Last connection check</dt>
+                <dd className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap text-bad [overflow-wrap:anywhere]">{source.problem}</dd>
+              </div>
+            )}
           </Panel>
 
           <Panel icon={<GitBranch />} title="Git Provider">
@@ -119,11 +132,9 @@ export default function Atelier() {
 
           {atelier.openCostEnabled && (
             <Panel icon={<DollarSign />} title="OpenCost">
-              {atelier.openCostUrl && (
-                <Field label="URL">
-                  <Url value={atelier.openCostUrl} />
-                </Field>
-              )}
+              <Field label="URL">
+                <Url value={atelier.openCostUrl} />
+              </Field>
               <Field label="Connection Status">
                 <ConnectionPill connected={atelier.openCostConnected} />
               </Field>
