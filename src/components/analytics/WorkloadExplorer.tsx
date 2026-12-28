@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Info, RefreshCw, SearchX, X } from 'lucide-react';
 import { clusterLabel } from '@/lib/analytics';
 import { formatCount } from '@/lib/format';
@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { DIRECTION_LABELS, rangeText } from '@/lib/workloadDisplay';
 import { activeFilterCount, hasActiveFilters, isFilterableValue, PAGE_SIZES, toggleValue, WORKLOAD_SORT_KEYS, type WorkloadFilters } from '@/lib/workloadQuery';
 import { Button } from '../ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { EmptyState } from '../ops';
 import { ClusterBars } from './ClusterBars';
 import { SavingsHeadline } from './SavingsHeadline';
@@ -93,6 +94,7 @@ export function FilterChips({ explorer }: { explorer: WorkloadExplorer }) {
 
 function Footer({ explorer }: { explorer: WorkloadExplorer }) {
   const { report, state } = explorer;
+  const rowsLabelId = useId();
   if (!report) return null;
   const count = report.workloads.length;
   const atStart = state.offset === 0;
@@ -106,20 +108,21 @@ function Footer({ explorer }: { explorer: WorkloadExplorer }) {
       </span>
       {explorer.page.isFetching && <RefreshCw aria-label="Updating" className="h-3 w-3 animate-spin" />}
       <div className="ml-auto flex items-center gap-2">
-        <label className="flex items-center gap-1.5">
-          Rows
-          <select
-            value={state.limit}
-            onChange={(e) => explorer.setLimit(Number(e.target.value))}
-            className="h-6 rounded border border-border bg-muted px-1 font-mono text-[11px] text-foreground"
-          >
-            {[...new Set([...PAGE_SIZES, state.limit])].sort((a, b) => a - b).map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex items-center gap-1.5">
+          <span id={rowsLabelId}>Rows</span>
+          <Select value={String(state.limit)} onValueChange={(v) => explorer.setLimit(Number(v))}>
+            <SelectTrigger aria-labelledby={rowsLabelId} className="h-6 w-auto gap-1 rounded border-border px-1 font-mono text-[11px] text-foreground [&_svg]:h-3 [&_svg]:w-3">
+              <SelectValue>{state.limit}</SelectValue>
+            </SelectTrigger>
+            <SelectContent className="min-w-[4rem]">
+              {[...new Set([...PAGE_SIZES, state.limit])].sort((a, b) => a - b).map((n) => (
+                <SelectItem key={n} value={String(n)} className="font-mono text-[11px]">
+                  {n}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <span className="whitespace-nowrap font-mono tabular-nums">
           page {formatCount(pageNumber)} / {formatCount(pages)}
         </span>

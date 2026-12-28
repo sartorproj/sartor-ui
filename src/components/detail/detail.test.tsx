@@ -19,7 +19,8 @@ import { CALCULATION_UNAVAILABLE_NOTE, CalculationCard } from './CalculationCard
 import { COLLAPSED_CONTAINERS, RecommendationCard } from './RecommendationCard';
 import { SummaryCard } from './SummaryCard';
 import { LEGACY_USAGE_NOTE, UsageSection } from './UsageSection';
-import { usageQueryOptions } from './usageQueries';
+import { CompactSelect } from './primitives';
+import { USAGE_WINDOWS, usageQueryOptions } from './usageQueries';
 import { EMBEDDED_EXPLANATION, EXPLANATION_NOT_RECORDED_RESPONSE, USAGE_SERIES_RESPONSE } from '@/lib/serverContract.fixtures';
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
@@ -291,5 +292,22 @@ describe('TailoringDetail page', () => {
     const long = tailoring();
     long.metadata.name = `example-api-${'x'.repeat(200)}`;
     expect(() => page(long)).not.toThrow();
+  });
+
+});
+
+describe('CompactSelect', () => {
+  test('is a styled combobox, not a visible native select, labelled by its label and showing the selected option', () => {
+    const markup = html(<CompactSelect label="Window" value="168h" options={USAGE_WINDOWS} onChange={() => {}} />);
+    expect(markup).not.toMatch(/<select(?![^>]*aria-hidden="true")/);
+    expect(markup).toContain('role="combobox"');
+    const labelId = markup.match(/<span id="([^"]+)"[^>]*>Window<\/span>/)?.[1];
+    expect(labelId).toBeDefined();
+    expect(markup).toContain(`aria-labelledby="${labelId}"`);
+    expect(text(<CompactSelect label="Window" value="168h" options={USAGE_WINDOWS} onChange={() => {}} />)).toContain('7 days');
+  });
+
+  test('an unnamed option', () => {
+    expect(text(<CompactSelect label="Container" value="" options={['', 'app']} onChange={() => {}} />)).toContain('(unnamed)');
   });
 });
