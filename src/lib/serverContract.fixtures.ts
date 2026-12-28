@@ -686,3 +686,20 @@ export const FLEET_UNSUPPORTED_RESPONSE = {
   success: true,
   data: { scope: 'managed', workloads: 142, window: '168h', step: '1h', supported: false, partial: false, timestamps: [], events: [] },
 };
+
+/** status.profileRecommendation, "Profile Recommendation" example. */
+export const PROFILE_RECOMMENDATION = {
+  "pattern": "seasonal",
+  "strategy": "dsp",
+  "parameters": {"maxChangePercent": 50},
+  "confidence": 92,
+  "reason": "CPU usage of container app repeats daily (24h autocorrelation 0.87) and peaks at 3.1x its daily low, so a seasonal profile fits better than a flat percentile.",
+  "evidence": [
+    {"key": "history", "label": "Usage history", "value": "7.0 days"},
+    {"key": "autocorrelation24h", "label": "24h autocorrelation of CPU usage of container app", "value": "0.87"},
+    {"key": "dailySwingRatio", "label": "Daily high to low ratio of CPU usage of container app", "value": "3.1"}
+  ],
+  "matchesActive": false,
+  "applied": false,
+  "evaluatedAt": "2026-01-02T03:04:05Z"
+};
