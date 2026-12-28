@@ -1,4 +1,5 @@
 import { asList, asRecord, type FitProfile, type Tailoring } from './api';
+import { recommendationConfidence } from './confidence';
 import { isFiniteNumber } from './format';
 
 export const DEFAULT_MIN_CONFIDENCE = 80;
@@ -47,6 +48,8 @@ export interface ProfileRecommendationView {
   applied: boolean;
   /** What happens with the recommendation, or what to do to use it. */
   next?: string;
+  /** Why applied settings can still lead to no pull request, or to one that only raises values. */
+  held?: string;
 }
 
 function text(value: unknown): string | undefined {
@@ -81,7 +84,7 @@ function nextStep(view: Pick<ProfileRecommendationView, 'recommended' | 'applied
   const spec = asRecord(tailoring.spec);
   if (spec.fitProfileMode === 'auto') {
     const min = isFiniteNumber(spec.fitProfileMinConfidence) ? spec.fitProfileMinConfidence : DEFAULT_MIN_CONFIDENCE;
-    if (confidence < min) return `Not applied: fitProfileMode: auto needs a confidence of at least ${min}%. ${fallback} stays in use.`;
+    if (confidence < min) return `Not applied: fitProfileMode: auto needs a pattern confidence of at least ${min}%. ${fallback} stays in use.`;
     const resolved = tailoring.status.conditions?.find((c) => c.type === 'FitProfileResolved');
     if (resolved?.status === 'False') return 'Not applied: the referenced FitProfile is missing or invalid, so its limits are not known.';
     return `Not applied yet: fitProfileMode: auto waits until two analyses in a row agree. ${fallback} stays in use.`;
@@ -115,6 +118,7 @@ export function profileRecommendation(tailoring: Tailoring, fitProfile?: FitProf
   const differs = pattern !== 'unknown' && strategy !== undefined && (applied || r.matchesActive !== true);
   // Applied settings come from the pattern, not from the FitProfile that happens to match them.
   const recommended = differs ? { profile: applied ? undefined : profileName(r.fitProfileRef, namespace), strategy, parameters: parameterTexts(r.parameters) } : undefined;
+  const trust = recommendationConfidence(tailoring);
   const confidence = pattern !== 'unknown' && isFiniteNumber(r.confidence) ? Math.min(100, Math.max(0, Math.round(r.confidence))) : undefined;
   return {
     pattern,
@@ -130,6 +134,10 @@ export function profileRecommendation(tailoring: Tailoring, fitProfile?: FitProf
     active,
     recommended,
     applied,
+    held:
+      applied && trust?.held
+        ? `The recommendation confidence is low (${trust.score} of 100), so nothing is lowered for now: Sartor opens no pull request, or one that only raises values.`
+        : undefined,
     next: nextStep({ recommended, applied, confidence, active }, tailoring),
   };
 }

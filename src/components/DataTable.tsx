@@ -156,7 +156,10 @@ export function DataTable<T extends Record<string, any>>({
           : b[sortConfig.key]
         
         if (aValue === bValue) return 0
-        
+        // Missing values stay last in both directions.
+        if (aValue === undefined || aValue === null) return 1
+        if (bValue === undefined || bValue === null) return -1
+
         const comparison = aValue < bValue ? -1 : 1
         return sortConfig.direction === 'asc' ? comparison : -comparison
       })

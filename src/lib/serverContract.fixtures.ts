@@ -715,6 +715,36 @@ export const SAFETY_SIGNALS_STATUS = {
   }
 };
 
+/** status.lastAnalysis.confidence, "Recommendation Confidence" example. */
+export const RECOMMENDATION_CONFIDENCE = {
+  "score": 32,
+  "level": "low",
+  "reasons": [
+    {
+      "code": "QuietWindow",
+      "message": "Usage was lower than usual in the last 7 days: the P95 cpu usage of container app was 150m, but 300m over the last 30 days, which is more than the recommendation covers.",
+      "impact": 50
+    },
+    {
+      "code": "RecentRollout",
+      "message": "The newest version was rolled out 2 days ago, so part of the usage in the last 7 days can be from an earlier version.",
+      "impact": 18
+    }
+  ],
+  "windows": [
+    {
+      "window": "168h0m0s",
+      "dataFrom": "2026-12-01T03:04:05Z",
+      "containers": [{"name": "app", "p95CPU": "150m", "p99CPU": "210m", "p95Memory": "300Mi", "p99Memory": "320Mi"}]
+    },
+    {
+      "window": "720h0m0s",
+      "dataFrom": "2026-11-08T03:04:05Z",
+      "containers": [{"name": "app", "p95CPU": "300m", "p99CPU": "415m", "p95Memory": "310Mi", "p99Memory": "330Mi"}]
+    }
+  ]
+};
+
 /** status.changes, "Change Records" example. */
 export const CHANGE_RECORDS = [
   {

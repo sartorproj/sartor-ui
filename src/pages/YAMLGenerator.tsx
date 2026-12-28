@@ -566,7 +566,7 @@ spec:
                 </div>
                 {tailoringProfileMode === 'auto' && (
                   <div className="space-y-2">
-                    <Label htmlFor="t-min-confidence">Minimum Confidence (%)</Label>
+                    <Label htmlFor="t-min-confidence">Minimum Pattern Confidence (%)</Label>
                     <Input
                       id="t-min-confidence"
                       type="number"

@@ -55,6 +55,10 @@ export interface TailoringSummary {
   /** 0-100. */
   profileConfidence?: number;
   profileMatchesActive?: boolean;
+  /** 0-100, how well the measured usage represents the workload; not related to profileConfidence. */
+  confidenceScore?: number;
+  /** high, medium or low. */
+  confidenceLevel?: string;
 }
 
 export interface TailoringAnalysisState {

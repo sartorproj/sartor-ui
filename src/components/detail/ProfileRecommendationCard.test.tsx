@@ -75,6 +75,18 @@ describe('profileRecommendation', () => {
     expect(view({}, auto, [{ type: 'FitProfileResolved', status: 'False', reason: 'FitProfileFallback' }]).next).toContain('missing or invalid');
   });
 
+  test('says why applied settings lower nothing while the recommendation confidence is low', () => {
+    const held = (applied: boolean, score: number, level: string) => {
+      const t = tailoring({ ...PROFILE_RECOMMENDATION, applied }, { fitProfileMode: 'auto' });
+      t.status.lastAnalysis = { confidence: { score, level } } as unknown as Tailoring['status']['lastAnalysis'];
+      return profileRecommendation(t, FIT_PROFILE)?.held;
+    };
+    expect(held(true, 32, 'low')).toContain('recommendation confidence is low (32 of 100)');
+    expect(held(true, 62, 'medium')).toBeUndefined();
+    expect(held(false, 32, 'low')).toBeUndefined();
+    expect(view({ applied: true }).held).toBeUndefined();
+  });
+
   test('malformed values are dropped instead of shown', () => {
     const v = view({ confidence: 'high', reason: 3, parameters: ['x'], evidence: [null, 'x', { label: 'A' }, { key: 'history', value: '7.0 days' }] });
     expect(v.confidence).toBeUndefined();
@@ -88,7 +100,7 @@ describe('ProfileRecommendationCard', () => {
   test('shows the pattern, the confidence, the reason and the evidence', () => {
     const t = text();
     expect(t).toContain('Usage pattern Seasonal');
-    expect(t).toContain('Confidence 92%');
+    expect(t).toMatch(/Pattern confidence 92 ?%/);
     expect(t).toContain(PROFILE_RECOMMENDATION.reason);
     expect(t).toContain('24h autocorrelation of CPU usage of container app 0.87');
     expect(t).toMatch(/In use balanced percentile requests buffer 20% · limits buffer 30% Recommended dsp max change 50%/);

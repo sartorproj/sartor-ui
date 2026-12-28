@@ -1,7 +1,7 @@
 import { patternLabel, type ProfileRecommendationView, type ProfileSettings } from '@/lib/profileRecommendation';
 import { cn } from '@/lib/utils';
 import { Eyebrow, Pill } from '../ops';
-import { Section } from './primitives';
+import { ScoreMeter, Section } from './primitives';
 
 function Settings({ title, settings, highlight }: { title: string; settings: ProfileSettings; highlight?: boolean }) {
   return (
@@ -18,26 +18,6 @@ function Settings({ title, settings, highlight }: { title: string; settings: Pro
           {settings.parameters.join(' · ') || 'strategy defaults'}
         </div>
       )}
-    </div>
-  );
-}
-
-function Confidence({ value }: { value: number }) {
-  return (
-    <div className="shrink-0 border-border md:w-[180px] md:border-l md:pl-6">
-      <Eyebrow id="profile-confidence">Confidence</Eyebrow>
-      <div className="mt-1 font-mono text-2xl tabular-nums text-foreground">{value}%</div>
-      <div
-        role="meter"
-        aria-labelledby="profile-confidence"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={value}
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
-      >
-        <div className="h-full rounded-full bg-info" style={{ width: `${value}%` }} />
-      </div>
-      <div className="mt-1.5 text-[11px] text-subtle">that the pattern is right</div>
     </div>
   );
 }
@@ -65,9 +45,19 @@ export function ProfileRecommendationCard({ view }: { view: ProfileRecommendatio
             <Settings title={applied ? 'Referenced, now the fallback' : 'In use'} settings={view.active} />
             {recommended && <Settings title={applied ? 'In use' : 'Recommended'} settings={recommended} highlight />}
           </div>
+          {view.held && (
+            <p className="mt-2.5 max-w-[900px] text-[12.5px] text-warn [overflow-wrap:anywhere]">
+              {view.held}{' '}
+              <a href="#confidence" className="underline underline-offset-2">
+                See why
+              </a>
+            </p>
+          )}
           {view.next && <p className="mt-2.5 text-[12px] text-subtle [overflow-wrap:anywhere]">{view.next}</p>}
         </div>
-        {view.confidence !== undefined && <Confidence value={view.confidence} />}
+        {view.confidence !== undefined && (
+          <ScoreMeter label="Pattern confidence" value={view.confidence} unit="%" note="that the usage pattern is right" />
+        )}
       </div>
       {view.evidence.length > 0 && (
         <div className="mt-4 border-t border-border pt-3">

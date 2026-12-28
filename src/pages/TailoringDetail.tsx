@@ -14,6 +14,7 @@ import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } fr
 import { SummaryCard } from '@/components/detail/SummaryCard';
 import { AUTOSCALING_UNAVAILABLE_NOTE, AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
 import { ChangeHistoryCard } from '@/components/detail/ChangeHistoryCard';
+import { ConfidenceCard } from '@/components/detail/ConfidenceCard';
 import { ProfileRecommendationCard } from '@/components/detail/ProfileRecommendationCard';
 import { RecommendationCard } from '@/components/detail/RecommendationCard';
 import { SafetySignalsCard } from '@/components/detail/SafetySignalsCard';
@@ -39,6 +40,7 @@ import {
   type ObservedUsage,
 } from '@/lib/tailoringDetail';
 import { changeHistory } from '@/lib/changeHistory';
+import { confidenceWarning, recommendationConfidence } from '@/lib/confidence';
 import { containerSignals, safetyWarnings, withProvisioning } from '@/lib/provisioning';
 import { profileRecommendation } from '@/lib/profileRecommendation';
 import { median, peak, pointsFor, projectPods, supportsAggregation } from '@/lib/usageSeries';
@@ -226,7 +228,8 @@ export default function TailoringDetail() {
   const replicas = typicalReplicas(ctx);
   const changes = changeHistory(tailoring);
   const signals = containerSignals(tailoring);
-  const warnings = [...safetyWarnings(signals), ...summaryWarnings(containers, observed)];
+  const confidence = recommendationConfidence(tailoring);
+  const warnings = [...safetyWarnings(signals), ...confidenceWarning(confidence), ...summaryWarnings(containers, observed)];
   const shortage = tailoring.status.conditions?.find((c) => c.type === 'UnderProvisioned' && c.status === 'True')?.message;
   const limitWarnings = new Set(
     containers.filter((c) => {
@@ -261,6 +264,7 @@ export default function TailoringDetail() {
               saving={savingEstimate(containers, ctx, tailoring.status.lastAnalysis.savingsEstimate)}
               warnings={warnings}
             />
+            {confidence && <ConfidenceCard view={confidence} />}
             {signals && <SafetySignalsCard signals={signals} evidence={shortage} />}
             <AutoscalingFitSection
               model={autoscalingFitModel(ctx, containers, explanation?.autoscalingFit)}

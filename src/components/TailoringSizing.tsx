@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import type { TailoringSummary } from '@/lib/api';
+import { listConfidence } from '@/lib/confidence';
 import { sizingSummary } from '@/lib/provisioning';
 import { Pill } from './ops';
 
@@ -21,6 +22,20 @@ export function SizingCell({ tailoring }: { tailoring: TailoringSummary }) {
       )}
       {s.throttling && <div className="whitespace-nowrap text-[11px] text-subtle">{s.throttling}</div>}
       {s.unknown && <div className="whitespace-nowrap text-[11px] text-warn">{s.unknown}</div>}
+    </div>
+  );
+}
+
+/** How far the recommendation can be trusted; a low score also stops automatic decreases. */
+export function ConfidenceCell({ tailoring }: { tailoring: TailoringSummary }) {
+  const c = listConfidence(tailoring);
+  if (!c) return <span className="text-subtle">-</span>;
+  return (
+    <div className="whitespace-nowrap" title={c.held ? 'Sartor does not lower requests or limits automatically while the confidence is low' : undefined}>
+      <Pill tone={c.tone}>
+        {c.label} <span className="font-mono tabular-nums">{c.score}</span>
+      </Pill>
+      {c.held && <div className="mt-1 text-[11px] text-subtle">decreases on hold</div>}
     </div>
   );
 }
