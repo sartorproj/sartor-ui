@@ -161,7 +161,7 @@ describe('SavingsSummaryView', () => {
     });
   });
 
-  test('shows hourly cost only when the server priced the request', () => {
+  test('shows monthly savings only when the server has a price', () => {
     const cost = { reclaimablePerHour: 0.5, increasePerHour: 0.125, netPerHour: 0.375 };
     const data = normalizeSavings({
       totals: { ...amounts(1, 0, 1, 0), cost },
@@ -171,9 +171,24 @@ describe('SavingsSummaryView', () => {
       pricing: { cpuPricePerCoreHour: 0.5 },
     });
     const html = renderSavings({ isLoading: false, data });
-    expect(html).toContain('Net cost');
-    expect(html).toContain('0.38/h');
-    expect(html).toContain('0.5/h reclaimable');
+    expect(html).toContain('>Net savings / month</th>');
+    expect(html).toContain('>274<');
+    expect(html).toContain('>365<');
+    expect(html).toContain('0.38 / hour');
+    expect(html).toContain('The source states no currency');
+    expect(html).not.toContain('$');
+  });
+
+  test('says why there is no price', () => {
+    const data = normalizeSavings({
+      totals: amounts(1, 0, 1, 0),
+      byCluster: [{ cluster: 'example-cluster', tailorings: 1, ...amounts(1, 0, 1, 0) }],
+      tailorings: counts(1),
+      pricing: { note: 'OpenCost prices are not available: connection refused' },
+    });
+    const html = renderSavings({ isLoading: false, data });
+    expect(html).toContain('Pricing: OpenCost prices are not available: connection refused');
+    expect(html).not.toContain('/ month');
   });
 });
 

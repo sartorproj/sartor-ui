@@ -64,7 +64,7 @@ const included = {
     netGiB: 1.5,
     netPercent: 50,
   },
-  cost: { reclaimablePerHour: 0.0675, increasePerHour: 0, netPerHour: 0.0675 },
+  cost: { reclaimablePerHour: 0.0675, increasePerHour: 0, netPerHour: 0.0675, reclaimablePerMonth: 49.275, increasePerMonth: 0, netPerMonth: 49.275 },
   autoscalerKinds: ['HPA'],
   autoscalerConflicts: 0,
 };

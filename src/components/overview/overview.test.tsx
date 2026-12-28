@@ -119,6 +119,40 @@ describe('MergedChanges', () => {
   });
 });
 
+describe('TopMovers with prices', () => {
+  test('have their savings per month', () => {
+    const rows = [exampleRow({ cost: { reclaimablePerHour: 1, increasePerHour: 0, netPerHour: 1, reclaimablePerMonth: 730, increasePerMonth: 0, netPerMonth: 730 } })];
+    const html = inRouter(<TopMovers scan={{ data: { rows, total: 1, truncated: false, pricing: { currency: 'EUR' } }, isLoading: false }} view={{ window: '168h', clusters: [], namespaces: [] }} />);
+    expect(html).toContain('Savings / month');
+    expect(html).toContain('€730');
+  });
+});
+
+describe('monthly savings', () => {
+  const headline = (r: ReturnType<typeof report>, openPerMonth?: number) => text(renderToStaticMarkup(<FleetHeadline report={r} pricing={r.savings?.pricing} openPerMonth={openPerMonth} />));
+
+  test('show what was merged and what is still recommended, in the currency of the prices', () => {
+    expect(headline(report(), 1663.5)).toContain('$894');
+    expect(headline(report(), 1663.5)).toContain('$1,664 more recommended');
+    const savings = { ...FLEET_RESPONSE.data.savings, pricing: { source: 'opencost', cpuPricePerCoreHour: 0.03 } };
+    expect(headline(report({ savings }))).toContain('894');
+    expect(headline(report({ savings }))).not.toContain('$');
+  });
+
+  test('are zero before anything merged, and left out without a price', () => {
+    expect(headline(report({ events: [], savings: undefined }), 12)).toContain('0 merged 12.0 more recommended');
+    const unpriced = { ...FLEET_RESPONSE.data.savings, costPerMonth: undefined, pricing: undefined };
+    expect(headline(report({ savings: unpriced }))).not.toContain('Monthly savings');
+    expect(text(renderToStaticMarkup(<TrendSection report={report({ savings: unpriced })} />))).not.toContain('Monthly savings');
+  });
+
+  test('have a trend that says which prices it uses', () => {
+    const html = text(renderToStaticMarkup(<TrendSection report={report()} />));
+    expect(html).toContain('$894 a month');
+    expect(html).toContain('uses today’s prices');
+  });
+});
+
 describe('TrendSection', () => {
   test('shows what merges freed and the efficiency', () => {
     const html = text(renderToStaticMarkup(<TrendSection report={report()} />));
@@ -170,7 +204,7 @@ describe('FleetHeadline', () => {
     const html = renderToStaticMarkup(<FleetHeadline report={report()} />);
     expect(html).toContain('−18.5%');
     expect(html).toContain('text-good');
-    expect(html).toContain('35.3% of requested');
+    expect(html).toContain('35.3% used');
     expect(html).toContain('−22.3 cores · −82.0 GiB');
     expectClean(html);
   });

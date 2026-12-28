@@ -853,17 +853,20 @@ export interface MemorySavings {
   netPercent?: number;
 }
 
-/** Hourly cost of the request change, in the unit of the prices sent with the request. */
+/** Cost of the request change, in the currency of the prices. */
 export interface CostSavings {
   reclaimablePerHour: number;
   increasePerHour: number;
   netPerHour: number;
+  reclaimablePerMonth: number;
+  increasePerMonth: number;
+  netPerMonth: number;
 }
 
 export interface SavingsAmounts {
   cpu: CpuSavings;
   memory: MemorySavings;
-  /** Only present when the request carried a price. */
+  /** Only present when the server has a price, from the request or the Atelier. */
   cost?: CostSavings;
 }
 
@@ -885,9 +888,20 @@ export interface SavingsCounts {
   skippedNoCurrentRequest: number;
 }
 
+/** The prices behind the cost figures. A resource without a price is not counted. */
 export interface SavingsPricing {
   cpuPricePerCoreHour?: number;
   memPricePerGiBHour?: number;
+  /** "static" for the built-in list prices, "opencost", or "override" for prices set by the user. */
+  source?: string;
+  provider?: string;
+  region?: string;
+  /** ISO code; undefined when the source does not report one. */
+  currency?: string;
+  /** Day the prices were read or computed. */
+  asOf?: string;
+  /** Why a price is missing or comes from another source than the configured one. */
+  note?: string;
 }
 
 export interface SavingsReport {
@@ -896,7 +910,7 @@ export interface SavingsReport {
   /** Flat list keyed by cluster and namespace. */
   byNamespace: SavingsGroup[];
   tailorings: SavingsCounts;
-  /** Echo of the prices used for the cost figures. */
+  /** The prices used for the cost figures, or only a note on why there are none. */
   pricing?: SavingsPricing;
 }
 
@@ -963,6 +977,32 @@ function setIfDefined<T extends object, K extends keyof T>(target: T, key: K, va
   if (value !== undefined) target[key] = value;
 }
 
+const HOURS_PER_MONTH = 730;
+
+function normalizeCost(raw: unknown): CostSavings | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const cost = asRecord(raw);
+  const perHour = (name: string) => finiteNumber(cost[`${name}PerHour`]);
+  const perMonth = (name: string) => optionalNumber(cost[`${name}PerMonth`]) ?? perHour(name) * HOURS_PER_MONTH;
+  return {
+    reclaimablePerHour: perHour('reclaimable'),
+    increasePerHour: perHour('increase'),
+    netPerHour: perHour('net'),
+    reclaimablePerMonth: perMonth('reclaimable'),
+    increasePerMonth: perMonth('increase'),
+    netPerMonth: perMonth('net'),
+  };
+}
+
+function normalizePricing(raw: unknown): SavingsPricing | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = asRecord(raw);
+  const pricing: SavingsPricing = {};
+  for (const key of ['cpuPricePerCoreHour', 'memPricePerGiBHour'] as const) setIfDefined(pricing, key, nonNegative(r[key]));
+  for (const key of ['source', 'provider', 'region', 'currency', 'asOf', 'note'] as const) setIfDefined(pricing, key, nonEmptyString(r[key]));
+  return pricing;
+}
+
 export function normalizeAmounts(raw: unknown): SavingsAmounts {
   const r = asRecord(raw);
   const cpu = asRecord(r.cpu);
@@ -983,14 +1023,7 @@ export function normalizeAmounts(raw: unknown): SavingsAmounts {
   setIfDefined(amounts.cpu, 'netPercent', optionalNumber(cpu.netPercent));
   setIfDefined(amounts.memory, 'totalRequestedGiB', nonNegative(memory.totalRequestedGiB));
   setIfDefined(amounts.memory, 'netPercent', optionalNumber(memory.netPercent));
-  if (r.cost && typeof r.cost === 'object') {
-    const cost = asRecord(r.cost);
-    amounts.cost = {
-      reclaimablePerHour: finiteNumber(cost.reclaimablePerHour),
-      increasePerHour: finiteNumber(cost.increasePerHour),
-      netPerHour: finiteNumber(cost.netPerHour),
-    };
-  }
+  setIfDefined(amounts, 'cost', normalizeCost(r.cost));
   return amounts;
 }
 
@@ -1025,13 +1058,7 @@ export function normalizeSavings(raw: unknown): SavingsReport {
     byNamespace: asList(r.byNamespace).map(normalizeGroup),
     tailorings: normalizeCounts(r.tailorings),
   };
-  if (r.pricing && typeof r.pricing === 'object') {
-    const pricing = asRecord(r.pricing);
-    report.pricing = {
-      cpuPricePerCoreHour: optionalNumber(pricing.cpuPricePerCoreHour),
-      memPricePerGiBHour: optionalNumber(pricing.memPricePerGiBHour),
-    };
-  }
+  setIfDefined(report, 'pricing', normalizePricing(r.pricing));
   return report;
 }
 
@@ -1221,14 +1248,7 @@ export function normalizeWorkloadRow(raw: unknown): WorkloadSavingsRow {
     autoscalerKinds: normalizeAutoscalerKinds(r.autoscalerKinds),
     autoscalerConflicts: count(r.autoscalerConflicts),
   };
-  if (r.cost && typeof r.cost === 'object' && !Array.isArray(r.cost)) {
-    const cost = asRecord(r.cost);
-    row.cost = {
-      reclaimablePerHour: finiteNumber(cost.reclaimablePerHour),
-      increasePerHour: finiteNumber(cost.increasePerHour),
-      netPerHour: finiteNumber(cost.netPerHour),
-    };
-  }
+  setIfDefined(row, 'cost', normalizeCost(r.cost));
   return row;
 }
 
@@ -1250,13 +1270,7 @@ export function normalizeWorkloadSavings(raw: unknown): WorkloadSavingsReport {
     totals: normalizeAmounts(r.totals),
     tailorings: normalizeCounts(r.tailorings),
   };
-  if (r.pricing && typeof r.pricing === 'object' && !Array.isArray(r.pricing)) {
-    const pricing = asRecord(r.pricing);
-    report.pricing = {
-      cpuPricePerCoreHour: optionalNumber(pricing.cpuPricePerCoreHour),
-      memPricePerGiBHour: optionalNumber(pricing.memPricePerGiBHour),
-    };
-  }
+  setIfDefined(report, 'pricing', normalizePricing(r.pricing));
   return report;
 }
 
@@ -1316,6 +1330,9 @@ export interface FleetEvent {
 export interface FleetSavings {
   cpuCores: FleetValues;
   memoryGiB: FleetValues;
+  /** What the freed requests cost in a month, at today's prices for every step; undefined without a price. */
+  costPerMonth?: FleetValues;
+  pricing?: SavingsPricing;
   /** "merged" counts a change from its merge, "verified" once it was checked after the rollout. */
   basis: string;
 }
@@ -1392,11 +1409,14 @@ function normalizeFleetEvent(raw: unknown): FleetEvent | undefined {
 function normalizeFleetSavings(raw: unknown, length: number): FleetSavings | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const r = asRecord(raw);
-  return {
+  const savings: FleetSavings = {
     cpuCores: normalizeFleetValues(r.cpuCores, length, optionalNumber),
     memoryGiB: normalizeFleetValues(r.memoryGiB, length, optionalNumber),
     basis: nonEmptyString(r.basis) ?? 'merged',
   };
+  if (Array.isArray(r.costPerMonth)) savings.costPerMonth = normalizeFleetValues(r.costPerMonth, length, optionalNumber);
+  setIfDefined(savings, 'pricing', normalizePricing(r.pricing));
+  return savings;
 }
 
 function normalizeFleetResource(raw: unknown, length: number): FleetResource | undefined {
@@ -1455,6 +1475,7 @@ export interface WorkloadScan {
   /** Matching rows on the server; more than rows.length when the scan stopped at its cap. */
   total: number;
   truncated: boolean;
+  pricing?: SavingsPricing;
 }
 
 export const WORKLOAD_SCAN_PAGE = MAX_WORKLOADS_LIMIT;
@@ -1462,7 +1483,7 @@ export const WORKLOAD_SCAN_MAX_ROWS = 5000;
 
 export function savingsParams(pricing?: SavingsPricing): Record<string, string> {
   const params: Record<string, string> = {};
-  const set = (name: keyof SavingsPricing) => {
+  const set = (name: 'cpuPricePerCoreHour' | 'memPricePerGiBHour') => {
     const value = pricing?.[name];
     if (value !== undefined && Number.isFinite(value) && value >= 0) params[name] = String(value);
   };
@@ -1730,16 +1751,20 @@ export const apiClient = {
     const rows: WorkloadSavingsRow[] = [];
     let offset = 0;
     let total = 0;
+    let pricing: SavingsPricing | undefined;
     for (;;) {
       const params = new URLSearchParams({ sort: 'cluster', order: 'asc', limit: String(WORKLOAD_SCAN_PAGE), offset: String(offset) });
       const page = normalizeWorkloadSavings(await getEndpointData<unknown>(ANALYTICS_PATHS.workloads, 'Workload savings', params));
       rows.push(...page.workloads);
+      pricing ??= page.pricing;
       total = Math.max(total, page.total, rows.length);
       if (page.nextOffset === null || page.workloads.length === 0 || page.nextOffset <= offset || rows.length >= maxRows) break;
       offset = page.nextOffset;
     }
     const kept = rows.slice(0, maxRows);
-    return { rows: kept, total, truncated: total > kept.length };
+    const scan: WorkloadScan = { rows: kept, total, truncated: total > kept.length };
+    setIfDefined(scan, 'pricing', pricing);
+    return scan;
   },
 
   getTopGains: async (limit = 10): Promise<TopGainsReport> => {

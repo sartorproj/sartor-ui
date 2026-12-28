@@ -6,6 +6,7 @@ import { apiClient, type WorkloadSavingsRow } from '@/lib/api';
 import { clusterLabel, tailoringPath } from '@/lib/analytics';
 import { changeTone, DASH, formatAmount, formatChangePercent, formatCount, formatSignedAmount, requestChangePercent, TONE_TEXT } from '@/lib/format';
 import { autoscalerOverview } from '@/lib/scaling';
+import { formatMoney } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
 import type { SortOrder } from '@/lib/workloadQuery';
 import { conflictCountLabel, excludedReasonText, netChange, workloadRowKey } from '@/lib/workloadDisplay';
@@ -155,7 +156,7 @@ function AutoscalerDetail({ row }: { row: WorkloadSavingsRow }) {
   );
 }
 
-function WorkloadDetail({ row }: { row: WorkloadSavingsRow }) {
+function WorkloadDetail({ row, currency }: { row: WorkloadSavingsRow; currency?: string }) {
   return (
     <div className="grid gap-3 px-4 py-3 md:grid-cols-2 xl:grid-cols-4">
       <DetailBlock title="CPU per pod">
@@ -210,8 +211,8 @@ function WorkloadDetail({ row }: { row: WorkloadSavingsRow }) {
           {row.included ? <span className="text-good">Included</span> : <span className="text-warn">{excludedReasonText(row.excludedReason)}</span>}
         </DetailRow>
         {row.cost && (
-          <DetailRow label="Cost change / h">
-            <span className={cn('font-mono tabular-nums', TONE_TEXT[changeTone(-row.cost.netPerHour)])}>{formatSignedAmount(-row.cost.netPerHour)}</span>
+          <DetailRow label="Net savings / month">
+            <span className={cn('font-mono tabular-nums', TONE_TEXT[changeTone(-row.cost.netPerMonth)])}>{formatMoney(row.cost.netPerMonth, currency)}</span>
           </DetailRow>
         )}
         {row.namespace && row.tailoring && (
@@ -225,6 +226,8 @@ function WorkloadDetail({ row }: { row: WorkloadSavingsRow }) {
 }
 
 export interface WorkloadTableProps {
+  /** Of the cost figures; undefined when the price source reports none. */
+  currency?: string;
   rows: WorkloadSavingsRow[];
   sort: string;
   order: SortOrder;
@@ -236,7 +239,7 @@ export interface WorkloadTableProps {
 }
 
 /** The workload rows of the current page; rows expand to per-pod sizing, autoscalers and conflicts. */
-export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, stale }: WorkloadTableProps) {
+export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, stale, currency }: WorkloadTableProps) {
   const span = COLUMNS.length + 1;
   return (
     <table className={cn('w-full border-separate border-spacing-0 text-[13px] transition-opacity', stale && 'opacity-60')} aria-busy={stale || undefined}>
@@ -327,7 +330,7 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
               {open && (
                 <tr className="bg-muted/30">
                   <td colSpan={span} className="border-b border-border p-0">
-                    <WorkloadDetail row={row} />
+                    <WorkloadDetail row={row} currency={currency} />
                   </td>
                 </tr>
               )}

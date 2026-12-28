@@ -3,6 +3,7 @@ import type { FleetReport, FleetValues } from '@/lib/api';
 import { formatPercent } from '@/lib/analytics';
 import { efficiencySeries, fleetUnit, formatDay, formatFleetAmount, formatFleetTick, lastValue, signedScale, type FleetUnit } from '@/lib/fleet';
 import { isFiniteNumber } from '@/lib/format';
+import { formatMoney } from '@/lib/pricing';
 import { dayTicks } from '@/lib/usageSeries';
 import { Section } from '../detail/primitives';
 import { PLOT_RIGHT, Y_AXIS_WIDTH } from './plot';
@@ -126,17 +127,31 @@ export function TrendSection({ report }: { report: FleetReport }) {
     return { unit, format, now: `${formatFleetAmount(resource, lastValue(values), unit)} less requested` };
   };
 
+  const cost = lastValue(saved?.costPerMonth) === undefined ? undefined : saved?.costPerMonth;
+  const money = (v: number | undefined) => formatMoney(v, saved?.pricing?.currency);
+  const basis =
+    saved?.basis === 'verified'
+      ? 'Freed requests count once a merged change was checked after its rollout.'
+      : saved && 'Freed requests count from the merge, whether or not the change is deployed yet.';
+
   return (
     <Section
       id="trend"
       title="Savings and efficiency"
-      description={
-        saved?.basis === 'verified'
-          ? 'Freed requests count once a merged change was checked after its rollout. Efficiency is average usage divided by requests.'
-          : `${saved ? 'Freed requests count from the merge, whether or not the change is deployed yet. ' : ''}Efficiency is average usage divided by requests.`
-      }
+      description={[basis, cost && 'The whole savings trend uses today’s prices.', 'Efficiency is average usage divided by requests.'].filter(Boolean).join(' ')}
     >
       <div className="grid grid-cols-1 gap-x-6 gap-y-4 lg:grid-cols-2 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
+        {cost && (
+          <TrendChart
+            title="Monthly savings from merges"
+            now={`${money(lastValue(cost))} a month`}
+            timestamps={timestamps}
+            stepped
+            unit={{ label: '', size: 1 }}
+            format={money}
+            lines={[{ label: 'Saved a month', color: 'var(--color-good)', values: cost }]}
+          />
+        )}
         {saved && (
           <>
             <TrendChart title="CPU freed by merges" timestamps={timestamps} stepped lines={[{ label: 'Freed', color: 'var(--color-good)', values: saved.cpuCores }]} {...amount('cpu', saved.cpuCores)} />

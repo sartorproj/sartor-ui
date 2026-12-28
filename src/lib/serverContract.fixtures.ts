@@ -662,7 +662,21 @@ export const FLEET_RESPONSE = {
         memoryGiB: -82,
       },
     ],
-    savings: { cpuCores: [0, 0, 22.25], memoryGiB: [0, 0, 82], basis: 'merged' },
+    savings: {
+      cpuCores: [0, 0, 22.25],
+      memoryGiB: [0, 0, 82],
+      costPerMonth: [0, 0, 894.49],
+      basis: 'merged',
+      pricing: {
+        cpuPricePerCoreHour: 0.038955,
+        memPricePerGiBHour: 0.004373,
+        source: 'static',
+        provider: 'aws',
+        region: 'eu-west-1',
+        currency: 'USD',
+        asOf: '2026-12-28',
+      },
+    },
     errors: [{ resource: 'memory', series: 'usage', message: '...' }],
   },
 };

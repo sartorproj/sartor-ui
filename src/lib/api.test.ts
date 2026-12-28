@@ -614,15 +614,22 @@ describe('apiClient.getSavingsSummary', () => {
   });
 
   test('keeps cost and pricing when the server priced the request', async () => {
-    const cost = { reclaimablePerHour: 0.05, increasePerHour: 0.01, netPerHour: 0.04 };
+    const cost = { reclaimablePerHour: 0.05, increasePerHour: 0.01, netPerHour: 0.04, reclaimablePerMonth: 36.5, increasePerMonth: 7.3, netPerMonth: 29.2 };
+    const pricing = { cpuPricePerCoreHour: 0.03, source: 'opencost', asOf: '2026-12-28', note: 'memory has no price' };
     analyticsResponse = () =>
       Response.json({
         success: true,
-        data: { ...savingsReport, totals: { ...savingsReport.totals, cost }, pricing: { cpuPricePerCoreHour: 0.03 } },
+        data: { ...savingsReport, totals: { ...savingsReport.totals, cost }, pricing: { ...pricing, memPricePerGiBHour: null, currency: '' } },
       });
     const report = await apiClient.getSavingsSummary({ cpuPricePerCoreHour: 0.03 });
     expect(report.totals.cost).toEqual(cost);
-    expect(report.pricing).toEqual({ cpuPricePerCoreHour: 0.03, memPricePerGiBHour: undefined });
+    expect(report.pricing).toEqual(pricing);
+    expect(Object.keys(report.pricing ?? {})).not.toContain('currency');
+  });
+
+  test('works out the monthly cost for a server that only sends the hourly one', () => {
+    const { totals } = normalizeSavings({ totals: { cost: { reclaimablePerHour: 2, increasePerHour: 1, netPerHour: 1 } } });
+    expect(totals.cost).toMatchObject({ reclaimablePerMonth: 1460, increasePerMonth: 730, netPerMonth: 730 });
   });
 
   test('a plain 404 from a server without the endpoint is EndpointUnavailableError', async () => {

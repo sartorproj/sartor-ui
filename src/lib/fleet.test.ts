@@ -20,6 +20,7 @@ import {
   markerLabel,
   markerTone,
   mergedTotals,
+  openSavingsPerMonth,
   parseFleetView,
   requestedScale,
   serializeFleetView,
@@ -179,6 +180,14 @@ describe('workload rows', () => {
     expect(movers.some((m) => m.change > 0)).toBe(true);
     expect(topMovers(rows, all, 'cpu', 1)).toHaveLength(1);
     expect(topMovers(rows, { clusters: ['elsewhere'], namespaces: [] }, 'cpu')).toEqual([]);
+  });
+
+  test('open savings add up the matching workloads with a price', () => {
+    const cost = (netPerMonth: number) => ({ reclaimablePerHour: 0, increasePerHour: 0, netPerHour: 0, reclaimablePerMonth: 0, increasePerMonth: 0, netPerMonth });
+    const priced = [exampleRow({ cost: cost(100), workloadNamespace: 'apps' }), exampleRow({ cost: cost(-30), workloadNamespace: 'data' }), excludedRow({ cost: cost(1000) }), exampleRow()];
+    expect(openSavingsPerMonth(priced, all)).toBe(70);
+    expect(openSavingsPerMonth(priced, { clusters: [], namespaces: ['data'] })).toBe(-30);
+    expect(openSavingsPerMonth(rows, all)).toBeUndefined();
   });
 
   test('filter options keep a selected value that no Tailoring has', () => {

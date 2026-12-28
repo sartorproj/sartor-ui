@@ -1,4 +1,4 @@
-import type { FleetReport } from '@/lib/api';
+import type { FleetReport, SavingsPricing } from '@/lib/api';
 import { formatPercent } from '@/lib/analytics';
 import {
   FLEET_RESOURCES,
@@ -8,11 +8,13 @@ import {
   fleetProgress,
   fleetUnit,
   formatDay,
+  lastValue,
   markerTone,
   mergedTotals,
   type FleetResourceName,
 } from '@/lib/fleet';
 import { changeTone, formatChangePercent, formatCompactAmount, formatCount, formatSignedCompactAmount, isFiniteNumber, TONE_TEXT } from '@/lib/format';
+import { formatMoney } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
 import { StatStrip, StatTile } from '../ops';
 
@@ -61,7 +63,7 @@ function UsedTile({ resource, report }: { resource: FleetResourceName; report?: 
       value={<Amount resource={resource} value={efficiency?.used} />}
       detail={
         efficiency
-          ? `${formatPercent(efficiency.percent)} of requested${efficiency.before !== undefined && !loading ? `, was ${formatPercent(efficiency.before)}` : ''}`
+          ? `${formatPercent(efficiency.percent)} used${efficiency.before !== undefined && !loading ? `, was ${formatPercent(efficiency.before)}` : ''}`
           : loading
             ? 'reading…'
             : 'no data'
@@ -87,8 +89,32 @@ function MergedTile({ report }: { report: FleetReport }) {
   );
 }
 
+export interface FleetCosts {
+  pricing?: SavingsPricing;
+  /** What the open recommendations would save in a month; undefined without a price. */
+  openPerMonth?: number;
+}
+
+function CostTile({ report, pricing, openPerMonth }: FleetCosts & { report: FleetReport }) {
+  const merged = lastValue(report.savings?.costPerMonth) ?? (report.events?.length === 0 ? 0 : undefined);
+  if (report.savings?.costPerMonth === undefined && openPerMonth === undefined) return null;
+  return (
+    <StatTile
+      label="Monthly savings"
+      title="What the changes merged in this window save in a month, and what the open recommendations would save on top"
+      value={
+        <span className={TONE_TEXT[changeTone(merged && -merged)]}>
+          {formatMoney(merged, pricing?.currency)}
+          <span className="ml-1 font-sans text-xs text-subtle">merged</span>
+        </span>
+      }
+      detail={openPerMonth === undefined ? 'per month' : `${formatMoney(openPerMonth, pricing?.currency)} more recommended`}
+    />
+  );
+}
+
 /** Requests now against the start of the window, how much of them is used, and what was merged. */
-export function FleetHeadline({ report }: { report?: FleetReport }) {
+export function FleetHeadline({ report, ...costs }: { report?: FleetReport } & FleetCosts) {
   return (
     <StatStrip aria-label="Fleet totals" className="rounded-lg border">
       {FLEET_RESOURCES.map((r) => [
@@ -96,6 +122,7 @@ export function FleetHeadline({ report }: { report?: FleetReport }) {
         <UsedTile key={`${r}-used`} resource={r} report={report} />,
       ])}
       {report && <MergedTile report={report} />}
+      {report && <CostTile report={report} {...costs} />}
     </StatStrip>
   );
 }

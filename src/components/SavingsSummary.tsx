@@ -5,11 +5,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Eyebrow, Pill } from './ops';
 import { apiClient, EndpointUnavailableError, type SavingsGroup, type SavingsReport } from '@/lib/api';
 import { ErrorNote, UnavailableNote } from './AnalyticsNotes';
+import { PricingNote } from './PricingNote';
 import {
   clusterLabel,
   cpuNetChangeText,
   formatCores,
-  formatCostPerHour,
   formatGiB,
   formatPercent,
   groupSavingsByCluster,
@@ -19,6 +19,7 @@ import {
   skippedBreakdown,
   type QueryView,
 } from '@/lib/analytics';
+import { formatMoney } from '@/lib/pricing';
 
 export const SAVINGS_UNAVAILABLE_NOTE = 'The savings summary requires a newer Sartor server.';
 
@@ -51,7 +52,8 @@ export function SavingsSummaryView({ query, defaultExpanded = false }: SavingsSu
     return <UnavailableNote>{SAVINGS_UNAVAILABLE_NOTE}</UnavailableNote>;
   }
 
-  const showCost = !!data && (!!data.pricing || !!data.totals.cost);
+  const showCost = !!data?.totals.cost;
+  const currency = data?.pricing?.currency;
   const showRequested = !!data && hasRequestedTotals(data);
   const skipped = data ? skippedBreakdown(data.tailorings) : [];
   const toggle = (key: string) =>
@@ -141,11 +143,18 @@ export function SavingsSummaryView({ query, defaultExpanded = false }: SavingsSu
               </div>
             )}
             {data.totals.cost && (
-              <p className="font-mono text-xs text-muted-foreground">
-                Estimated cost at the given prices: {formatCostPerHour(data.totals.cost.reclaimablePerHour)} reclaimable,{' '}
-                {formatCostPerHour(data.totals.cost.increasePerHour)} increase, {formatCostPerHour(data.totals.cost.netPerHour)} net
-              </p>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                <Stat
+                  label="Net savings / month"
+                  value={formatMoney(data.totals.cost.netPerMonth, currency)}
+                  tone={tone(data.totals.cost.netPerMonth, 'net')}
+                  detail={`${formatMoney(data.totals.cost.netPerHour, currency)} / hour`}
+                />
+                <Stat label="Reclaimable / month" value={formatMoney(data.totals.cost.reclaimablePerMonth, currency)} tone={tone(data.totals.cost.reclaimablePerMonth, 'reclaimable')} />
+                <Stat label="Increase / month" value={formatMoney(data.totals.cost.increasePerMonth, currency)} tone={tone(data.totals.cost.increasePerMonth, 'increase')} />
+              </div>
             )}
+            <PricingNote pricing={data.pricing} />
             <div className="overflow-x-auto rounded-md border border-border">
               <table className="w-full text-[13px]">
                 <thead>
@@ -160,7 +169,7 @@ export function SavingsSummaryView({ query, defaultExpanded = false }: SavingsSu
                     <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Reclaimable memory</th>
                     <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Memory increase</th>
                     <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Net memory</th>
-                    {showCost && <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Net cost</th>}
+                    {showCost && <th className="h-8 whitespace-nowrap px-3 text-right font-semibold">Net savings / month</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -187,13 +196,13 @@ export function SavingsSummaryView({ query, defaultExpanded = false }: SavingsSu
                             </span>
                           )}
                         </td>
-                        <AmountCells group={cluster} showCost={showCost} showRequested={showRequested} />
+                        <AmountCells group={cluster} showCost={showCost} currency={currency} showRequested={showRequested} />
                       </tr>,
                       ...(isOpen
                         ? cluster.namespaces.map((ns, nsIndex) => (
                             <tr key={`${key}/${ns.namespace || nsIndex}`} className="border-b border-border/40 bg-panel/60 text-muted-foreground">
                               <td className="py-1.5 px-3 pl-10 font-mono text-xs">{ns.namespace || <span className="italic">(no namespace)</span>}</td>
-                              <AmountCells group={ns} showCost={showCost} showRequested={showRequested} />
+                              <AmountCells group={ns} showCost={showCost} currency={currency} showRequested={showRequested} />
                             </tr>
                           ))
                         : []),
@@ -259,7 +268,7 @@ function NetCell({ net, netValue, percent, title, showPercent }: { net: string; 
   );
 }
 
-function AmountCells({ group, showCost, showRequested }: { group: SavingsGroup; showCost: boolean; showRequested: boolean }) {
+function AmountCells({ group, showCost, currency, showRequested }: { group: SavingsGroup; showCost: boolean; currency?: string; showRequested: boolean }) {
   const cell = 'py-2 px-3 text-right font-mono whitespace-nowrap';
   return (
     <>
@@ -284,7 +293,7 @@ function AmountCells({ group, showCost, showRequested }: { group: SavingsGroup; 
         title={memoryNetChangeText(group.memory)}
         showPercent={showRequested}
       />
-      {showCost && <td className={cell}>{group.cost ? formatCostPerHour(group.cost.netPerHour) : '-'}</td>}
+      {showCost && <td className={`${cell} ${TONE_CLASSES[tone(group.cost?.netPerMonth, 'net')]}`}>{formatMoney(group.cost?.netPerMonth, currency)}</td>}
     </>
   );
 }
