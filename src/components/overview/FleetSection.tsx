@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { FleetReport } from '@/lib/api';
 import {
   FLEET_RESOURCES,
@@ -6,10 +6,12 @@ import {
   FLEET_SERIES_LABELS,
   FLEET_SERIES_STYLE,
   fleetErrorTitle,
+  fleetMarkers,
   fleetNotes,
   fleetProgress,
   formatStep,
   hasFleetData,
+  type FleetMarker,
   type FleetProgress,
   type FleetSeriesName,
 } from '@/lib/fleet';
@@ -18,6 +20,7 @@ import { ErrorNote } from '../AnalyticsNotes';
 import { InlineNote, Section, Segmented } from '../detail/primitives';
 import { Skeleton } from '../ops';
 import { FleetChart } from './FleetChart';
+import { FleetMarkers } from './FleetMarkers';
 
 const AXIS_OPTIONS = [
   { value: 'zero', label: 'From zero' },
@@ -47,7 +50,9 @@ function LoadProgress({ progress }: { progress?: FleetProgress }) {
     <div role="status" className="mb-3 text-[12px] text-muted-foreground">
       <div className="mb-1.5">
         {progress
-          ? `Reading older days from the metrics backend: ${progress.loadedDays} of ${progress.days} days so far.`
+          ? progress.missing.length > 0
+            ? `Reading older days from the metrics backend: ${progress.loadedDays} of ${progress.days} days so far.`
+            : 'Reading the last values from the metrics backend.'
           : 'Reading requests and usage from the metrics backend. The first load of a large fleet can take a minute.'}
       </div>
       <div aria-hidden className="h-1 overflow-hidden rounded-full bg-muted">
@@ -81,7 +86,10 @@ export interface FleetSectionProps {
 export function FleetSection({ report, error, onRetry, noTailorings }: FleetSectionProps) {
   const [hidden, setHidden] = useState<readonly FleetSeriesName[]>([]);
   const [axis, setAxis] = useState<(typeof AXIS_OPTIONS)[number]['value']>('zero');
-  const visible = FLEET_SERIES.filter((s) => !hidden.includes(s));
+  const [activeMarker, setActiveMarker] = useState<FleetMarker>();
+  const markers = useMemo(() => (report ? fleetMarkers(report) : []), [report]);
+  const available = FLEET_SERIES.filter((s) => s !== 'recommended' || report?.cpu?.recommended || report?.memory?.recommended);
+  const visible = available.filter((s) => !hidden.includes(s));
   const progress = report && fleetProgress(report);
   const toggle = (s: FleetSeriesName) => setHidden((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
 
@@ -112,15 +120,26 @@ export function FleetSection({ report, error, onRetry, noTailorings }: FleetSect
       <>
         {progress && <LoadProgress progress={progress} />}
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-          {FLEET_SERIES.map((s) => (
+          {available.map((s) => (
             <SeriesToggle key={s} series={s} on={visible.includes(s)} onToggle={() => toggle(s)} />
           ))}
         </div>
+        <FleetMarkers markers={markers} from={report.timestamps[0]} to={report.timestamps[report.timestamps.length - 1]} onActive={setActiveMarker} />
         <div className="space-y-4">
           {FLEET_RESOURCES.map((name) => {
             const data = report[name];
             return data ? (
-              <FleetChart key={name} resource={name} timestamps={report.timestamps} data={data} visible={visible} zoomed={axis === 'requested'} missing={progress?.missing} />
+              <FleetChart
+                key={name}
+                resource={name}
+                timestamps={report.timestamps}
+                data={data}
+                visible={visible}
+                zoomed={axis === 'requested'}
+                missing={progress?.missing}
+                markers={markers}
+                activeMarker={activeMarker}
+              />
             ) : null;
           })}
         </div>

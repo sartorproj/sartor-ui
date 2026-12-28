@@ -10,7 +10,9 @@ import Dashboard from '@/pages/Dashboard';
 import { FleetHeadline } from './FleetHeadline';
 import { FLEET_UNAVAILABLE_NOTE } from './FleetOverview';
 import { FleetSection } from './FleetSection';
+import { MergedChanges } from './MergedChanges';
 import { TopMovers } from './TopMovers';
+import { TrendSection } from './TrendSection';
 
 const page = (client: QueryClient, url = '/') =>
   renderToStaticMarkup(
@@ -80,24 +82,86 @@ describe('Overview page', () => {
   });
 });
 
+const inRouter = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
+
+const events = (n: number, over: Record<string, unknown> = {}) =>
+  Array.from({ length: n }, (_, i) => ({ ...FLEET_RESPONSE.data.events[0], tailoring: `example-${i}`, number: i + 1, ...over }));
+
+describe('MergedChanges', () => {
+  test('links each change to its Tailoring and its pull request', () => {
+    const html = inRouter(<MergedChanges report={report()} />);
+    expect(html).toContain('href="/tailorings/apps/example-api"');
+    expect(html).toContain('href="https://github.com/example/apps/pull/12"');
+    expect(html).toContain('PR #12');
+    expect(html).toContain('1 pull or merge request of Sartor merged');
+    expect(html).not.toContain('After rollout');
+    expectClean(html);
+  });
+
+  test('shows a dash for an unknown size, and what was seen after the rollout', () => {
+    const html = inRouter(<MergedChanges report={report({ events: events(1, { cpuCores: undefined, verification: 'AwaitingRollout', provider: 'gitlab' }) })} />);
+    expect(html).toContain('The size of this change was not recorded');
+    expect(html).toContain('Awaiting rollout');
+    expect(html).toContain('MR !1');
+    expectClean(html);
+  });
+
+  test('keeps thousands of changes short', () => {
+    const html = inRouter(<MergedChanges report={report({ events: events(3228) })} />);
+    expect(html.match(/<tr/g)?.length).toBe(7);
+    expect(html).toContain('Show 50 more of 3,222');
+  });
+
+  test('says when changes can be missing, when none merged, and is left out for an older server', () => {
+    expect(inRouter(<MergedChanges report={report({ eventsFrom: '2026-12-28T13:05:00Z' })} />)).toContain('earlier ones can be missing');
+    expect(inRouter(<MergedChanges report={report({ events: [], eventsFrom: undefined })} />)).toContain('Nothing merged in this window.');
+    expect(inRouter(<MergedChanges report={report({ events: undefined })} />)).toBe('');
+  });
+});
+
+describe('TrendSection', () => {
+  test('shows what merges freed and the efficiency', () => {
+    const html = text(renderToStaticMarkup(<TrendSection report={report()} />));
+    expect(html).toContain('22.3 cores less requested');
+    expect(html).toContain('82.0 GiB less requested');
+    expect(html).toContain('CPU 40.6%');
+    expect(html).toContain('whether or not the change is deployed yet');
+    expectClean(html);
+  });
+
+  test('without recorded changes only the efficiency is left', () => {
+    const html = renderToStaticMarkup(<TrendSection report={report({ savings: undefined })} />);
+    expect(html).not.toContain('freed by merges');
+    expect(html).toContain('Efficiency');
+    expect(renderToStaticMarkup(<TrendSection report={report({ savings: undefined, cpu: {}, memory: {} })} />)).toBe('');
+  });
+});
+
 describe('FleetSection', () => {
+  test('markers are buttons that name the change', () => {
+    const html = inRouter(<FleetSection report={report({ events: events(3, { time: '2026-12-28T12:10:00Z', cpuCores: -4 }) })} />);
+    expect(html).toMatch(/<button[^>]*aria-label="[^"]*: 3 merged, −12\.0 cores"/);
+    expect(html).toContain('Recommended');
+    expect(renderToStaticMarkup(<FleetSection report={report({ events: undefined, cpu: { requested: [1, 1, 1] }, memory: undefined })} />)).not.toContain('Recommended');
+  });
+
   test('a partial report draws what arrived and shows the progress', () => {
     const timestamps = Array.from({ length: 168 }, (_, i) => 1798416000 + i * 3600);
     const requested = timestamps.map((_, i) => (i < 96 ? null : 100));
-    const html = renderToStaticMarkup(<FleetSection report={report({ partial: true, dataFrom: undefined, timestamps, cpu: { requested }, memory: undefined })} />);
+    const html = inRouter(<FleetSection report={report({ partial: true, dataFrom: undefined, timestamps, cpu: { requested }, memory: undefined })} />);
     expect(html).toContain('3 of 7 days so far');
     expect(html).toContain('CPU requested went from 100 cores');
     expectClean(html);
   });
 
   test('explains missing values, an unsupported source, an empty window and a failure', () => {
-    expect(text(renderToStaticMarkup(<FleetSection report={report()} />))).toContain('Some values could not be read: Memory average usage.');
+    expect(text(inRouter(<FleetSection report={report()} />))).toContain('Some values could not be read: Memory average usage.');
     expect(renderToStaticMarkup(<FleetSection report={normalizeFleet(FLEET_UNSUPPORTED_RESPONSE.data)} />)).toContain('does not provide totals over all workloads');
     expect(renderToStaticMarkup(<FleetSection report={report({ cpu: {}, memory: {} })} />)).toContain('No requests or usage recorded');
     const failed = renderToStaticMarkup(<FleetSection error={new Error('no Atelier found')} onRetry={() => {}} />);
     expect(failed).toContain('no Atelier found');
     expect(failed).toContain('Retry');
-    expect(renderToStaticMarkup(<FleetSection report={report()} error={new Error('timed out')} />)).toContain('The last refresh failed');
+    expect(inRouter(<FleetSection report={report()} error={new Error('timed out')} />)).toContain('The last refresh failed');
   });
 });
 
@@ -106,7 +170,8 @@ describe('FleetHeadline', () => {
     const html = renderToStaticMarkup(<FleetHeadline report={report()} />);
     expect(html).toContain('−18.5%');
     expect(html).toContain('text-good');
-    expect(html).toContain('average over the last hour');
+    expect(html).toContain('35.3% of requested');
+    expect(html).toContain('−22.3 cores · −82.0 GiB');
     expectClean(html);
   });
 

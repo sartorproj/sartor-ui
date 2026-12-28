@@ -636,14 +636,33 @@ export const FLEET_RESPONSE = {
       requested: [120.5, 120.5, 98.25],
       limits: [240, 240, 196.5],
       usage: [38.2, 41.7, 39.9],
+      recommended: [55, 55, 55],
       containersWithoutLimit: 12,
     },
     memory: {
       requested: [512, 512, 430],
       limits: [768, 768, 640],
       usage: [301.4, 305.9, null],
+      recommended: [350, 350, 350],
       containersWithoutLimit: 0,
     },
+    recommendedFrom: '2026-12-22T00:00:00Z',
+    eventsFrom: '2026-12-20T09:12:00Z',
+    events: [
+      {
+        time: '2026-12-28T12:40:00Z',
+        type: 'merged',
+        provider: 'github',
+        number: 12,
+        url: 'https://github.com/example/apps/pull/12',
+        cluster: '',
+        namespace: 'apps',
+        tailoring: 'example-api',
+        cpuCores: -22.25,
+        memoryGiB: -82,
+      },
+    ],
+    savings: { cpuCores: [0, 0, 22.25], memoryGiB: [0, 0, 82], basis: 'merged' },
     errors: [{ resource: 'memory', series: 'usage', message: '...' }],
   },
 };
@@ -651,5 +670,5 @@ export const FLEET_RESPONSE = {
 /** The metrics source cannot total a fleet. */
 export const FLEET_UNSUPPORTED_RESPONSE = {
   success: true,
-  data: { scope: 'managed', workloads: 142, window: '168h', step: '1h', supported: false, partial: false, timestamps: [] },
+  data: { scope: 'managed', workloads: 142, window: '168h', step: '1h', supported: false, partial: false, timestamps: [], events: [] },
 };
