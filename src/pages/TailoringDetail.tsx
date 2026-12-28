@@ -15,6 +15,7 @@ import { SummaryCard } from '@/components/detail/SummaryCard';
 import { AUTOSCALING_UNAVAILABLE_NOTE, AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
 import { ProfileRecommendationCard } from '@/components/detail/ProfileRecommendationCard';
 import { RecommendationCard } from '@/components/detail/RecommendationCard';
+import { SafetySignalsCard } from '@/components/detail/SafetySignalsCard';
 import { CalculationCard } from '@/components/detail/CalculationCard';
 import { UsageSection } from '@/components/detail/UsageSection';
 import { errorMessage, usageQueryOptions } from '@/components/detail/usageQueries';
@@ -36,6 +37,7 @@ import {
   type ContainerResources,
   type ObservedUsage,
 } from '@/lib/tailoringDetail';
+import { containerSignals, safetyWarnings, withProvisioning } from '@/lib/provisioning';
 import { profileRecommendation } from '@/lib/profileRecommendation';
 import { median, peak, pointsFor, projectPods, supportsAggregation } from '@/lib/usageSeries';
 
@@ -220,7 +222,9 @@ export default function TailoringDetail() {
   const strategy = profile?.applied ? `sized with the recommended ${profile.recommended?.strategy} strategy` : fitProfile?.spec?.strategy?.trim();
   const groups = recommendationGroups({ containers, explanation, ctx, fitProfile, fitProfileName });
   const replicas = typicalReplicas(ctx);
-  const warnings = summaryWarnings(containers, observed);
+  const signals = containerSignals(tailoring);
+  const warnings = [...safetyWarnings(signals), ...summaryWarnings(containers, observed)];
+  const shortage = tailoring.status.conditions?.find((c) => c.type === 'UnderProvisioned' && c.status === 'True')?.message;
   const limitWarnings = new Set(
     containers.filter((c) => {
       const max = observed.get(c.name)?.maxCpu;
@@ -249,11 +253,12 @@ export default function TailoringDetail() {
         ) : (
           <>
             <SummaryCard
-              verdict={verdict(containers, ctx)}
+              verdict={withProvisioning(verdict(containers, ctx), tailoring)}
               tiles={summaryTiles(containers, ctx, projected)}
               saving={savingEstimate(containers, ctx, tailoring.status.lastAnalysis.savingsEstimate)}
               warnings={warnings}
             />
+            {signals && <SafetySignalsCard signals={signals} evidence={shortage} />}
             <AutoscalingFitSection
               model={autoscalingFitModel(ctx, containers, explanation?.autoscalingFit)}
               conflicts={ctx.conflicts}

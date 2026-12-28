@@ -703,3 +703,14 @@ export const PROFILE_RECOMMENDATION = {
   "applied": false,
   "evaluatedAt": "2026-01-02T03:04:05Z"
 };
+
+/** status.provisioning and status.lastAnalysis.signals, "OOM Kills and Throttling" example. */
+export const SAFETY_SIGNALS_STATUS = {
+  "provisioning": "underProvisioned",
+  "lastAnalysis": {
+    "signals": [
+      {"name": "app", "cpuThrottledPercent": 41, "oomKills": 2, "lastOOMKill": "2026-12-01T21:04:05Z", "restarts": 3},
+      {"name": "sidecar", "cpuThrottledPercent": 0, "noCPULimit": true, "oomKills": 0, "restarts": 0}
+    ]
+  }
+};

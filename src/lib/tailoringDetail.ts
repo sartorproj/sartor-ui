@@ -757,9 +757,11 @@ export interface ObservedUsage {
 }
 
 export interface SummaryWarning {
-  key: 'limit' | 'busiest';
+  key: string;
   title: string;
   detail: string;
+  /** The workload already runs short, rather than might. */
+  severe?: boolean;
 }
 
 export const BUSIEST_TO_AVERAGE_WARNING = 3;

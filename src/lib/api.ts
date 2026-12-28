@@ -40,6 +40,21 @@ export interface TailoringSummary {
   autoscalerKinds?: string[];
   /** Number of status.scaling.conflicts entries; older servers omit it. */
   autoscalerConflicts?: number;
+  /** underProvisioned, overProvisioned, ok or unknown; older servers omit this and the fields below. */
+  provisioning?: string;
+  /** Over the last analysis window, summed over the containers it is known for; absent when unknown for all. */
+  oomKills?: number;
+  /** The highest of the containers it is known for; absent when unknown for all, 0 when no container has a CPU limit. */
+  maxCpuThrottledPercent?: number;
+  /** No container has a CPU limit, so none can be throttled. */
+  noCPULimit?: boolean;
+  /** Unknown for at least one container, so oomKills and maxCpuThrottledPercent can be too low. */
+  signalsUnknown?: boolean;
+  workloadPattern?: string;
+  recommendedStrategy?: string;
+  /** 0-100. */
+  profileConfidence?: number;
+  profileMatchesActive?: boolean;
 }
 
 export interface TailoringAnalysisState {

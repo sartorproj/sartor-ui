@@ -4,9 +4,11 @@ import type { TailoringSummary } from '../lib/api';
 import { Scissors, Pause, CheckCircle, AlertCircle, ExternalLink } from 'lucide-react';
 import { DataTable, type TableColumn } from '../components/DataTable';
 import { AnalysisCell, AnalysisHealthSummary } from '../components/TailoringAnalysis';
+import { SizingCell, UnderProvisionedCount } from '../components/TailoringSizing';
 import { TailoringAutoscalers } from '../components/AutoscalerIndicator';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { displayText } from '@/lib/format';
+import { provisioningBadge } from '@/lib/provisioning';
 
 const PR_TONES: Record<string, PillTone> = { open: 'info', merged: 'good', closed: 'neutral' };
 
@@ -63,7 +65,10 @@ export default function Tailorings() {
     <>
       {header}
       <PageBody>
-      <AnalysisHealthSummary tailorings={tailorings ?? []} />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <AnalysisHealthSummary tailorings={tailorings ?? []} />
+        <UnderProvisionedCount tailorings={tailorings ?? []} />
+      </div>
 
       {tailorings && tailorings.length === 0 ? (
         <EmptyState icon={<Scissors />} title="No Tailorings Found">
@@ -115,11 +120,28 @@ export default function Tailorings() {
               filterable: true,
               getFilterValue: (t) => t.fitProfile || t.intent || '',
               render: (t) => (
-                <span className="block max-w-[12rem] truncate whitespace-nowrap text-muted-foreground" title={t.fitProfile || t.intent || undefined}>
-                  {displayText(t.fitProfile || t.intent, '-')}
-                </span>
+                <div className="max-w-[12rem] whitespace-nowrap">
+                  <div className="truncate text-muted-foreground" title={t.fitProfile || t.intent || undefined}>
+                    {displayText(t.fitProfile || t.intent, '-')}
+                  </div>
+                  {t.profileMatchesActive === false && t.recommendedStrategy && (
+                    <div className="truncate text-xs text-info">suggested: {t.recommendedStrategy}</div>
+                  )}
+                </div>
               ),
             },
+            ...(tailorings?.some((t) => t.provisioning)
+              ? [
+                  {
+                    key: 'provisioning',
+                    label: 'Sizing',
+                    filterable: true,
+                    filterAllLabel: 'All Sizing',
+                    getFilterValue: (t: TailoringSummary) => provisioningBadge(t.provisioning)?.label ?? '',
+                    render: (t: TailoringSummary) => <SizingCell tailoring={t} />,
+                  },
+                ]
+              : []),
             {
               key: 'autoscalers',
               label: 'Autoscalers',
