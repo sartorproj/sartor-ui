@@ -76,6 +76,19 @@ describe('autoscalerContext', () => {
   });
 });
 
+describe('replica count without an autoscaler', () => {
+  test('comes from the analysis', () => {
+    const ctx = autoscalerContext({ autoscalers: [], scaling: { reason: 'No autoscaler' }, lastAnalysis: { replicas: 2 } } as unknown as Status);
+    expect(ctx.replicas).toEqual({ typical: 2, source: 'Current' });
+    expect(summaryTiles([], ctx).at(-1)).toMatchObject({ current: '2', detail: 'typical, from current replica count · Sartor does not change replicas' });
+  });
+
+  test('a replica range of the scaling summary comes first', () => {
+    const ctx = autoscalerContext({ scaling: SCALING, lastAnalysis: { replicas: 2 } } as unknown as Status);
+    expect(ctx.replicas?.typical).toBe(20);
+  });
+});
+
 describe('summary tiles', () => {
   test('per-pod requests with workload totals at the typical replicas', () => {
     const [cpu, memory, limit, replicas] = summaryTiles(resources(container('app')), hpaCtx());

@@ -186,10 +186,12 @@ export function autoscalerContext(status: Partial<Tailoring['status']> | undefin
       h.targets.push({ resource, percent });
     }
   }
+  // Workloads without an autoscaler have no replica range, only the count at the analysis.
+  const analysed = asRecord(s.lastAnalysis).replicas;
   return {
     horizontal,
     vpa,
-    replicas: scaling?.replicas,
+    replicas: scaling?.replicas ?? (isFiniteNumber(analysed) && analysed >= 0 ? { typical: Math.round(analysed), source: 'Current' } : undefined),
     scalingReported: !!scaling,
     reported: Array.isArray(s.autoscalers) || !!scaling,
     scaling,
