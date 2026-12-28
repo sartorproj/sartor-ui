@@ -472,14 +472,13 @@ export interface MergedTotals {
   memoryGiB?: number;
 }
 
-/** The merges of the window and what they changed, by the server's running total when it has one. */
-export function mergedTotals(report: Pick<FleetReport, 'events' | 'savings'>): MergedTotals | undefined {
+/** The merges of the window and what they changed. Not from the savings, which can leave out what is not verified. */
+export function mergedTotals(report: Pick<FleetReport, 'events'>): MergedTotals | undefined {
   if (!report.events) return undefined;
-  const change = (saved: number | undefined, field: 'cpuCores' | 'memoryGiB') => (saved === undefined ? sumKnown(report.events ?? [], field) : 0 - saved);
   return {
     merged: report.events.length,
-    cpuCores: change(lastValue(report.savings?.cpuCores), 'cpuCores'),
-    memoryGiB: change(lastValue(report.savings?.memoryGiB), 'memoryGiB'),
+    cpuCores: sumKnown(report.events, 'cpuCores'),
+    memoryGiB: sumKnown(report.events, 'memoryGiB'),
   };
 }
 

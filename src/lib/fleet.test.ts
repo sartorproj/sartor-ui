@@ -242,10 +242,10 @@ describe('merges', () => {
     expect([...labelled].map((m) => m.events[0].tailoring)).toEqual(['b', 'c']);
   });
 
-  test('total by the running savings, or by the events without them', () => {
+  test('total what was merged, also when the savings count only what is verified', () => {
     const events = [merge(10, 'a', -5, -2), merge(20, 'b', 1), merge(30, 'c')];
     expect(mergedTotals(week(events))).toEqual({ merged: 3, cpuCores: -4, memoryGiB: -2 });
-    expect(mergedTotals(week(events, { savings: { cpuCores: fill(168, 9), memoryGiB: [] } }))).toEqual({ merged: 3, cpuCores: -9, memoryGiB: -2 });
+    expect(mergedTotals(week(events, { savings: { cpuCores: fill(168, 0), memoryGiB: fill(168, 0), basis: 'verified' } }))).toEqual({ merged: 3, cpuCores: -4, memoryGiB: -2 });
     expect(mergedTotals(week([]))).toEqual({ merged: 0, cpuCores: undefined, memoryGiB: undefined });
     expect(mergedTotals(fleet())).toBeUndefined();
   });

@@ -96,16 +96,17 @@ export interface FleetCosts {
 }
 
 function CostTile({ report, pricing, openPerMonth }: FleetCosts & { report: FleetReport }) {
-  const merged = lastValue(report.savings?.costPerMonth) ?? (report.events?.length === 0 ? 0 : undefined);
+  const saved = lastValue(report.savings?.costPerMonth) ?? (report.events?.length === 0 ? 0 : undefined);
+  const verified = report.savings?.basis === 'verified';
   if (report.savings?.costPerMonth === undefined && openPerMonth === undefined) return null;
   return (
     <StatTile
       label="Monthly savings"
-      title="What the changes merged in this window save in a month, and what the open recommendations would save on top"
+      title={`What the changes merged in this window save in a month${verified ? ', once they are verified after the rollout' : ''}, and what the open recommendations would save on top`}
       value={
-        <span className={TONE_TEXT[changeTone(merged && -merged)]}>
-          {formatMoney(merged, pricing?.currency)}
-          <span className="ml-1 font-sans text-xs text-subtle">merged</span>
+        <span className={TONE_TEXT[changeTone(saved && -saved)]}>
+          {formatMoney(saved, pricing?.currency)}
+          <span className="ml-1 font-sans text-xs text-subtle">{verified ? 'verified' : 'merged'}</span>
         </span>
       }
       detail={openPerMonth === undefined ? 'per month' : `${formatMoney(openPerMonth, pricing?.currency)} more recommended`}

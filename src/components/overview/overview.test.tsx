@@ -153,6 +153,42 @@ describe('monthly savings', () => {
   });
 });
 
+describe('verified savings', () => {
+  const verifiedEvents = [
+    { ...FLEET_RESPONSE.data.events[0], verification: 'Verified', rolledOutAt: '2026-12-28T13:10:00Z' },
+    { ...FLEET_RESPONSE.data.events[0], tailoring: 'example-web', cpuCores: -10, memoryGiB: -8, verification: 'Observing' },
+  ];
+  const verified = report({ events: verifiedEvents, savings: { ...FLEET_RESPONSE.data.savings, basis: 'verified' } });
+  const page = (r: ReturnType<typeof report>) => text(inRouter(<><FleetHeadline report={r} pricing={r.savings?.pricing} /><TrendSection report={r} /></>));
+
+  test('are called verified, while the merged changes keep their full size', () => {
+    const html = page(verified);
+    expect(html).toContain('−32.3 cores · −90.0 GiB');
+    expect(html).toContain('$894 verified');
+    expect(html).toContain('Monthly savings from verified merges');
+    expect(html).toContain('CPU freed by verified merges');
+    expect(html).toContain('22.3 cores less requested');
+    expect(html).toContain('Regressed and reverted changes do not count');
+    expect(html).not.toContain('$894 merged');
+    expect(html).not.toContain('deployed yet');
+  });
+
+  test('are not claimed by a server that counts from the merge', () => {
+    const html = page(report());
+    expect(html).toContain('$894 merged');
+    expect(html).toContain('Memory freed by merges');
+    expect(html).not.toMatch(/verified/i);
+  });
+
+  test('each merge shows its phase', () => {
+    const html = inRouter(<MergedChanges report={verified} />);
+    expect(html).toContain('After rollout');
+    expect(html).toContain('>Verified<');
+    expect(html).toContain('>Observing<');
+    expect(html).toContain('−10.0 cores');
+  });
+});
+
 describe('TrendSection', () => {
   test('shows what merges freed and the efficiency', () => {
     const html = text(renderToStaticMarkup(<TrendSection report={report()} />));
