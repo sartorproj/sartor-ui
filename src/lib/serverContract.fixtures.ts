@@ -618,3 +618,71 @@ export const LEGACY_USAGE_RESPONSE = {
     { timestamp: 1767609648, value: 0.047 },
   ],
 };
+
+/** GET /api/v1/analytics/fleet, "Fleet Overview" example. */
+export const FLEET_RESPONSE = {
+  success: true,
+  data: {
+    scope: 'managed',
+    workloads: 142,
+    excluded: { notAnalyzed: 2, invalidTarget: 0 },
+    window: '168h',
+    step: '1h',
+    supported: true,
+    partial: false,
+    dataFrom: '2026-12-21T14:00:00Z',
+    timestamps: [1798455600, 1798459200, 1798462800],
+    cpu: {
+      requested: [120.5, 120.5, 98.25],
+      limits: [240, 240, 196.5],
+      usage: [38.2, 41.7, 39.9],
+      recommended: [55, 55, 55],
+      containersWithoutLimit: 12,
+    },
+    memory: {
+      requested: [512, 512, 430],
+      limits: [768, 768, 640],
+      usage: [301.4, 305.9, null],
+      recommended: [350, 350, 350],
+      containersWithoutLimit: 0,
+    },
+    recommendedFrom: '2026-12-22T00:00:00Z',
+    eventsFrom: '2026-12-20T09:12:00Z',
+    events: [
+      {
+        time: '2026-12-28T12:40:00Z',
+        type: 'merged',
+        provider: 'github',
+        number: 12,
+        url: 'https://github.com/example/apps/pull/12',
+        cluster: '',
+        namespace: 'apps',
+        tailoring: 'example-api',
+        cpuCores: -22.25,
+        memoryGiB: -82,
+      },
+    ],
+    savings: {
+      cpuCores: [0, 0, 22.25],
+      memoryGiB: [0, 0, 82],
+      costPerMonth: [0, 0, 894.49],
+      basis: 'merged',
+      pricing: {
+        cpuPricePerCoreHour: 0.038955,
+        memPricePerGiBHour: 0.004373,
+        source: 'static',
+        provider: 'aws',
+        region: 'eu-west-1',
+        currency: 'USD',
+        asOf: '2026-12-28',
+      },
+    },
+    errors: [{ resource: 'memory', series: 'usage', message: '...' }],
+  },
+};
+
+/** The metrics source cannot total a fleet. */
+export const FLEET_UNSUPPORTED_RESPONSE = {
+  success: true,
+  data: { scope: 'managed', workloads: 142, window: '168h', step: '1h', supported: false, partial: false, timestamps: [], events: [] },
+};

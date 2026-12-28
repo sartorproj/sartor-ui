@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { AxiosError } from 'axios';
+import type { FleetQuery } from './api';
 
 let lastQuery: URLSearchParams | undefined;
 let lastPath: string | undefined;
@@ -38,6 +39,7 @@ const {
   forecastParams,
   embeddedExplanation,
   normalizeExplanation,
+  normalizeFleet,
   normalizeSavings,
   normalizeTopGains,
   normalizeUsageSeries,
@@ -52,6 +54,8 @@ const {
   EXPLANATION_OLDER_SERVER_ERROR,
   EXPLANATION_RESPONSE,
   EXPLANATION_SPARSE_RESPONSE,
+  FLEET_RESPONSE,
+  FLEET_UNSUPPORTED_RESPONSE,
   LEGACY_USAGE_RESPONSE,
   USAGE_SERIES_MEMORY_RESPONSE,
   USAGE_SERIES_NO_SAMPLES_RESPONSE,
@@ -610,15 +614,22 @@ describe('apiClient.getSavingsSummary', () => {
   });
 
   test('keeps cost and pricing when the server priced the request', async () => {
-    const cost = { reclaimablePerHour: 0.05, increasePerHour: 0.01, netPerHour: 0.04 };
+    const cost = { reclaimablePerHour: 0.05, increasePerHour: 0.01, netPerHour: 0.04, reclaimablePerMonth: 36.5, increasePerMonth: 7.3, netPerMonth: 29.2 };
+    const pricing = { cpuPricePerCoreHour: 0.03, source: 'opencost', asOf: '2026-12-28', note: 'memory has no price' };
     analyticsResponse = () =>
       Response.json({
         success: true,
-        data: { ...savingsReport, totals: { ...savingsReport.totals, cost }, pricing: { cpuPricePerCoreHour: 0.03 } },
+        data: { ...savingsReport, totals: { ...savingsReport.totals, cost }, pricing: { ...pricing, memPricePerGiBHour: null, currency: '' } },
       });
     const report = await apiClient.getSavingsSummary({ cpuPricePerCoreHour: 0.03 });
     expect(report.totals.cost).toEqual(cost);
-    expect(report.pricing).toEqual({ cpuPricePerCoreHour: 0.03, memPricePerGiBHour: undefined });
+    expect(report.pricing).toEqual(pricing);
+    expect(Object.keys(report.pricing ?? {})).not.toContain('currency');
+  });
+
+  test('works out the monthly cost for a server that only sends the hourly one', () => {
+    const { totals } = normalizeSavings({ totals: { cost: { reclaimablePerHour: 2, increasePerHour: 1, netPerHour: 1 } } });
+    expect(totals.cost).toMatchObject({ reclaimablePerMonth: 1460, increasePerMonth: 730, netPerMonth: 730 });
   });
 
   test('a plain 404 from a server without the endpoint is EndpointUnavailableError', async () => {
@@ -891,5 +902,95 @@ describe('tailoringAnalysisState', () => {
     expect(state.nextAnalysisTime).toBeUndefined();
     expect(state.consecutiveFailures).toBe(0);
     expect(state.reason).toBeUndefined();
+  });
+});
+
+describe('apiClient.getFleet', () => {
+  const query: FleetQuery = { window: '336h', scope: 'all', clusters: ['example-east', 'example-west'], namespaces: ['apps'] };
+
+  test('sends the filters the server reads', async () => {
+    analyticsResponse = () => Response.json(FLEET_RESPONSE);
+    await apiClient.getFleet(query);
+    expect(lastPath).toBe('/api/v1/analytics/fleet');
+    expect(lastQuery?.toString()).toBe('window=336h&scope=all&cluster=example-east&cluster=example-west&namespace=apps');
+  });
+
+  test('keeps the documented response, with null for steps without data', async () => {
+    analyticsResponse = () => Response.json(FLEET_RESPONSE);
+    const report = await apiClient.getFleet(query);
+    expect(report).toEqual({
+      scope: 'managed',
+      workloads: 142,
+      excluded: { notAnalyzed: 2, invalidTarget: 0 },
+      stepSeconds: 3600,
+      supported: true,
+      partial: false,
+      dataFrom: Date.parse('2026-12-21T14:00:00Z') / 1000,
+      timestamps: FLEET_RESPONSE.data.timestamps,
+      cpu: FLEET_RESPONSE.data.cpu,
+      memory: FLEET_RESPONSE.data.memory,
+      recommendedFrom: Date.parse('2026-12-22T00:00:00Z') / 1000,
+      eventsFrom: Date.parse('2026-12-20T09:12:00Z') / 1000,
+      events: [
+        {
+          time: Date.parse('2026-12-28T12:40:00Z') / 1000,
+          provider: 'github',
+          number: 12,
+          url: 'https://github.com/example/apps/pull/12',
+          cluster: '',
+          namespace: 'apps',
+          tailoring: 'example-api',
+          cpuCores: -22.25,
+          memoryGiB: -82,
+        },
+      ],
+      savings: FLEET_RESPONSE.data.savings,
+      errors: FLEET_RESPONSE.data.errors,
+    });
+  });
+
+  test('an unsupported metrics source has no series', async () => {
+    analyticsResponse = () => Response.json(FLEET_UNSUPPORTED_RESPONSE);
+    const report = await apiClient.getFleet(query);
+    expect(report).toMatchObject({ supported: false, timestamps: [], errors: [] });
+    expect(report.cpu).toBeUndefined();
+  });
+
+  test('short, malformed and negative values become null', () => {
+    const report = normalizeFleet({ supported: true, timestamps: [1, 2, 3], step: 'x', cpu: { requested: [1, 'x'], usage: 'no', limits: [-1, 2, null] } });
+    expect(report.cpu).toEqual({ requested: [1, null, null], usage: [null, null, null], limits: [null, 2, null] });
+    expect(report.memory).toBeUndefined();
+  });
+
+  test('what is not recorded stays absent, and unusable events are dropped', () => {
+    const base = { supported: true, timestamps: [1, 2], cpu: { requested: [1, 1] } };
+    const older = normalizeFleet(base);
+    expect(older.events).toBeUndefined();
+    expect(older.savings).toBeUndefined();
+    expect(older.cpu?.recommended).toBeUndefined();
+    const { events, savings } = normalizeFleet({
+      ...base,
+      events: [
+        { time: '2026-12-28T12:00:00Z', type: 'merged', number: 2, url: 'javascript:alert(1)', namespace: 'apps', tailoring: 'b', verification: 'Verified' },
+        { time: '2026-12-27T12:00:00Z', type: 'merged', namespace: 'apps', tailoring: 'a', cpuCores: null },
+        { time: 'yesterday', type: 'merged' },
+        { time: '2026-12-27T12:00:00Z', type: 'closed' },
+      ],
+      savings: { cpuCores: [null, -3] },
+    });
+    expect(events?.map((e) => e.tailoring)).toEqual(['a', 'b']);
+    expect(events?.[0]).not.toHaveProperty('cpuCores');
+    expect(events?.[1]).not.toHaveProperty('url');
+    expect(events?.[1].verification).toBe('Verified');
+    expect(savings).toEqual({ cpuCores: [null, -3], memoryGiB: [null, null], basis: 'merged' });
+  });
+
+  test('tells a server without the endpoint from one without an Atelier', async () => {
+    analyticsResponse = () => new Response('404 page not found\n', { status: 404 });
+    expect(await apiClient.getFleet(query).catch((e) => e)).toBeInstanceOf(EndpointUnavailableError);
+    analyticsResponse = () => Response.json({ success: false, error: 'no Atelier found' }, { status: 404 });
+    const err = await apiClient.getFleet(query).catch((e) => e);
+    expect(err).not.toBeInstanceOf(EndpointUnavailableError);
+    expect(err.message).toBe('no Atelier found');
   });
 });

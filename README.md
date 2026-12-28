@@ -4,7 +4,7 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 
 ## Features
 
-- 📊 **Dashboard** - Overview of Tailorings, Cuts, and system status
+- 📊 **Overview** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
 - ✂️ **Tailorings** - Manage resource optimization for workloads
 - 🔀 **Cuts** - View Git PRs and commits created by Sartor
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
@@ -128,6 +128,8 @@ API endpoints used:
 - `GET /api/v1/fitprofiles` - List Fit Profiles
 - `GET /api/v1/atelier` - Get Atelier configuration
 - `GET /api/v1/dashboard/stats` - Get dashboard statistics
+- `GET /api/v1/analytics/fleet` - Total requests, limits, usage and recommendations over time, and merged changes (the overview hides its charts on servers without it)
+- `GET /api/v1/analytics/savings/workloads` - Open recommendations per workload
 
 ## License
 

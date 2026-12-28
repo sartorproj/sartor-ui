@@ -9,6 +9,7 @@ import {
   requestChangePercent,
   TONE_TEXT,
 } from '@/lib/format';
+import { formatMoney } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
 import { StatStrip, StatTile } from '../ops';
 
@@ -86,6 +87,7 @@ export function SavingsHeadline({ report, loading }: { report?: WorkloadSavingsR
   const cpu = report?.totals.cpu;
   const memory = report?.totals.memory;
   const cost = report?.totals.cost;
+  const currency = report?.pricing?.currency;
   const counts = report?.tailorings;
   const excluded = counts ? Math.max(0, counts.total - counts.included) : 0;
   return (
@@ -110,16 +112,16 @@ export function SavingsHeadline({ report, loading }: { report?: WorkloadSavingsR
       <NetTile label="Net memory" unit="GiB" loading={pending} net={memory?.netGiB ?? 0} freed={memory?.reclaimableGiB ?? 0} added={memory?.increaseGiB ?? 0} />
       {cost && (
         <StatTile
-          label="Net cost"
+          label="Net savings"
           loading={pending}
-          title="Hourly cost of the request change at the prices sent with the request"
+          title="What applying every matching recommendation would save in a month: requests freed minus requests added, at the prices below"
           value={
-            <span className={TONE_TEXT[changeTone(-cost.netPerHour)]}>
-              {formatSignedAmount(-cost.netPerHour)}
-              <Unit>/ h</Unit>
+            <span className={TONE_TEXT[changeTone(-cost.netPerMonth)]}>
+              {formatMoney(cost.netPerMonth, currency)}
+              <Unit>/ month</Unit>
             </span>
           }
-          detail={`${formatAmount(cost.reclaimablePerHour)} freed · ${formatAmount(cost.increasePerHour)} added`}
+          detail={`${formatMoney(cost.reclaimablePerMonth, currency)} freed · ${formatMoney(cost.increasePerMonth, currency)} added`}
         />
       )}
       <StatTile
