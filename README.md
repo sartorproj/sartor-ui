@@ -5,10 +5,12 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 ## Features
 
 - 📊 **Overview** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
-- ✂️ **Tailorings** - Manage resource optimization for workloads
+- ✂️ **Tailorings** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, and what each merged change did
 - 🔀 **Cuts** - View Git PRs and commits created by Sartor
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
-- ⚙️ **Atelier** - View global configuration and connection status
+- 📈 **Analytics** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
+- 📝 **YAML Generator** - Create FitProfile, Tailoring and Atelier resources, with Prometheus or ClickHouse (OpenTelemetry or SigNoz tables) as the metrics source
+- ⚙️ **Atelier** - View global configuration, the metrics source and connection status
 
 ## Getting Started
 
@@ -52,6 +54,15 @@ bun run build
 # Preview production build
 bun run preview
 ```
+
+## Reading the Signals
+
+Newer fields are optional: with an older Sartor server, the parts of a page that need them are left out.
+
+- **CPU throttling and OOM kills** are shown as *Unknown* when the metrics source does not report them, never as zero. ClickHouse with the `otel` or `signoz` preset has no throttling data. *No CPU limit* means that the container cannot be throttled.
+- **Two confidence values**: the confidence of a recommendation says how much usage data is behind its numbers; the confidence of a pattern says how clearly the usage fits the recommended FitProfile. One can be high while the other is low.
+- **Verified savings** count a merged change only after its rollout was watched for 3 days without more OOM kills or throttling than before.
+- **URLs** of the metrics source and OpenCost are shown as the server sends them, without credentials. The YAML generator does not fill them in.
 
 ## Configuration
 
@@ -124,12 +135,16 @@ The UI connects to the Sartor API server. Make sure the API server is running an
 
 API endpoints used:
 - `GET /api/v1/tailorings` - List Tailorings
+- `GET /api/v1/tailorings/{namespace}/{name}` - One Tailoring with its last analysis, recommended FitProfile, signals and change history
+- `GET /api/v1/tailorings/{namespace}/{name}/explanation` - How the recommendation was calculated
 - `GET /api/v1/cuts` - List Cuts
 - `GET /api/v1/fitprofiles` - List Fit Profiles
-- `GET /api/v1/atelier` - Get Atelier configuration
+- `GET /api/v1/strategies` - List strategies and their parameters
+- `GET /api/v1/atelier` - Get Atelier configuration and the metrics source
 - `GET /api/v1/dashboard/stats` - Get dashboard statistics
 - `GET /api/v1/analytics/fleet` - Total requests, limits, usage and recommendations over time, and merged changes (the overview hides its charts on servers without it)
 - `GET /api/v1/analytics/savings/workloads` - Open recommendations per workload
+- `GET /api/v1/analytics/verified-savings` - Savings of merged changes and what happened after each (Analytics hides the section on servers without it)
 
 ## License
 
