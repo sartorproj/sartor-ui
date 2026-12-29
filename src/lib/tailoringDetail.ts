@@ -186,10 +186,12 @@ export function autoscalerContext(status: Partial<Tailoring['status']> | undefin
       h.targets.push({ resource, percent });
     }
   }
+  // Workloads without an autoscaler have no replica range, only the count at the analysis.
+  const analysed = asRecord(s.lastAnalysis).replicas;
   return {
     horizontal,
     vpa,
-    replicas: scaling?.replicas,
+    replicas: scaling?.replicas ?? (isFiniteNumber(analysed) && analysed >= 0 ? { typical: Math.round(analysed), source: 'Current' } : undefined),
     scalingReported: !!scaling,
     reported: Array.isArray(s.autoscalers) || !!scaling,
     scaling,
@@ -757,9 +759,11 @@ export interface ObservedUsage {
 }
 
 export interface SummaryWarning {
-  key: 'limit' | 'busiest';
+  key: string;
   title: string;
   detail: string;
+  /** The workload already runs short, rather than might. */
+  severe?: boolean;
 }
 
 export const BUSIEST_TO_AVERAGE_WARNING = 3;

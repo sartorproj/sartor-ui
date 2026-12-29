@@ -40,6 +40,25 @@ export interface TailoringSummary {
   autoscalerKinds?: string[];
   /** Number of status.scaling.conflicts entries; older servers omit it. */
   autoscalerConflicts?: number;
+  /** underProvisioned, overProvisioned, ok or unknown; older servers omit this and the fields below. */
+  provisioning?: string;
+  /** Over the last analysis window, summed over the containers it is known for; absent when unknown for all. */
+  oomKills?: number;
+  /** The highest of the containers it is known for; absent when unknown for all, 0 when no container has a CPU limit. */
+  maxCpuThrottledPercent?: number;
+  /** No container has a CPU limit, so none can be throttled. */
+  noCPULimit?: boolean;
+  /** Unknown for at least one container, so oomKills and maxCpuThrottledPercent can be too low. */
+  signalsUnknown?: boolean;
+  workloadPattern?: string;
+  recommendedStrategy?: string;
+  /** 0-100. */
+  profileConfidence?: number;
+  profileMatchesActive?: boolean;
+  /** 0-100, how well the measured usage represents the workload; not related to profileConfidence. */
+  confidenceScore?: number;
+  /** high, medium or low. */
+  confidenceLevel?: string;
 }
 
 export interface TailoringAnalysisState {
@@ -259,6 +278,9 @@ export interface Strategy {
 
 export interface AtelierSummary {
   name: string;
+  /** The metrics backend in use; older servers omit it. Read it through metricsSource(). */
+  metricsSource?: { type: string; url: string; connected: boolean; message?: string; preset?: string };
+  /** Of spec.prometheus; not connected when Prometheus is not the backend. */
   prometheusUrl: string;
   prometheusConnected: boolean;
   gitProviderType: string;
@@ -789,6 +811,7 @@ export const ANALYTICS_PATHS = {
   workloads: '/api/v1/analytics/savings/workloads',
   topGains: '/api/v1/analytics/top-gains',
   fleet: '/api/v1/analytics/fleet',
+  verifiedSavings: '/api/v1/analytics/verified-savings',
 } as const;
 
 export const MAX_TOP_GAINS_LIMIT = 200;
@@ -1333,7 +1356,7 @@ export interface FleetSavings {
   /** What the freed requests cost in a month, at today's prices for every step; undefined without a price. */
   costPerMonth?: FleetValues;
   pricing?: SavingsPricing;
-  /** "merged" counts a change from its merge, "verified" once it was checked after the rollout. */
+  /** "merged" counts every merged change; "verified" only those that passed the check after the rollout. Both count from the merge. */
   basis: string;
 }
 
@@ -1468,6 +1491,211 @@ export function normalizeFleet(raw: unknown): FleetReport {
   }
   setIfDefined(report, 'savings', normalizeFleetSavings(r.savings, timestamps.length));
   return report;
+}
+
+/** One merged pull or merge request and what was seen after its rollout. */
+export interface VerifiedChange {
+  cluster: string;
+  /** Namespace and name of the Tailoring. */
+  namespace: string;
+  tailoring: string;
+  provider: string;
+  prNumber?: number;
+  prUrl?: string;
+  /** AwaitingRollout, Observing, Verified, Regressed or Inconclusive; other values as sent. */
+  phase: string;
+  message?: string;
+  mergedAt?: string;
+  observeUntil?: string;
+  /**
+   * Decrease of the requests x replicas, negative when they grew; undefined when unknown.
+   * Of a verified change only what is still in place, of the others what was written.
+   */
+  cpuCores?: number;
+  memoryGiB?: number;
+}
+
+/** GET /api/v1/analytics/verified-savings: decreases are positive. */
+export interface VerifiedSavingsReport {
+  /** Verified changes only. */
+  totals: { cpuCores: number; memoryGiB: number; costPerMonth?: number };
+  pricing?: SavingsPricing;
+  /** Newest merge first. */
+  changes: VerifiedChange[];
+}
+
+export function normalizeVerifiedSavings(raw: unknown): VerifiedSavingsReport {
+  const r = asRecord(raw);
+  const totals = asRecord(r.totals);
+  return {
+    totals: {
+      cpuCores: finiteNumber(totals.cpuCores),
+      memoryGiB: finiteNumber(totals.memoryGiB),
+      costPerMonth: optionalNumber(asRecord(totals.cost).netPerMonth),
+    },
+    pricing: normalizePricing(r.pricing),
+    changes: asList(r.changes)
+      .map(asRecord)
+      .map((c) => ({
+        cluster: nonEmptyString(c.cluster) ?? '',
+        namespace: nonEmptyString(c.namespace) ?? '',
+        tailoring: nonEmptyString(c.tailoring) ?? '',
+        provider: nonEmptyString(c.provider) ?? '',
+        prNumber: optionalNumber(c.prNumber),
+        prUrl: nonEmptyString(c.prUrl),
+        phase: nonEmptyString(c.phase) ?? 'Unknown',
+        message: nonEmptyString(c.message),
+        mergedAt: nonEmptyString(c.mergedAt),
+        observeUntil: nonEmptyString(c.observeUntil),
+        cpuCores: optionalNumber(c.cpuCores),
+        memoryGiB: optionalNumber(c.memoryGiB),
+      })),
+  };
+}
+
+/** The server runs without --auto-discover. */
+export class DiscoveryOffError extends Error {
+  constructor(message = 'Discovery is off.') {
+    super(message);
+    this.name = 'DiscoveryOffError';
+  }
+}
+
+/** The server scans the cluster but has no report yet; the message says why. */
+export class NoDiscoveryReportError extends Error {
+  /** The first scan is still running, so nothing went wrong. */
+  readonly scanning: boolean;
+  constructor(message: string) {
+    super(message);
+    this.name = 'NoDiscoveryReportError';
+    this.scanning = /not finished/i.test(message);
+  }
+}
+
+/** What requests shrink, times the replicas; negative when they grow. */
+export interface DiscoverySavings {
+  cpuCores: number;
+  memoryGiB: number;
+  /** undefined without a price. */
+  cost?: CostSavings;
+}
+
+export interface DiscoveryWorkload extends DiscoverySavings {
+  namespace: string;
+  kind: string;
+  name: string;
+  replicas: number;
+  requestedCpuCores: number;
+  requestedMemoryGiB: number;
+  /** underProvisioned, overProvisioned, ok or unknown. */
+  provisioning: string;
+  /** OOM-killed or throttled: counts only with what it needs more. */
+  protected: boolean;
+  /** Why it has too little, or that its signals are unavailable. */
+  message?: string;
+  notes: string[];
+  /** provisioning, containers, signals and confidence where a Tailoring has them, for the helpers that read one. */
+  status: Tailoring['status'];
+}
+
+export interface DiscoverySkipped {
+  namespace: string;
+  kind: string;
+  name: string;
+  /** noMetrics, scaledToZero, timeout or failed; other values as sent. */
+  reason: string;
+  message?: string;
+}
+
+/** GET /api/v1/discovery/report: all workloads of the cluster, with or without a Tailoring. */
+export interface DiscoveryReport {
+  schemaVersion: number;
+  generatedAt?: string;
+  cluster: string;
+  window?: string;
+  /** undefined when no workload could be compared with a longer window. */
+  comparisonWindow?: string;
+  /** Workloads are missing because the time ran out or a query failed. */
+  partial: boolean;
+  metricsSource?: string;
+  totals: DiscoverySavings & {
+    workloads: number;
+    analyzed: number;
+    underProvisioned: number;
+    protected: number;
+    signalsUnknown: number;
+    requestedCpuCores: number;
+    requestedMemoryGiB: number;
+    /** Decreases that are not part of the other totals. */
+    lowConfidence: DiscoverySavings & { workloads: number };
+  };
+  pricing?: SavingsPricing;
+  /** Problems that affect the whole report. */
+  warnings: string[];
+  /** Largest saving first. */
+  workloads: DiscoveryWorkload[];
+  skipped: DiscoverySkipped[];
+}
+
+export function normalizeDiscoveryReport(raw: unknown): DiscoveryReport {
+  const r = asRecord(raw);
+  const totals = asRecord(r.totals);
+  const low = asRecord(totals.lowConfidence);
+  const savings = (v: Record<string, unknown>): DiscoverySavings => ({ cpuCores: finiteNumber(v.cpuCores), memoryGiB: finiteNumber(v.memoryGiB), cost: normalizeCost(v.cost) });
+  const requested = (v: Record<string, unknown>) => ({ requestedCpuCores: finiteNumber(v.requestedCpuCores), requestedMemoryGiB: finiteNumber(v.requestedMemoryGiB) });
+  const target = (v: Record<string, unknown>) => ({ namespace: nonEmptyString(v.namespace) ?? '', kind: nonEmptyString(v.kind) ?? '', name: nonEmptyString(v.name) ?? '' });
+  const texts = (v: unknown) => asList(v).flatMap((t) => nonEmptyString(t) ?? []);
+  return {
+    schemaVersion: count(r.schemaVersion),
+    generatedAt: nonEmptyString(r.generatedAt),
+    cluster: nonEmptyString(r.cluster) ?? '',
+    window: nonEmptyString(r.window),
+    comparisonWindow: nonEmptyString(r.comparisonWindow),
+    partial: r.partial === true,
+    metricsSource: nonEmptyString(r.metricsSource),
+    totals: {
+      ...savings(totals),
+      ...requested(totals),
+      workloads: count(totals.workloads),
+      analyzed: count(totals.analyzed),
+      underProvisioned: count(totals.underProvisioned),
+      protected: count(totals.protected),
+      signalsUnknown: count(totals.signalsUnknown),
+      lowConfidence: { ...savings(low), workloads: count(low.workloads) },
+    },
+    pricing: normalizePricing(r.pricing),
+    warnings: texts(r.warnings),
+    workloads: asList(r.workloads)
+      .map(asRecord)
+      .map((w) => ({
+        ...target(w),
+        ...savings(w),
+        ...requested(w),
+        replicas: count(w.replicas),
+        provisioning: nonEmptyString(w.provisioning) ?? 'unknown',
+        protected: w.protected === true,
+        message: nonEmptyString(w.message),
+        notes: texts(w.notes),
+        status: normalizeTailoring({
+          status: { provisioning: nonEmptyString(w.provisioning) ?? 'unknown', lastAnalysis: { containers: w.containers, signals: w.signals, confidence: w.confidence } },
+        }).status,
+      })),
+    skipped: asList(r.skipped)
+      .map(asRecord)
+      .map((w) => ({ ...target(w), reason: nonEmptyString(w.reason) ?? 'unknown', message: nonEmptyString(w.message) })),
+  };
+}
+
+async function fetchDiscoveryReport(): Promise<DiscoveryReport> {
+  try {
+    return normalizeDiscoveryReport((await api.get<ApiResponse<unknown>>('/api/v1/discovery/report')).data?.data);
+  } catch (err) {
+    const { status, data } = (axios.isAxiosError(err) && err.response) || {};
+    const message = nonEmptyString(asRecord(data).error);
+    if (status === 404 && message) throw new DiscoveryOffError(message);
+    if (status === 503 && message) throw new NoDiscoveryReportError(message);
+    throw endpointError(err, 'Discovery report');
+  }
 }
 
 export interface WorkloadScan {
@@ -1766,6 +1994,11 @@ export const apiClient = {
     setIfDefined(scan, 'pricing', pricing);
     return scan;
   },
+
+  getVerifiedSavings: async (): Promise<VerifiedSavingsReport> =>
+    normalizeVerifiedSavings(await getEndpointData<unknown>(ANALYTICS_PATHS.verifiedSavings, 'Verified savings', {})),
+
+  getDiscoveryReport: fetchDiscoveryReport,
 
   getTopGains: async (limit = 10): Promise<TopGainsReport> => {
     const n = Number.isFinite(limit) ? Math.min(MAX_TOP_GAINS_LIMIT, Math.max(1, Math.floor(limit))) : 10;

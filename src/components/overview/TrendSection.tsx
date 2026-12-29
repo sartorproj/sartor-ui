@@ -129,9 +129,11 @@ export function TrendSection({ report }: { report: FleetReport }) {
 
   const cost = lastValue(saved?.costPerMonth) === undefined ? undefined : saved?.costPerMonth;
   const money = (v: number | undefined) => formatMoney(v, saved?.pricing?.currency);
+  const verified = saved?.basis === 'verified';
+  const source = verified ? 'verified merges' : 'merges';
   const basis =
-    saved?.basis === 'verified'
-      ? 'Freed requests count once a merged change was checked after its rollout.'
+    verified
+      ? 'A merge counts, from its time on, once it is verified about three days after the rollout. Regressed and reverted changes do not count.'
       : saved && 'Freed requests count from the merge, whether or not the change is deployed yet.';
 
   return (
@@ -143,7 +145,7 @@ export function TrendSection({ report }: { report: FleetReport }) {
       <div className="grid grid-cols-1 gap-x-6 gap-y-4 lg:grid-cols-2 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
         {cost && (
           <TrendChart
-            title="Monthly savings from merges"
+            title={`Monthly savings from ${source}`}
             now={`${money(lastValue(cost))} a month`}
             timestamps={timestamps}
             stepped
@@ -154,8 +156,8 @@ export function TrendSection({ report }: { report: FleetReport }) {
         )}
         {saved && (
           <>
-            <TrendChart title="CPU freed by merges" timestamps={timestamps} stepped lines={[{ label: 'Freed', color: 'var(--color-good)', values: saved.cpuCores }]} {...amount('cpu', saved.cpuCores)} />
-            <TrendChart title="Memory freed by merges" timestamps={timestamps} stepped lines={[{ label: 'Freed', color: 'var(--color-good)', values: saved.memoryGiB }]} {...amount('memory', saved.memoryGiB)} />
+            <TrendChart title={`CPU freed by ${source}`} timestamps={timestamps} stepped lines={[{ label: 'Freed', color: 'var(--color-good)', values: saved.cpuCores }]} {...amount('cpu', saved.cpuCores)} />
+            <TrendChart title={`Memory freed by ${source}`} timestamps={timestamps} stepped lines={[{ label: 'Freed', color: 'var(--color-good)', values: saved.memoryGiB }]} {...amount('memory', saved.memoryGiB)} />
           </>
         )}
         <TrendChart

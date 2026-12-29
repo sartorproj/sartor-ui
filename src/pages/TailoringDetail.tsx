@@ -13,7 +13,11 @@ import {
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { SummaryCard } from '@/components/detail/SummaryCard';
 import { AUTOSCALING_UNAVAILABLE_NOTE, AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
+import { ChangeHistoryCard } from '@/components/detail/ChangeHistoryCard';
+import { ConfidenceCard } from '@/components/detail/ConfidenceCard';
+import { ProfileRecommendationCard } from '@/components/detail/ProfileRecommendationCard';
 import { RecommendationCard } from '@/components/detail/RecommendationCard';
+import { SafetySignalsCard } from '@/components/detail/SafetySignalsCard';
 import { CalculationCard } from '@/components/detail/CalculationCard';
 import { UsageSection } from '@/components/detail/UsageSection';
 import { errorMessage, usageQueryOptions } from '@/components/detail/usageQueries';
@@ -35,6 +39,10 @@ import {
   type ContainerResources,
   type ObservedUsage,
 } from '@/lib/tailoringDetail';
+import { changeHistory } from '@/lib/changeHistory';
+import { confidenceWarning, recommendationConfidence } from '@/lib/confidence';
+import { containerSignals, safetyWarnings, withProvisioning } from '@/lib/provisioning';
+import { profileRecommendation } from '@/lib/profileRecommendation';
 import { median, peak, pointsFor, projectPods, supportsAggregation } from '@/lib/usageSeries';
 
 /** The summary warnings read the CPU series of at most this many containers, the largest first. */
@@ -43,13 +51,12 @@ const OBSERVED_CONTAINERS = 6;
 const CHIP_TONE: Record<string, PillTone> = { HPA: 'hpa', KEDA: 'keda', VPA: 'vpa' };
 const PR_TONE: Record<string, PillTone> = { merged: 'good', open: 'info', closed: 'bad' };
 
-function DetailHeader({ tailoring, ctx, fitProfile }: { tailoring: Tailoring; ctx: AutoscalerContext; fitProfile?: FitProfile }) {
+function DetailHeader({ tailoring, ctx, strategy }: { tailoring: Tailoring; ctx: AutoscalerContext; strategy?: string }) {
   const { target, fitProfileRef } = tailoring.spec;
   const { status } = tailoring;
   const chips = autoscalerChips(ctx);
   const analysed = analysisLine(status.lastAnalysis?.timestamp, status.lastAnalysis?.analysisWindow);
   const targetNamespace = target.namespace && target.namespace !== tailoring.metadata.namespace ? `${target.namespace}/` : '';
-  const strategy = fitProfile?.spec?.strategy?.trim();
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-muted-foreground">
       <span className="flex min-w-0 max-w-full items-baseline gap-1.5">
@@ -215,9 +222,15 @@ export default function TailoringDetail() {
         )
       : undefined;
 
+  const profile = profileRecommendation(tailoring, fitProfile);
+  const strategy = profile?.applied ? `sized with the recommended ${profile.recommended?.strategy} strategy` : fitProfile?.spec?.strategy?.trim();
   const groups = recommendationGroups({ containers, explanation, ctx, fitProfile, fitProfileName });
   const replicas = typicalReplicas(ctx);
-  const warnings = summaryWarnings(containers, observed);
+  const changes = changeHistory(tailoring);
+  const signals = containerSignals(tailoring);
+  const confidence = recommendationConfidence(tailoring);
+  const warnings = [...safetyWarnings(signals), ...confidenceWarning(confidence), ...summaryWarnings(containers, observed)];
+  const shortage = tailoring.status.conditions?.find((c) => c.type === 'UnderProvisioned' && c.status === 'True')?.message;
   const limitWarnings = new Set(
     containers.filter((c) => {
       const max = observed.get(c.name)?.maxCpu;
@@ -238,7 +251,7 @@ export default function TailoringDetail() {
         }
       />
       <PageBody>
-        <DetailHeader tailoring={tailoring} ctx={ctx} fitProfile={fitProfile} />
+        <DetailHeader tailoring={tailoring} ctx={ctx} strategy={strategy} />
         {!tailoring.status.lastAnalysis ? (
           <EmptyState icon={<Scissors />} title="No Analysis Available">
             Recommendations will appear here once the controller has analyzed this workload.
@@ -246,11 +259,13 @@ export default function TailoringDetail() {
         ) : (
           <>
             <SummaryCard
-              verdict={verdict(containers, ctx)}
+              verdict={withProvisioning(verdict(containers, ctx), tailoring)}
               tiles={summaryTiles(containers, ctx, projected)}
               saving={savingEstimate(containers, ctx, tailoring.status.lastAnalysis.savingsEstimate)}
               warnings={warnings}
             />
+            {confidence && <ConfidenceCard view={confidence} />}
+            {signals && <SafetySignalsCard signals={signals} evidence={shortage} />}
             <AutoscalingFitSection
               model={autoscalingFitModel(ctx, containers, explanation?.autoscalingFit)}
               conflicts={ctx.conflicts}
@@ -266,6 +281,7 @@ export default function TailoringDetail() {
                       : AUTOSCALING_UNAVAILABLE_NOTE
               }
             />
+            {profile && <ProfileRecommendationCard view={profile} />}
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
               <RecommendationCard
                 groups={groups}
@@ -288,6 +304,7 @@ export default function TailoringDetail() {
             <UsageSection target={target} containers={containers} ctx={ctx} />
           </>
         )}
+        {changes.length > 0 && <ChangeHistoryCard changes={changes} />}
       </PageBody>
     </>
   );

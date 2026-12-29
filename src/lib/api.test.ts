@@ -12,6 +12,8 @@ let analyticsResponse: () => Response = () => Response.json({ success: true, dat
 let metricsResponse: () => Response = () => Response.json({ success: true, data: [{ timestamp: 1, value: 2 }] });
 // Response for /api/v1/tailorings/{namespace}/{name}.
 let tailoringResponse: () => Response = () => Response.json({ success: true, data: {} });
+// Response for /api/v1/discovery/report.
+let discoveryResponse: () => Response = () => Response.json({ success: true, data: {} });
 const server = Bun.serve({
   port: 0,
   fetch(req) {
@@ -20,6 +22,7 @@ const server = Bun.serve({
     lastPath = url.pathname;
     if (url.pathname === '/api/v1/prometheus/forecast') return forecastResponse();
     if (url.pathname.startsWith('/api/v1/analytics/')) return analyticsResponse();
+    if (url.pathname === '/api/v1/discovery/report') return discoveryResponse();
     if (url.pathname.startsWith('/api/v1/tailorings/')) return tailoringResponse();
     return metricsResponse();
   },
@@ -33,11 +36,14 @@ process.env.VITE_API_URL = server.url.origin;
 const {
   default: axiosInstance,
   apiClient,
+  DiscoveryOffError,
   EndpointUnavailableError,
   ForecastUnavailableError,
   forecastError,
   forecastParams,
   embeddedExplanation,
+  NoDiscoveryReportError,
+  normalizeDiscoveryReport,
   normalizeExplanation,
   normalizeFleet,
   normalizeSavings,
@@ -48,6 +54,7 @@ const {
   tailoringMetricsTarget,
 } = await import('./api');
 const {
+  DISCOVERY_REPORT_RESPONSE,
   EMBEDDED_EXPLANATION,
   EXPLANATION_NOT_ANALYZED_RESPONSE,
   EXPLANATION_NOT_RECORDED_RESPONSE,
@@ -992,5 +999,57 @@ describe('apiClient.getFleet', () => {
     const err = await apiClient.getFleet(query).catch((e) => e);
     expect(err).not.toBeInstanceOf(EndpointUnavailableError);
     expect(err.message).toBe('no Atelier found');
+  });
+});
+
+describe('apiClient.getDiscoveryReport', () => {
+  const failure = async (response: () => Response) => {
+    discoveryResponse = response;
+    return apiClient.getDiscoveryReport().then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+  };
+
+  test('reads the report', async () => {
+    discoveryResponse = () => Response.json(DISCOVERY_REPORT_RESPONSE);
+    const report = await apiClient.getDiscoveryReport();
+    const { totals, pricing, skipped, workloads } = DISCOVERY_REPORT_RESPONSE.data;
+    expect(lastPath).toBe('/api/v1/discovery/report');
+    expect(report).toMatchObject({ schemaVersion: 1, window: '168h', comparisonWindow: '720h', partial: false, warnings: [], totals, pricing, skipped });
+    expect(report.workloads.map((w) => [w.name, w.provisioning, w.protected, w.cpuCores])).toEqual(workloads.map((w) => [w.name, w.provisioning, w.protected, w.cpuCores]));
+  });
+
+  test('tells a server where discovery is off from an older one', async () => {
+    const off = await failure(() => Response.json({ success: false, error: 'Discovery is off; start the server with --auto-discover' }, { status: 404 }));
+    expect(off).toBeInstanceOf(DiscoveryOffError);
+    expect(await failure(() => new Response('404 page not found', { status: 404 }))).toBeInstanceOf(EndpointUnavailableError);
+  });
+
+  test('tells a first scan that is running from one that failed', async () => {
+    const running = await failure(() => Response.json({ success: false, error: 'the first scan has not finished yet' }, { status: 503 }));
+    expect(running).toBeInstanceOf(NoDiscoveryReportError);
+    expect(running).toMatchObject({ scanning: true });
+    const failed = await failure(() => Response.json({ success: false, error: 'the scan failed: connection refused' }, { status: 503 }));
+    expect(failed).toBeInstanceOf(NoDiscoveryReportError);
+    expect(failed).toMatchObject({ scanning: false, message: 'the scan failed: connection refused' });
+  });
+
+  test('a proxy error is neither', async () => {
+    const err = await failure(() => new Response('<html>503</html>', { status: 503 }));
+    expect(err).not.toBeInstanceOf(NoDiscoveryReportError);
+    expect((err as Error).message).toBe('Discovery report request failed with status 503');
+  });
+});
+
+describe('normalizeDiscoveryReport', () => {
+  test('a malformed answer becomes an empty report', () => {
+    for (const raw of [undefined, null, 'x', { totals: 1, workloads: {}, skipped: 'x', warnings: [1, '', null] }]) {
+      expect(normalizeDiscoveryReport(raw)).toMatchObject({ partial: false, warnings: [], workloads: [], skipped: [], totals: { workloads: 0, cost: undefined, lowConfidence: { workloads: 0 } } });
+    }
+  });
+
+  test('a workload without a sizing state is unknown', () => {
+    expect(normalizeDiscoveryReport({ workloads: [{ name: 'x' }, null] }).workloads.map((w) => w.provisioning)).toEqual(['unknown', 'unknown']);
   });
 });

@@ -55,7 +55,7 @@ export function SummaryCard({
           {warnings.length > 0 && (
             <ul aria-label="Warnings" className="mt-2.5 flex flex-col gap-1 text-[12px]">
               {warnings.map((w) => (
-                <li key={w.key} className="flex items-start gap-2 text-warn">
+                <li key={w.key} className={cn('flex items-start gap-2', w.severe ? 'text-bad' : 'text-warn')}>
                   <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span className="min-w-0 [overflow-wrap:anywhere]">
                     <b className="font-semibold">{w.title}</b>

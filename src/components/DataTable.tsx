@@ -27,6 +27,7 @@ export interface TableColumn<T> {
   render?: (item: T) => React.ReactNode
   filterable?: boolean
   filterOptions?: string[] // explicit filter options
+  filterAllLabel?: string // the option that clears the filter; "All <label>s" when unset
   getFilterValue?: (item: T) => string // function to get the filter value from item
   className?: string // applied to the header and every cell, e.g. to hide a column on narrow screens
 }
@@ -155,7 +156,10 @@ export function DataTable<T extends Record<string, any>>({
           : b[sortConfig.key]
         
         if (aValue === bValue) return 0
-        
+        // Missing values stay last in both directions.
+        if (aValue === undefined || aValue === null) return 1
+        if (bValue === undefined || bValue === null) return -1
+
         const comparison = aValue < bValue ? -1 : 1
         return sortConfig.direction === 'asc' ? comparison : -comparison
       })
@@ -227,7 +231,7 @@ export function DataTable<T extends Record<string, any>>({
               <SelectValue placeholder={`Filter ${col.label}`} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__all__">All {col.label}s</SelectItem>
+              <SelectItem value="__all__">{col.filterAllLabel ?? `All ${col.label}s`}</SelectItem>
               {(col.filterOptions || filterOptions[col.key] || []).map(option => (
                 <SelectItem key={option} value={option}>
                   {option}

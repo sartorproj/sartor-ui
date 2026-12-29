@@ -2,8 +2,10 @@ import { useId, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { ExplanationBasis } from '@/lib/api';
+import { TONE_TEXT, type Tone } from '@/lib/format';
 import { BASIS_LABELS } from '@/lib/tailoringDetail';
 import { cn } from '@/lib/utils';
+import { Eyebrow } from '../ops';
 
 /** A titled panel of the detail page: plain heading, optional description and header controls. */
 export function Section({
@@ -33,10 +35,30 @@ export function Section({
           </h2>
           {description && <p className="mt-0.5 text-[12px] text-subtle">{description}</p>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
       </header>
       <div className={cn('p-5', bodyClassName)}>{children}</div>
     </section>
+  );
+}
+
+const METER_FILL: Record<Tone, string> = { good: 'bg-good', warn: 'bg-warn', bad: 'bg-bad', info: 'bg-info', neutral: 'bg-info' };
+
+/** A score from 0 to 100 at the right of a section. */
+export function ScoreMeter({ label, value, unit, note, tone = 'neutral' }: { label: string; value: number; unit: string; note?: ReactNode; tone?: Tone }) {
+  const labelId = useId();
+  return (
+    <div className="shrink-0 border-border md:w-[210px] md:border-l md:pl-6">
+      <Eyebrow id={labelId}>{label}</Eyebrow>
+      <div className={cn('mt-1 font-mono text-2xl tabular-nums', tone === 'neutral' ? 'text-foreground' : TONE_TEXT[tone])}>
+        {value}
+        <span className={cn(unit !== '%' && 'ml-1.5 text-[12px] text-subtle')}>{unit}</span>
+      </div>
+      <div role="meter" aria-labelledby={labelId} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+        <div className={cn('h-full rounded-full', METER_FILL[tone])} style={{ width: `${value}%` }} />
+      </div>
+      {note && <div className="mt-1.5 text-[11px] text-subtle">{note}</div>}
+    </div>
   );
 }
 

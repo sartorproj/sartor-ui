@@ -4,9 +4,12 @@ import type { TailoringSummary } from '../lib/api';
 import { Scissors, Pause, CheckCircle, AlertCircle, ExternalLink } from 'lucide-react';
 import { DataTable, type TableColumn } from '../components/DataTable';
 import { AnalysisCell, AnalysisHealthSummary } from '../components/TailoringAnalysis';
+import { ConfidenceCell, SizingCell, UnderProvisionedCount } from '../components/TailoringSizing';
 import { TailoringAutoscalers } from '../components/AutoscalerIndicator';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { displayText } from '@/lib/format';
+import { listConfidence } from '@/lib/confidence';
+import { provisioningBadge } from '@/lib/provisioning';
 
 const PR_TONES: Record<string, PillTone> = { open: 'info', merged: 'good', closed: 'neutral' };
 
@@ -33,6 +36,8 @@ export default function Tailorings() {
       </>
     );
   }
+
+  const scored = tailorings?.some((t) => listConfidence(t)) === true;
 
   const getStatusBadge = (tailoring: TailoringSummary) => {
     if (tailoring.paused) {
@@ -63,7 +68,10 @@ export default function Tailorings() {
     <>
       {header}
       <PageBody>
-      <AnalysisHealthSummary tailorings={tailorings ?? []} />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <AnalysisHealthSummary tailorings={tailorings ?? []} />
+        <UnderProvisionedCount tailorings={tailorings ?? []} />
+      </div>
 
       {tailorings && tailorings.length === 0 ? (
         <EmptyState icon={<Scissors />} title="No Tailorings Found">
@@ -115,11 +123,41 @@ export default function Tailorings() {
               filterable: true,
               getFilterValue: (t) => t.fitProfile || t.intent || '',
               render: (t) => (
-                <span className="block max-w-[12rem] truncate whitespace-nowrap text-muted-foreground" title={t.fitProfile || t.intent || undefined}>
-                  {displayText(t.fitProfile || t.intent, '-')}
-                </span>
+                <div className="max-w-[12rem] whitespace-nowrap">
+                  <div className="truncate text-muted-foreground" title={t.fitProfile || t.intent || undefined}>
+                    {displayText(t.fitProfile || t.intent, '-')}
+                  </div>
+                  {t.profileMatchesActive === false && t.recommendedStrategy && (
+                    <div className="truncate text-xs text-info">suggested: {t.recommendedStrategy}</div>
+                  )}
+                </div>
               ),
             },
+            ...(tailorings?.some((t) => t.provisioning)
+              ? [
+                  {
+                    key: 'provisioning',
+                    label: 'Sizing',
+                    filterable: true,
+                    filterAllLabel: 'All Sizing',
+                    getFilterValue: (t: TailoringSummary) => provisioningBadge(t.provisioning)?.label ?? '',
+                    render: (t: TailoringSummary) => <SizingCell tailoring={t} />,
+                  },
+                ]
+              : []),
+            ...(scored
+              ? [
+                  {
+                    key: 'confidenceScore',
+                    label: 'Confidence',
+                    sortable: true,
+                    filterable: true,
+                    filterAllLabel: 'All Confidence',
+                    getFilterValue: (t: TailoringSummary) => listConfidence(t)?.label ?? '',
+                    render: (t: TailoringSummary) => <ConfidenceCell tailoring={t} />,
+                  },
+                ]
+              : []),
             {
               key: 'autoscalers',
               label: 'Autoscalers',
@@ -136,6 +174,7 @@ export default function Tailorings() {
               label: 'PR Status',
               sortable: true,
               filterable: true,
+              filterAllLabel: 'All PR Statuses',
               render: (t) => {
                 if (!t.prState) return <span className="text-subtle">-</span>;
                 return <Pill tone={Object.hasOwn(PR_TONES, t.prState) ? PR_TONES[t.prState] : 'neutral'}>{displayText(t.prState)}</Pill>;
@@ -165,6 +204,7 @@ export default function Tailorings() {
               key: 'containerCount',
               label: 'Containers',
               sortable: true,
+              className: scored ? 'hidden 2xl:table-cell' : undefined,
               render: (t) => <span className="font-mono tabular-nums">{displayText(t.containerCount)}</span>,
             },
             {

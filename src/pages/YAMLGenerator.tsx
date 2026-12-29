@@ -7,13 +7,20 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Copy, Check, Sparkles, Scissors, Loader2 } from 'lucide-react';
+import { Copy, Check, Sparkles, Scissors, Settings, Loader2 } from 'lucide-react';
 import { apiClient, type FitProfile, type Strategy } from '../lib/api';
+import { AtelierForm } from '@/components/generator/AtelierForm';
 import { PageBody, PageHeader } from '@/components/ops';
+import { atelierYaml, EMPTY_ATELIER } from '@/lib/atelierYaml';
+import { fitProfileYaml, tailoringErrors, tailoringYaml, type TailoringInput } from '@/lib/generatorYaml';
+import { DEFAULT_MIN_CONFIDENCE } from '@/lib/profileRecommendation';
+
+type GeneratorTab = 'fitprofile' | 'tailoring' | 'atelier';
 
 export default function YAMLGenerator() {
   const [copied, setCopied] = useState(false);
-  const [activeTab, setActiveTab] = useState<'fitprofile' | 'tailoring'>('fitprofile');
+  const [activeTab, setActiveTab] = useState<GeneratorTab>('fitprofile');
+  const [atelier, setAtelier] = useState(EMPTY_ATELIER);
 
   // Load strategies and FitProfiles
   const { data: strategies, isLoading: strategiesLoading } = useQuery<Strategy[]>({
@@ -56,6 +63,8 @@ export default function YAMLGenerator() {
   const [tailoringHelmValuePath, setTailoringHelmValuePath] = useState('');
   const [tailoringAnalysisWindow, setTailoringAnalysisWindow] = useState('168h');
   const [tailoringPaused, setTailoringPaused] = useState(false);
+  const [tailoringProfileMode, setTailoringProfileMode] = useState('recommend');
+  const [tailoringMinConfidence, setTailoringMinConfidence] = useState(String(DEFAULT_MIN_CONFIDENCE));
 
   // Reset parameters to the strategy's examples whenever a different strategy loads
   const [paramsStrategy, setParamsStrategy] = useState<string>();
@@ -67,127 +76,23 @@ export default function YAMLGenerator() {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const formatParamsAsYAML = (paramsObj: Record<string, any>, indent: string = '    '): string => {
-    if (Object.keys(paramsObj).length === 0) {
-      return `${indent}{}`;
-    }
-
-    const lines: string[] = [];
-    for (const [key, value] of Object.entries(paramsObj)) {
-      if (value === null || value === undefined) {
-        continue;
-      }
-      
-      if (typeof value === 'object' && !Array.isArray(value)) {
-        // Nested object - format as YAML
-        lines.push(`${indent}${key}:`);
-        for (const [nestedKey, nestedValue] of Object.entries(value)) {
-          if (nestedValue === null || nestedValue === undefined) continue;
-          if (typeof nestedValue === 'string') {
-            lines.push(`${indent}  ${nestedKey}: "${nestedValue}"`);
-          } else if (typeof nestedValue === 'boolean') {
-            lines.push(`${indent}  ${nestedKey}: ${nestedValue}`);
-          } else {
-            lines.push(`${indent}  ${nestedKey}: ${nestedValue}`);
-          }
-        }
-      } else if (Array.isArray(value)) {
-        // Array - format as YAML list
-        if (value.length === 0) {
-          lines.push(`${indent}${key}: []`);
-        } else {
-          lines.push(`${indent}${key}:`);
-          value.forEach((item) => {
-            if (typeof item === 'string') {
-              lines.push(`${indent}  - "${item}"`);
-            } else if (typeof item === 'object') {
-              lines.push(`${indent}  - ${JSON.stringify(item)}`);
-            } else {
-              lines.push(`${indent}  - ${item}`);
-            }
-          });
-        }
-      } else if (typeof value === 'string') {
-        lines.push(`${indent}${key}: "${value}"`);
-      } else if (typeof value === 'boolean') {
-        lines.push(`${indent}${key}: ${value}`);
-      } else {
-        lines.push(`${indent}${key}: ${value}`);
-      }
-    }
-    return lines.join('\n');
+  const tailoring: TailoringInput = {
+    name: tailoringName,
+    namespace: tailoringNamespace,
+    targetKind: tailoringTargetKind,
+    targetName: tailoringTargetName,
+    fitProfileName: tailoringFitProfileName,
+    fitProfileNamespace: tailoringFitProfileNamespace,
+    profileMode: tailoringProfileMode,
+    minConfidence: tailoringMinConfidence,
+    repository: tailoringRepository,
+    filePath: tailoringFilePath,
+    writeBackType: tailoringWriteBackType,
+    helmValuePath: tailoringHelmValuePath,
+    analysisWindow: tailoringAnalysisWindow,
+    paused: tailoringPaused,
   };
-
-  const generateFitProfileYAML = () => {
-    if (!fitProfileName || !fitProfileNamespace || !fitProfileStrategy) {
-      return '# Please fill in all required fields (marked with *)';
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let paramsObj: Record<string, any>;
-    try {
-      paramsObj = JSON.parse(fitProfileParams || '{}');
-    } catch {
-      return '# Invalid JSON in parameters field. Please check your JSON syntax.';
-    }
-
-    let yaml = `apiVersion: autoscaling.sartorproj.io/v1alpha1
-kind: FitProfile
-metadata:
-  name: ${fitProfileName}
-  namespace: ${fitProfileNamespace}
-spec:
-  strategy: ${fitProfileStrategy}`;
-
-    if (fitProfileDisplayName) {
-      yaml += `\n  displayName: "${fitProfileDisplayName}"`;
-    }
-    if (fitProfileDescription) {
-      yaml += `\n  description: "${fitProfileDescription}"`;
-    }
-    
-    yaml += `\n  parameters:\n${formatParamsAsYAML(paramsObj)}\n`;
-
-    return yaml;
-  };
-
-  const generateTailoringYAML = () => {
-    if (!tailoringName || !tailoringNamespace || !tailoringTargetName || !tailoringFitProfileName || !tailoringRepository || !tailoringFilePath) {
-      return '# Please fill in all required fields (marked with *)';
-    }
-
-    let yaml = `apiVersion: autoscaling.sartorproj.io/v1alpha1
-kind: Tailoring
-metadata:
-  name: ${tailoringName}
-  namespace: ${tailoringNamespace}
-spec:
-  target:
-    kind: ${tailoringTargetKind}
-    name: ${tailoringTargetName}
-  fitProfileRef:
-    name: ${tailoringFitProfileName}`;
-
-    if (tailoringFitProfileNamespace && tailoringFitProfileNamespace !== tailoringNamespace) {
-      yaml += `\n    namespace: ${tailoringFitProfileNamespace}`;
-    }
-
-    yaml += `\n  writeBack:
-    repository: ${tailoringRepository}
-    path: ${tailoringFilePath}
-    type: ${tailoringWriteBackType}`;
-
-    if (tailoringWriteBackType === 'helm' && tailoringHelmValuePath) {
-      yaml += `\n    helmValuePath: ${tailoringHelmValuePath}`;
-    }
-
-    yaml += `\n  analysisWindow: ${tailoringAnalysisWindow}
-  paused: ${tailoringPaused}
-`;
-
-    return yaml;
-  };
+  const tailoringProblems = tailoringErrors(tailoring);
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -196,7 +101,16 @@ spec:
   };
 
   const getGeneratedYAML = () => {
-    return activeTab === 'fitprofile' ? generateFitProfileYAML() : generateTailoringYAML();
+    if (activeTab === 'atelier') return atelierYaml(atelier);
+    if (activeTab === 'tailoring') return tailoringYaml(tailoring);
+    return fitProfileYaml({
+      name: fitProfileName,
+      namespace: fitProfileNamespace,
+      strategy: fitProfileStrategy,
+      displayName: fitProfileDisplayName,
+      description: fitProfileDescription,
+      parameters: fitProfileParams,
+    });
   };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -281,9 +195,9 @@ spec:
 
   return (
     <>
-      <PageHeader crumbs={[{ label: 'YAML Generator' }]} description="Generate ready-to-use YAML for FitProfile and Tailoring resources" />
+      <PageHeader crumbs={[{ label: 'YAML Generator' }]} description="Generate ready-to-use YAML for FitProfile, Tailoring and Atelier resources" />
       <PageBody className="grid grid-cols-1 items-start gap-4 space-y-0 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'fitprofile' | 'tailoring')} className="min-w-0">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as GeneratorTab)} className="min-w-0">
         <TabsList>
           <TabsTrigger value="fitprofile">
             <Sparkles className="mr-1.5 h-3.5 w-3.5" />
@@ -292,6 +206,10 @@ spec:
           <TabsTrigger value="tailoring">
             <Scissors className="mr-1.5 h-3.5 w-3.5" />
             Tailoring
+          </TabsTrigger>
+          <TabsTrigger value="atelier">
+            <Settings className="mr-1.5 h-3.5 w-3.5" />
+            Atelier
           </TabsTrigger>
         </TabsList>
 
@@ -526,6 +444,45 @@ spec:
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
+                  <Label htmlFor="t-profile-mode">Recommended Profile</Label>
+                  <Select value={tailoringProfileMode} onValueChange={setTailoringProfileMode}>
+                    <SelectTrigger id="t-profile-mode">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="recommend">Only show it</SelectItem>
+                      <SelectItem value="auto">Use it automatically</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {tailoringProfileMode === 'auto'
+                      ? 'Sartor sizes with the settings that suit the usage pattern; the FitProfile above stays the fallback. Needs a Sartor version that recommends profiles.'
+                      : 'The FitProfile above decides how the workload is sized'}
+                  </p>
+                </div>
+                {tailoringProfileMode === 'auto' && (
+                  <div className="space-y-2">
+                    <Label htmlFor="t-min-confidence">Minimum Pattern Confidence (%)</Label>
+                    <Input
+                      id="t-min-confidence"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={tailoringMinConfidence}
+                      onChange={(e) => setTailoringMinConfidence(e.target.value)}
+                      placeholder={String(DEFAULT_MIN_CONFIDENCE)}
+                      aria-invalid={tailoringProblems.minConfidence ? true : undefined}
+                      aria-describedby={tailoringProblems.minConfidence ? 't-min-confidence-note' : undefined}
+                    />
+                    {tailoringProblems.minConfidence && (
+                      <p id="t-min-confidence-note" className="text-xs text-bad">{tailoringProblems.minConfidence}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
                   <Label htmlFor="t-repository">Repository *</Label>
                   <Input
                     id="t-repository"
@@ -582,9 +539,11 @@ spec:
                   value={tailoringAnalysisWindow}
                   onChange={(e) => setTailoringAnalysisWindow(e.target.value)}
                   placeholder="168h"
+                  aria-invalid={tailoringProblems.analysisWindow ? true : undefined}
+                  aria-describedby="t-analysis-window-note"
                 />
-                <p className="text-xs text-muted-foreground">
-                  Duration format: 30s, 5m, 1h, 24h, 168h (7 days)
+                <p id="t-analysis-window-note" className={tailoringProblems.analysisWindow ? 'text-xs text-bad' : 'text-xs text-muted-foreground'}>
+                  {tailoringProblems.analysisWindow ?? 'Duration format: 30s, 5m, 1h, 24h, 168h (7 days). Leave empty for the default.'}
                 </p>
               </div>
 
@@ -602,6 +561,10 @@ spec:
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="atelier" className="space-y-4">
+          <AtelierForm value={atelier} onChange={setAtelier} />
         </TabsContent>
       </Tabs>
 
@@ -641,7 +604,7 @@ spec:
           </div>
           {getGeneratedYAML().startsWith('#') && (
             <p className="mt-2 text-xs text-subtle">
-              Fill in all required fields to generate YAML
+              Complete the form to generate YAML
             </p>
           )}
         </CardContent>
