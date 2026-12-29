@@ -812,3 +812,108 @@ export const VERIFIED_SAVINGS_RESPONSE = {
     ]
   }
 };
+
+/** GET /api/v1/discovery/report: the fields of the "Discovery Report" example, with an answer of a real server. */
+export const DISCOVERY_REPORT_RESPONSE = {
+  "success": true,
+  "data": {
+    "schemaVersion": 1,
+    "generatedAt": "2026-12-29T00:08:14Z",
+    "cluster": "",
+    "window": "168h",
+    "comparisonWindow": "720h",
+    "partial": false,
+    "metricsSource": "Atelier default",
+    "totals": {
+      "workloads": 6,
+      "analyzed": 4,
+      "underProvisioned": 1,
+      "protected": 1,
+      "signalsUnknown": 1,
+      "cpuCores": 1.706,
+      "memoryGiB": 0.179949,
+      "requestedCpuCores": 5.6,
+      "requestedMemoryGiB": 7.375,
+      "cost": {"reclaimablePerHour": 0.07835, "increasePerHour": 0.011106, "netPerHour": 0.067244, "reclaimablePerMonth": 57.19576, "increasePerMonth": 8.107531, "netPerMonth": 49.088229},
+      "lowConfidence": {"workloads": 1, "cpuCores": 0.4, "memoryGiB": 1, "cost": {"reclaimablePerHour": 0.019955, "increasePerHour": 0, "netPerHour": 0.019955, "reclaimablePerMonth": 14.56715, "increasePerMonth": 0, "netPerMonth": 14.56715}}
+    },
+    "pricing": {"cpuPricePerCoreHour": 0.038955, "memPricePerGiBHour": 0.004373, "source": "static", "provider": "aws", "region": "eu-west-1", "currency": "USD", "asOf": "2026-12-28"},
+    "workloads": [
+      {
+        "namespace": "apps",
+        "kind": "Deployment",
+        "name": "example-api",
+        "replicas": 3,
+        "containers": [{"name": "app", "current": {"requests": {"cpu": "1", "memory": "1Gi"}, "limits": {"memory": "2Gi"}}, "recommended": {"requests": {"cpu": "510m", "memory": "1Gi"}, "limits": {"memory": "1Gi"}}}, {"name": "proxy", "current": {"requests": {"cpu": "100m", "memory": "128Mi"}, "limits": {"cpu": "200m", "memory": "128Mi"}}, "recommended": {"requests": {"cpu": "50m", "memory": "71002517"}, "limits": {"memory": "71002517"}}}],
+        "provisioning": "overProvisioned",
+        "protected": false,
+        "signals": [{"name": "app", "cpuThrottledPercent": 0, "noCPULimit": true, "oomKills": 0, "restarts": 0}, {"name": "proxy", "cpuThrottledPercent": 9, "oomKills": 0, "restarts": 0}],
+        "confidence": {"score": 90, "level": "high", "reasons": [{"code": "ShortHistory", "message": "The usage of container app goes back only 8 days, so there is nothing before the analysis window to compare it with.", "impact": 10}]},
+        "cpuCores": 1.62,
+        "memoryGiB": 0.176621,
+        "requestedCpuCores": 3.3,
+        "requestedMemoryGiB": 3.375,
+        "cost": {"reclaimablePerHour": 0.063879, "increasePerHour": 0, "netPerHour": 0.063879, "reclaimablePerMonth": 46.632009, "increasePerMonth": 0, "netPerMonth": 46.632009},
+        "notes": ["Container proxy: The container was throttled in 9% of its cpu periods: its measured cpu usage is capped by the cpu limit, so the P95 is a lower bound of what it needs."]
+      },
+      {
+        "namespace": "apps",
+        "kind": "Deployment",
+        "name": "example-reports",
+        "replicas": 2,
+        "containers": [{"name": "app", "current": {"requests": {"cpu": "400m", "memory": "1Gi"}, "limits": {"memory": "1Gi"}}, "recommended": {"requests": {"cpu": "200m", "memory": "512Mi"}, "limits": {"memory": "512Mi"}}}],
+        "provisioning": "overProvisioned",
+        "protected": false,
+        "signals": [{"name": "app", "cpuThrottledPercent": 0, "noCPULimit": true, "oomKills": 0, "restarts": 0}],
+        "confidence": {"score": 34, "level": "low", "reasons": [{"code": "QuietWindow", "message": "Usage was lower than usual in the last 7 days: the P95 cpu usage of container app was 160m, but 319m over the last 30 days, which is more than the recommendation covers.", "impact": 50}, {"code": "RecentRollout", "message": "The newest version was rolled out 2 days ago, so part of the usage in the last 7 days can be from an earlier version.", "impact": 16}]},
+        "cpuCores": 0.4,
+        "memoryGiB": 1,
+        "requestedCpuCores": 0.8,
+        "requestedMemoryGiB": 2,
+        "cost": {"reclaimablePerHour": 0.019955, "increasePerHour": 0, "netPerHour": 0.019955, "reclaimablePerMonth": 14.56715, "increasePerMonth": 0, "netPerMonth": 14.56715},
+        "notes": []
+      },
+      {
+        "namespace": "data",
+        "kind": "Deployment",
+        "name": "example-legacy",
+        "replicas": 2,
+        "containers": [{"name": "legacy", "current": {"requests": {"cpu": "500m", "memory": "512Mi"}, "limits": {"cpu": "1", "memory": "512Mi"}}, "recommended": {"requests": {"cpu": "332m", "memory": "367202066"}, "limits": {"memory": "367202066"}}}],
+        "provisioning": "overProvisioned",
+        "reason": "SignalsUnavailable",
+        "message": "No request or memory limit is too low for the measured usage, but the metrics don't tell whether legacy ran out of memory or was throttled.",
+        "protected": false,
+        "confidence": {"score": 70, "level": "medium", "reasons": [{"code": "MissingSignals", "message": "The metrics backend does not tell: cpu throttling, OOM kills.", "impact": 20}, {"code": "ShortHistory", "message": "The usage of container legacy goes back only 8 days, so there is nothing before the analysis window to compare it with.", "impact": 10}]},
+        "cpuCores": 0.336,
+        "memoryGiB": 0.316033,
+        "requestedCpuCores": 1,
+        "requestedMemoryGiB": 1,
+        "cost": {"reclaimablePerHour": 0.014471, "increasePerHour": 0, "netPerHour": 0.014471, "reclaimablePerMonth": 10.563751, "increasePerMonth": 0, "netPerMonth": 10.563751},
+        "notes": []
+      },
+      {
+        "namespace": "apps",
+        "kind": "Deployment",
+        "name": "example-worker",
+        "replicas": 2,
+        "containers": [{"name": "worker", "current": {"requests": {"cpu": "250m", "memory": "512Mi"}, "limits": {"cpu": "500m", "memory": "512Mi"}}, "recommended": {"requests": {"cpu": "375m", "memory": "704752951"}, "limits": {"cpu": "750m", "memory": "704752951"}}}],
+        "provisioning": "underProvisioned",
+        "reason": "OOMKilled",
+        "message": "Container worker was OOM-killed 2 times in the last 7 days (last at 2026-12-28 00:10 UTC). Container worker was throttled in 41% of its cpu periods in the last 7 days. Container worker needs a cpu request of 375m, it has 250m. Container worker needs a memory limit of 672.1Mi, it has 512Mi. Container worker needs a memory request of 672.1Mi, it has 512Mi.",
+        "protected": true,
+        "signals": [{"name": "worker", "cpuThrottledPercent": 41, "oomKills": 2, "lastOOMKill": "2026-12-28T00:10:00Z", "restarts": 2}],
+        "confidence": {"score": 90, "level": "high", "reasons": [{"code": "ShortHistory", "message": "The usage of container worker goes back only 8 days, so there is nothing before the analysis window to compare it with.", "impact": 10}]},
+        "cpuCores": -0.25,
+        "memoryGiB": -0.312705,
+        "requestedCpuCores": 0.5,
+        "requestedMemoryGiB": 1,
+        "cost": {"reclaimablePerHour": 0, "increasePerHour": 0.011106, "netPerHour": -0.011106, "reclaimablePerMonth": 0, "increasePerMonth": 8.107531, "netPerMonth": -8.107531},
+        "notes": ["Container worker: The container was throttled in 41% of its cpu periods: its measured cpu usage is capped by the cpu limit, so the P95 is a lower bound of what it needs.", "Raise the CPU limit of container worker from 500m to 750m.", "Raise the memory limit of container worker from 512Mi to 672.1Mi."]
+      }
+    ],
+    "skipped": [
+      {"namespace": "apps", "kind": "Deployment", "name": "example-old", "reason": "scaledToZero"},
+      {"namespace": "jobs", "kind": "Deployment", "name": "example-new", "reason": "noMetrics"}
+    ]
+  }
+};

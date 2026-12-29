@@ -35,7 +35,7 @@ export function Section({
           </h2>
           {description && <p className="mt-0.5 text-[12px] text-subtle">{description}</p>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
       </header>
       <div className={cn('p-5', bodyClassName)}>{children}</div>
     </section>

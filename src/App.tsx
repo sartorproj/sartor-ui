@@ -11,6 +11,7 @@ import Atelier from './pages/Atelier';
 import YAMLGenerator from './pages/YAMLGenerator';
 import Costs from './pages/Costs';
 import Analytics from './pages/Analytics';
+import Discovery from './pages/Discovery';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,6 +38,7 @@ function App() {
             <Route path="/generator" element={<YAMLGenerator />} />
             <Route path="/costs" element={<Costs />} />
             <Route path="/analytics" element={<Analytics />} />
+            <Route path="/discovery" element={<Discovery />} />
             </Routes>
           </Layout>
         </BrowserRouter>

@@ -52,8 +52,10 @@ export interface SizingSummary {
   unknown?: string;
 }
 
+export type SizingFields = Pick<TailoringSummary, 'provisioning' | 'oomKills' | 'maxCpuThrottledPercent' | 'noCPULimit' | 'signalsUnknown'>;
+
 /** undefined before the first analysis and on servers without provisioning. */
-export function sizingSummary(t: TailoringSummary): SizingSummary | undefined {
+export function sizingSummary(t: SizingFields): SizingSummary | undefined {
   const badge = provisioningBadge(t.provisioning);
   if (!badge) return undefined;
   const oomKills = nonNegative(t.oomKills);

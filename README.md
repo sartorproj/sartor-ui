@@ -9,6 +9,7 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 - 🔀 **Cuts** - View Git PRs and commits created by Sartor
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
 - 📈 **Analytics** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
+- 📡 **Discovery** - What right-sizing every workload of the cluster would save, with or without a Tailoring
 - 📝 **YAML Generator** - Create FitProfile, Tailoring and Atelier resources, with Prometheus or ClickHouse (OpenTelemetry or SigNoz tables) as the metrics source
 - ⚙️ **Atelier** - View global configuration, the metrics source and connection status
 
@@ -62,6 +63,7 @@ Newer fields are optional: with an older Sartor server, the parts of a page that
 - **CPU throttling and OOM kills** are shown as *Unknown* when the metrics source does not report them, never as zero. ClickHouse with the `otel` or `signoz` preset has no throttling data. *No CPU limit* means that the container cannot be throttled.
 - **Two confidence values**: the confidence of a recommendation says how much usage data is behind its numbers; the confidence of a pattern says how clearly the usage fits the recommended FitProfile. One can be high while the other is low.
 - **Verified savings** count a merged change only after its rollout was watched for 3 days without more OOM kills or throttling than before.
+- **Discovery** needs a server that runs with `--auto-discover`, and with `--auto-discover-cluster` when the Atelier sets `prometheus.clusterLabel`. Decreases with a low confidence are shown apart and are not part of the net savings.
 - **URLs** of the metrics source and OpenCost are shown as the server sends them, without credentials. The YAML generator does not fill them in.
 
 ## Configuration
@@ -145,6 +147,7 @@ API endpoints used:
 - `GET /api/v1/analytics/fleet` - Total requests, limits, usage and recommendations over time, and merged changes (the overview hides its charts on servers without it)
 - `GET /api/v1/analytics/savings/workloads` - Open recommendations per workload
 - `GET /api/v1/analytics/verified-savings` - Savings of merged changes and what happened after each (Analytics hides the section on servers without it)
+- `GET /api/v1/discovery/report` - The last scan of all workloads of the cluster (Discovery explains how to turn it on when there is none)
 
 ## License
 

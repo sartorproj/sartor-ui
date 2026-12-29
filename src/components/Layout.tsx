@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router';
-import { LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3 } from 'lucide-react';
+import { LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3, Radar } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 
 interface LayoutProps {
@@ -9,6 +9,7 @@ interface LayoutProps {
 const navItems = [
   { path: '/', label: 'Overview', icon: LayoutDashboard, description: 'Requests, usage and system status' },
   { path: '/tailorings', label: 'Tailorings', icon: Scissors, description: 'Workload optimizations' },
+  { path: '/discovery', label: 'Discovery', icon: Radar, description: 'What every workload of the cluster could save' },
   { path: '/fitprofiles', label: 'Fit Profiles', icon: Sparkles, description: 'Optimization strategies' },
   { path: '/analytics', label: 'Analytics', icon: BarChart3, description: 'Right-sizing savings and resource metrics' },
   { path: '/costs', label: 'Cost Analysis', icon: DollarSign, description: 'OpenCost cost visibility' },

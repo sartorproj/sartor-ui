@@ -1,12 +1,15 @@
 import { AlertTriangle } from 'lucide-react';
 import type { TailoringSummary } from '@/lib/api';
 import { listConfidence } from '@/lib/confidence';
-import { sizingSummary } from '@/lib/provisioning';
+import { sizingSummary, type SizingSummary } from '@/lib/provisioning';
 import { Pill } from './ops';
 
 /** The Sizing cell: too much, too little or right, with the OOM kills and throttling behind it. */
 export function SizingCell({ tailoring }: { tailoring: TailoringSummary }) {
-  const s = sizingSummary(tailoring);
+  return <Sizing summary={sizingSummary(tailoring)} />;
+}
+
+export function Sizing({ summary: s }: { summary: SizingSummary | undefined }) {
   if (!s) return <span className="text-subtle">-</span>;
   return (
     <div className="space-y-1">
