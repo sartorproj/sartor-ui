@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { PageBody, PageHeader, Pill, Skeleton, StatStrip, StatTile } from '@/components/ops';
 import { FleetOverview } from '@/components/overview/FleetOverview';
 import { formatCount } from '@/lib/format';
+import { metricsSource } from '@/lib/metricsSource';
 
 function ConnectionRow({ label, connected }: { label: string; connected: boolean }) {
   return (
@@ -36,6 +37,8 @@ export default function Dashboard() {
     queryFn: () => apiClient.getAtelier(),
   });
 
+  const source = atelier && metricsSource(atelier);
+
   return (
     <>
       <PageHeader crumbs={[{ label: 'Overview' }]} description="What your workloads request and use, and what Sartor changed" />
@@ -61,14 +64,14 @@ export default function Dashboard() {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {atelierLoading && <Skeleton className="h-40" />}
-          {atelier && (
+          {atelier && source && (
             <Card>
               <CardHeader>
                 <CardTitle>Atelier Configuration</CardTitle>
                 <CardDescription>Connection status and configuration</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
-                <ConnectionRow label="Prometheus" connected={atelier.prometheusConnected} />
+                <ConnectionRow label={source.label} connected={source.connected} />
                 <ConnectionRow label="Git Provider" connected={atelier.gitProviderConnected} />
                 {atelier.argoCDEnabled && <ConnectionRow label="ArgoCD" connected={atelier.argoCDConnected} />}
                 {atelier.openCostEnabled && <ConnectionRow label="OpenCost" connected={atelier.openCostConnected} />}

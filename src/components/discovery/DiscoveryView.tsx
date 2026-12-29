@@ -24,7 +24,7 @@ function NoReport({ error, onRetry }: { error: unknown; onRetry?: () => void }) 
   if (error instanceof DiscoveryOffError) {
     return (
       <EmptyState icon={<Radar />} title="Discovery is off">
-        Start the Sartor server with <code className={code}>--auto-discover</code> to see what every workload of the cluster could save, with or without a Tailoring. When the Atelier sets <code className={code}>prometheus.clusterLabel</code>, also pass this cluster&apos;s value of that label with{' '}
+        Start the Sartor server with <code className={code}>--auto-discover</code> to see what every workload of the cluster could save, with or without a Tailoring. When the Atelier sets <code className={code}>prometheus.clusterLabel</code> or, for ClickHouse, <code className={code}>metricsSource.clickhouse.clusterAttribute</code>, also pass this cluster&apos;s value of it with{' '}
         <code className={code}>--auto-discover-cluster</code>. The scan only reads and changes nothing.
       </EmptyState>
     );

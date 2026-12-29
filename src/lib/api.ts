@@ -443,7 +443,7 @@ export interface ApiResponse<T> {
 }
 
 export interface PrometheusMetricsTarget {
-  // Required by the server when the Atelier sets prometheus.clusterLabel.
+  // Required by the server when the Atelier sets prometheus.clusterLabel or metricsSource.clickhouse.clusterAttribute.
   cluster?: string;
   // Workload kind; the server assumes Deployment when it is omitted.
   kind?: string;
@@ -580,10 +580,22 @@ export interface ResourceExplanation {
   reason?: string;
 }
 
+/** A check of the server that a recommended value passed, or that changed it. */
+export interface AppliedGuard {
+  guard: string;
+  resource?: string;
+  /** The guard changed the value, which is then also a step. */
+  clamped: boolean;
+  message: string;
+}
+
 export interface ContainerExplanation {
   name: string;
   cpu: ResourceExplanation;
   memory: ResourceExplanation;
+  /** What to act on or keep in mind about the recommendation; empty on older servers. */
+  warnings: string[];
+  guards: AppliedGuard[];
 }
 
 /** hpa, keda, vpa or none. */
@@ -629,6 +641,8 @@ export interface AutoscalingFit {
 export interface RecommendationExplanation {
   containers: ContainerExplanation[];
   strategy?: string;
+  /** Of the recommendation policy, only what the steps do not say. */
+  policy?: { source?: string; runtimeMemoryCap?: string };
   /** undefined when the server sent none (no container was analysed). */
   autoscalingFit?: AutoscalingFit;
   /** Why there is nothing to explain, from the explanation endpoint. */
@@ -722,9 +736,21 @@ export function normalizeExplanation(raw: unknown): RecommendationExplanation {
   const r = asRecord(raw);
   const containers = asList(r.containers)
     .filter(isObject)
-    .map((c) => ({ name: nonEmptyString(c.name) ?? '', cpu: resourceExplanation(c.cpu), memory: resourceExplanation(c.memory) }));
+    .map((c) => ({
+      name: nonEmptyString(c.name) ?? '',
+      cpu: resourceExplanation(c.cpu),
+      memory: resourceExplanation(c.memory),
+      warnings: asList(c.warnings).flatMap((w) => nonEmptyString(w) ?? []),
+      guards: asList(c.guards)
+        .map(asRecord)
+        .flatMap((g) => {
+          const message = nonEmptyString(g.message);
+          return message ? { guard: nonEmptyString(g.guard) ?? '', resource: nonEmptyString(g.resource), clamped: g.clamped === true, message } : [];
+        }),
+    }));
   const explanation: RecommendationExplanation = { containers };
   setIfDefined(explanation, 'strategy', nonEmptyString(r.strategy));
+  if (isObject(r.policy)) explanation.policy = { source: nonEmptyString(r.policy.source), runtimeMemoryCap: nonEmptyString(r.policy.runtimeMemoryCap) };
   setIfDefined(explanation, 'reason', nonEmptyString(r.reason));
   if (isObject(r.autoscalingFit)) {
     const fit: AutoscalingFit = {};

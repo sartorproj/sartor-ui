@@ -12,6 +12,7 @@ import {
 } from '@/lib/api';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { SummaryCard } from '@/components/detail/SummaryCard';
+import { WarningList } from '@/components/detail/primitives';
 import { AUTOSCALING_UNAVAILABLE_NOTE, AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
 import { ChangeHistoryCard } from '@/components/detail/ChangeHistoryCard';
 import { ConfidenceCard } from '@/components/detail/ConfidenceCard';
@@ -43,6 +44,7 @@ import { changeHistory } from '@/lib/changeHistory';
 import { confidenceWarning, recommendationConfidence } from '@/lib/confidence';
 import { containerSignals, safetyWarnings, withProvisioning } from '@/lib/provisioning';
 import { profileRecommendation } from '@/lib/profileRecommendation';
+import { statusWarnings } from '@/lib/statusWarnings';
 import { median, peak, pointsFor, projectPods, supportsAggregation } from '@/lib/usageSeries';
 
 /** The summary warnings read the CPU series of at most this many containers, the largest first. */
@@ -229,7 +231,8 @@ export default function TailoringDetail() {
   const changes = changeHistory(tailoring);
   const signals = containerSignals(tailoring);
   const confidence = recommendationConfidence(tailoring);
-  const warnings = [...safetyWarnings(signals), ...confidenceWarning(confidence), ...summaryWarnings(containers, observed)];
+  const status = statusWarnings(tailoring);
+  const warnings = [...status, ...safetyWarnings(signals), ...confidenceWarning(confidence), ...summaryWarnings(containers, observed)];
   const shortage = tailoring.status.conditions?.find((c) => c.type === 'UnderProvisioned' && c.status === 'True')?.message;
   const limitWarnings = new Set(
     containers.filter((c) => {
@@ -253,9 +256,16 @@ export default function TailoringDetail() {
       <PageBody>
         <DetailHeader tailoring={tailoring} ctx={ctx} strategy={strategy} />
         {!tailoring.status.lastAnalysis ? (
-          <EmptyState icon={<Scissors />} title="No Analysis Available">
-            Recommendations will appear here once the controller has analyzed this workload.
-          </EmptyState>
+          <>
+            {status.length > 0 && (
+              <div className="rounded-lg border border-border bg-card px-5 py-3">
+                <WarningList warnings={status} />
+              </div>
+            )}
+            <EmptyState icon={<Scissors />} title="No Analysis Available">
+              Recommendations will appear here once the controller has analyzed this workload.
+            </EmptyState>
+          </>
         ) : (
           <>
             <SummaryCard

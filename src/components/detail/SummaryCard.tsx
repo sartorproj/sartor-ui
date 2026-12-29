@@ -1,8 +1,8 @@
-import { AlertTriangle } from 'lucide-react';
 import { TONE_TEXT } from '@/lib/format';
 import type { SavingEstimate, SummaryTile, SummaryWarning, Verdict } from '@/lib/tailoringDetail';
 import { cn } from '@/lib/utils';
 import { Eyebrow, Pill } from '../ops';
+import { WarningList } from './primitives';
 
 function Tile({ tile }: { tile: SummaryTile }) {
   return (
@@ -52,19 +52,7 @@ export function SummaryCard({
             {verdict.headline}
           </h2>
           {verdict.why && <p className="mt-1.5 max-w-[900px] text-[13.5px] text-muted-foreground">{verdict.why}</p>}
-          {warnings.length > 0 && (
-            <ul aria-label="Warnings" className="mt-2.5 flex flex-col gap-1 text-[12px]">
-              {warnings.map((w) => (
-                <li key={w.key} className={cn('flex items-start gap-2', w.severe ? 'text-bad' : 'text-warn')}>
-                  <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">
-                    <b className="font-semibold">{w.title}</b>
-                    <span className="text-muted-foreground">{w.detail}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <WarningList warnings={warnings} className="mt-2.5" />
         </div>
         {saving && (
           <div className="shrink-0 border-border md:border-l md:pl-6 md:text-right">

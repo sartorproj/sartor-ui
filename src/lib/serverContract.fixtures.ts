@@ -203,9 +203,46 @@ export const EXPLANATION_RESPONSE = {
             ]
           },
           "reason": "HorizontalPodAutoscaler example-api does not scale on memory Utilization: sized per pod."
-        }
+        },
+        "guards": [
+          {
+            "guard": "Autoscaler",
+            "resource": "cpu",
+            "clamped": false,
+            "message": "With the recommended cpu request 100m, the estimated cpu utilization is 39% against the 60% target of HorizontalPodAutoscaler/example-api; at 20 typical replicas it is estimated to settle at 13."
+          },
+          {
+            "guard": "PeakPodMemory",
+            "resource": "memory",
+            "clamped": false,
+            "message": "The memory request 480Mi covers the P95 working set of the busiest pod (400Mi)."
+          },
+          {
+            "guard": "ObservedPeak",
+            "resource": "memory",
+            "clamped": true,
+            "message": "The memory limit was raised from 480Mi to 559Mi, the strategy's memory limit (P99 working set of the busiest pod plus the limits buffer, within the change rails)."
+          },
+          {
+            "guard": "RuntimeMemoryCap",
+            "resource": "memory",
+            "clamped": false,
+            "message": "The memory limit 559Mi leaves room for --max-old-space-size=384 (env NODE_OPTIONS): it needs at least 480Mi."
+          }
+        ],
+        "warnings": [
+          "CPU throttling was not detected due to lack of signal: the metrics source has no usable throttling counters for this container. If its cpu limit throttles it, the measured cpu usage is too low and so is the recommendation."
+        ]
       }
     ],
+    "policy": {
+      "memoryLimit": "limit-equals-request",
+      "cpuLimit": "limit-ratio",
+      "cpuLimitRatio": "1.23",
+      "memoryRequestPercentile": 95,
+      "runtimeMemoryCap": "enabled",
+      "source": "default"
+    },
     "autoscalingFit": {
       "rule": "hpaCPUWithSteadyMemory",
       "cpu": {
@@ -446,9 +483,46 @@ export const EMBEDDED_EXPLANATION = {
           ]
         },
         "reason": "HorizontalPodAutoscaler example-api does not scale on memory Utilization: sized per pod."
-      }
+      },
+      "guards": [
+        {
+          "guard": "Autoscaler",
+          "resource": "cpu",
+          "clamped": false,
+          "message": "With the recommended cpu request 100m, the estimated cpu utilization is 39% against the 60% target of HorizontalPodAutoscaler/example-api; at 20 typical replicas it is estimated to settle at 13."
+        },
+        {
+          "guard": "PeakPodMemory",
+          "resource": "memory",
+          "clamped": false,
+          "message": "The memory request 480Mi covers the P95 working set of the busiest pod (400Mi)."
+        },
+        {
+          "guard": "ObservedPeak",
+          "resource": "memory",
+          "clamped": true,
+          "message": "The memory limit was raised from 480Mi to 559Mi, the strategy's memory limit (P99 working set of the busiest pod plus the limits buffer, within the change rails)."
+        },
+        {
+          "guard": "RuntimeMemoryCap",
+          "resource": "memory",
+          "clamped": false,
+          "message": "The memory limit 559Mi leaves room for --max-old-space-size=384 (env NODE_OPTIONS): it needs at least 480Mi."
+        }
+      ],
+      "warnings": [
+        "CPU throttling was not detected due to lack of signal: the metrics source has no usable throttling counters for this container. If its cpu limit throttles it, the measured cpu usage is too low and so is the recommendation."
+      ]
     }
   ],
+  "policy": {
+    "memoryLimit": "limit-equals-request",
+    "cpuLimit": "limit-ratio",
+    "cpuLimitRatio": "1.23",
+    "memoryRequestPercentile": 95,
+    "runtimeMemoryCap": "enabled",
+    "source": "default"
+  },
   "autoscalingFit": {
     "rule": "hpaCPUWithSteadyMemory",
     "cpu": {

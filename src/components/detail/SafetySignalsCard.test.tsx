@@ -93,6 +93,8 @@ describe('safetyWarnings', () => {
     expect(w[0].title).toBe('3 OOM kills (app and proxy)');
     expect(w[1].title).toBe('CPU throttled in 41% of periods (app +1)');
     expect(w[2].title).toBe('OOM kills and throttling unknown (agent)');
+    expect(w[2].detail).toContain('If a CPU limit throttles the container, the recommended CPU is too low.');
+    expect(warnings({ name: 'app', noCPULimit: true })[0].detail).not.toContain('too low');
   });
 
   test('light throttling is a warning, none is silent', () => {

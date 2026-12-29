@@ -179,7 +179,7 @@ export function tailoringPath(namespace: string, name: string): string {
 }
 
 /** Analyzed with one of these reasons means the analysis succeeded with a caveat. */
-export const WARNING_REASONS = new Set(['FitProfileFallback']);
+export const WARNING_REASONS = new Set(['FitProfileFallback', 'InvalidAnalysisWindow']);
 
 export type AnalysisKind = 'analyzed' | 'warning' | 'failing' | 'pending';
 
@@ -198,16 +198,18 @@ export function describeAnalysis(summary: TailoringSummary, now: Date = new Date
   const state = tailoringAnalysisState(summary);
   const last = summary.lastAnalysis ? new Date(summary.lastAnalysis) : undefined;
   const lastAnalysis = last && !Number.isNaN(last.getTime()) ? last : undefined;
+  // The list has only the Analyzed condition. A failure before the analysis, such as a missing target, leaves it as it was.
+  const failedEarlier = state.status !== 'False' && state.consecutiveFailures > 0;
   let kind: AnalysisKind;
-  if (state.status === 'False') kind = 'failing';
+  if (state.status === 'False' || failedEarlier) kind = 'failing';
   else if (state.status === 'True' && state.reason && WARNING_REASONS.has(state.reason)) kind = 'warning';
   else if (state.status === 'True' || lastAnalysis) kind = 'analyzed';
   else kind = 'pending';
   return {
     kind,
     lastAnalysis,
-    reason: kind === 'failing' ? state.reason ?? UNKNOWN_REASON : state.reason,
-    message: state.message,
+    reason: failedEarlier ? (summary.targetFound === false ? 'TargetNotFound' : UNKNOWN_REASON) : kind === 'failing' ? state.reason ?? UNKNOWN_REASON : state.reason,
+    message: failedEarlier ? 'The last analysis failed. Open the Tailoring to see why.' : state.message,
     consecutiveFailures: state.consecutiveFailures,
     nextAnalysis: state.nextAnalysisTime
       ? { at: state.nextAnalysisTime, overdue: state.nextAnalysisTime.getTime() <= now.getTime() }
@@ -222,7 +224,7 @@ export interface ReasonCount {
 
 export interface AnalysisHealth {
   analyzed: number;
-  /** Analyzed with a caveat, e.g. a FitProfile fallback. */
+  /** Analyzed with a caveat, see WARNING_REASONS. */
   warning: number;
   pending: number;
   failing: number;

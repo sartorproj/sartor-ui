@@ -335,6 +335,25 @@ export function explanationFor(explanation: RecommendationExplanation | undefine
   return explanation?.containers.find((c) => c.name === container);
 }
 
+const RUNTIME_CAP_TEXT: Record<string, string> = {
+  disabled: 'Memory caps of the runtime (Node.js, JVM, Go) are not taken into account: the recommendation policy turns this off.',
+  unavailable: 'Memory caps of the runtime (Node.js, JVM, Go) are not taken into account: the server does not read the pod template.',
+};
+
+/** What the server checked or was told about a container's recommendation, without what its steps already say. */
+export function otherChecks(explanation: RecommendationExplanation | undefined, container: string, resource: Resource): string[] {
+  const entry = explanationFor(explanation, container);
+  if (!entry) return [];
+  const startsAtP95 = entry.memory.request.steps.some((s) => s.key === 'p95');
+  const checks = entry.guards
+    .filter((g) => g.resource === resource && !g.clamped && !(g.guard === 'PeakPodMemory' && startsAtP95 && g.message.includes('covers the P95')))
+    .map((g) => g.message);
+  const { source, runtimeMemoryCap } = explanation?.policy ?? {};
+  if (resource === 'memory' && runtimeMemoryCap && Object.hasOwn(RUNTIME_CAP_TEXT, runtimeMemoryCap)) checks.push(RUNTIME_CAP_TEXT[runtimeMemoryCap]);
+  if (source && source !== 'default') checks.push(`The recommendation policy is set in the ${source.replaceAll('+', ' and the ')}.`);
+  return checks;
+}
+
 /** The derivation behind one recommended value. */
 export function derivationFor(explanation: RecommendationExplanation | undefined, container: string, field: ResourceField): ValueDerivation | undefined {
   const { resource, kind } = FIELDS[field];

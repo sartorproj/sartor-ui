@@ -7,11 +7,12 @@ import {
   RESOURCE_LABELS,
   basesIn,
   explanationFor,
+  otherChecks,
   stepViews,
   type StepView,
 } from '@/lib/tailoringDetail';
 import { Button } from '../ui/button';
-import { BasisTag, CompactSelect, InlineNote, Section, Segmented } from './primitives';
+import { BasisTag, CompactSelect, InlineNote, Section, Segmented, WarningList } from './primitives';
 
 export const CALCULATION_UNAVAILABLE_NOTE = `How the recommendation was calculated: ${NEWER_SERVER_NOTE.charAt(0).toLowerCase()}${NEWER_SERVER_NOTE.slice(1)}`;
 
@@ -90,6 +91,8 @@ export function CalculationCard({ containers, explanation, loading, unavailable,
   const ready = !!explanation && !unavailable && !error;
   const entry = ready && container !== undefined ? explanationFor(explanation, container) : undefined;
   const res = entry?.[resource];
+  const checks = ready && container !== undefined ? otherChecks(explanation, container, resource) : [];
+  const alsoWarned = ready ? containers.filter((c) => c !== container && (explanationFor(explanation, c)?.warnings.length ?? 0) > 0) : [];
   const bases = basesIn(stepViews([...(res?.request.steps ?? []), ...(res?.limit.steps ?? [])], { hideAveragePerPod }));
 
   return (
@@ -152,6 +155,12 @@ export function CalculationCard({ containers, explanation, loading, unavailable,
         </p>
       ) : (
         <>
+          <WarningList warnings={(entry?.warnings ?? []).map((w, i) => ({ key: `${i}`, title: '', detail: w }))} className="mb-4" />
+          {alsoWarned.length > 0 && (
+            <p className="mb-4 text-[12px] text-muted-foreground [overflow-wrap:anywhere]">
+              There are also warnings for container <span className="font-mono text-foreground">{alsoWarned.map((c) => c || '(unnamed)').join(', ')}</span>.
+            </p>
+          )}
           {bases.length > 0 && (
             <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-subtle">
               Key:
@@ -168,6 +177,18 @@ export function CalculationCard({ containers, explanation, loading, unavailable,
             <Derivation kind="limit" resource={resource} derivation={res.limit} hideAveragePerPod={hideAveragePerPod} />
           </div>
           {res.reason && <p className="mt-4 border-t border-border pt-3 text-[12px] text-muted-foreground [overflow-wrap:anywhere]">{res.reason}</p>}
+          {checks.length > 0 && (
+            <section aria-label="Other checks" className="mt-4 border-t border-border pt-3">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-subtle">Other checks</h3>
+              <ul className="mt-1 space-y-1 text-[12px] text-muted-foreground">
+                {checks.map((c) => (
+                  <li key={c} className="[overflow-wrap:anywhere]">
+                    {c}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
     </Section>
