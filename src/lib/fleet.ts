@@ -296,8 +296,9 @@ export function fleetNotes(report: FleetReport): string[] {
     }
   }
   if (report.scope === 'managed') {
-    const { notAnalyzed, invalidTarget } = report.excluded;
+    const { notAnalyzed, invalidTarget, targetNotFound } = report.excluded;
     if (notAnalyzed > 0) notes.push(`${pluralCount(notAnalyzed, 'Tailoring')} not included: no analysis yet.`);
+    if (targetNotFound > 0) notes.push(`${pluralCount(targetNotFound, 'Tailoring')} not included: the last analysis did not find the workload.`);
     if (invalidTarget > 0) notes.push(`${pluralCount(invalidTarget, 'Tailoring')} not included: the target cannot be queried, for example because it names no cluster.`);
   }
   return notes;

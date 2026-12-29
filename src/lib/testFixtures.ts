@@ -106,7 +106,7 @@ export function workloadsBody(rows: unknown[], extra: Record<string, unknown> = 
         cpu: { reclaimableCores: 1.5, increaseCores: 0, netCores: 1.5, totalRequestedCores: 3, netPercent: 50 },
         memory: { reclaimableGiB: 1.5, increaseGiB: 0, netGiB: 1.5, totalRequestedGiB: 3, netPercent: 50 },
       },
-      tailorings: { total: rows.length, included: rows.length, skippedNoAnalysis: 0, skippedNoReplicas: 0, skippedNoCurrentRequest: 0 },
+      tailorings: { total: rows.length, included: rows.length, skippedNoAnalysis: 0, skippedTargetNotFound: 0, skippedNoReplicas: 0, skippedNoCurrentRequest: 0 },
       ...extra,
     },
   };

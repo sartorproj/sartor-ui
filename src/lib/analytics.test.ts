@@ -221,9 +221,10 @@ describe('groupSavingsByCluster', () => {
 
 describe('skippedBreakdown', () => {
   test('lists the reasons with skipped Tailorings', () => {
-    const counts = { total: 9, included: 3, skippedNoAnalysis: 4, skippedNoReplicas: 0, skippedNoCurrentRequest: 2 };
+    const counts = { total: 9, included: 3, skippedNoAnalysis: 3, skippedTargetNotFound: 1, skippedNoReplicas: 0, skippedNoCurrentRequest: 2 };
     expect(skippedBreakdown(counts)).toEqual([
-      { key: 'skippedNoAnalysis', label: 'not analyzed yet', count: 4 },
+      { key: 'skippedNoAnalysis', label: 'not analyzed yet', count: 3 },
+      { key: 'skippedTargetNotFound', label: 'workload not found', count: 1 },
       { key: 'skippedNoCurrentRequest', label: 'no current request', count: 2 },
     ]);
     expect(skippedCount(counts)).toBe(6);

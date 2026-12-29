@@ -69,6 +69,7 @@ function Change({ change }: { change: ChangeView }) {
           <GitPullRequest />
           {change.state}
         </Pill>
+        {change.otherTarget && <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">for {change.otherTarget}, the target at that time</span>}
         <span className="text-subtle">
           {[
             change.createdAt && `opened ${day(change.createdAt)}`,
