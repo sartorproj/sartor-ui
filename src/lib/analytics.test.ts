@@ -312,6 +312,24 @@ describe('describeAnalysis', () => {
     expect(d.reason).toBe('FitProfileFallback');
   });
 
+  test('InvalidAnalysisWindow is a warning with the message of the server', () => {
+    const message = 'Resource analysis completed with a fallback: spec.analysisWindow "7d" is not a valid duration.';
+    const d = describeAnalysis(tailoring({ lastAnalysis: '2026-01-01T11:00:00Z', analyzedCondition: 'True', analyzedReason: 'InvalidAnalysisWindow', analyzedMessage: message }), NOW);
+    expect(d).toMatchObject({ kind: 'warning', reason: 'InvalidAnalysisWindow', message });
+  });
+
+  test.each([
+    [false, 'TargetNotFound'],
+    [true, 'Unknown'],
+  ])('a failure before the analysis is not hidden by the last successful one (target found: %p)', (targetFound, reason) => {
+    const d = describeAnalysis(
+      tailoring({ lastAnalysis: '2026-01-01T11:00:00Z', analyzedCondition: 'True', analyzedReason: 'AnalysisComplete', analyzedMessage: 'Resource analysis completed', targetFound, consecutiveFailures: 2 }),
+      NOW,
+    );
+    expect(d).toMatchObject({ kind: 'failing', reason });
+    expect(d.message).not.toContain('completed');
+  });
+
   test('an Unknown Analyzed condition without an analysis is pending', () => {
     expect(describeAnalysis(tailoring({ analyzedCondition: 'Unknown', analyzedReason: 'Reconciling' }), NOW).kind).toBe('pending');
   });

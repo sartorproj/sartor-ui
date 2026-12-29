@@ -67,6 +67,19 @@ describe('AnalysisCell', () => {
     expect(html).not.toContain('Retry');
   });
 
+  test('shows InvalidAnalysisWindow as a warning with its message', () => {
+    const t = tailoring({
+      lastAnalysis: '2026-01-01T11:00:00Z',
+      analyzedCondition: 'True',
+      analyzedReason: 'InvalidAnalysisWindow',
+      analyzedMessage: 'spec.analysisWindow is not a valid duration. The last 7 days were analyzed instead.',
+    });
+    expect(cell(t)).toContain('InvalidAnalysisWindow');
+    expect(cell(t)).toContain('title="spec.analysisWindow is not a valid duration. The last 7 days were analyzed instead."');
+    expect(cell(t)).toContain('text-warn');
+    expect(renderToStaticMarkup(<AnalysisHealthSummary tailorings={[t]} now={NOW} />)).toContain('InvalidAnalysisWindow: 1');
+  });
+
   test('marks a retry time in the past as overdue', () => {
     const html = cell(tailoring({ analyzedCondition: 'False', analyzedReason: 'TargetNotFound', nextAnalysisTime: '2026-01-01T11:50:00Z' }));
     expect(html).toContain('Retry overdue (due 10 minutes ago)');

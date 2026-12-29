@@ -8,6 +8,7 @@ import {
   autoscalerContext,
   autoscalingFitModel,
   containerResources,
+  otherChecks,
   recommendationGroups,
   summaryTiles,
   verdict,
@@ -71,6 +72,34 @@ describe('CalculationCard', () => {
     for (const tag of ['Total', 'Average per pod', 'Busiest pod', 'Sartor rule']) expect(t).toContain(tag);
     expect(html(node).match(/<ol/g)).toHaveLength(2);
     expect(t.indexOf('CPU request')).toBeLessThan(t.indexOf('CPU limit'));
+  });
+
+  test('shows the warnings of the container for both resources, and names other containers that have some', () => {
+    const t = text(<CalculationCard {...props} explanation={explanation} />);
+    expect(t).toContain('If its cpu limit throttles it, the measured cpu usage is too low and so is the recommendation.');
+    const [app] = explanation.containers;
+    const two = { ...explanation, containers: [{ ...app, warnings: [] }, { ...app, name: 'proxy' }] };
+    const other = text(<CalculationCard {...props} containers={['app', 'proxy']} explanation={two} />);
+    expect(other).toMatch(/There are also warnings for container proxy\s*\./);
+    expect(other).not.toContain('lack of signal');
+  });
+
+  test('an explanation without warnings or checks shows neither', () => {
+    const older = normalizeExplanation({ containers: [{ name: 'app', cpu: { request: { value: '100m' } } }] });
+    const t = text(<CalculationCard {...props} explanation={older} />);
+    expect(t).not.toContain('Other checks');
+    expect(html(<CalculationCard {...props} explanation={older} />)).not.toContain('aria-label="Warnings"');
+  });
+
+  test('the other checks leave out what the steps already say', () => {
+    expect(otherChecks(explanation, 'app', 'cpu')).toEqual([expect.stringContaining('estimated cpu utilization is 39%')]);
+    expect(otherChecks(explanation, 'app', 'memory')).toEqual([expect.stringContaining('leaves room for --max-old-space-size=384')]);
+    expect(otherChecks({ ...explanation, policy: { source: 'Atelier+Tailoring', runtimeMemoryCap: 'unavailable' } }, 'app', 'memory').slice(1)).toEqual([
+      expect.stringContaining('the server does not read the pod template'),
+      'The recommendation policy is set in the Atelier and the Tailoring.',
+    ]);
+    expect(otherChecks(explanation, 'missing', 'cpu')).toEqual([]);
+    expect(text(<CalculationCard {...props} explanation={explanation} />)).toContain('Other checks With the recommended cpu request 100m');
   });
 
   test('a value without steps shows the server reason', () => {
@@ -263,6 +292,30 @@ describe('TailoringDetail page', () => {
     const t = page(tailoring({ lastAnalysis: undefined }));
     expect(t).toContain('No Analysis Available');
     expect(t).not.toMatch(/\b0m\b|NaN|undefined/);
+  });
+
+  const condition = (type: string, status: string, reason: string, message: string) => ({ type, status, reason, message });
+  const OK = [condition('TargetFound', 'True', 'TargetFound', 'Target workload found'), condition('Analyzed', 'True', 'AnalysisComplete', 'Resource analysis completed'), condition('Ready', 'True', 'Ready', 'Recommendations calculated')];
+
+  test('shows no status warning when all conditions are fine, or on a server without them', () => {
+    expect(page(tailoring({ conditions: OK }))).not.toMatch(/Analysis warning|Git write-back|Not ready|The last analysis failed/);
+    expect(page(tailoring({ conditions: [condition('Ready', 'True', 'Paused', 'Tailoring is paused')] }))).not.toContain('Tailoring is paused');
+  });
+
+  test.each([
+    ['Analyzed', 'True', 'InvalidAnalysisWindow', 'The last 7 days were analyzed instead.', 'Analysis warning (InvalidAnalysisWindow) : The last 7 days were analyzed instead.'],
+    ['Analyzed', 'True', 'FitProfileFallback', 'FitProfile not found.', 'Analysis warning (FitProfileFallback) : FitProfile not found.'],
+    ['Analyzed', 'False', 'MetricsQueryError', 'timeout', 'The last analysis failed (MetricsQueryError) : timeout'],
+    ['TargetFound', 'False', 'TargetNotFound', 'Deployment not found', 'Target workload not found (TargetNotFound) : Deployment not found'],
+    ['Ready', 'False', 'PodsDisagree', 'Pods report different requests', 'Not ready (PodsDisagree) : Pods report different requests'],
+    ['Ready', 'True', 'Ignored', 'nothing written to Git', 'Git write-back (Ignored) : nothing written to Git'],
+    ['Ready', 'True', 'Ready', 'Recommendations calculated. Check pull request #5 before merging it', 'Git write-back : Recommendations calculated. Check pull request #5 before merging it'],
+  ])('shows %s=%s (%s) with the message of the server', (type, status, reason, message, shown) => {
+    const conditions = [...OK.filter((c) => c.type !== type), condition(type, status, reason, message)];
+    expect(page(tailoring({ conditions }))).toContain(shown);
+    const never = page(tailoring({ lastAnalysis: undefined, conditions }));
+    expect(never).toContain('No Analysis Available');
+    expect(never).toContain(shown);
   });
 
   test('a failing explanation endpoint shows the error, not the older-server note', () => {

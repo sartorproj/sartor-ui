@@ -34,6 +34,7 @@ describe('without a report', () => {
     expect(t).toContain('--auto-discover ');
     expect(t).toContain('--auto-discover-cluster');
     expect(t).toContain('prometheus.clusterLabel');
+    expect(t).toContain('metricsSource.clickhouse.clusterAttribute');
   });
 
   test('an older server needs an update, not a flag alone', () => {

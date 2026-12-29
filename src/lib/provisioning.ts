@@ -182,13 +182,14 @@ export function safetyWarnings(signals: ContainerSignals[] | undefined): SafetyW
   }
   const unknown = signals.filter((s) => s.oomKills === undefined || (s.throttledPercent === undefined && !s.noCPULimit));
   if (unknown.length > 0) {
-    const what = [unknown.some((s) => s.oomKills === undefined) && 'OOM kills', unknown.some((s) => s.throttledPercent === undefined && !s.noCPULimit) && 'throttling']
+    const throttling = unknown.some((s) => s.throttledPercent === undefined && !s.noCPULimit);
+    const what = [unknown.some((s) => s.oomKills === undefined) && 'OOM kills', throttling && 'throttling']
       .filter(Boolean)
       .join(' and ');
     warnings.push({
       key: 'unknown',
       title: `${what.charAt(0).toUpperCase()}${what.slice(1)} unknown (${names(unknown)})`,
-      detail: ': the metrics source has no data for it, so a shortage would not show here.',
+      detail: `: the metrics source has no data for it, so a shortage would not show here.${throttling ? ' If a CPU limit throttles the container, the recommended CPU is too low.' : ''}`,
     });
   }
   return warnings;

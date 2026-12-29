@@ -50,6 +50,22 @@ describe('Overview page', () => {
     expectClean(html);
   });
 
+  test('names the metrics source in use, with its own status', () => {
+    const client = new QueryClient();
+    const shown = (atelier: Record<string, unknown>) => {
+      client.setQueryData(['atelier'], { gitProviderConnected: true, managedTailorings: 2, ...atelier });
+      return text(page(client));
+    };
+    const clickhouse = { type: 'clickhouse', url: 'https://clickhouse.example.com:8443', preset: 'otel' };
+    const connected = shown({ prometheusConnected: false, metricsSource: { ...clickhouse, connected: true } });
+    expect(connected).toMatch(/ClickHouse\s+Connected/);
+    expect(connected).not.toContain('Prometheus');
+    expect(connected).not.toContain('Disconnected');
+    expect(shown({ prometheusConnected: true, metricsSource: { ...clickhouse, connected: false } })).toMatch(/ClickHouse\s+Disconnected/);
+    expect(shown({ prometheusConnected: true })).toMatch(/Prometheus\s+Connected/);
+    expect(shown({ prometheusConnected: false })).toMatch(/Prometheus\s+Disconnected/);
+  });
+
   test('an older server keeps the counts and connections, without charts', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
     const query = client.getQueryCache().build(client, { queryKey: ['analytics-fleet', fleetQueryFor(view)] });

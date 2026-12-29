@@ -358,6 +358,27 @@ describe('server contract: explanation', () => {
     expect(app.memory.limit.value).toBe('559Mi');
   });
 
+  test('warnings, guards and the policy of the recommendation', async () => {
+    tailoringResponse = () => Response.json(EXPLANATION_RESPONSE);
+    const { containers, policy } = await apiClient.getTailoringExplanation('apps', 'example-api');
+    expect(containers[0].warnings).toEqual([expect.stringContaining('CPU throttling was not detected due to lack of signal')]);
+    expect(containers[0].guards.map((g) => [g.guard, g.resource, g.clamped])).toEqual([
+      ['Autoscaler', 'cpu', false],
+      ['PeakPodMemory', 'memory', false],
+      ['ObservedPeak', 'memory', true],
+      ['RuntimeMemoryCap', 'memory', false],
+    ]);
+    expect(policy).toEqual({ source: 'default', runtimeMemoryCap: 'enabled' });
+  });
+
+  test('an older server sends no warnings, guards or policy, and malformed ones are dropped', () => {
+    const older = normalizeExplanation({ containers: [{ name: 'app' }] });
+    expect(older.containers[0]).toMatchObject({ warnings: [], guards: [] });
+    expect(older.policy).toBeUndefined();
+    const odd = normalizeExplanation({ containers: [{ name: 'app', warnings: ['', 3, null], guards: ['x', { guard: 'LimitRange' }] }], policy: 'none' });
+    expect(odd.containers[0]).toMatchObject({ warnings: [], guards: [] });
+  });
+
   test('the documented autoscaling fit', async () => {
     tailoringResponse = () => Response.json(EXPLANATION_RESPONSE);
     const { autoscalingFit } = await apiClient.getTailoringExplanation('apps', 'example-api');
