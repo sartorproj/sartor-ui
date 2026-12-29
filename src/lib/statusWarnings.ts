@@ -15,7 +15,8 @@ const CALCULATED = 'Recommendations calculated';
 /**
  * What the conditions say went wrong, with the server's message: a failure, an
  * analysis that did not use a setting, or changes that are not written to Git.
- * Conditions with a place of their own on the page are left out.
+ * Conditions with a place of their own on the page are left out, and so is a
+ * Ready condition that repeats another failure.
  */
 export function statusWarnings(tailoring: Pick<Tailoring, 'status'>): SummaryWarning[] {
   const conditions = normalizeConditions(tailoring.status.conditions);
@@ -29,7 +30,10 @@ export function statusWarnings(tailoring: Pick<Tailoring, 'status'>): SummaryWar
       detail: c.message ? `: ${c.message}` : '',
       severe,
     });
-    if (c.status === 'False') return [warning(FAILURES[type], true)];
+    if (c.status === 'False') {
+      const repeated = type === 'Ready' && conditions.some((x) => x.type !== type && x.type in FAILURES && x.status === 'False' && x.reason === c.reason && x.message === c.message);
+      return repeated ? [] : [warning(FAILURES[type], true)];
+    }
     if (c.status !== 'True') return [];
     if (type === 'Analyzed' && WARNING_REASONS.has(reason)) return [warning('Analysis warning', false)];
     const notWritten = reason === 'Ignored' || reason === 'WriteBackSkipped' || (reason === 'Ready' && c.message?.startsWith(CALCULATED) && c.message !== CALCULATED);

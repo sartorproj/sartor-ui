@@ -1,4 +1,5 @@
 import {
+  notReadyCause,
   tailoringAnalysisState,
   type ContainerGain,
   type CostSavings,
@@ -198,18 +199,19 @@ export function describeAnalysis(summary: TailoringSummary, now: Date = new Date
   const state = tailoringAnalysisState(summary);
   const last = summary.lastAnalysis ? new Date(summary.lastAnalysis) : undefined;
   const lastAnalysis = last && !Number.isNaN(last.getTime()) ? last : undefined;
-  // The list has only the Analyzed condition. A failure before the analysis, such as a missing target, leaves it as it was.
+  // A failure before the analysis, such as a missing target, leaves the Analyzed condition as it was.
   const failedEarlier = state.status !== 'False' && state.consecutiveFailures > 0;
   let kind: AnalysisKind;
   if (state.status === 'False' || failedEarlier) kind = 'failing';
   else if (state.status === 'True' && state.reason && WARNING_REASONS.has(state.reason)) kind = 'warning';
   else if (state.status === 'True' || lastAnalysis) kind = 'analyzed';
   else kind = 'pending';
+  const cause = kind === 'failing' ? notReadyCause(summary) : undefined;
   return {
     kind,
     lastAnalysis,
-    reason: failedEarlier ? (summary.targetFound === false ? 'TargetNotFound' : UNKNOWN_REASON) : kind === 'failing' ? state.reason ?? UNKNOWN_REASON : state.reason,
-    message: failedEarlier ? 'The last analysis failed. Open the Tailoring to see why.' : state.message,
+    reason: cause?.reason ?? (failedEarlier ? (summary.targetFound === false ? 'TargetNotFound' : UNKNOWN_REASON) : kind === 'failing' ? state.reason ?? UNKNOWN_REASON : state.reason),
+    message: cause?.message ?? (failedEarlier ? 'The last analysis failed. Open the Tailoring to see why.' : state.message),
     consecutiveFailures: state.consecutiveFailures,
     nextAnalysis: state.nextAnalysisTime
       ? { at: state.nextAnalysisTime, overdue: state.nextAnalysisTime.getTime() <= now.getTime() }

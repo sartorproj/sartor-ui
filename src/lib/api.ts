@@ -24,6 +24,9 @@ export interface TailoringSummary {
   lastAnalysis?: string;
   containerCount: number;
   readyCondition: string;
+  /** Why readyCondition is not True; older servers omit both. Read them through notReadyCause(). */
+  notReadyReason?: string;
+  notReadyMessage?: string;
   prState?: string;
   prNumber?: number;
   prUrl?: string;
@@ -86,6 +89,13 @@ export function tailoringAnalysisState(summary: TailoringSummary): TailoringAnal
     nextAnalysisTime: nextDate && !Number.isNaN(nextDate.getTime()) ? nextDate : undefined,
     consecutiveFailures: Number.isFinite(failures) && failures > 0 ? Math.floor(failures) : 0,
   };
+}
+
+/** Why the Tailoring is not ready; undefined when it is, or when the server does not say. */
+export function notReadyCause(summary: TailoringSummary): { reason: string; message?: string } | undefined {
+  const reason = nonEmptyString(summary.notReadyReason);
+  if (!reason || summary.readyCondition === 'True') return undefined;
+  return { reason, message: nonEmptyString(summary.notReadyMessage) };
 }
 
 export interface Tailoring {
