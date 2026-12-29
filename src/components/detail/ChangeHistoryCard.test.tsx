@@ -37,6 +37,30 @@ describe('changeHistory', () => {
     expect(history([{ ...RECORD, replicas: 0 }])[0].total).toContain('requested per pod');
   });
 
+  describe('a change of another workload', () => {
+    const target = { group: 'apps', kind: 'Deployment', namespace: 'apps', name: 'example-api' };
+    const other = (then: unknown, now: object) =>
+      changeHistory({ metadata: { name: 'example', namespace: 'apps' }, spec: { target: now }, status: { changes: [{ ...RECORD, target: then }] } } as unknown as Tailoring);
+
+    test('is named', () => {
+      const changes = other(target, { kind: 'Deployment', name: 'example-web' });
+      expect(changes[0].otherTarget).toBe('Deployment apps/example-api');
+      expect(renderToStaticMarkup(<ChangeHistoryCard changes={changes} />)).toContain('for Deployment apps/example-api, the target at that time');
+      expect(other({ ...target, cluster: 'example-east' }, { kind: 'Deployment', name: 'example-api' })[0].otherTarget).toBe('Deployment apps/example-api in example-east');
+      expect(other(target, { kind: 'StatefulSet', name: 'example-api' })[0].otherTarget).toBe('Deployment apps/example-api');
+      expect(other(target, { kind: 'Deployment', name: 'example-api', namespace: 'data' })[0].otherTarget).toBe('Deployment apps/example-api');
+    });
+
+    test('is not claimed for the current target or a record without one', () => {
+      expect(other(target, { kind: 'Deployment', name: 'example-api' })[0].otherTarget).toBeUndefined();
+      expect(other(target, { kind: 'Deployment', name: 'example-api', namespace: 'apps' })[0].otherTarget).toBeUndefined();
+      for (const unknown of [undefined, null, 'x', {}, { name: 'example-web' }]) {
+        expect(other(unknown, { kind: 'Deployment', name: 'example-api' })[0].otherTarget).toBeUndefined();
+      }
+      expect(text(CHANGE_RECORDS)).not.toContain('the target at that time');
+    });
+  });
+
   test('GitLab merge requests are called MRs', () => {
     expect(history([{ ...RECORD, provider: 'gitlab' }])[0].title).toBe('MR !12');
   });

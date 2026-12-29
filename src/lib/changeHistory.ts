@@ -31,6 +31,8 @@ export interface ChangeView {
   /** "PR #12", or "MR !12" on GitLab. */
   title: string;
   url?: string;
+  /** "Deployment apps/example-api" when it changed another workload than the Tailoring targets now. */
+  otherTarget?: string;
   /** open, merged or closed; other values as sent. */
   state: string;
   createdAt?: Date;
@@ -136,8 +138,24 @@ function verificationView(change: Record<string, unknown>, written: Iterable<str
   };
 }
 
+type HistoryOf = Pick<Tailoring, 'status'> & Partial<Pick<Tailoring, 'metadata' | 'spec'>>;
+
+/** Undefined for the current target, and for records that don't say what they changed. */
+function otherTarget(raw: unknown, tailoring: HistoryOf): string | undefined {
+  const [then, now] = [asRecord(raw), asRecord(tailoring.spec?.target)];
+  const [kind, name, cluster] = [text(then.kind), text(then.name), text(then.cluster)];
+  if (!kind || !name) return undefined;
+  const namespace = text(then.namespace);
+  const same =
+    kind === text(now.kind) &&
+    name === text(now.name) &&
+    cluster === text(now.cluster) &&
+    namespace === (text(now.namespace) ?? tailoring.metadata?.namespace);
+  return same ? undefined : `${kind} ${namespace ? `${namespace}/` : ''}${name}${cluster ? ` in ${cluster}` : ''}`;
+}
+
 /** status.changes, newest first; empty on servers that keep no records. */
-export function changeHistory(tailoring: Pick<Tailoring, 'status'>): ChangeView[] {
+export function changeHistory(tailoring: HistoryOf): ChangeView[] {
   return asList(asRecord(tailoring.status).changes)
     .filter((c) => c && typeof c === 'object' && !Array.isArray(c))
     .map((raw, i) => {
@@ -150,6 +168,7 @@ export function changeHistory(tailoring: Pick<Tailoring, 'status'>): ChangeView[
         key: `${number ?? ''}-${i}`,
         title: changeRequestLabel({ provider: text(r.provider) ?? '', number: number ?? 0 }),
         url: webUrl(r.prUrl),
+        otherTarget: otherTarget(r.target, tailoring),
         state: text(r.state) ?? 'unknown',
         createdAt: date(r.createdAt),
         mergedAt: date(r.mergedAt),

@@ -943,6 +943,8 @@ export interface SavingsCounts {
   total: number;
   included: number;
   skippedNoAnalysis: number;
+  /** 0 on servers that still count a deleted workload. */
+  skippedTargetNotFound: number;
   skippedNoReplicas: number;
   skippedNoCurrentRequest: number;
 }
@@ -1103,6 +1105,7 @@ export function normalizeCounts(raw: unknown): SavingsCounts {
     total: count(r.total),
     included: count(r.included),
     skippedNoAnalysis: count(r.skippedNoAnalysis),
+    skippedTargetNotFound: count(r.skippedTargetNotFound),
     skippedNoReplicas: count(r.skippedNoReplicas),
     skippedNoCurrentRequest: count(r.skippedNoCurrentRequest),
   };
@@ -1164,7 +1167,7 @@ export const AUTOSCALER_KINDS = ['HPA', 'KEDA', 'VPA'] as const;
 export const AUTOSCALER_FILTERS = [...AUTOSCALER_KINDS, 'none'] as const;
 export type AutoscalerFilter = (typeof AUTOSCALER_FILTERS)[number];
 
-export const EXCLUDED_REASONS = ['noAnalysis', 'noReplicas', 'noCurrentRequest'] as const;
+export const EXCLUDED_REASONS = ['noAnalysis', 'targetNotFound', 'noReplicas', 'noCurrentRequest'] as const;
 
 export const MAX_WORKLOADS_LIMIT = 500;
 export const DEFAULT_WORKLOADS_LIMIT = 50;
@@ -1204,7 +1207,7 @@ export interface WorkloadSavingsRow {
   workloadName: string;
   workloadNamespace: string;
   included: boolean;
-  /** noAnalysis, noReplicas or noCurrentRequest (or a newer reason); null when included. */
+  /** noAnalysis, targetNotFound, noReplicas or noCurrentRequest (or a newer reason); null when included. */
   excludedReason: string | null;
   replicas: number | null;
   direction: WorkloadDirection | null;
@@ -1402,7 +1405,7 @@ export interface FleetReport {
   /** Workloads with a Tailoring that match the filters, in both scopes. */
   workloads: number;
   /** Matching Tailorings whose workload is not in the totals. */
-  excluded: { notAnalyzed: number; invalidTarget: number };
+  excluded: { notAnalyzed: number; invalidTarget: number; targetNotFound: number };
   stepSeconds: number;
   /** false when the metrics source cannot total a fleet. */
   supported: boolean;
@@ -1500,7 +1503,7 @@ export function normalizeFleet(raw: unknown): FleetReport {
   const report: FleetReport = {
     scope: r.scope === 'all' ? 'all' : 'managed',
     workloads: count(r.workloads),
-    excluded: { notAnalyzed: count(excluded.notAnalyzed), invalidTarget: count(excluded.invalidTarget) },
+    excluded: { notAnalyzed: count(excluded.notAnalyzed), invalidTarget: count(excluded.invalidTarget), targetNotFound: count(excluded.targetNotFound) },
     stepSeconds: hours ? Number(hours[1]) * 3600 : timestamps.length > 1 ? timestamps[1] - timestamps[0] : 3600,
     supported: r.supported === true,
     partial: r.partial === true,

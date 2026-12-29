@@ -12,6 +12,7 @@ export const DIRECTION_LABELS: Record<WorkloadDirection, string> = {
 
 export const EXCLUDED_REASON_TEXT: Record<string, string> = {
   noAnalysis: 'No analysis yet',
+  targetNotFound: 'Workload not found',
   noReplicas: 'No replica count',
   noCurrentRequest: 'No current request',
 };

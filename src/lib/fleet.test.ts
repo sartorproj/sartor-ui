@@ -148,15 +148,16 @@ describe('notes', () => {
     const notes = fleetNotes(
       fleet({
         dataFrom: new Date((T0 + 2 * HOUR) * 1000).toISOString(),
-        excluded: { notAnalyzed: 1, invalidTarget: 2 },
+        excluded: { notAnalyzed: 1, invalidTarget: 2, targetNotFound: 1 },
         cpu: { requested: fill(4, 1), containersWithoutLimit: 1 },
       }),
     );
-    expect(notes).toHaveLength(4);
+    expect(notes).toHaveLength(5);
     expect(notes[0]).toStartWith('Data starts ');
     expect(notes[1]).toBe('1 running container has no CPU limit and is left out of Limits, which can be below Requested.');
     expect(notes[2]).toBe('1 Tailoring not included: no analysis yet.');
-    expect(notes[3]).toStartWith('2 Tailorings not included');
+    expect(notes[3]).toBe('1 Tailoring not included: the last analysis did not find the workload.');
+    expect(notes[4]).toStartWith('2 Tailorings not included');
   });
 
   test('are empty when the window is complete', () => {

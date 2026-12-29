@@ -148,13 +148,14 @@ export function groupSavingsByCluster(report: SavingsReport): ClusterSavings[] {
 }
 
 export function skippedCount(counts: SavingsCounts): number {
-  return counts.skippedNoAnalysis + counts.skippedNoReplicas + counts.skippedNoCurrentRequest;
+  return counts.skippedNoAnalysis + counts.skippedTargetNotFound + counts.skippedNoReplicas + counts.skippedNoCurrentRequest;
 }
 
 /** Skipped Tailorings per reason, leaving out reasons with none. */
 export function skippedBreakdown(counts: SavingsCounts): Array<{ key: keyof SavingsCounts; label: string; count: number }> {
   const reasons: Array<{ key: keyof SavingsCounts; label: string; count: number }> = [
     { key: 'skippedNoAnalysis', label: 'not analyzed yet', count: counts.skippedNoAnalysis },
+    { key: 'skippedTargetNotFound', label: 'workload not found', count: counts.skippedTargetNotFound },
     { key: 'skippedNoReplicas', label: 'no replica count', count: counts.skippedNoReplicas },
     { key: 'skippedNoCurrentRequest', label: 'no current request', count: counts.skippedNoCurrentRequest },
   ];

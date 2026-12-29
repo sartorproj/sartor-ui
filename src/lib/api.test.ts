@@ -602,9 +602,10 @@ const amounts = (reclaimableCores: number, increaseCores: number, reclaimableGiB
 });
 
 const counts = {
-  total: 7,
+  total: 8,
   included: 4,
   skippedNoAnalysis: 1,
+  skippedTargetNotFound: 1,
   skippedNoReplicas: 1,
   skippedNoCurrentRequest: 1,
 };
@@ -696,7 +697,7 @@ describe('apiClient.getSavingsSummary', () => {
     expect(report.byCluster).toEqual([]);
     expect(report.byNamespace).toEqual([]);
     expect(report.totals).toEqual(amounts(0, 0, 0, 0));
-    expect(report.tailorings).toEqual({ total: 0, included: 0, skippedNoAnalysis: 0, skippedNoReplicas: 0, skippedNoCurrentRequest: 0 });
+    expect(report.tailorings).toEqual({ total: 0, included: 0, skippedNoAnalysis: 0, skippedTargetNotFound: 0, skippedNoReplicas: 0, skippedNoCurrentRequest: 0 });
   });
 });
 
@@ -949,7 +950,7 @@ describe('apiClient.getFleet', () => {
     expect(report).toEqual({
       scope: 'managed',
       workloads: 142,
-      excluded: { notAnalyzed: 2, invalidTarget: 0 },
+      excluded: { notAnalyzed: 2, invalidTarget: 0, targetNotFound: 0 },
       stepSeconds: 3600,
       supported: true,
       partial: false,

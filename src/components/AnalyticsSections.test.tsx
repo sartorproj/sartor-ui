@@ -13,9 +13,9 @@ const amounts = (reclaimableCores: number, increaseCores: number, reclaimableGiB
   memory: { reclaimableGiB, increaseGiB, netGiB: reclaimableGiB - increaseGiB },
 });
 
-const counts = (included: number, skipped: Partial<Record<'skippedNoAnalysis' | 'skippedNoReplicas' | 'skippedNoCurrentRequest', number>> = {}) => {
-  const c = { skippedNoAnalysis: 0, skippedNoReplicas: 0, skippedNoCurrentRequest: 0, ...skipped };
-  return { total: included + c.skippedNoAnalysis + c.skippedNoReplicas + c.skippedNoCurrentRequest, included, ...c };
+const counts = (included: number, skipped: Partial<Record<'skippedNoAnalysis' | 'skippedTargetNotFound' | 'skippedNoReplicas' | 'skippedNoCurrentRequest', number>> = {}) => {
+  const c = { skippedNoAnalysis: 0, skippedTargetNotFound: 0, skippedNoReplicas: 0, skippedNoCurrentRequest: 0, ...skipped };
+  return { total: included + c.skippedNoAnalysis + c.skippedTargetNotFound + c.skippedNoReplicas + c.skippedNoCurrentRequest, included, ...c };
 };
 
 const savings = normalizeSavings({
