@@ -318,6 +318,15 @@ describe('TailoringDetail page', () => {
     expect(never).toContain(shown);
   });
 
+  test('a missing target is named once when Ready repeats it', () => {
+    const missing = (type: string, message = 'Deployment not found') => condition(type, 'False', 'TargetNotFound', message);
+    const same = page(tailoring({ conditions: [missing('Ready'), OK[1], missing('TargetFound')] }));
+    expect(same).toContain('Target workload not found (TargetNotFound) : Deployment not found');
+    expect(same).not.toContain('Not ready');
+    const different = page(tailoring({ conditions: [missing('Ready', 'other message'), OK[1], missing('TargetFound')] }));
+    expect(different).toContain('Not ready (TargetNotFound) : other message');
+  });
+
   test('a failing explanation endpoint shows the error, not the older-server note', () => {
     const t = page(tailoring(HPA_STATUS), (c) => {
       c.getQueryCache()

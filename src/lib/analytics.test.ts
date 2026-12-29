@@ -330,6 +330,27 @@ describe('describeAnalysis', () => {
     expect(d.message).not.toContain('completed');
   });
 
+  test('a failure before the analysis uses the reason and message of the server when it sends them', () => {
+    const failed = tailoring({ analyzedCondition: 'True', analyzedReason: 'AnalysisComplete', readyCondition: 'False', consecutiveFailures: 2 });
+    const cause = { notReadyReason: 'AtelierNotFound', notReadyMessage: 'no Atelier found' };
+    expect(describeAnalysis({ ...failed, ...cause }, NOW)).toMatchObject({ kind: 'failing', reason: 'AtelierNotFound', message: 'no Atelier found' });
+    const withoutMessage = describeAnalysis({ ...failed, notReadyReason: 'AtelierNotFound' }, NOW);
+    expect(withoutMessage).toMatchObject({ reason: 'AtelierNotFound', message: 'The last analysis failed. Open the Tailoring to see why.' });
+  });
+
+  test('a target that went missing after a failed analysis is the current reason', () => {
+    const d = describeAnalysis(
+      tailoring({ analyzedCondition: 'False', analyzedReason: 'NoMetrics', readyCondition: 'False', targetFound: false, notReadyReason: 'TargetNotFound', notReadyMessage: 'target not found', consecutiveFailures: 2 }),
+      NOW,
+    );
+    expect(d).toMatchObject({ kind: 'failing', reason: 'TargetNotFound', message: 'target not found' });
+  });
+
+  test('a write-back failure is not a failed analysis', () => {
+    const d = describeAnalysis(tailoring({ analyzedCondition: 'True', analyzedReason: 'AnalysisComplete', readyCondition: 'False', notReadyReason: 'WriteBackFailed' }), NOW);
+    expect(d).toMatchObject({ kind: 'analyzed', reason: 'AnalysisComplete' });
+  });
+
   test('an Unknown Analyzed condition without an analysis is pending', () => {
     expect(describeAnalysis(tailoring({ analyzedCondition: 'Unknown', analyzedReason: 'Reconciling' }), NOW).kind).toBe('pending');
   });

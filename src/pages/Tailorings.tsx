@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api';
 import type { TailoringSummary } from '../lib/api';
-import { Scissors, Pause, CheckCircle, AlertCircle, ExternalLink } from 'lucide-react';
+import { Scissors, ExternalLink } from 'lucide-react';
 import { DataTable, type TableColumn } from '../components/DataTable';
 import { AnalysisCell, AnalysisHealthSummary } from '../components/TailoringAnalysis';
 import { ConfidenceCell, SizingCell, UnderProvisionedCount } from '../components/TailoringSizing';
+import { TailoringStatusCell } from '../components/TailoringStatusCell';
 import { TailoringAutoscalers } from '../components/AutoscalerIndicator';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { displayText } from '@/lib/format';
@@ -38,31 +39,6 @@ export default function Tailorings() {
   }
 
   const scored = tailorings?.some((t) => listConfidence(t)) === true;
-
-  const getStatusBadge = (tailoring: TailoringSummary) => {
-    if (tailoring.paused) {
-      return (
-        <Pill tone="warn">
-          <Pause />
-          Paused
-        </Pill>
-      );
-    }
-    if (tailoring.readyCondition === 'True') {
-      return (
-        <Pill tone="good">
-          <CheckCircle />
-          Ready
-        </Pill>
-      );
-    }
-    return (
-      <Pill tone="bad">
-        <AlertCircle />
-        Not Ready
-      </Pill>
-    );
-  };
 
   return (
     <>
@@ -167,7 +143,7 @@ export default function Tailorings() {
               key: 'readyCondition',
               label: 'Status',
               sortable: true,
-              render: (t) => getStatusBadge(t),
+              render: (t) => <TailoringStatusCell tailoring={t} />,
             },
             {
               key: 'prState',
