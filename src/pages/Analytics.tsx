@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Link2 } from 'lucide-react';
-import { apiClient, type OpenCostHealthStatus } from '@/lib/api';
-import { useServer } from '@/lib/server';
+import { openCostProblem } from '@/lib/analytics';
 import { apiV2 } from '@/lib/v2/api';
 import { retryUnlessFinal } from '@/lib/v2/client';
-import { ANALYTICS_RESOURCES_SECTION, isOpenCostReady, legacyAnalyticsView, type QueryView } from '@/lib/analytics';
+import { ANALYTICS_RESOURCES_SECTION, isOpenCostReady, legacyAnalyticsView } from '@/lib/analytics';
+import { currentCostsQuery } from '@/lib/v2/queries';
 import { OpenCostGate } from '@/components/OpenCostGate';
 import { PageHeader, Pill } from '@/components/ops';
 import { Button } from '@/components/ui/button';
@@ -50,25 +50,25 @@ function CopyLink() {
   );
 }
 
-function OpenCostStatus({ health }: { health: { data?: OpenCostHealthStatus; isLoading: boolean } }) {
-  if (health.isLoading && !health.data) return <Pill tone="neutral">Checking OpenCost…</Pill>;
-  return isOpenCostReady(health.data) ? <Pill tone="good">OpenCost live</Pill> : <Pill tone="neutral">OpenCost unavailable</Pill>;
+function OpenCostStatus({ ready, loading }: { ready: boolean; loading: boolean }) {
+  if (loading && !ready) return <Pill tone="neutral">Checking OpenCost…</Pill>;
+  return ready ? <Pill tone="good">OpenCost live</Pill> : <Pill tone="neutral">OpenCost unavailable</Pill>;
 }
 
 /** Cluster capacity, utilisation and cost from OpenCost; nothing else on the page shows these. */
-function ResourcesSection({ health, ready = true }: { health: QueryView<OpenCostHealthStatus>; ready?: boolean }) {
+function ResourcesSection({ ready, loading, problem, settled = true }: { ready: boolean; loading: boolean; problem?: string; settled?: boolean }) {
   const { hash } = useLocation();
   // Content above loads after the first render and would push the section down, so jump again once it has.
   useEffect(() => {
     if (hash === RESOURCES_HASH) document.getElementById(ANALYTICS_RESOURCES_SECTION)?.scrollIntoView({ block: 'start' });
-  }, [hash, ready]);
+  }, [hash, settled]);
   return (
     <section id={ANALYTICS_RESOURCES_SECTION} aria-labelledby="resources-title" className="shrink-0 scroll-mt-2 border-t border-border px-5 py-5">
       <h2 id="resources-title" className="text-[14px] font-semibold text-foreground">
         Resources &amp; cost
       </h2>
       <p className="mb-4 mt-0.5 text-[12px] text-subtle">Cluster capacity, utilisation and cost from OpenCost.</p>
-      <OpenCostGate health={health}>
+      <OpenCostGate ready={ready} loading={loading} problem={problem}>
         <OpenCostPanels />
       </OpenCostGate>
     </section>
@@ -79,13 +79,9 @@ export default function Analytics() {
   useLegacyViewRedirect();
   const explorer = useWorkloadExplorer();
   const clusters = explorer.state.clusters;
-  const { v1 } = useServer();
-  const health = useQuery<OpenCostHealthStatus>({
-    queryKey: ['opencost-health'],
-    queryFn: () => apiClient.getOpenCostHealth(),
-    enabled: v1,
-    refetchInterval: 60000,
-  });
+  const current = useQuery(currentCostsQuery());
+  const openCostReady = isOpenCostReady(current.data);
+  const openCostProblemText = openCostProblem(current.data, current.error);
   const verified = useQuery({
     queryKey: ['v2', 'verified-savings', clusters],
     queryFn: () => apiV2.getVerifiedSavings(clusters),
@@ -113,7 +109,7 @@ export default function Analytics() {
           clusters="switch"
           actions={
             <>
-              {v1 && <OpenCostStatus health={health} />}
+              <OpenCostStatus ready={openCostReady} loading={current.isLoading} />
               <CopyLink />
             </>
           }
@@ -125,7 +121,7 @@ export default function Analytics() {
             after={
               <>
                 <VerifiedSavings query={verified} clusters={clusters} />
-                {v1 && <ResourcesSection health={health} ready={!!explorer.report && !explorer.scan.isLoading && !verified.isLoading && !health.isLoading} />}
+                <ResourcesSection ready={openCostReady} loading={current.isLoading} problem={openCostProblemText} settled={!!explorer.report && !explorer.scan.isLoading && !verified.isLoading && !current.isLoading} />
               </>
             }
           />

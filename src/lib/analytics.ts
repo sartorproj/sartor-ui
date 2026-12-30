@@ -1,4 +1,5 @@
-import { notReadyCause, tailoringAnalysisState, type OpenCostHealthStatus, type TailoringSummary } from './api';
+import { notReadyCause, tailoringAnalysisState, type TailoringSummary } from './api';
+import { isProblem, type Schemas } from './v2/client';
 
 /** The parts of a query result the analytics views render from. */
 export interface QueryView<T> {
@@ -115,17 +116,18 @@ export function analysisHealth(summaries: TailoringSummary[], now: Date = new Da
   return health;
 }
 
-export function isOpenCostReady(health?: OpenCostHealthStatus): boolean {
-  return !!health?.enabled && !!health.connected;
+export function isOpenCostReady(current?: Schemas['CurrentCosts']): boolean {
+  return !!current;
 }
 
-export function openCostProblem(health: QueryView<OpenCostHealthStatus>): string | undefined {
-  if (health.error && !health.data) {
-    const message = health.error instanceof Error ? health.error.message : String(health.error);
+export function openCostProblem(current: Schemas['CurrentCosts'] | undefined, error?: unknown): string | undefined {
+  if (current) return undefined;
+  if (isProblem(error, 'opencost_not_found')) return 'OpenCost integration is not enabled. Configure it in your Atelier resource.';
+  if (isProblem(error, 'forbidden')) return "This key can't read the costs of OpenCost, which can be of any cluster. They need a key for all clusters.";
+  if (error) {
+    const message = error instanceof Error ? error.message : String(error);
     return `Unable to check OpenCost status: ${message || 'Unknown error'}`;
   }
-  if (!health.data?.enabled) return 'OpenCost integration is not enabled. Configure it in your Atelier resource.';
-  if (!health.data.connected) return `Unable to connect to OpenCost: ${health.data.error || 'Unknown error'}`;
   return undefined;
 }
 

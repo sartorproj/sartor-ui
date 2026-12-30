@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useServer } from '@/lib/server';
-import { apiClient, type DiscoveryReport, type Tailoring } from '@/lib/api';
+import type { DiscoveryReport, Tailoring } from '@/lib/api';
+import { discoveryReport } from '@/lib/v2/adapters';
+import { discoveryQuery } from '@/lib/v2/queries';
 import { DASH, formatCount } from '@/lib/format';
 import { gpuBusy, gpuModels, gpuRecommendationLabel, tailoringGPUs } from '@/lib/gpuReport';
 import { formatMoney } from '@/lib/pricing';
@@ -66,15 +68,12 @@ export function GPUCard({ report, tailoring }: { report?: DiscoveryReport; tailo
   );
 }
 
-/** Loads the report on its own, so a server without discovery changes nothing on the page. */
+/** Loads the scan of the cluster on its own, so a server without discovery changes nothing on the page. */
 export function TailoringGPUs({ tailoring }: { tailoring: Tailoring }) {
-  const { v1 } = useServer();
-  const { data } = useQuery({
-    queryKey: ['discovery-report'],
-    queryFn: () => apiClient.getDiscoveryReport(),
-    enabled: v1,
-    retry: false,
-    staleTime: 5 * 60_000,
-  });
-  return <GPUCard report={data} tailoring={tailoring} />;
+  const { info } = useServer();
+  const cluster = tailoring.spec.target.cluster || info?.cluster || '';
+  const { data } = useQuery({ ...discoveryQuery(cluster ? [cluster] : []), enabled: !!cluster, staleTime: 5 * 60_000 });
+  const scan = data?.items.find((item) => item.cluster === cluster);
+  const report = scan?.state === 'ready' ? discoveryReport(scan) : undefined;
+  return <GPUCard report={report} tailoring={tailoring} />;
 }

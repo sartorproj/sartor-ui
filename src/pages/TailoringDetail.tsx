@@ -5,7 +5,6 @@ import {
   apiClient,
   embeddedExplanation,
   EXPLANATION_NOT_RECORDED,
-  type FitProfile,
   type Tailoring,
   type UsagePoint,
 } from '@/lib/api';
@@ -49,9 +48,9 @@ import { profileRecommendation } from '@/lib/profileRecommendation';
 import { statusWarnings } from '@/lib/statusWarnings';
 import { workloadPath, withClusters, type WorkloadRef } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
-import { changeRecord, changesWithBaseline, tailoringOf, withV1Details, workloadRef } from '@/lib/v2/adapters';
+import { changeRecord, changesWithBaseline, fitProfile as toFitProfile, tailoringOf, withV1Details, workloadRef } from '@/lib/v2/adapters';
 import { isFinal, isProblem, ProblemError } from '@/lib/v2/client';
-import { changesQuery, recommendationQuery, workloadQuery } from '@/lib/v2/queries';
+import { changesQuery, fitProfileQuery, recommendationQuery, workloadQuery } from '@/lib/v2/queries';
 import { Button } from '@/components/ui/button';
 import { median, peak, pointsFor, projectPods, supportsAggregation } from '@/lib/usageSeries';
 
@@ -191,14 +190,8 @@ export default function TailoringDetail() {
   const target = workload && workloadRef(workload);
 
   const fitProfileName = workload?.fitProfile;
-  const fitProfileNamespace = tailoring?.spec?.fitProfileRef?.namespace || ref?.namespace || 'default';
-  const { data: fitProfile } = useQuery<FitProfile>({
-    queryKey: ['fitprofile', fitProfileNamespace, fitProfileName],
-    queryFn: () => apiClient.getFitProfile(fitProfileNamespace, fitProfileName!),
-    // Its namespace is one of the details that v1 adds.
-    enabled: v1 && !!fitProfileName && !v1Q.isLoading,
-    retry: false,
-  });
+  const fitProfileRef = fitProfileName && workload?.fitProfileNamespace ? { cluster: asked.cluster, namespace: workload.fitProfileNamespace, name: fitProfileName } : undefined;
+  const { data: fitProfile } = useQuery({ ...fitProfileQuery(fitProfileRef), select: toFitProfile, retry: false });
 
   const explanation = (tailoring && embeddedExplanation(tailoring)) ?? { containers: [], reason: EXPLANATION_NOT_RECORDED };
 

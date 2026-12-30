@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { BarChart, Bar, CartesianGrid, Cell, Legend, Pie, PieChart, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { apiClient, type ClusterResourceSummary, type CostAnalytics, type ResourceAnalytics } from '@/lib/api';
+import { currentCostsQuery } from '@/lib/v2/queries';
 import { chartAxisStroke, chartAxisTick, chartCursorFill, chartGridStroke, chartMutedFill, chartTooltipContentStyle, chartTooltipLabelStyle } from '@/lib/chartTheme';
 import { DASH, formatAmount, formatCount, formatUsd, isFiniteNumber } from '@/lib/format';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
@@ -14,14 +14,6 @@ const MEMORY_FILL = 'var(--color-chart-2)';
 
 const num = (value: unknown): number => (isFiniteNumber(value) ? value : 0);
 
-function formatBytes(bytes: unknown): string {
-  if (!isFiniteNumber(bytes) || bytes < 0) return DASH;
-  if (bytes === 0) return '0 B';
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-  const i = Math.min(sizes.length - 1, Math.max(0, Math.floor(Math.log(bytes) / Math.log(1024))));
-  return `${formatAmount(bytes / 1024 ** i)} ${sizes[i]}`;
-}
-
 const formatCurrency = (value: unknown) => formatUsd(value, 4);
 
 function formatPercentValue(value: unknown): string {
@@ -33,18 +25,16 @@ function formatCoresValue(value: unknown): string {
   return value >= 1 || value === 0 ? `${formatAmount(value)} cores` : `${Math.round(value * 1000)}m`;
 }
 
-function entries(map: unknown): [string, number][] {
-  if (!map || typeof map !== 'object' || Array.isArray(map)) return [];
-  return Object.entries(map as Record<string, unknown>).filter((e): e is [string, number] => isFiniteNumber(e[1]));
-}
-
-function topEntries(map: unknown, scale = 1) {
-  return entries(map)
-    .map(([name, value]) => ({ name, value: value / scale }))
+function topOf<T>(items: T[] | undefined, name: (item: T) => string, value: (item: T) => number) {
+  return (items ?? [])
+    .filter((item) => isFiniteNumber(value(item)))
+    .map((item) => ({ name: name(item), value: value(item) }))
     .sort((a, b) => b.value - a.value)
     .slice(0, 8)
     .map((d, i) => ({ ...d, fill: SERIES[i % SERIES.length] }));
 }
+
+const percentOf = (used: number | undefined, capacity: number | undefined) => (capacity && capacity > 0 && isFiniteNumber(used) ? (used / capacity) * 100 : 0);
 
 function NoData({ children = 'No data available', height = 'h-[250px]' }: { children?: ReactNode; height?: string }) {
   return <div className={`${height} grid place-items-center text-xs text-subtle`}>{children}</div>;
@@ -114,64 +104,53 @@ function Consumers({ title, consumers, format }: { title: string; consumers: unk
   );
 }
 
-/** Cluster resources and cost from OpenCost. */
+/** Cluster resources and cost from OpenCost, as it stands now. */
 export function OpenCostPanels() {
-  const { data: resourceAnalytics, isLoading: resourcesLoading } = useQuery<ResourceAnalytics>({
-    queryKey: ['opencost-resource-analytics'],
-    queryFn: () => apiClient.getOpenCostResourceAnalytics(),
-    refetchInterval: 30000,
-  });
-  const { data: costAnalytics, isLoading: costLoading } = useQuery<CostAnalytics>({
-    queryKey: ['opencost-cost-analytics'],
-    queryFn: () => apiClient.getOpenCostCostAnalytics(),
-    refetchInterval: 30000,
-  });
-  const { data: clusterSummary, isLoading: summaryLoading } = useQuery<ClusterResourceSummary>({
-    queryKey: ['opencost-cluster-summary'],
-    queryFn: () => apiClient.getOpenCostClusterSummary(),
-    refetchInterval: 30000,
-  });
+  const { data: current, isLoading } = useQuery(currentCostsQuery());
+  const hourly = current?.hourly;
 
-  const cpuByNamespace = topEntries(resourceAnalytics?.cpuByNamespace);
-  const memoryByNamespace = topEntries(resourceAnalytics?.memoryByNamespace, 1024 * 1024);
-  const costByNamespace = topEntries(costAnalytics?.costByNamespace);
+  const cpuByNamespace = topOf(current?.namespaces, (n) => n.name, (n) => n.allocated.cpuCores);
+  const memoryByNamespace = topOf(current?.namespaces, (n) => n.name, (n) => n.allocated.memoryGiB);
+  const costByNamespace = topOf(current?.namespaces, (n) => n.name, (n) => n.hourly);
   const utilization = [
-    { name: 'CPU', value: num(resourceAnalytics?.cpuUtilizationPercent), fill: CPU_FILL },
-    { name: 'Memory', value: num(resourceAnalytics?.memoryUtilizationPercent), fill: MEMORY_FILL },
+    { name: 'CPU', value: percentOf(current?.allocated.cpuCores, current?.capacity.cpuCores), fill: CPU_FILL },
+    { name: 'Memory', value: percentOf(current?.allocated.memoryGiB, current?.capacity.memoryGiB), fill: MEMORY_FILL },
   ];
   const costBreakdown = [
-    { name: 'CPU', value: num(costAnalytics?.cpuHourlyCost) },
-    { name: 'Memory', value: num(costAnalytics?.ramHourlyCost) },
-    { name: 'GPU', value: num(costAnalytics?.gpuHourlyCost) },
-    { name: 'Storage', value: num(costAnalytics?.storageHourlyCost) },
-    { name: 'Network', value: num(costAnalytics?.networkHourlyCost) },
+    { name: 'CPU', value: num(hourly?.cpu) },
+    { name: 'Memory', value: num(hourly?.memory) },
+    { name: 'GPU', value: num(hourly?.gpu) },
+    { name: 'Storage', value: num(hourly?.storage) },
+    { name: 'Load Balancer', value: num(hourly?.loadBalancer) },
+    { name: 'Management', value: num(hourly?.management) },
   ]
     .map((d, i) => ({ ...d, fill: SERIES[i % SERIES.length] }))
     .filter((d) => d.value > 0);
-  const nodeCosts = Array.isArray(costAnalytics?.nodeCosts) ? costAnalytics.nodeCosts.filter((n) => n && typeof n === 'object') : [];
+  const topCPU = current?.topCPU.map((c) => ({ ...c, value: c.amount }));
+  const topMemory = current?.topMemory.map((c) => ({ ...c, value: c.amount }));
 
   return (
     <div className="space-y-4">
       <StatStrip className="rounded-lg border">
         <StatTile
           label="Total CPU"
-          loading={summaryLoading}
-          value={formatCoresValue(clusterSummary?.totalCpuCores)}
-          detail={`${formatAmount(clusterSummary?.allocatedCpuCores)} allocated`}
+          loading={isLoading}
+          value={formatCoresValue(current?.capacity.cpuCores)}
+          detail={`${formatAmount(current?.allocated.cpuCores)} allocated`}
         />
         <StatTile
           label="Total memory"
-          loading={summaryLoading}
-          value={isFiniteNumber(clusterSummary?.totalMemoryGb) ? `${formatAmount(clusterSummary.totalMemoryGb)} GB` : DASH}
-          detail={`${formatAmount(clusterSummary?.allocatedMemoryGb)} GB allocated`}
+          loading={isLoading}
+          value={isFiniteNumber(current?.capacity.memoryGiB) ? `${formatAmount(current.capacity.memoryGiB)} GiB` : DASH}
+          detail={`${formatAmount(current?.allocated.memoryGiB)} GiB allocated`}
         />
         <StatTile
           label="Workloads"
-          loading={summaryLoading}
-          value={`${formatCount(clusterSummary?.totalPods)} pods`}
-          detail={`${formatCount(clusterSummary?.totalContainers)} containers`}
+          loading={isLoading}
+          value={`${formatCount(current?.pods)} pods`}
+          detail={`${formatCount(current?.containers)} containers`}
         />
-        <StatTile label="Monthly cost" loading={costLoading} value={formatCurrency(costAnalytics?.monthlyCost)} detail={`${formatCurrency(costAnalytics?.totalHourlyCost)} / h`} />
+        <StatTile label="Monthly cost" loading={isLoading} value={formatCurrency(current?.perMonth)} detail={`${formatCurrency(hourly?.total)} / h`} />
       </StatStrip>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -181,7 +160,7 @@ export function OpenCostPanels() {
             <CardDescription>Current allocation against capacity</CardDescription>
           </CardHeader>
           <CardContent>
-            {resourcesLoading ? (
+            {isLoading ? (
               <NoData>Loading…</NoData>
             ) : (
               <div className="h-[220px]">
@@ -227,14 +206,14 @@ export function OpenCostPanels() {
                 </ResponsiveContainer>
               </div>
             ) : (
-              <NoData>{costLoading ? 'Loading…' : 'No cost data available'}</NoData>
+              <NoData>{isLoading ? 'Loading…' : 'No cost data available'}</NoData>
             )}
             <div className="mt-2 grid grid-cols-3 gap-2">
               {(
                 [
-                  ['Hourly', costAnalytics?.totalHourlyCost],
-                  ['Daily', costAnalytics?.dailyCost],
-                  ['Monthly', costAnalytics?.monthlyCost],
+                  ['Hourly', hourly?.total],
+                  ['Daily', hourly ? hourly.total * 24 : undefined],
+                  ['Monthly', current?.perMonth],
                 ] as const
               ).map(([label, value]) => (
                 <div key={label} className="rounded-md border border-border bg-muted/40 px-3 py-2 text-center">
@@ -272,14 +251,14 @@ export function OpenCostPanels() {
               <CardDescription>Memory allocated to each namespace</CardDescription>
             </CardHeader>
             <CardContent>
-              <NamespaceBars data={memoryByNamespace} format={(v) => `${formatAmount(v)} MB`} label="Memory" />
+              <NamespaceBars data={memoryByNamespace} format={(v) => `${formatAmount(v)} GiB`} label="Memory" />
             </CardContent>
           </Card>
         </TabsContent>
         <TabsContent value="top-consumers">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Consumers title="Top CPU consumers" consumers={resourceAnalytics?.topCpuConsumers} format={formatCoresValue} />
-            <Consumers title="Top memory consumers" consumers={resourceAnalytics?.topMemoryConsumers} format={formatBytes} />
+            <Consumers title="Top CPU consumers" consumers={topCPU} format={formatCoresValue} />
+            <Consumers title="Top memory consumers" consumers={topMemory} format={(v) => `${formatAmount(isFiniteNumber(v) ? v : undefined)} GiB`} />
           </div>
         </TabsContent>
         <TabsContent value="cost-by-ns">
@@ -295,7 +274,7 @@ export function OpenCostPanels() {
         </TabsContent>
       </Tabs>
 
-      {nodeCosts.length > 0 && (
+      {current && current.nodes.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Node costs</CardTitle>
@@ -306,22 +285,20 @@ export function OpenCostPanels() {
               <thead className="bg-panel">
                 <tr className="border-y border-border text-[10.5px] uppercase tracking-wider text-subtle">
                   <th className="px-4 py-2 text-left font-semibold">Node</th>
-                  <th className="px-4 py-2 text-right font-semibold">CPU / h</th>
-                  <th className="px-4 py-2 text-right font-semibold">RAM / h</th>
-                  <th className="px-4 py-2 text-right font-semibold">GPU / h</th>
                   <th className="px-4 py-2 text-right font-semibold">Total / h</th>
+                  <th className="px-4 py-2 text-right font-semibold">CPU capacity</th>
+                  <th className="px-4 py-2 text-right font-semibold">Memory capacity</th>
                   <th className="px-4 py-2 text-right font-semibold">GPUs</th>
                 </tr>
               </thead>
               <tbody>
-                {nodeCosts.map((node, i) => (
-                  <tr key={`${String(node.node)}-${i}`} className="border-b border-border/70 last:border-0 hover:bg-muted/50">
-                    <td className="max-w-[20rem] truncate px-4 py-2 font-mono text-xs">{typeof node.node === 'string' && node.node ? node.node : DASH}</td>
-                    <td className="whitespace-nowrap px-4 py-2 text-right font-mono tabular-nums">{formatCurrency(node.cpuHourlyCost)}</td>
-                    <td className="whitespace-nowrap px-4 py-2 text-right font-mono tabular-nums">{formatCurrency(node.ramHourlyCost)}</td>
-                    <td className="whitespace-nowrap px-4 py-2 text-right font-mono tabular-nums">{formatCurrency(node.gpuHourlyCost)}</td>
-                    <td className="whitespace-nowrap px-4 py-2 text-right font-mono font-medium tabular-nums">{formatCurrency(node.totalHourlyCost)}</td>
-                    <td className="px-4 py-2 text-right font-mono tabular-nums">{formatCount(node.gpuCount)}</td>
+                {current.nodes.map((node, i) => (
+                  <tr key={`${node.name}-${i}`} className="border-b border-border/70 last:border-0 hover:bg-muted/50">
+                    <td className="max-w-[20rem] truncate px-4 py-2 font-mono text-xs">{node.name || DASH}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right font-mono font-medium tabular-nums">{formatCurrency(node.hourly)}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right font-mono tabular-nums">{formatCoresValue(node.capacity.cpuCores)}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right font-mono tabular-nums">{formatAmount(node.capacity.memoryGiB)} GiB</td>
+                    <td className="px-4 py-2 text-right font-mono tabular-nums">{formatCount(node.capacity.gpus)}</td>
                   </tr>
                 ))}
               </tbody>

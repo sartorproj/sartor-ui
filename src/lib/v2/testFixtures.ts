@@ -1,5 +1,5 @@
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
-import { asList, asRecord, normalizeAmounts, type Tailoring, type WorkloadSavingsRow, type WorkloadScan } from '../api';
+import { asList, asRecord, normalizeAmounts, type AtelierSummary, type Tailoring, type WorkloadSavingsRow, type WorkloadScan } from '../api';
 import type { WorkloadRef } from '../paths';
 import { sumSavings } from '../workloadReport';
 import { workloadRow } from './adapters';
@@ -17,6 +17,7 @@ export function workload(over: Partial<Schemas['Workload']> = {}): Schemas['Work
     name,
     tailoring: { namespace: 'apps', name },
     fitProfile: 'balanced',
+    fitProfileNamespace: 'apps',
     paused: false,
     targetFound: true,
     ready: { status: 'True', reason: 'Ready' },
@@ -96,3 +97,15 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
 }
 
 export const WORKLOAD_ROUTE = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name';
+
+/** The settings of a server whose Atelier summary reads as the given one. */
+export function settingsOf(summary: AtelierSummary): Schemas['Settings'] {
+  return {
+    name: summary.name || 'default',
+    metricsSource: summary.metricsSource ?? { type: 'prometheus', url: summary.prometheusUrl ?? '', connected: summary.prometheusConnected === true },
+    gitProvider: { type: summary.gitProviderType ?? '', connected: summary.gitProviderConnected === true, reason: summary.gitProviderReason, message: summary.gitProviderMessage },
+    argoCD: { enabled: summary.argoCDEnabled === true, connected: summary.argoCDConnected },
+    flux: { enabled: summary.fluxEnabled === true },
+    openCost: { enabled: summary.openCostEnabled === true, connected: summary.openCostConnected, url: summary.openCostUrl },
+  };
+}

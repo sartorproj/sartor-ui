@@ -8,7 +8,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Copy, Check, Sparkles, Scissors, Settings, Loader2 } from 'lucide-react';
-import { apiClient, type FitProfile, type Strategy } from '../lib/api';
+import { fitProfile as toFitProfile, strategy as toStrategy } from '@/lib/v2/adapters';
+import { fitProfilesQuery, strategiesQuery } from '@/lib/v2/queries';
 import { AtelierForm } from '@/components/generator/AtelierForm';
 import { WriteBackFields } from '@/components/generator/WriteBackFields';
 import { PageBody, PageHeader } from '@/components/ops';
@@ -24,15 +25,11 @@ export default function YAMLGenerator() {
   const [atelier, setAtelier] = useState(EMPTY_ATELIER);
 
   // Load strategies and FitProfiles
-  const { data: strategies, isLoading: strategiesLoading } = useQuery<Strategy[]>({
-    queryKey: ['strategies'],
-    queryFn: () => apiClient.listStrategies(),
-  });
+  const { data: strategyList, isLoading: strategiesLoading } = useQuery(strategiesQuery());
+  const strategies = strategyList?.items.map(toStrategy);
 
-  const { data: fitProfiles, isLoading: fitProfilesLoading } = useQuery<FitProfile[]>({
-    queryKey: ['fitprofiles'],
-    queryFn: () => apiClient.listFitProfiles(),
-  });
+  const { data: fitProfileList, isLoading: fitProfilesLoading } = useQuery(fitProfilesQuery());
+  const fitProfiles = fitProfileList?.items.map(toFitProfile);
 
   // FitProfile form state
   const [fitProfileName, setFitProfileName] = useState('');
@@ -40,11 +37,7 @@ export default function YAMLGenerator() {
   const [chosenStrategy, setFitProfileStrategy] = useState('');
   const fitProfileStrategy = chosenStrategy || strategies?.[0]?.name || '';
 
-  const { data: selectedStrategy } = useQuery<Strategy>({
-    queryKey: ['strategy', fitProfileStrategy],
-    queryFn: () => apiClient.getStrategy(fitProfileStrategy),
-    enabled: !!fitProfileStrategy && fitProfileStrategy !== '',
-  });
+  const selectedStrategy = strategies?.find((s) => s.name === fitProfileStrategy);
   const [fitProfileDisplayName, setFitProfileDisplayName] = useState('');
   const [fitProfileDescription, setFitProfileDescription] = useState('');
   const [fitProfileParams, setFitProfileParams] = useState('{}');
@@ -249,13 +242,9 @@ export default function YAMLGenerator() {
                     onValueChange={(value) => {
                       setFitProfileStrategy(value);
                       const strategy = strategies?.find(s => s.name === value);
-                      if (strategy) {
-                        apiClient.getStrategy(value).then(s => {
-                          if (s.exampleParameters) {
-                            setFitProfileParams(JSON.stringify(s.exampleParameters, null, 2));
-                            setStrategyParams(s.exampleParameters);
-                          }
-                        });
+                      if (strategy?.exampleParameters) {
+                        setFitProfileParams(JSON.stringify(strategy.exampleParameters, null, 2));
+                        setStrategyParams(strategy.exampleParameters);
                       }
                     }}
                   >

@@ -1,7 +1,5 @@
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '../lib/api';
-import type { AtelierSummary } from '../lib/api';
 import { CheckCircle, AlertCircle } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageBody, PageHeader, Pill, Skeleton, StatStrip, StatTile } from '@/components/ops';
@@ -10,7 +8,8 @@ import { changeRequestLabel } from '@/lib/fleet';
 import { formatCount } from '@/lib/format';
 import { inClusters, useSelectedClusters, useServer } from '@/lib/server';
 import type { Schemas } from '@/lib/v2/client';
-import { workloadsQuery } from '@/lib/v2/queries';
+import { atelierSummary } from '@/lib/v2/adapters';
+import { fitProfilesQuery, settingsQuery, workloadsQuery } from '@/lib/v2/queries';
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { metricsSource } from '@/lib/metricsSource';
 
@@ -35,10 +34,10 @@ const countBy = (items: Schemas['Workload'][], state: string) => formatCount(ite
 
 /** Counts of the Tailorings in the picked clusters. */
 function Counts({ gitProvider }: { gitProvider?: string }) {
-  const { clusters, showClusters, v1 } = useServer();
+  const { clusters, showClusters } = useServer();
   const [selected] = useSelectedClusters();
   const { data: scan, isLoading, error, refetch } = useQuery(workloadsQuery());
-  const profiles = useQuery({ queryKey: ['fitprofiles'], queryFn: () => apiClient.listFitProfiles(), enabled: v1 });
+  const profiles = useQuery(fitProfilesQuery(selected));
 
   if (!scan && error) return <ErrorNote error={error} onRetry={refetch} what="the Tailorings" />;
   const items = scan?.items.filter((w) => inClusters(selected, w.cluster)) ?? [];
@@ -64,18 +63,15 @@ function Counts({ gitProvider }: { gitProvider?: string }) {
         value={<span className="text-info">{countBy(items, 'open')}</span>}
         detail={`${countBy(items, 'merged')} merged · ${countBy(items, 'closed')} closed`}
       />
-      {profiles.data && <StatTile label="Fit Profiles" value={formatCount(profiles.data.length)} />}
+      {profiles.data && <StatTile label="Fit Profiles" title="Fit Profiles in the selected clusters" value={formatCount(profiles.data.items.length)} />}
     </StatStrip>
   );
 }
 
 export default function Dashboard() {
-  const { info, showClusters, v1 } = useServer();
-  const { data: atelier, isLoading: atelierLoading } = useQuery<AtelierSummary>({
-    queryKey: ['atelier'],
-    queryFn: () => apiClient.getAtelier(),
-    enabled: v1,
-  });
+  const { data: settings, isLoading: atelierLoading } = useQuery(settingsQuery());
+  const { data: scan } = useQuery(workloadsQuery());
+  const atelier = settings && atelierSummary(settings, scan?.total ?? 0);
 
   const source = atelier && metricsSource(atelier);
 
@@ -92,7 +88,7 @@ export default function Dashboard() {
             <Card>
               <CardHeader>
                 <CardTitle>Atelier Configuration</CardTitle>
-                <CardDescription>Connection status and configuration{showClusters && info && ` of ${info.cluster}`}</CardDescription>
+                <CardDescription>Connection status and configuration</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 <ConnectionRow label={source.label} connected={source.connected} />

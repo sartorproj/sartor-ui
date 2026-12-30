@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '../lib/api';
-import type { AtelierSummary } from '../lib/api';
+import { ErrorNote } from '@/components/AnalyticsNotes';
+import { isProblem } from '@/lib/v2/client';
+import { atelierSummary } from '@/lib/v2/adapters';
+import { settingsQuery, workloadsQuery } from '@/lib/v2/queries';
 import { AlertTriangle, Settings, CheckCircle, XCircle, Database, GitBranch, Activity, DollarSign } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, Field, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
@@ -52,15 +54,12 @@ function Url({ value }: { value: unknown }) {
 }
 
 export default function Atelier() {
-  const { data: atelier, isLoading } = useQuery<AtelierSummary>({
-    queryKey: ['atelier'],
-    queryFn: () => apiClient.getAtelier(),
-    refetchInterval: 30000,
-  });
+  const { data: settings, isLoading, error, refetch: refetchSettings } = useQuery(settingsQuery());
+  const { data: scan } = useQuery(workloadsQuery());
+  const atelier = settings && atelierSummary(settings, scan?.total ?? 0);
 
   const header = (
     <PageHeader
-      clusters="own"
       crumbs={[{ label: 'Atelier Configuration' }]}
       description="Global configuration and connection status"
       actions={atelier ? <span className="font-mono text-subtle">{displayText(atelier.name, '')}</span> : undefined}
@@ -81,9 +80,13 @@ export default function Atelier() {
       <>
         {header}
         <PageBody>
-          <EmptyState icon={<Settings />} title="No Atelier Found">
-            Create an Atelier resource to configure Sartor
-          </EmptyState>
+          {error && !isProblem(error, 'atelier_not_found') ? (
+            <ErrorNote error={error} onRetry={() => void refetchSettings()} what="the settings" />
+          ) : (
+            <EmptyState icon={<Settings />} title="No Atelier Found">
+              Create an Atelier resource to configure Sartor
+            </EmptyState>
+          )}
         </PageBody>
       </>
     );
@@ -177,10 +180,41 @@ export default function Atelier() {
             <Field label="Managed Tailorings">
               <span className="font-mono text-base tabular-nums">{formatCount(atelier.managedTailorings)}</span>
             </Field>
-            <Field label="Batch Mode">
-              <Pill tone={atelier.batchMode ? 'info' : 'neutral'}>{atelier.batchMode ? 'Enabled' : 'Disabled'}</Pill>
-            </Field>
           </Panel>
+
+          {(settings.analysisWindow || settings.pullRequests || settings.safetyRails) && (
+            <Panel icon={<Settings />} title="Defaults">
+              {settings.analysisWindow && <Field label="Analysis window">{settings.analysisWindow}</Field>}
+              {settings.pullRequests?.cooldownPeriod && <Field label="Pull request cooldown">{settings.pullRequests.cooldownPeriod}</Field>}
+              {settings.pullRequests?.minChangePercent !== undefined && (
+                <Field label="Smallest change for a pull request">{settings.pullRequests.minChangePercent}%</Field>
+              )}
+              {settings.pullRequests?.baseBranch && <Field label="Base branch">{settings.pullRequests.baseBranch}</Field>}
+              {settings.pullRequests?.branchPrefix && (
+                <Field label="Branch prefix">
+                  <span className="font-mono">{settings.pullRequests.branchPrefix}</span>
+                </Field>
+              )}
+              {settings.pullRequests?.labels && settings.pullRequests.labels.length > 0 && (
+                <Field label="Pull request labels">{settings.pullRequests.labels.join(', ')}</Field>
+              )}
+              {settings.safetyRails?.minCPU && <Field label="Smallest CPU request"><span className="font-mono">{settings.safetyRails.minCPU}</span></Field>}
+              {settings.safetyRails?.minMemory && <Field label="Smallest memory request"><span className="font-mono">{settings.safetyRails.minMemory}</span></Field>}
+              {settings.safetyRails?.maxCPU && <Field label="Largest CPU request"><span className="font-mono">{settings.safetyRails.maxCPU}</span></Field>}
+              {settings.safetyRails?.maxMemory && <Field label="Largest memory request"><span className="font-mono">{settings.safetyRails.maxMemory}</span></Field>}
+            </Panel>
+          )}
+
+          {settings.targetKinds && settings.targetKinds.length > 0 && (
+            <Panel icon={<Activity />} title="More workload kinds">
+              {settings.targetKinds.map((t) => (
+                <Field key={t.definition} label={t.definition}>
+                  {t.state}
+                  {t.message && <span className="text-subtle"> — {t.message}</span>}
+                </Field>
+              ))}
+            </Panel>
+          )}
         </div>
       </PageBody>
     </>
