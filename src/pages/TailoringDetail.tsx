@@ -21,6 +21,7 @@ import { RecommendationCard } from '@/components/detail/RecommendationCard';
 import { SafetySignalsCard } from '@/components/detail/SafetySignalsCard';
 import { CalculationCard } from '@/components/detail/CalculationCard';
 import { DeployedBy } from '@/components/GitOps';
+import { TailoringGPUs } from '@/components/gpu/TailoringGPUs';
 import { UsageSection } from '@/components/detail/UsageSection';
 import { errorMessage, usageQueryOptions } from '@/components/detail/usageQueries';
 import {
@@ -268,6 +269,7 @@ export default function TailoringDetail() {
             <EmptyState icon={<Scissors />} title="No Analysis Available">
               Recommendations will appear here once the controller has analyzed this workload.
             </EmptyState>
+            <TailoringGPUs tailoring={tailoring} />
           </>
         ) : (
           <>
@@ -277,6 +279,7 @@ export default function TailoringDetail() {
               saving={savingEstimate(containers, ctx, tailoring.status.lastAnalysis.savingsEstimate)}
               warnings={warnings}
             />
+            <TailoringGPUs tailoring={tailoring} />
             {confidence && <ConfidenceCard view={confidence} />}
             {signals && <SafetySignalsCard signals={signals} evidence={shortage} />}
             <AutoscalingFitSection

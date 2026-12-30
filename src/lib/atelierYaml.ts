@@ -25,7 +25,21 @@ export interface AtelierInput {
   gitSecret: string;
   gitSecretNamespace: string;
   fluxRead: boolean;
+  /** Empty for no built-in prices. */
+  priceProvider: '' | 'aws' | 'azure' | 'gcp';
+  priceRegion: string;
+  cpuPrice: string;
+  memoryPrice: string;
+  gpuPrices: GPUPriceInput[];
 }
+
+export interface GPUPriceInput {
+  model: string;
+  perHour: string;
+}
+
+/** The most entries the Atelier CRD takes. */
+export const MAX_GPU_PRICES = 64;
 
 export const EMPTY_ATELIER: AtelierInput = {
   name: 'default',
@@ -50,6 +64,11 @@ export const EMPTY_ATELIER: AtelierInput = {
   gitSecret: '',
   gitSecretNamespace: 'sartor-system',
   fluxRead: false,
+  priceProvider: '',
+  priceRegion: '',
+  cpuPrice: '',
+  memoryPrice: '',
+  gpuPrices: [],
 };
 
 /** The tables the preset reads, by their key in the Atelier; the others are left out of the YAML. */
@@ -66,6 +85,8 @@ const IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const ATTRIBUTE = /^[a-zA-Z_][a-zA-Z0-9_./-]*$/;
 export const OBJECT_NAME = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/;
 export const OBJECT_NAME_HINT = 'Lowercase letters, digits, dots and dashes only';
+const PRICE = /^\d{1,9}(\.\d{1,12})?$/;
+const GPU_MODEL = /^[a-z0-9]([a-z0-9.-]{0,62}[a-z0-9])?$/;
 export const DURATION = /^(\d+(\.\d+)?(ms|s|m|h))+$/;
 
 function urlError(value: string): string | undefined {
@@ -88,6 +109,18 @@ function gitlabUrlError(value: string): string | undefined {
   if (search || hash) return 'Only the address, without ? or #';
   const local = hostname === 'localhost' || hostname === '[::1]' || hostname.startsWith('127.');
   return protocol === 'https:' || local ? undefined : 'Must start with https://, because the token is sent to it';
+}
+
+/** Rows without any value don't count. */
+const filledPrices = (prices: GPUPriceInput[]) => prices.map((p) => ({ model: p.model.trim(), perHour: p.perHour.trim() })).filter((p) => p.model || p.perHour);
+
+function gpuPricesError(input: GPUPriceInput[]): string | undefined {
+  const prices = filledPrices(input);
+  if (prices.some((p) => !p.model || !p.perHour)) return 'Every GPU needs a model and a price';
+  if (prices.some((p) => !GPU_MODEL.test(p.model))) return 'A model has lowercase letters, digits, dots and dashes only, such as a100-80gb';
+  if (prices.some((p) => !PRICE.test(p.perHour) || Number(p.perHour) === 0)) return 'A price is a number above zero, such as 1.80';
+  const models = prices.map((p) => p.model);
+  return new Set(models).size < models.length ? 'Every model can only have one price' : undefined;
 }
 
 /** Problems with the values that are filled in; empty required fields are reported by missingFields. */
@@ -118,6 +151,11 @@ export function atelierErrors(input: AtelierInput): AtelierErrors {
     check('clusterAttribute', matches(ATTRIBUTE, 'Letters, digits and _ . / - only'));
     check('maxExecutionTime', matches(DURATION, 'A duration such as 30s or 1m'));
   }
+  const price = matches(PRICE, 'A number such as 0.03, without a currency');
+  check('cpuPrice', price);
+  check('memoryPrice', price);
+  const gpuError = gpuPricesError(input.gpuPrices);
+  if (gpuError) errors.gpuPrices = gpuError;
   return errors;
 }
 
@@ -159,6 +197,14 @@ export function atelierYaml(raw: AtelierInput): string {
             },
           },
         };
+  const gpus = filledPrices(raw.gpuPrices);
+  const pricing = {
+    provider: optional(input.priceProvider),
+    region: input.priceProvider ? optional(input.priceRegion) : undefined,
+    cpuPerCoreHour: optional(input.cpuPrice),
+    memoryPerGiBHour: optional(input.memoryPrice),
+    gpus: gpus.length > 0 ? gpus.map(({ model, perHour }) => ({ model, perHour })) : undefined,
+  };
   return toYaml({
     apiVersion: 'autoscaling.sartorproj.io/v1alpha1',
     kind: 'Atelier',
@@ -171,6 +217,7 @@ export function atelierYaml(raw: AtelierInput): string {
         secretRef: secretRef(input.gitSecret, input.gitSecretNamespace),
       },
       flux: input.fluxRead ? { enabled: true } : undefined,
+      pricing: Object.values(pricing).some((v) => v !== undefined) ? pricing : undefined,
     },
   });
 }

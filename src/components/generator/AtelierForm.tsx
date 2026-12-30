@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { atelierErrors, type AtelierInput } from '@/lib/atelierYaml';
 import { PRESET_LABELS } from '@/lib/metricsSource';
+import { PriceFields } from './PriceFields';
 
 type TextKey = { [K in keyof AtelierInput]: AtelierInput[K] extends string ? K : never }[keyof AtelierInput];
 
@@ -151,6 +152,8 @@ export function AtelierForm({ value, onChange }: { value: AtelierInput; onChange
             support, and the permission to get both kinds.
           </p>
         </div>
+
+        <PriceFields value={value} onChange={set} errors={errors} />
       </CardContent>
     </Card>
   );

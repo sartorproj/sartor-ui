@@ -6,6 +6,8 @@ import { DiscoveryOffError, EndpointUnavailableError, NoDiscoveryReportError, ty
 import { discoveryRows, reportWarnings } from '@/lib/discovery';
 import { Banner } from '../analytics/WorkloadExplorer';
 import { ErrorNote } from '../AnalyticsNotes';
+import { GPUSummary } from '../gpu/GPUSummary';
+import { GPUTables } from '../gpu/GPUTables';
 import { EmptyState, PageBody, PageHeader, PageLoading } from '../ops';
 import { DiscoverySummary } from './DiscoverySummary';
 import { DiscoveryWorkloads } from './DiscoveryWorkloads';
@@ -90,6 +92,12 @@ export function DiscoveryView({ query, tailorings, now = new Date() }: { query: 
       ))}
       <PageBody>
         <DiscoverySummary report={report} />
+        {report.gpu && (
+          <>
+            <GPUSummary report={report.gpu} cluster={report.cluster} comparable={report.totals.cost !== undefined} />
+            <GPUTables report={report.gpu} />
+          </>
+        )}
         <DiscoveryWorkloads rows={rows} priced={report.totals.cost !== undefined} currency={report.pricing?.currency} linked={tailorings !== undefined} />
         <SkippedWorkloads skipped={report.skipped} />
       </PageBody>

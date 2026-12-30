@@ -128,3 +128,37 @@ spec:
     }
   });
 });
+
+describe('prices', () => {
+  const gpuPrices = [{ model: ' a100-80gb ', perHour: '1.80' }, { model: '', perHour: '' }];
+
+  test('are written as strings, without empty rows', () => {
+    const yaml = atelierYaml({ ...prometheus, priceProvider: 'aws', priceRegion: 'eu-west-1', cpuPrice: '0.03', memoryPrice: '0.004', gpuPrices });
+    expect(yaml).toContain(`  pricing:
+    provider: aws
+    region: eu-west-1
+    cpuPerCoreHour: "0.03"
+    memoryPerGiBHour: "0.004"
+    gpus:
+      - model: a100-80gb
+        perHour: "1.80"
+`);
+  });
+
+  test('are left out when nothing is set, and a region needs a provider', () => {
+    expect(atelierYaml({ ...prometheus, gpuPrices: [{ model: '', perHour: '' }] })).not.toContain('pricing');
+    expect(atelierYaml({ ...prometheus, priceRegion: 'eu-west-1' })).not.toContain('pricing');
+  });
+
+  test('are checked as the CRD does', () => {
+    const errors = (...prices: Array<[string, string]>) => atelierErrors({ ...prometheus, gpuPrices: prices.map(([model, perHour]) => ({ model, perHour })) }).gpuPrices;
+    expect(errors(['l4', '0.45'], ['', ''])).toBeUndefined();
+    expect(errors(['l4', ''])).toContain('a model and a price');
+    expect(errors(['NVIDIA L4', '1'])).toContain('lowercase');
+    expect(errors(['l4', '$1'])).toContain('above zero');
+    expect(errors(['l4', '0'])).toContain('above zero');
+    expect(errors(['l4', '1'], ['l4', '2'])).toContain('one price');
+    expect(atelierErrors({ ...prometheus, cpuPrice: '3 cents' }).cpuPrice).toBeDefined();
+    expect(atelierErrors(prometheus)).toEqual({});
+  });
+});
