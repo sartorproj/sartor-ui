@@ -79,7 +79,12 @@ export function listConfidence(t: TailoringSummary): ConfidenceLevelView | undef
 
 /** status.lastAnalysis.confidence for display; undefined when the server does not report one. */
 export function recommendationConfidence(tailoring: Pick<Tailoring, 'status'>): ConfidenceView | undefined {
-  const raw = asRecord(asRecord(asRecord(tailoring.status).lastAnalysis).confidence);
+  return confidenceView(asRecord(asRecord(tailoring.status).lastAnalysis).confidence);
+}
+
+/** A confidence as the server sends it, for display. */
+export function confidenceView(value: unknown): ConfidenceView | undefined {
+  const raw = asRecord(value);
   const level = levelView(raw.score, raw.level);
   if (!level) return undefined;
   const windows = asList(raw.windows).map(asRecord);

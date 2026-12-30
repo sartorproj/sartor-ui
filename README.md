@@ -5,12 +5,12 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 ## Features
 
 - 📊 **Overview** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
-- ✂️ **Tailorings** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload
+- ✂️ **Tailorings** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
 - 🔀 **Cuts** - View Git PRs and commits created by Sartor
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
 - 📈 **Analytics** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
-- 📡 **Discovery** - What right-sizing every workload of the cluster would save, with or without a Tailoring
-- 📝 **YAML Generator** - Create FitProfile, Tailoring and Atelier resources, with Prometheus or ClickHouse (OpenTelemetry or SigNoz tables) as the metrics source, GitHub or GitLab as the Git provider, and write-back to manifests, Helm values, kustomize or Flux
+- 📡 **Discovery** - What right-sizing every workload of the cluster would save, with or without a Tailoring, and which GPU nodes could be removed or replaced by a smaller type
+- 📝 **YAML Generator** - Create FitProfile, Tailoring and Atelier resources, with Prometheus or ClickHouse (OpenTelemetry or SigNoz tables) as the metrics source, GitHub or GitLab as the Git provider, write-back to manifests, Helm values, kustomize or Flux, and the prices of CPU, memory and GPUs
 - ⚙️ **Atelier** - View global configuration, the metrics source and connection status, with the reason when Git is not connected and a warning before its token expires
 
 ## Getting Started
@@ -66,6 +66,7 @@ Newer fields are optional: with an older Sartor server, the parts of a page that
 - **Running time of jobs**: a CronJob, Job or ScaledJob has no replicas, so its row shows how long all its pods run together per day, for example `8h 20m/day`. Savings count only this time, and a large job that runs briefly saves little. The time is an average over the analysis window, so it is too low for a job that is newer than the window.
 - **Deployed by** names the Flux or Argo CD resource that deploys a workload, and warns when a merge may not reach it, for example because a HelmRelease is suspended. *None found* means that Sartor looked and found no tool; *Not checked* means that it did not look. Whether a resource of Flux is suspended or ready is shown only when the Atelier has `flux.enabled`.
 - **Discovery** needs a server that runs with `--auto-discover`, and with `--auto-discover-cluster` when the Atelier sets `prometheus.clusterLabel` or, for ClickHouse, `metricsSource.clickhouse.clusterAttribute`. Decreases with a low confidence are shown apart and are not part of the net savings.
+- **GPU savings** are only shown for whole nodes that can be removed or replaced by a smaller type. GPUs that become free on a node that stays are shown as GPU hours, because the bill stays the same. *Unknown* means that the metrics or missing prices don't allow an answer, *None* that Sartor looked and found nothing. The amounts cover all clusters in the metrics and overlap with the CPU and memory savings, so don't add them up. Without GPU metrics, and with a server that doesn't report GPUs, these parts are left out. Sartor changes no GPU request or node.
 - **URLs** of the metrics source and OpenCost are shown as the server sends them, without credentials. The YAML generator does not fill them in.
 
 ## Configuration

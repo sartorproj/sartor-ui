@@ -1683,6 +1683,215 @@ export interface DiscoverySkipped {
   message?: string;
 }
 
+/** A code with its text. */
+export interface GPUMessage {
+  code: string;
+  message: string;
+}
+
+export interface GPUCluster {
+  /** Value of the cluster label; empty without one. */
+  name: string;
+  warnings: GPUMessage[];
+}
+
+/** The usage of a workload's GPUs in the analysis window. Shares are 0-1. */
+export interface GPUUsage {
+  migProfiles: string[];
+  shared: boolean;
+  /** false when only the coarser GPU utilization was available. */
+  engineMetric: boolean;
+  /** The oldest sample. */
+  first?: string;
+  coverage?: number;
+  gpuHours?: number;
+  /** Share of the time in which the GPUs were at least 5% active. */
+  busyShare?: number;
+  activityP99?: number;
+  /** undefined when the exporter does not report the memory. */
+  memoryPeakBytes?: number;
+  memoryTotalBytes?: number;
+  /** The most GPUs one pod used at the same time. */
+  usedPerPod?: number;
+  /** busyShare over the comparison window. */
+  longerBusyShare?: number;
+}
+
+export interface GPURecommendation {
+  /** idle, mostlyIdle, fewerGPUs, smallerGPU, mig, timeSlicing, neverRan, notMeasured or fits; other values as sent. */
+  kind: string;
+  message: string;
+  gpusPerPod: number;
+  model?: string;
+  migProfile?: string;
+  podsPerGPU?: number;
+  /** As the server sends it; undefined when nothing is recommended. */
+  confidence?: unknown;
+  notes: string[];
+  /** Instead of the recommendation, not in addition. */
+  alternatives: GPURecommendation[];
+}
+
+export interface GPUWorkload {
+  /** undefined without a cluster label. */
+  cluster?: string;
+  namespace: string;
+  kind: string;
+  name: string;
+  /** undefined when unknown. */
+  gpusPerPod?: number;
+  pods: number;
+  pendingPods: number;
+  models: string[];
+  usage?: GPUUsage;
+  recommendation: GPURecommendation;
+  /** The nodes the amount comes from. */
+  nodes: string[];
+  /** The workloads that have to change too. */
+  together: Array<{ namespace: string; kind: string; name: string }>;
+  /** Part of the savings; with a low confidence not in the totals. */
+  perMonth?: number;
+  currency?: string;
+  /** Part of the efficiency gain, with the same exception. */
+  gpuHoursPerMonth: number;
+}
+
+export interface GPUNode {
+  cluster?: string;
+  name: string;
+  nodePool?: string;
+  model?: string;
+  gpus: number;
+  machine?: string;
+  /** own, machineType or estimated; undefined without a price. */
+  priceBasis?: string;
+  /** freed, smaller or stays. */
+  outcome: string;
+  target?: { machine: string; count: number };
+  perMonth?: number;
+  currency?: string;
+  /** Why the node stays although its workloads need less. */
+  blockedBy: GPUMessage[];
+  notes: string[];
+}
+
+/** The GPUs of all clusters in the metrics. The amounts are for whole nodes, so they overlap with the CPU and memory savings. */
+export interface GPUReport {
+  clusters: GPUCluster[];
+  /** What affects all clusters. */
+  warnings: GPUMessage[];
+  /** Without low confidence, except in the field that names it. currency is undefined for own prices only. */
+  amounts: Array<{ currency?: string; perMonth: number; lowConfidencePerMonth: number }>;
+  gpuHoursPerMonth: number;
+  lowConfidenceGPUHoursPerMonth: number;
+  nodes: GPUNode[];
+  workloads: GPUWorkload[];
+}
+
+const messages = (raw: unknown): GPUMessage[] =>
+  asList(raw)
+    .map(asRecord)
+    .flatMap((m) => {
+      const message = nonEmptyString(m.message) ?? nonEmptyString(m.code);
+      return message ? [{ code: nonEmptyString(m.code) ?? '', message }] : [];
+    });
+
+const strings = (raw: unknown): string[] => asList(raw).flatMap((v) => nonEmptyString(v) ?? []);
+
+/** Zero is how the server writes that it doesn't know. */
+const positive = (raw: unknown): number | undefined => optionalNumber(raw) || undefined;
+
+function normalizeGPURecommendation(raw: unknown): GPURecommendation {
+  const r = asRecord(raw);
+  return {
+    kind: nonEmptyString(r.kind) ?? 'unknown',
+    message: nonEmptyString(r.message) ?? '',
+    gpusPerPod: count(r.gpusPerPod),
+    model: nonEmptyString(r.model),
+    migProfile: nonEmptyString(r.migProfile),
+    podsPerGPU: positive(r.podsPerGPU),
+    confidence: r.confidence ?? undefined,
+    notes: strings(r.notes),
+    alternatives: asList(r.alternatives).map(normalizeGPURecommendation),
+  };
+}
+
+function normalizeGPUUsage(raw: unknown): GPUUsage | undefined {
+  if (!raw) return undefined;
+  const r = asRecord(raw);
+  return {
+    migProfiles: strings(r.migProfiles),
+    shared: r.shared === true,
+    engineMetric: r.engineMetric !== false,
+    first: nonEmptyString(r.first),
+    coverage: nonNegative(r.coverage),
+    gpuHours: nonNegative(r.gpuHours),
+    busyShare: nonNegative(r.busyShare),
+    activityP99: nonNegative(r.activityP99),
+    memoryPeakBytes: positive(r.memoryPeakBytes),
+    memoryTotalBytes: positive(r.memoryTotalBytes),
+    usedPerPod: nonNegative(r.usedPerPod),
+    longerBusyShare: nonNegative(r.longerBusyShare),
+  };
+}
+
+function normalizeGPUNode(raw: unknown): GPUNode {
+  const r = asRecord(raw);
+  const machine = nonEmptyString(asRecord(r.target).machine);
+  return {
+    cluster: nonEmptyString(r.cluster),
+    name: nonEmptyString(r.name) ?? '',
+    nodePool: nonEmptyString(r.nodePool),
+    model: nonEmptyString(r.model),
+    gpus: count(r.gpus),
+    machine: nonEmptyString(r.machine),
+    priceBasis: nonEmptyString(r.priceBasis),
+    outcome: nonEmptyString(r.outcome) ?? 'stays',
+    target: machine ? { machine, count: Math.max(1, count(r.targetCount)) } : undefined,
+    perMonth: positive(r.perMonth),
+    currency: nonEmptyString(r.currency),
+    blockedBy: messages(r.blockedBy),
+    notes: strings(r.notes),
+  };
+}
+
+/** undefined without GPUs in the metrics, and on servers that don't report them. */
+export function normalizeGPUReport(raw: unknown): GPUReport | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = asRecord(raw);
+  const ref = (v: Record<string, unknown>) => ({ namespace: nonEmptyString(v.namespace) ?? '', kind: nonEmptyString(v.kind) ?? '', name: nonEmptyString(v.name) ?? '' });
+  const efficiency = asRecord(r.efficiency);
+  return {
+    clusters: asList(r.clusters)
+      .map(asRecord)
+      .map((c) => ({ name: nonEmptyString(c.name) ?? '', warnings: messages(c.warnings) })),
+    warnings: messages(r.warnings),
+    amounts: asList(asRecord(r.savings).amounts)
+      .map(asRecord)
+      .map((a) => ({ currency: nonEmptyString(a.currency), perMonth: finiteNumber(a.perMonth), lowConfidencePerMonth: finiteNumber(a.lowConfidencePerMonth) })),
+    gpuHoursPerMonth: finiteNumber(efficiency.gpuHoursPerMonth),
+    lowConfidenceGPUHoursPerMonth: finiteNumber(efficiency.lowConfidenceGPUHoursPerMonth),
+    nodes: asList(r.nodes).map(normalizeGPUNode),
+    workloads: asList(r.workloads)
+      .map(asRecord)
+      .map((w) => ({
+        ...ref(w),
+        cluster: nonEmptyString(w.cluster),
+        gpusPerPod: positive(w.gpusPerPod),
+        pods: count(w.pods),
+        pendingPods: count(w.pendingPods),
+        models: strings(w.models),
+        usage: normalizeGPUUsage(w.usage),
+        recommendation: normalizeGPURecommendation(w.recommendation),
+        nodes: strings(w.nodes),
+        together: asList(w.together).map(asRecord).map(ref),
+        perMonth: positive(w.perMonth),
+        currency: nonEmptyString(w.currency),
+        gpuHoursPerMonth: finiteNumber(w.gpuHoursPerMonth),
+      })),
+  };
+}
+
 /** GET /api/v1/discovery/report: all workloads of the cluster, with or without a Tailoring. */
 export interface DiscoveryReport {
   schemaVersion: number;
@@ -1711,6 +1920,8 @@ export interface DiscoveryReport {
   /** Largest saving first. */
   workloads: DiscoveryWorkload[];
   skipped: DiscoverySkipped[];
+  /** undefined without GPUs in the metrics, and on older servers. */
+  gpu?: GPUReport;
 }
 
 export function normalizeDiscoveryReport(raw: unknown): DiscoveryReport {
@@ -1760,6 +1971,7 @@ export function normalizeDiscoveryReport(raw: unknown): DiscoveryReport {
     skipped: asList(r.skipped)
       .map(asRecord)
       .map((w) => ({ ...target(w), reason: nonEmptyString(w.reason) ?? 'unknown', message: nonEmptyString(w.message) })),
+    gpu: normalizeGPUReport(r.gpu),
   };
 }
 
