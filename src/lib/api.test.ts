@@ -331,6 +331,19 @@ describe('normalizeUsageSeries', () => {
     ).toEqual([{ timestamp: 3, value: 5 }]);
   });
 
+  test('gaps are the points without a value between two runs', () => {
+    const points = [
+      { timestamp: 1, value: 1 },
+      { timestamp: 2, value: null, gap: true },
+      { timestamp: 3, value: null },
+      { timestamp: 4, value: 2, gap: true },
+      { timestamp: null, value: null, gap: true },
+    ];
+    expect(normalizeUsageSeries({ aggregation: 'max', points })).toMatchObject({ points: [{ timestamp: 1 }, { timestamp: 4 }], gaps: [2] });
+    const older = points.map(({ timestamp, value }) => ({ timestamp, value }));
+    expect(normalizeUsageSeries({ aggregation: 'max', points: older })).not.toHaveProperty('gaps');
+  });
+
   test('an unknown aggregation is treated as absent', () => {
     expect(normalizeUsageSeries({ aggregation: 'p95', points: [] }).aggregation).toBeUndefined();
   });

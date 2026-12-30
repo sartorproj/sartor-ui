@@ -68,6 +68,10 @@ export interface UsageChartRow {
   requestedTotal?: number;
   forecast?: number;
   forecastRange?: [number, number];
+  /** What withGaps draws for max, avg and sum. */
+  maxLine?: number;
+  avgLine?: number;
+  sumLine?: number;
 }
 
 /**
@@ -109,6 +113,49 @@ export function usageChartRows({
   }
   for (const p of projectedPods) row(p.timestamp).projectedPods = p.value;
   return [...rows.values()].sort((a, b) => a.timestamp - b.timestamp);
+}
+
+/**
+ * Adds the lines to draw when there are gaps between the runs of a job: they
+ * stop at a gap, but go on where only samples are missing.
+ */
+export function withGaps(rows: UsageChartRow[], gaps: number[]): UsageChartRow[] {
+  const known = new Set(rows.map((r) => r.timestamp));
+  const isGap = new Set(gaps);
+  const out = [...rows, ...[...isGap].filter((t) => !known.has(t)).map((timestamp) => ({ timestamp }))]
+    .map((r): UsageChartRow => ({ ...r }))
+    .sort((a, b) => a.timestamp - b.timestamp);
+  for (const view of USAGE_VIEWS) {
+    let last: UsageChartRow | undefined;
+    let missing: UsageChartRow[] = [];
+    for (const r of out) {
+      const value = r[view];
+      if (value !== undefined) {
+        r[`${view}Line`] = value;
+        const from = last?.[view];
+        if (last && from !== undefined) {
+          for (const m of missing) m[`${view}Line`] = from + ((value - from) * (m.timestamp - last.timestamp)) / (r.timestamp - last.timestamp);
+        }
+        last = r;
+        missing = [];
+      } else if (isGap.has(r.timestamp)) {
+        last = undefined;
+      } else {
+        missing.push(r);
+      }
+    }
+  }
+  return out;
+}
+
+/** The timestamps of the runs that fill a single step. A line needs two points, so they are drawn as a dot. */
+export function singlePoints(rows: UsageChartRow[], view: UsageView): Set<number> {
+  const key = `${view}Line` as const;
+  return new Set(
+    rows
+      .filter((r, i) => r[key] !== undefined && rows[i - 1]?.[key] === undefined && rows[i + 1]?.[key] === undefined)
+      .map((r) => r.timestamp),
+  );
 }
 
 /**

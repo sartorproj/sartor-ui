@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { normalizeUsageSeries } from './api';
 import { GIB, MIB } from './resourceUnits';
-import { busiestToAverageRatio, dayTicks, layoutLineLabels, niceScale, pointsFor, projectPods, rateWindowText, supportsAggregation, usageChartRows } from './usageSeries';
+import { busiestToAverageRatio, dayTicks, layoutLineLabels, niceScale, pointsFor, projectPods, rateWindowText, singlePoints, supportsAggregation, usageChartRows, withGaps } from './usageSeries';
 
 const pts = (...values: number[]) => values.map((value, i) => ({ timestamp: 1000 + i * 300, value }));
 
@@ -50,6 +50,34 @@ describe('usageChartRows', () => {
 
   test('is empty without data', () => {
     expect(usageChartRows({})).toEqual([]);
+  });
+});
+
+describe('withGaps', () => {
+  const row = (timestamp: number, max?: number) => (max === undefined ? { timestamp } : { timestamp, max });
+  const lines = (rows: ReturnType<typeof withGaps>) => rows.map((r) => r.maxLine);
+
+  test('the line stops between two runs', () => {
+    const rows = withGaps([row(1, 5), row(2, 6), row(3), row(4), row(5, 7), row(6, 8)], [3, 4]);
+    expect(lines(rows)).toEqual([5, 6, undefined, undefined, 7, 8]);
+    expect(singlePoints(rows, 'max').size).toBe(0);
+  });
+
+  test('missing samples during a run do not split it', () => {
+    const rows = withGaps([row(1, 5), row(2), row(4), row(5, 9), row(6), row(7, 1)], [6]);
+    expect(lines(rows)).toEqual([5, 6, 8, 9, undefined, 1]);
+    expect(rows[1].max).toBeUndefined();
+    expect([...singlePoints(rows, 'max')]).toEqual([7]);
+  });
+
+  test('runs that fill one step are single points', () => {
+    const rows = withGaps([row(1, 5), row(2), row(3, 6), row(4), row(5, 7), row(6, 8)], [2, 4]);
+    expect([...singlePoints(rows, 'max')]).toEqual([1, 3]);
+  });
+
+  test('a gap counts without a row for it, for every view', () => {
+    const rows = withGaps(usageChartRows({ avg: [{ timestamp: 1, value: 2 }, { timestamp: 3, value: 4 }], sum: [{ timestamp: 3, value: 4 }] }), [2]);
+    expect(rows).toEqual([{ timestamp: 1, avg: 2, avgLine: 2 }, { timestamp: 2 }, { timestamp: 3, avg: 4, avgLine: 4, sum: 4, sumLine: 4 }]);
   });
 });
 
