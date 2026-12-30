@@ -31,6 +31,10 @@ export interface TailoringSummary {
   prState?: string;
   prNumber?: number;
   prUrl?: string;
+  /** github or gitlab; absent on older servers and when the server does not know. */
+  gitProvider?: string;
+  /** Absent when it was not checked, and on older servers. Read it through gitOpsView(). */
+  gitOps?: GitOpsStatus;
   // Analysis health; older servers omit these fields. Read them through
   // tailoringAnalysisState() rather than directly.
   /** Status of the Analyzed condition: "True", "False" or "Unknown". */
@@ -65,6 +69,14 @@ export interface TailoringSummary {
   confidenceLevel?: string;
 }
 
+/** Which GitOps tools deploy a workload; no owners means that none was found. */
+export interface GitOpsStatus {
+  owners: Array<{ tool: string; kind: string; namespace?: string; name: string; suspended?: boolean; ready?: boolean }>;
+  /** Why a merge may not reach the workload. */
+  warnings?: Array<{ reason: string; message: string }>;
+  note?: string;
+}
+
 export interface TailoringAnalysisState {
   /** Status of the Analyzed condition ("True", "False", "Unknown"), if the server reports one. */
   status?: string;
@@ -75,7 +87,7 @@ export interface TailoringAnalysisState {
   consecutiveFailures: number;
 }
 
-function nonEmptyString(value: unknown): string | undefined {
+export function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 }
 
@@ -175,6 +187,8 @@ export interface Tailoring {
     argoCDApp?: string;
     argoCDSyncTriggered?: boolean;
     argoCDSyncTime?: string;
+    /** As in TailoringSummary. */
+    gitOps?: GitOpsStatus;
     analysisTimestampWhenPRCreated?: string;
     vpaDetected?: boolean;
     // Older servers omit these; read them through the normalizers in ./scaling.
@@ -299,6 +313,8 @@ export interface AtelierSummary {
   gitProviderConnected: boolean;
   argoCDEnabled: boolean;
   argoCDConnected: boolean;
+  /** Sartor may read the resources of Flux; older servers omit it. */
+  fluxEnabled?: boolean;
   openCostEnabled: boolean;
   openCostConnected: boolean;
   openCostUrl?: string;

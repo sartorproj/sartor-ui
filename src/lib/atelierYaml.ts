@@ -19,9 +19,12 @@ export interface AtelierInput {
   timeSeriesTable: string;
   maxExecutionTime: string;
   skipVerify: boolean;
-  gitProvider: string;
+  gitProvider: 'github' | 'gitlab';
+  /** Only for a self-managed GitLab. */
+  gitBaseUrl: string;
   gitSecret: string;
   gitSecretNamespace: string;
+  fluxRead: boolean;
 }
 
 export const EMPTY_ATELIER: AtelierInput = {
@@ -43,8 +46,10 @@ export const EMPTY_ATELIER: AtelierInput = {
   maxExecutionTime: '',
   skipVerify: false,
   gitProvider: 'github',
+  gitBaseUrl: '',
   gitSecret: '',
   gitSecretNamespace: 'sartor-system',
+  fluxRead: false,
 };
 
 /** The tables the preset reads, by their key in the Atelier; the others are left out of the YAML. */
@@ -59,7 +64,8 @@ export type AtelierErrors = Partial<Record<keyof AtelierInput, string>>;
 // The patterns of the Atelier CRD.
 const IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const ATTRIBUTE = /^[a-zA-Z_][a-zA-Z0-9_./-]*$/;
-const OBJECT_NAME = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/;
+export const OBJECT_NAME = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/;
+export const OBJECT_NAME_HINT = 'Lowercase letters, digits, dots and dashes only';
 export const DURATION = /^(\d+(\.\d+)?(ms|s|m|h))+$/;
 
 function urlError(value: string): string | undefined {
@@ -74,6 +80,16 @@ function urlError(value: string): string | undefined {
   return undefined;
 }
 
+// Sartor refuses these when it connects.
+function gitlabUrlError(value: string): string | undefined {
+  const error = urlError(value);
+  if (error) return error;
+  const { protocol, hostname, search, hash } = new URL(value);
+  if (search || hash) return 'Only the address, without ? or #';
+  const local = hostname === 'localhost' || hostname === '[::1]' || hostname.startsWith('127.');
+  return protocol === 'https:' || local ? undefined : 'Must start with https://, because the token is sent to it';
+}
+
 /** Problems with the values that are filled in; empty required fields are reported by missingFields. */
 export function atelierErrors(input: AtelierInput): AtelierErrors {
   const errors: AtelierErrors = {};
@@ -83,11 +99,12 @@ export function atelierErrors(input: AtelierInput): AtelierErrors {
     if (error) errors[key] = error;
   };
   const matches = (pattern: RegExp, message: string) => (value: string) => (pattern.test(value) ? undefined : message);
-  const objectName = matches(OBJECT_NAME, 'Lowercase letters, digits, dots and dashes only');
+  const objectName = matches(OBJECT_NAME, OBJECT_NAME_HINT);
   const identifier = matches(IDENTIFIER, 'Letters, digits and underscores only');
   check('name', objectName);
   check('gitSecret', objectName);
   check('gitSecretNamespace', objectName);
+  if (input.gitProvider === 'gitlab') check('gitBaseUrl', gitlabUrlError);
   if (input.source === 'prometheus') {
     check('prometheusUrl', urlError);
     check('prometheusSecret', objectName);
@@ -146,6 +163,14 @@ export function atelierYaml(raw: AtelierInput): string {
     apiVersion: 'autoscaling.sartorproj.io/v1alpha1',
     kind: 'Atelier',
     metadata: { name: input.name },
-    spec: { ...source, gitProvider: { type: input.gitProvider, secretRef: secretRef(input.gitSecret, input.gitSecretNamespace) } },
+    spec: {
+      ...source,
+      gitProvider: {
+        type: input.gitProvider,
+        baseURL: input.gitProvider === 'gitlab' ? optional(input.gitBaseUrl) : undefined,
+        secretRef: secretRef(input.gitSecret, input.gitSecretNamespace),
+      },
+      flux: input.fluxRead ? { enabled: true } : undefined,
+    },
   });
 }

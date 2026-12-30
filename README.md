@@ -5,12 +5,12 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 ## Features
 
 - 📊 **Overview** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
-- ✂️ **Tailorings** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, and what each merged change did
+- ✂️ **Tailorings** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload
 - 🔀 **Cuts** - View Git PRs and commits created by Sartor
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
 - 📈 **Analytics** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
 - 📡 **Discovery** - What right-sizing every workload of the cluster would save, with or without a Tailoring
-- 📝 **YAML Generator** - Create FitProfile, Tailoring and Atelier resources, with Prometheus or ClickHouse (OpenTelemetry or SigNoz tables) as the metrics source
+- 📝 **YAML Generator** - Create FitProfile, Tailoring and Atelier resources, with Prometheus or ClickHouse (OpenTelemetry or SigNoz tables) as the metrics source, GitHub or GitLab as the Git provider, and write-back to manifests, Helm values, kustomize or Flux
 - ⚙️ **Atelier** - View global configuration, the metrics source and connection status
 
 ## Getting Started
@@ -64,6 +64,7 @@ Newer fields are optional: with an older Sartor server, the parts of a page that
 - **Two confidence values**: the confidence of a recommendation says how much usage data is behind its numbers; the confidence of a pattern says how clearly the usage fits the recommended FitProfile. One can be high while the other is low.
 - **Verified savings** count a merged change only after its rollout was watched for 3 days without more OOM kills or throttling than before.
 - **Running time of jobs**: a CronJob, Job or ScaledJob has no replicas, so its row shows how long all its pods run together per day, for example `8h 20m/day`. Savings count only this time, and a large job that runs briefly saves little. The time is an average over the analysis window, so it is too low for a job that is newer than the window.
+- **Deployed by** names the Flux or Argo CD resource that deploys a workload, and warns when a merge may not reach it, for example because a HelmRelease is suspended. *None found* means that Sartor looked and found no tool; *Not checked* means that it did not look. Whether a resource of Flux is suspended or ready is shown only when the Atelier has `flux.enabled`.
 - **Discovery** needs a server that runs with `--auto-discover`, and with `--auto-discover-cluster` when the Atelier sets `prometheus.clusterLabel` or, for ClickHouse, `metricsSource.clickhouse.clusterAttribute`. Decreases with a low confidence are shown apart and are not part of the net savings.
 - **URLs** of the metrics source and OpenCost are shown as the server sends them, without credentials. The YAML generator does not fill them in.
 
