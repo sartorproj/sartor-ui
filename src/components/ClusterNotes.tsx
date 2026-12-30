@@ -11,7 +11,7 @@ const SHOWN = 3;
 
 /** What makes the numbers of these clusters incomplete or old; no clusters means all. */
 export function ClusterNotes({ clusters: selected }: { clusters: string[] }) {
-  const { clusters } = useServer();
+  const { clusters, agentsUnavailable } = useServer();
   const { dataUpdatedAt: now } = useQuery(clustersQuery());
   if (clusters.length === 0) return null;
   const unknown = selected.filter((name) => !clusters.some((c) => c.name === name));
@@ -20,7 +20,9 @@ export function ClusterNotes({ clusters: selected }: { clusters: string[] }) {
     <>
       {unknown.length > 0 && (
         <Banner tone="warn">
-          There is no cluster {unknown.join(', ')}, or the API key doesn&apos;t allow it.
+          {agentsUnavailable
+            ? `${unknown.join(', ')} can't be shown while the server can't use its database.`
+            : `There is no cluster ${unknown.join(', ')}, or the API key doesn't allow it.`}
         </Banner>
       )}
       {away.length > 0 && (

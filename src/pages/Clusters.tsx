@@ -70,14 +70,14 @@ interface ClusterRow extends ClusterView {
 
 export default function Clusters() {
   const navigate = useNavigate();
-  const { info } = useServer();
-  const acceptsAgents = !!info && !info.missing.some((m) => m.feature === 'agents');
+  const { info, agentsUnavailable } = useServer();
+  const acceptsAgents = !!info && !agentsUnavailable && !info.missing.some((m) => m.feature === 'agents');
   const clusters = useQuery(clustersQuery());
   const { data: scan, error: scanError, refetch: refetchScan, dataUpdatedAt } = useQuery(workloadsQuery());
   const now = Math.max(dataUpdatedAt, clusters.dataUpdatedAt);
   const rows = useMemo(
     () =>
-      clusterViews(clusters.data ?? [], scan, now).map(
+      clusterViews(clusters.data?.items ?? [], scan, now).map(
         (c, order): ClusterRow => ({
           ...c,
           order,
@@ -116,9 +116,16 @@ export default function Clusters() {
             label: 'Agent',
             sortable: true,
             render: (c: ClusterRow) => (
-              <span className="whitespace-nowrap font-mono" title={c.agent?.kubernetesVersion && `Kubernetes ${c.agent.kubernetesVersion}`}>
-                {c.version ?? DASH}
-              </span>
+              <div className="flex flex-col items-start gap-1">
+                <span className="whitespace-nowrap font-mono" title={c.agent?.kubernetesVersion && `Kubernetes ${c.agent.kubernetesVersion}`}>
+                  {c.version ?? DASH}
+                </span>
+                {c.agent?.updateAvailable && c.agent.state !== 'tooOld' && (
+                  <Pill tone="info" title={`The agent is older than the server${c.agent.minimumVersion ? `, which accepts ${c.agent.minimumVersion} and newer` : ''}.`}>
+                    Update available
+                  </Pill>
+                )}
+              </div>
             ),
           },
           {
@@ -177,7 +184,7 @@ export default function Clusters() {
       <PageHeader
         crumbs={[{ label: 'Clusters' }]}
         description="What Sartor knows about each cluster, problems first"
-        actions={clusters.data && <span className="font-mono text-subtle">{formatCount(clusters.data.length)} total</span>}
+        actions={clusters.data && <span className="font-mono text-subtle">{formatCount(clusters.data.items.length)} total</span>}
       />
       {!clusters.data && !clusters.error ? (
         <PageLoading label="Loading clusters" />

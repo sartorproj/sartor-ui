@@ -2,14 +2,12 @@ import {
   normalizeAmounts,
   normalizeFleet,
   normalizePricing,
-  normalizeSavings,
   normalizeUsageSeries,
   normalizeVerifiedSavings,
   type FleetQuery,
   type FleetReport,
   type MetricsAggregation,
   type PrometheusForecast,
-  type SavingsReport,
   type UsageSeries,
   type VerifiedSavingsReport,
   type WorkloadScan,
@@ -44,7 +42,7 @@ function filterParams(f: Partial<WorkloadFilters>): NonNullable<operations['list
 export const apiV2 = {
   getServerInfo: () => unwrap(v2.GET('/server-info')),
 
-  listClusters: async (): Promise<Schemas['Cluster'][]> => (await unwrap(v2.GET('/clusters'))).items,
+  listClusters: () => unwrap(v2.GET('/clusters')),
 
   /** All matching workloads, read page by page up to `max`. */
   listWorkloads: async (filters: Partial<WorkloadFilters> = {}, max = MAX_WORKLOADS): Promise<WorkloadScan> => {
@@ -101,9 +99,6 @@ export const apiV2 = {
         params: { query: { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, pageSize: 20, pageToken } },
       }),
     ),
-
-  getSavings: async (clusters: string[] = []): Promise<SavingsReport> =>
-    normalizeSavings(await unwrap(v2.GET('/analytics/savings', { params: { query: { cluster: clusters } } }))),
 
   getVerifiedSavings: async (clusters: string[] = []): Promise<VerifiedSavingsReport> =>
     normalizeVerifiedSavings(await unwrap(v2.GET('/analytics/verified-savings', { params: { query: { cluster: clusters } } }))),

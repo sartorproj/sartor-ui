@@ -7,8 +7,8 @@ import {
   fleetChartSummary,
   fleetEfficiency,
   fleetErrorTitle,
-  fleetFilterOptions,
   fleetMarkers,
+  fleetNamespaces,
   fleetNotes,
   fleetProgress,
   fleetRefetchInterval,
@@ -192,10 +192,9 @@ describe('workload rows', () => {
   });
 
   test('filter options keep a selected value that no Tailoring has', () => {
-    const options = fleetFilterOptions(rows, { clusters: [], namespaces: ['gone'] });
-    expect(options.namespaces).toContain('gone');
-    expect(options.namespaces).toContain(rows[0].workloadNamespace);
-    expect(options.clusters).not.toContain('');
+    const namespaces = fleetNamespaces(rows, { clusters: [], namespaces: ['gone'] });
+    expect(namespaces).toContain('gone');
+    expect(namespaces).toContain(rows[0].workloadNamespace);
   });
 });
 

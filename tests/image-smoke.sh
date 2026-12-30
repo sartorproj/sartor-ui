@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke-tests a built sartor-ui image: hardened startup, the /api/ proxy and its
-# failure modes, API key handling, and the rendered nginx configuration.
+# failure modes, API key and role handling, and the rendered nginx configuration.
 #
 # Usage: tests/image-smoke.sh [image]   (default: sartor-ui:test)
 # SMOKE_NETWORK=bridge (default) runs a stub API on a user-defined Docker network and
@@ -35,7 +35,7 @@ else
     STUB_URL="http://localhost:${STUB_PORT}"
 fi
 
-# The stub is nginx from the image under test; it echoes the request URI and API key.
+# The stub is nginx from the image under test; it echoes the request URI, API key and highest role.
 STUB_CONF="pid /tmp/stub.pid; error_log /dev/stderr; events {}
 http {
   access_log off;
@@ -43,7 +43,7 @@ http {
   uwsgi_temp_path /tmp/ut; scgi_temp_path /tmp/st;
   server {
     listen ${STUB_PORT};
-    location / { default_type text/plain; return 200 \"stub uri=\$request_uri key=\$http_x_api_key\"; }
+    location / { default_type text/plain; return 200 \"stub uri=\$request_uri key=\$http_x_api_key role=\$http_x_sartor_max_role\"; }
   }
 }"
 docker run -d --name "${PREFIX}-stub" "${NET[@]}" "${HARDEN[@]}" --entrypoint sh "$IMAGE" \
@@ -134,16 +134,27 @@ stop_ui withpath
 
 CASE="resolvable upstream, no key"
 start_ui nokey -e SARTOR_API_URL="$STUB_URL"
-expect "/api/v1/tailorings?namespace=apps" 200 "stub uri=/api/v1/tailorings?namespace=apps key="
-expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=" -H 'X-API-Key: from-browser'
+expect "/api/v1/tailorings?namespace=apps" 200 "stub uri=/api/v1/tailorings?namespace=apps key= role=viewer"
+expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key= role=viewer" -H 'X-API-Key: from-browser'
 stop_ui nokey
 
 CASE="resolvable upstream, SARTOR_API_KEY set"
 start_ui key -e SARTOR_API_URL="$STUB_URL/" -e SARTOR_API_KEY=test-key
-expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=test-key"
-expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=test-key" -H 'X-API-Key: from-browser'
+expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=test-key role=viewer"
+expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=test-key role=viewer" -H 'X-API-Key: from-browser'
+expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=test-key role=viewer" -H 'X-Sartor-Max-Role: admin'
 expect / 200
 stop_ui key
+
+CASE="SARTOR_MAX_ROLE set"
+start_ui role -e SARTOR_API_URL="$STUB_URL" -e SARTOR_MAX_ROLE=operator
+expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key= role=operator" -H 'X-Sartor-Max-Role: admin'
+stop_ui role
+
+CASE="invalid SARTOR_MAX_ROLE"
+start_ui badrole -e SARTOR_API_URL="$STUB_URL" -e SARTOR_MAX_ROLE='owner"'
+expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key= role=viewer"
+stop_ui badrole
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures check(s) failed"

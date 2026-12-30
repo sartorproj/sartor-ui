@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { AtelierSummary, Tailoring, TailoringSummary } from '@/lib/api';
+import type { AtelierSummary, Tailoring } from '@/lib/api';
 import { gitOpsText, gitOpsTools, gitOpsView, gitProviderLabel, statusChangeLabel, summaryChangeLabel } from '@/lib/gitops';
 import Atelier from '@/pages/Atelier';
 import Dashboard from '@/pages/Dashboard';
@@ -13,6 +13,8 @@ import { AtelierForm } from './generator/AtelierForm';
 import { WriteBackFields } from './generator/WriteBackFields';
 import { EMPTY_ATELIER } from '@/lib/atelierYaml';
 import { EMPTY_WRITE_BACK } from '@/lib/generatorYaml';
+import type { Schemas } from '@/lib/v2/client';
+import { scanOf, setTailoring, workload, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
 import { DeployedBy, GitOpsCell } from './GitOps';
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
@@ -24,20 +26,12 @@ const NO_OWNER = { reason: 'NoOwner', message: 'No GitOps tool was found that de
 const SUSPENDED = { reason: 'Suspended', message: 'The Flux HelmRelease apps/example-api is suspended. A merge has no effect until it is resumed.' };
 const NOTE = 'The Flux HelmRelease apps/example-api could not be read: no permission.';
 
-function page(node: ReactNode, data: Array<[string[], unknown]>, route?: string) {
+function page(node: ReactNode, data: Array<[unknown[], unknown]>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   for (const [key, value] of data) client.setQueryData(key, value);
   return (
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/tailorings/apps/example-api']}>
-        {route ? (
-          <Routes>
-            <Route path={route} element={node} />
-          </Routes>
-        ) : (
-          node
-        )}
-      </MemoryRouter>
+      <MemoryRouter>{node}</MemoryRouter>
     </QueryClientProvider>
   );
 }
@@ -155,39 +149,28 @@ describe('DeployedBy', () => {
 });
 
 describe('Tailorings page', () => {
-  const summary = (patch: Partial<TailoringSummary> = {}): TailoringSummary => ({
-    name: 'example-api',
-    namespace: 'apps',
-    targetKind: 'Deployment',
-    targetName: 'example-api',
-    paused: false,
-    targetFound: true,
-    vpaDetected: false,
-    containerCount: 1,
-    readyCondition: 'True',
-    ...patch,
-  });
-  const list = (...rows: TailoringSummary[]) => page(<Tailorings />, [[['tailorings'], rows]]);
+  const list = (...rows: Array<Partial<Schemas['Workload']>>) => page(<Tailorings />, [[['v2', 'workloads', {}], scanOf(rows.map(workload))]]);
+  const pullRequest = { state: 'open', number: 12, url: 'https://github.com/example/platform/pull/12' };
 
-  test('an older server has no owner column', () => {
-    const t = text(list(summary({ prState: 'open', prNumber: 12, prUrl: 'https://github.com/example/platform/pull/12' })));
+  test('no owner column before a workload was checked', () => {
+    const t = text(list({ pullRequest }));
     expect(t).toContain('open PR #12');
     expect(t).not.toContain('Deployed By');
     expect(t).not.toContain('Not checked');
   });
 
   test('owners, and rows without them', () => {
-    const t = text(list(summary({ gitOps: { owners: [HELM_RELEASE] } }), summary({ name: 'b' }), summary({ name: 'c', gitOps: { owners: [] } })));
+    const t = text(list({ gitOps: { owners: [HELM_RELEASE], warnings: [] } }, { name: 'b' }, { name: 'c', gitOps: { owners: [], warnings: [] } }));
     for (const shown of ['Deployed By', 'Flux apps/example-api', 'Not checked', 'None found']) expect(t).toContain(shown);
   });
 
   test('a merge request, and links only to web addresses', () => {
     const prUrl = 'https://gitlab.example.com/group/project/-/merge_requests/7';
-    const h = html(list(summary({ gitProvider: 'gitlab', prState: 'merged', prNumber: 7, prUrl })));
+    const h = html(list({ pullRequest: { provider: 'gitlab', state: 'merged', number: 7, url: prUrl } }));
     expect(h).toContain('MR !7');
     expect(h).toContain(`href="${prUrl}"`);
     for (const url of ['javascript:alert(1)', '', undefined]) {
-      const unsafe = html(list(summary({ prNumber: 7, prUrl: url })));
+      const unsafe = html(list({ pullRequest: { number: 7, url } }));
       expect(unsafe).toContain('PR #7');
       expect(unsafe).not.toContain('javascript:');
       expect(unsafe).not.toContain('href="#"');
@@ -196,25 +179,25 @@ describe('Tailorings page', () => {
 });
 
 describe('TailoringDetail page', () => {
-  const detail = (status: Record<string, unknown>) =>
-    text(
-      page(
-        <TailoringDetail />,
-        [
-          [
-            ['tailoring', 'apps', 'example-api'],
-            {
-              metadata: { name: 'example-api', namespace: 'apps', creationTimestamp: '2026-01-01T00:00:00Z' },
-              spec: { target: { kind: 'Deployment', name: 'example-api' }, fitProfileRef: { name: 'balanced' }, writeBack: { repository: 'example/apps', path: 'a.yaml', type: 'raw' }, paused: false },
-              status,
-            },
-          ],
-        ],
-        '/tailorings/:namespace/:name',
-      ),
+  const detail = (status: Record<string, unknown>) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const path = setTailoring(client, {
+      metadata: { name: 'example-api', namespace: 'apps' },
+      spec: { target: { kind: 'Deployment', name: 'example-api' }, fitProfileRef: { name: 'balanced' }, paused: false },
+      status,
+    } as unknown as Tailoring);
+    return text(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path={WORKLOAD_ROUTE} element={<TailoringDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
+  };
 
-  test('says "Not checked" before the first analysis and on an older server', () => {
+  test('says "Not checked" before the first analysis', () => {
     expect(detail({})).toContain('Deployed by Not checked');
   });
 
@@ -280,7 +263,8 @@ describe('Atelier', () => {
   });
 
   test('the overview counts merge requests on GitLab', () => {
-    const overview = (gitProviderType?: string) => text(page(<Dashboard />, [[['atelier'], { ...atelier, gitProviderType }], [['dashboard-stats'], { openPRs: 2 }]]));
+    const pullRequest = { state: 'open', number: 12 };
+    const overview = (gitProviderType?: string) => text(page(<Dashboard />, [[['atelier'], { ...atelier, gitProviderType }], [['v2', 'workloads', {}], scanOf([workload({ pullRequest })])]]));
     expect(overview('gitlab')).toContain('Open MRs');
     expect(overview('github')).toContain('Open PRs');
     expect(overview(undefined)).toContain('Open PRs');

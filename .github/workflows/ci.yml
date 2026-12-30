@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Check that the API types match api/v2.yaml
+        run: bun run api:check
+
       - name: Run ESLint
         run: bun run lint
 

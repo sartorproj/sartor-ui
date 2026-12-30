@@ -785,7 +785,6 @@ export interface PrometheusForecast {
   fallbackReason?: string;
 }
 
-/** The server has no forecast endpoint (it predates it). */
 /** The server does not have the requested endpoint (it predates it). */
 export class EndpointUnavailableError extends Error {
   constructor(message = 'This needs a newer Sartor server version.') {
@@ -863,26 +862,6 @@ export interface SavingsAmounts {
   cost?: CostSavings;
 }
 
-export interface SavingsGroup extends SavingsAmounts {
-  /** spec.target.cluster; empty when the Tailorings set none. */
-  cluster: string;
-  /** Workload namespace; only set in byNamespace. */
-  namespace?: string;
-  /** Included Tailorings in the group. */
-  tailorings: number;
-}
-
-/** Which Tailorings a result covers. */
-export interface SavingsCounts {
-  total: number;
-  included: number;
-  skippedNoAnalysis: number;
-  /** 0 on servers that still count a deleted workload. */
-  skippedTargetNotFound: number;
-  skippedNoReplicas: number;
-  skippedNoCurrentRequest: number;
-}
-
 /** The prices behind the cost figures. A resource without a price is not counted. */
 export interface SavingsPricing {
   cpuPricePerCoreHour?: number;
@@ -897,16 +876,6 @@ export interface SavingsPricing {
   asOf?: string;
   /** Why a price is missing or comes from another source than the configured one. */
   note?: string;
-}
-
-export interface SavingsReport {
-  totals: SavingsAmounts;
-  byCluster: SavingsGroup[];
-  /** Flat list keyed by cluster and namespace. */
-  byNamespace: SavingsGroup[];
-  tailorings: SavingsCounts;
-  /** The prices used for the cost figures, or only a note on why there are none. */
-  pricing?: SavingsPricing;
 }
 
 /** Kubernetes quantities as serialized by the server, e.g. "250m", "512Mi". */
@@ -990,42 +959,6 @@ export function normalizeAmounts(raw: unknown): SavingsAmounts {
   setIfDefined(amounts.memory, 'netPercent', optionalNumber(memory.netPercent));
   setIfDefined(amounts, 'cost', normalizeCost(r.cost));
   return amounts;
-}
-
-function normalizeGroup(raw: unknown): SavingsGroup {
-  const r = asRecord(raw);
-  const group: SavingsGroup = {
-    cluster: nonEmptyString(r.cluster) ?? '',
-    tailorings: count(r.tailorings),
-    ...normalizeAmounts(raw),
-  };
-  if (r.namespace !== undefined) group.namespace = nonEmptyString(r.namespace) ?? '';
-  return group;
-}
-
-export function normalizeCounts(raw: unknown): SavingsCounts {
-  const r = asRecord(raw);
-  return {
-    total: count(r.total),
-    included: count(r.included),
-    skippedNoAnalysis: count(r.skippedNoAnalysis),
-    skippedTargetNotFound: count(r.skippedTargetNotFound),
-    skippedNoReplicas: count(r.skippedNoReplicas),
-    skippedNoCurrentRequest: count(r.skippedNoCurrentRequest),
-  };
-}
-
-/** Coerces a savings response into SavingsReport, tolerating missing or malformed fields. */
-export function normalizeSavings(raw: unknown): SavingsReport {
-  const r = asRecord(raw);
-  const report: SavingsReport = {
-    totals: normalizeAmounts(r.totals),
-    byCluster: asList(r.byCluster).map(normalizeGroup),
-    byNamespace: asList(r.byNamespace).map(normalizeGroup),
-    tailorings: normalizeCounts(r.tailorings),
-  };
-  setIfDefined(report, 'pricing', normalizePricing(r.pricing));
-  return report;
 }
 
 export const WORKLOAD_DIRECTIONS = ['over', 'under', 'unchanged', 'mixed'] as const;

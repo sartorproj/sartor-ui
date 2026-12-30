@@ -92,7 +92,7 @@ export default function Dashboard() {
             <Card>
               <CardHeader>
                 <CardTitle>Atelier Configuration</CardTitle>
-                <CardDescription>Connection status and configuration{showClusters && ` of ${info?.cluster}`}</CardDescription>
+                <CardDescription>Connection status and configuration{showClusters && info && ` of ${info.cluster}`}</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 <ConnectionRow label={source.label} connected={source.connected} />

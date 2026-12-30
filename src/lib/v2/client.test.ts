@@ -1,0 +1,113 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { BadRequestError, EndpointUnavailableError } from '../api';
+import { apiV2, MAX_WORKLOADS } from './api';
+import { isFinal, isProblem, ProblemError, retryUnlessFinal, unwrap, v2 } from './client';
+import { workload } from './testFixtures';
+
+const original = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = original;
+});
+
+let requests: URL[] = [];
+function answer(respond: (url: URL) => Response | Promise<Response>) {
+  requests = [];
+  globalThis.fetch = (async (request: Request) => {
+    const url = new URL(request.url);
+    requests.push(url);
+    return respond(url);
+  }) as unknown as typeof fetch;
+}
+const problem = (status: number, code: string, extra: object = {}) =>
+  new Response(JSON.stringify({ title: 'Problem', status, code, detail: `about ${code}`, ...extra }), { status, headers: { 'Content-Type': 'application/problem+json' } });
+const failure = () => apiV2.getServerInfo().then(() => undefined, (e: unknown) => e as Error);
+
+describe('errors of the API v2', () => {
+  test('a plain 404 means a server without the API v2, one with a code an unknown object', async () => {
+    answer(() => new Response('404 page not found', { status: 404 }));
+    expect(await failure()).toBeInstanceOf(EndpointUnavailableError);
+    answer(() => problem(404, 'not_found'));
+    const error = await failure();
+    expect(isProblem(error, 'not_found')).toBe(true);
+    expect(error?.message).toBe('about not_found');
+  });
+
+  test('a server that is away, a proxy before it, and one that answers something else', async () => {
+    answer(() => Promise.reject(new TypeError('Failed to fetch')));
+    expect((await failure())?.message).toBe("The Sartor server can't be reached");
+    answer(() => new Response('<html>502 Bad Gateway</html>', { status: 502 }));
+    expect((await failure())?.message).toBe("The Sartor server can't be reached (status 502)");
+    answer(() => new Response('<!doctype html>', { status: 200, headers: { 'Content-Type': 'text/html' } }));
+    expect((await failure())?.message).toBe('The answer is not one of the Sartor API');
+    answer(() => new Response(null, { status: 200, headers: { 'Content-Length': '0' } }));
+    expect((await failure())?.message).toBe('The server sent an empty answer');
+  });
+
+  test('a 400 says what is wrong, and the choices of an ambiguous name are kept', async () => {
+    answer(() => problem(400, 'invalid_argument'));
+    expect(await failure()).toBeInstanceOf(BadRequestError);
+    answer(() => problem(400, 'ambiguous', { choices: ['a', 1, 'b'] }));
+    expect(((await failure()) as ProblemError).choices).toEqual(['a', 'b']);
+  });
+
+  test('only errors that can go away are tried again', () => {
+    for (const error of [new EndpointUnavailableError(), new BadRequestError('x'), new ProblemError('x', 401), new ProblemError('x', 403)]) {
+      expect(isFinal(error)).toBe(true);
+      expect(retryUnlessFinal(0, error)).toBe(false);
+    }
+    const away = new ProblemError('x', 503, 'database_unavailable');
+    expect([0, 1, 2].map((n) => retryUnlessFinal(n, away))).toEqual([true, true, false]);
+    expect(retryUnlessFinal(0, new Error('x'))).toBe(true);
+  });
+
+  test('unwrap returns the answer', async () => {
+    answer(() => Response.json({ version: '1' }));
+    expect(await unwrap(v2.GET('/server-info'))).toMatchObject({ version: '1' });
+  });
+});
+
+describe('listWorkloads', () => {
+  const list = (items: unknown[], over: object = {}) => Response.json({ items, total: items.length, totals: {}, ...over });
+
+  test('reads all pages, and a workload that moved between them once', async () => {
+    answer((url) =>
+      url.searchParams.get('pageToken') === 'next'
+        ? list([workload({ name: 'b' }), workload({ name: 'c' })], { total: 3 })
+        : list([workload({ name: 'a' }), workload({ name: 'b' })], { total: 3, nextPageToken: 'next' }),
+    );
+    const scan = await apiV2.listWorkloads();
+    expect(scan.items.map((w) => w.name)).toEqual(['a', 'b', 'c']);
+    expect(scan.rows).toHaveLength(3);
+    expect(scan).toMatchObject({ total: 3, truncated: false });
+    expect(requests).toHaveLength(2);
+    expect(requests[0].searchParams.get('pageSize')).toBe('200');
+  });
+
+  test('stops at the maximum and says so', async () => {
+    answer((url) => {
+      const page = Number(url.searchParams.get('pageToken') ?? 0);
+      return list([workload({ name: `a${page}` }), workload({ name: `b${page}` })], { total: 50, nextPageToken: String(page + 1) });
+    });
+    const scan = await apiV2.listWorkloads({}, 5);
+    expect(scan.items).toHaveLength(5);
+    expect(scan).toMatchObject({ total: 50, truncated: true });
+    expect(MAX_WORKLOADS).toBe(10_000);
+  });
+
+  test('ends when a server repeats an empty page with a token', async () => {
+    answer(() => list([], { nextPageToken: 'again' }));
+    expect((await apiV2.listWorkloads()).items).toEqual([]);
+    expect(requests).toHaveLength(1);
+  });
+
+  test('sends filters, and names with special characters', async () => {
+    answer(() => list([]));
+    await apiV2.listWorkloads({ clusters: ['a', 'b c'], search: ' x&y ' });
+    expect(requests[0].searchParams.getAll('cluster')).toEqual(['a', 'b c']);
+    expect(requests[0].searchParams.get('search')).toBe('x&y');
+    answer(() => Response.json({ ok: true }));
+    await apiV2.getWorkload({ cluster: 'eu/1', namespace: 'apps', group: 'postgresql.cnpg.io', kind: 'Cluster', name: 'db', component: 'hot' });
+    expect(requests[0].pathname).toEndWith('/api/v2/clusters/eu%2F1/namespaces/apps/workloads/Cluster.postgresql.cnpg.io/db');
+    expect(requests[0].searchParams.get('component')).toBe('hot');
+  });
+});

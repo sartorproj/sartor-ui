@@ -621,12 +621,6 @@ export const EXPLANATION_SPARSE_RESPONSE = {
   },
 };
 
-/** What a server that predates the explanation endpoint answers for its path (HTTP 400). */
-export const EXPLANATION_OLDER_SERVER_ERROR = {
-  success: false,
-  error: 'Invalid path. Expected /api/v1/tailorings/{namespace}/{name}',
-};
-
 /** GET /api/v1/prometheus/metrics?aggregation=avg&include=podCount, "Container Usage Time Series" example. */
 export const USAGE_SERIES_RESPONSE = { success: true, data: {
   "aggregation": "avg",
@@ -682,15 +676,6 @@ export const USAGE_SERIES_NO_SAMPLES_RESPONSE = {
     podCount: [],
     reason: 'No cpu samples of container app of Deployment apps/example-api in the last 1h0m0s.',
   },
-};
-
-/** Without aggregation and include: the legacy array of the busiest pod. */
-export const LEGACY_USAGE_RESPONSE = {
-  success: true,
-  data: [
-    { timestamp: 1767606624, value: 0.051 },
-    { timestamp: 1767609648, value: 0.047 },
-  ],
 };
 
 /** GET /api/v1/analytics/fleet, "Fleet Overview" example. */

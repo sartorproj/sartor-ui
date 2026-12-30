@@ -7,7 +7,8 @@ import { ChangeHistoryCard } from './ChangeHistoryCard';
 
 const history = (changes: unknown) => changeHistory({ status: { changes } } as unknown as Pick<Tailoring, 'status'>);
 const [RECORD] = CHANGE_RECORDS;
-const html = (changes: unknown) => renderToStaticMarkup(<ChangeHistoryCard changes={history(changes)} />);
+const KEPT = 'All changes since Sartor uses a database.';
+const html = (changes: unknown) => renderToStaticMarkup(<ChangeHistoryCard changes={history(changes)} kept={KEPT} />);
 const text = (changes: unknown) => html(changes).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('changeHistory', () => {
@@ -53,7 +54,7 @@ describe('changeHistory', () => {
     test('is named', () => {
       const changes = other(target, { kind: 'Deployment', name: 'example-web' });
       expect(changes[0].otherTarget).toBe('Deployment apps/example-api');
-      expect(renderToStaticMarkup(<ChangeHistoryCard changes={changes} />)).toContain('for Deployment apps/example-api, the target at that time');
+      expect(renderToStaticMarkup(<ChangeHistoryCard changes={changes} kept={KEPT} />)).toContain('for Deployment apps/example-api, the target at that time');
       expect(other({ ...target, cluster: 'example-east' }, { kind: 'Deployment', name: 'example-api' })[0].otherTarget).toBe('Deployment apps/example-api in example-east');
       expect(other(target, { kind: 'StatefulSet', name: 'example-api' })[0].otherTarget).toBe('Deployment apps/example-api');
       expect(other(target, { kind: 'Deployment', name: 'example-api', namespace: 'data' })[0].otherTarget).toBe('Deployment apps/example-api');
@@ -80,6 +81,20 @@ describe('changeHistory', () => {
 });
 
 describe('ChangeHistoryCard', () => {
+  test('says how far back it goes, and offers older changes only when there are some', () => {
+    expect(text(CHANGE_RECORDS)).toContain(KEPT);
+    expect(text(CHANGE_RECORDS)).not.toContain('Show older changes');
+    const more = (loadingMore: boolean) => renderToStaticMarkup(<ChangeHistoryCard changes={history(CHANGE_RECORDS)} kept={KEPT} onMore={() => {}} loadingMore={loadingMore} />);
+    expect(more(false)).toContain('Show older changes');
+    expect(more(true)).toMatch(/<button[^>]*disabled=""[^>]*>Loading…/);
+  });
+
+  test('a failure keeps the changes that were loaded', () => {
+    const shown = renderToStaticMarkup(<ChangeHistoryCard changes={history(CHANGE_RECORDS)} kept={KEPT} error="HTTP 500" />);
+    expect(shown).toContain('Could not load the changes: HTTP 500');
+    expect(shown).toContain('PR #12');
+  });
+
   test('shows the result after the merge with its evidence', () => {
     const shown = text(CHANGE_RECORDS);
     expect(shown).toContain('Verified No OOM kills and no added cpu throttling in the 3 days after the rollout.');

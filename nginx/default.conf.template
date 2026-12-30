@@ -35,5 +35,8 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         # An empty value drops the header, so clients cannot supply their own key.
         proxy_set_header X-API-Key "${SARTOR_API_KEY}";
+        # The server lowers the rights of the key to this role. Always set, so that
+        # clients cannot supply their own.
+        proxy_set_header X-Sartor-Max-Role "${SARTOR_MAX_ROLE}";
     }
 }

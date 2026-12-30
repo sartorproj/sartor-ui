@@ -42,7 +42,7 @@ export function ServerProblem({ error, onRetry }: { error: unknown; onRetry?: ()
     );
   } else {
     body = (
-      <EmptyState icon={<CloudOff />} title="The Sartor server doesn't answer">
+      <EmptyState icon={<CloudOff />} title={status === 503 ? 'The Sartor server is not available right now' : "The Sartor server doesn't answer"}>
         <p className="[overflow-wrap:anywhere]">{message(error)}</p>
         <p className="mt-1">This page tries again by itself.</p>
         {onRetry && (
@@ -64,7 +64,7 @@ export function ServerProblem({ error, onRetry }: { error: unknown; onRetry?: ()
 /** Shows the page once the server answered, and what is wrong with the server. */
 export function ServerGate({ children }: { children: ReactNode }) {
   const { data: info, error, refetch } = useQuery(serverInfoQuery());
-  const { clusters } = useServer();
+  const { clusters, agentsUnavailable } = useServer();
   if (!info) return error ? <ServerProblem error={error} onRetry={() => refetch()} /> : <PageLoading label="Connecting to the Sartor server" />;
   if (info.caller.clusters?.length === 0) return <ServerProblem error={new ProblemError("The key isn't for any cluster.", 403)} />;
   return (
@@ -75,6 +75,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
         info.database === 'unavailable' && (
           <Banner tone="warn">
             The server can&apos;t use its database. Changes and savings over time are missing until it is back{clusters.length > 1 ? ', in all clusters' : ''}.
+            {agentsUnavailable && ' So are the state of the agents and clusters without a Tailoring.'}
           </Banner>
         )
       )}

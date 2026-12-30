@@ -1,0 +1,98 @@
+import type { InfiniteData, QueryClient } from '@tanstack/react-query';
+import { asList, asRecord, normalizeAmounts, type Tailoring, type WorkloadSavingsRow, type WorkloadScan } from '../api';
+import type { WorkloadRef } from '../paths';
+import { sumSavings } from '../workloadReport';
+import { workloadRow } from './adapters';
+import type { Schemas } from './client';
+
+/** Answers of the API v2 for tests. */
+
+export function workload(over: Partial<Schemas['Workload']> = {}): Schemas['Workload'] {
+  const name = over.name ?? 'example-api';
+  return {
+    cluster: 'example-east',
+    namespace: 'apps',
+    group: 'apps',
+    kind: 'Deployment',
+    name,
+    tailoring: { namespace: 'apps', name },
+    fitProfile: 'balanced',
+    paused: false,
+    targetFound: true,
+    ready: { status: 'True', reason: 'Ready' },
+    analyzed: { status: 'True', reason: 'AnalysisComplete' },
+    lastAnalysis: '2026-01-05T10:00:00Z',
+    consecutiveFailures: 0,
+    containers: 1,
+    replicas: 2,
+    savings: {
+      included: true,
+      direction: 'over',
+      cpu: { currentPerPodCores: 1, recommendedPerPodCores: 0.5, totalRequestedCores: 2, totalRecommendedCores: 1, reclaimableCores: 1, increaseCores: 0, netCores: 1, netPercent: 50 },
+      memory: { currentPerPodGiB: 1, recommendedPerPodGiB: 0.5, totalRequestedGiB: 2, totalRecommendedGiB: 1, reclaimableGiB: 1, increaseGiB: 0, netGiB: 1, netPercent: 50 },
+    },
+    autoscalers: [],
+    autoscalerConflicts: 0,
+    ...over,
+  };
+}
+
+export const serverInfo = (over: Partial<Schemas['ServerInfo']> = {}): Schemas['ServerInfo'] => ({
+  version: '0.4.0',
+  cluster: 'example-east',
+  database: 'ready',
+  missing: [],
+  caller: { role: 'viewer', authenticated: true },
+  ...over,
+});
+
+export const cluster = (name: string, over: Partial<Schemas['Cluster']> = {}): Schemas['Cluster'] => ({ name, own: name === 'example-east', workloads: 1, ...over });
+
+export const agent = (state: Schemas['AgentState'], over: Partial<Schemas['Agent']> = {}): Schemas['Agent'] => ({ state, objects: 0, problems: [], missingCollectors: [], ...over });
+
+export function scanOf(items: Schemas['Workload'][], over: Partial<WorkloadScan> = {}): WorkloadScan {
+  const rows = items.map(workloadRow);
+  return { items, rows, total: items.length, truncated: false, totals: sumSavings(rows), ...over };
+}
+
+export const scanOfRows = (rows: WorkloadSavingsRow[], over: Partial<WorkloadScan> = {}): WorkloadScan => ({
+  items: [],
+  rows,
+  total: rows.length,
+  truncated: false,
+  totals: normalizeAmounts(undefined),
+  ...over,
+});
+
+/** Puts a workload in the cache as the API v2 answers for this Tailoring, and returns the page of it. */
+export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'example-east'): string {
+  const { target } = t.spec;
+  const status = asRecord(t.status);
+  const analysis = asRecord(status.lastAnalysis);
+  const ref: WorkloadRef = { cluster, namespace: target.namespace ?? t.metadata.namespace, kind: target.kind, name: target.name, component: undefined };
+  const base = workload({
+    ...ref,
+    tailoring: { namespace: t.metadata.namespace, name: t.metadata.name },
+    fitProfile: t.spec.fitProfileRef.name,
+    paused: t.spec.paused,
+    gitOps: status.gitOps as Schemas['GitOps'],
+    pullRequest: { provider: asRecord(asList(status.changes)[0]).provider as string, number: t.status.prNumber, url: t.status.prUrl, state: t.status.prState },
+  });
+  const detail = { ...base, conditions: t.status.conditions ?? [], autoscalerDetails: status.autoscalers, scaling: status.scaling } as Schemas['WorkloadDetail'];
+  const recommendation = {
+    workload: base,
+    tailoring: base.tailoring,
+    analyzedAt: analysis.timestamp,
+    containers: asList(analysis.containers),
+    estimatedSaving: {},
+    reason: '',
+    applicable: true,
+    explanation: analysis.explanation,
+  } as Schemas['Recommendation'];
+  client.setQueryData(['v2', 'workload', ref], detail);
+  client.setQueryData(['v2', 'recommendation', ref], recommendation);
+  client.setQueryData<InfiniteData<Schemas['ChangeList']>>(['v2', 'changes', ref], { pages: [{ items: [] }], pageParams: [undefined] });
+  return `/clusters/${ref.cluster}/namespaces/${ref.namespace}/workloads/${ref.kind}/${ref.name}`;
+}
+
+export const WORKLOAD_ROUTE = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name';

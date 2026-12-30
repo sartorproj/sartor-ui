@@ -417,6 +417,10 @@ export interface components {
         Agent: {
             state: components["schemas"]["AgentState"];
             version?: string;
+            /** @description The oldest version of agents that this server accepts, such as `1.4`. Absent for development builds. */
+            minimumVersion?: string;
+            /** @description Whether the agent is older than the server. Absent when that can't be told. */
+            updateAvailable?: boolean;
             kubernetesVersion?: string;
             /** @description `grpc` for a direct connection, or `websocket`. */
             transport?: string;
@@ -427,18 +431,26 @@ export interface components {
              * @description When the last connection began.
              */
             connectedAt?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the server last heard from the agent. The data of the cluster is as old as this, except for what `missingCollectors` lists.
+             */
             lastSeenAt?: string;
             /**
              * Format: date-time
-             * @description When the agent last sent everything there is in the cluster.
+             * @description When the agent last sent everything there is in the cluster. Afterwards it only sends changes, so this is not the age of the data: that is `lastSeenAt`.
              */
             snapshotAt?: string;
             /**
              * Format: date-time
-             * @description Absent when the agent has no valid certificate. It renews the certificate itself.
+             * @description In the past when the certificate has expired, and absent when the agent has none or it was revoked. The agent renews the certificate itself.
              */
             certificateExpiresAt?: string;
+            /**
+             * Format: date-time
+             * @description When the last bootstrap token expires that can still be used, or in the past when all of them have expired. Absent when there is no token that is neither used nor revoked.
+             */
+            tokenExpiresAt?: string;
             /** @description How many objects of the cluster the server has. */
             objects: number;
             /** @description What somebody should look at, the latest first. */
@@ -447,10 +459,10 @@ export interface components {
             missingCollectors: components["schemas"]["AgentCollector"][];
         };
         /**
-         * @description `waiting` until an agent has registered, `disconnected` for up to 15 minutes without a connection and `unreachable` afterwards. `tooOld` agents are refused until somebody updates them.
+         * @description `waiting` until an agent has registered, `disconnected` for up to 15 minutes without a connection and `unreachable` afterwards. `tooOld` agents are refused until somebody updates them. With `certificateRevoked` or `certificateExpired` the agent needs a new bootstrap token.
          * @enum {string}
          */
-        AgentState: "waiting" | "connected" | "disconnected" | "unreachable" | "tooOld";
+        AgentState: "waiting" | "connected" | "disconnected" | "unreachable" | "tooOld" | "certificateRevoked" | "certificateExpired";
         AgentProblem: {
             /** @description `tokenReused`, `otherCluster`, `clusterRegistered`, `duplicateAgents` or `agentTooOld`. */
             code: string;
@@ -465,7 +477,7 @@ export interface components {
         AgentCollector: {
             group?: string;
             kind: string;
-            /** @description `forbidden` when the agent has no permission, `failed` when something else is wrong, and `active` when only some objects are missing because they are too large. */
+            /** @description `forbidden` when the agent has no permission, `failed` when something else is wrong, and `partial` when only some objects are missing because they are too large. */
             state: string;
             message?: string;
             /**
@@ -476,6 +488,8 @@ export interface components {
         };
         ClusterList: {
             items: components["schemas"]["Cluster"][];
+            /** @description True while the database is not available. Then no cluster has `agent`, and those without a workload with a Tailoring are missing. `GET /clusters/{cluster}` answers with `database_unavailable` meanwhile. */
+            agentsUnavailable?: boolean;
         };
         WorkloadIdentity: {
             cluster: string;

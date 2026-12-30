@@ -1,6 +1,6 @@
 import { formatDistance } from 'date-fns';
 import { Section } from '@/components/detail/primitives';
-import { agentState, collectorNotes, shellWord } from '@/lib/agent';
+import { agentState, collectorNotes, shellWord, tokenNote } from '@/lib/agent';
 import type { ClusterView } from '@/lib/clusters';
 
 const code = 'rounded bg-muted px-1 font-mono text-foreground [overflow-wrap:anywhere]';
@@ -21,9 +21,9 @@ export function ClusterAttention({ clusters, now }: { clusters: ClusterView[]; n
             <li key={name} className="flex flex-col gap-1.5 px-5 py-3 text-xs">
               <div className="font-medium [overflow-wrap:anywhere]">{name}</div>
               {agent.state !== 'connected' && <p className="text-muted-foreground">{agentState(agent).hint}</p>}
-              {agent.state === 'waiting' && (
+              {tokenNote(agent, now) && (
                 <p className="text-muted-foreground">
-                  The agent needs a bootstrap token, which can be used once: <code className={code}>server clusters token {shellWord(name)}</code>
+                  {tokenNote(agent, now)} <code className={code}>server clusters token {shellWord(name)}</code>
                 </p>
               )}
               {agent.problems.map((p) => (

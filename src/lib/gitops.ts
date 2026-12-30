@@ -129,7 +129,7 @@ export function summaryChangeLabel(t: Pick<TailoringSummary, 'gitProvider' | 'pr
   return changeRequestLabel({ provider: providerOf(t.gitProvider, t.prUrl), number: t.prNumber ?? 0 });
 }
 
-/** The same for one Tailoring, whose status names the provider only in the record of the change. */
+/** The same for one Tailoring. With the API v1 only the record of the change names the provider. */
 export function statusChangeLabel(status: Tailoring['status']): string {
   const { prNumber, prUrl } = status;
   const record = asList(asRecord(status).changes)
@@ -139,5 +139,5 @@ export function statusChangeLabel(status: Tailoring['status']): string {
       const url = nonEmptyString(c.prUrl);
       return isFiniteNumber(prNumber) && c.prNumber === prNumber && (!url || !prUrl || url.toLowerCase() === prUrl.toLowerCase());
     });
-  return changeRequestLabel({ provider: providerOf(record?.provider, prUrl), number: prNumber ?? 0 });
+  return changeRequestLabel({ provider: providerOf(nonEmptyString(record?.provider) ?? asRecord(status).gitProvider, prUrl), number: prNumber ?? 0 });
 }

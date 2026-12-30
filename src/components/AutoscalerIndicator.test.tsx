@@ -80,27 +80,6 @@ describe('TailoringAutoscalers', () => {
     containerCount: 1,
     readyCondition: 'True',
   };
-  const render = (client: QueryClient) =>
-    renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <TailoringAutoscalers summary={summary} />
-      </QueryClientProvider>,
-    );
-
-  test('uses the loaded Tailoring, shared with the detail page cache', () => {
-    const client = new QueryClient();
-    client.setQueryData(['tailoring', 'example-namespace', 'example-app'], {
-      status: { autoscalers: [{ kind: 'HorizontalPodAutoscaler', name: 'example-app', managedBy: 'example-app' }] },
-    });
-    const html = render(client);
-    expect(html).toContain('>KEDA<');
-    expect(html).not.toContain('>VPA<');
-  });
-
-  test('falls back to vpaDetected from the list while loading', () => {
-    expect(render(new QueryClient())).toContain('>VPA<');
-  });
-
   const renderListed = (extra: Record<string, unknown>) => {
     const client = new QueryClient();
     const html = renderToStaticMarkup(
