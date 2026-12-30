@@ -63,6 +63,7 @@ Newer fields are optional: with an older Sartor server, the parts of a page that
 - **CPU throttling and OOM kills** are shown as *Unknown* when the metrics source does not report them, never as zero. ClickHouse with the `otel` or `signoz` preset has no throttling data. *No CPU limit* means that the container cannot be throttled.
 - **Two confidence values**: the confidence of a recommendation says how much usage data is behind its numbers; the confidence of a pattern says how clearly the usage fits the recommended FitProfile. One can be high while the other is low.
 - **Verified savings** count a merged change only after its rollout was watched for 3 days without more OOM kills or throttling than before.
+- **Running time of jobs**: a CronJob, Job or ScaledJob has no replicas, so its row shows how long all its pods run together per day, for example `8h 20m/day`. Savings count only this time, and a large job that runs briefly saves little. The time is an average over the analysis window, so it is too low for a job that is newer than the window.
 - **Discovery** needs a server that runs with `--auto-discover`, and with `--auto-discover-cluster` when the Atelier sets `prometheus.clusterLabel` or, for ClickHouse, `metricsSource.clickhouse.clusterAttribute`. Decreases with a low confidence are shown apart and are not part of the net savings.
 - **URLs** of the metrics source and OpenCost are shown as the server sends them, without credentials. The YAML generator does not fill them in.
 

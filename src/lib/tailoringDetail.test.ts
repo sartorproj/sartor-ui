@@ -8,6 +8,7 @@ import {
   autoscalingFitModel,
   basedOn,
   containerResources,
+  countedPods,
   derivationText,
   formatExplanationValue,
   normalizeController,
@@ -119,6 +120,74 @@ describe('summary tiles', () => {
   test('shows the projected replicas for a CPU HPA', () => {
     const replicas = summaryTiles(resources(container('app')), hpaCtx(), { lo: 24, hi: 40 })[3];
     expect(replicas.recommended).toBe('24–40');
+  });
+});
+
+describe('jobs', () => {
+  const day = 86400;
+  const jobCtx = (lastAnalysis: object) => autoscalerContext({ autoscalers: [], lastAnalysis: { timestamp: '2026-01-08T00:00:00Z', analysisWindow: '168h0m0s', ...lastAnalysis } } as unknown as Status);
+  const tiles = (lastAnalysis: object) => summaryTiles(resources(container('app')), jobCtx(lastAnalysis));
+  const all = { considered: 10, complete: 10, from: '2026-01-07T00:00:00Z' };
+
+  test('have a running time instead of replicas, and totals for it', () => {
+    const [cpu, memory, , time] = tiles({ podSecondsPerDay: day / 2, runs: all });
+    expect(cpu.detail).toBe('−90% · 500m → 50m on average');
+    expect(memory.detail).toBe('−50% · 2 GiB → 1 GiB on average');
+    expect(time).toEqual({ key: 'runningTime', label: 'Running time · per day', current: '12h', detail: '0.50 pods on average over the last 7 days · savings count only this time', tone: 'info' });
+    expect(workloadTotals(resources(container('app')), countedPods(jobCtx({ podSecondsPerDay: day / 2 }))?.pods)).toBe('CPU 500m → 50m · Memory 2 GiB → 1 GiB');
+  });
+
+  test('can run several pods at once', () => {
+    const ctx = jobCtx({ podSecondsPerDay: 3 * day, runs: all });
+    expect(summaryTiles([], ctx).at(-1)).toMatchObject({ current: '72h', detail: expect.stringContaining('3.0 pods on average') });
+    expect(savingEstimate(resources(container('app')), ctx)).toEqual({
+      lines: [
+        { resource: 'cpu', text: '−2.7 cores', tone: 'good' },
+        { resource: 'memory', text: '−6 GiB memory', tone: 'good' },
+      ],
+      basis: 'requested on average, as the pods run 72h a day',
+      serverText: undefined,
+    });
+  });
+
+  test('that run for seconds still show what little they save', () => {
+    const estimate = savingEstimate(resources(container('app')), jobCtx({ podSecondsPerDay: 3, runs: all }))!;
+    expect(estimate.lines.map((l) => l.text)).toEqual(['<0.1m CPU', '−0.07Mi memory']);
+    expect(estimate.basis).toContain('3s a day');
+  });
+
+  test('that will not run again have nothing to save', () => {
+    const ctx = jobCtx({ podSecondsPerDay: 0, runs: { considered: 1 } });
+    expect(summaryTiles([], ctx).at(-1)).toMatchObject({ current: '0s', detail: 'suspended, or no other run is expected, so there is nothing to save' });
+    expect(savingEstimate(resources(container('app')), ctx)).toBeUndefined();
+    expect(countedPods(ctx)).toBeUndefined();
+  });
+
+  test('with an unknown running time have per-pod values', () => {
+    for (const podSecondsPerDay of [undefined, -1, 'x']) {
+      const ctx = jobCtx({ podSecondsPerDay, runs: all });
+      expect(summaryTiles([], ctx).at(-1)).toMatchObject({ current: 'unknown' });
+      expect(savingEstimate(resources(container('app')), ctx)?.basis).toBe('requested per pod; the running time is not known');
+    }
+  });
+
+  test('that may be newer than the window have a warning', () => {
+    const time = (runs: object) => tiles({ podSecondsPerDay: day, runs })[3];
+    const recent = { considered: 2, from: '2026-01-06T00:00:00Z' };
+    expect(time(recent)).toMatchObject({ tone: 'warn', detail: expect.stringContaining('too low if the job is newer than that: the first known run was 2 days ago') });
+    // Runs that go back far enough, more of them than the server looks at, or no start at all.
+    for (const runs of [{ ...recent, from: '2026-01-02T00:00:00Z' }, all, { considered: 2 }, { ...recent, from: 'x' }]) expect(time(runs)).toMatchObject({ tone: 'info', detail: expect.not.stringContaining('newer') });
+  });
+
+  test('are not mistaken for a workload with a fixed replica count', () => {
+    expect(autoscalingFitModel(jobCtx({ podSecondsPerDay: day }), [], undefined).replicas).toBe('Replicas: none, the pods run to completion');
+  });
+
+  test('other kinds and older servers have none of this', () => {
+    for (const ctx of [hpaCtx(), noHpaCtx(), oldServerCtx(), autoscalerContext({ lastAnalysis: { replicas: 2 } } as unknown as Status)]) {
+      expect(ctx.job).toBeUndefined();
+      expect(summaryTiles([], ctx).at(-1)?.key).toBe('replicas');
+    }
   });
 });
 

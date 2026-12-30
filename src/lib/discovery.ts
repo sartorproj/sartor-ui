@@ -104,6 +104,7 @@ export function containerSizes(workload: DiscoveryWorkload): ContainerSizes[] {
 const SKIP_REASONS: Record<string, { label: string; missing?: boolean }> = {
   noMetrics: { label: 'No usage data' },
   scaledToZero: { label: 'Scaled to zero' },
+  suspended: { label: 'Suspended' },
   timeout: { label: 'Not scanned in time', missing: true },
   failed: { label: 'Failed', missing: true },
 };

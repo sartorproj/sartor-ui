@@ -76,6 +76,12 @@ export function formatTotal(resource: Resource, value: number): string {
   return `${sign}${trim(gib, gib < 10 ? 2 : gib < 100 ? 1 : 0)} GiB`;
 }
 
+/** "+2 cores", "−57.2 GiB"; a change too small for a number is "<0.1m", without a sign. */
+export function signedTotal(resource: Resource, delta: number): string {
+  const text = formatTotal(resource, Math.abs(delta));
+  return text.startsWith('<') ? text : `${delta < 0 ? MINUS : '+'}${text}`;
+}
+
 /** "−90%", "+12%", "<1%"; undefined when there is no base to compare with. */
 export function formatPercentChange(current: number | undefined, recommended: number | undefined): string | undefined {
   if (!isFiniteNumber(current) || !isFiniteNumber(recommended) || current <= 0) return undefined;

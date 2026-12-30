@@ -9,6 +9,7 @@ import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { EmptyState } from '../ops';
 import { PricingNote } from '../PricingNote';
+import { RunningTimeNote } from '../RunningTimeNote';
 import { ClusterBars } from './ClusterBars';
 import { SavingsHeadline } from './SavingsHeadline';
 import { SavingsMap } from './SavingsMap';
@@ -298,6 +299,7 @@ export function WorkloadExplorerMain({ explorer, after }: { explorer: WorkloadEx
       <div className={cn('min-h-[22rem] overflow-auto', after ? 'max-h-[75vh] shrink-0' : 'flex-1')}>
         <TableArea explorer={explorer} />
       </div>
+      <RunningTimeNote rows={explorer.report?.workloads ?? []} className="shrink-0 border-t border-border px-5 py-2 text-xs text-subtle" />
       <Footer explorer={explorer} />
       {after}
     </div>

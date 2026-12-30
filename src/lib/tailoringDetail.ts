@@ -1,3 +1,4 @@
+import { formatDistance } from 'date-fns';
 import type {
   ContainerExplanation,
   ControllerRef,
@@ -22,6 +23,7 @@ import {
   formatTotal,
   memoryUnitFor,
   parseResource,
+  signedTotal,
   MIB,
   type MemoryUnit,
   type Resource,
@@ -40,6 +42,7 @@ import {
   type ResourceScalingView,
   type ScalingSummaryView,
 } from './scaling';
+import { averagePods, averagePodsText, formatRunningTime, type JobTime } from './runningTime';
 
 export const RESOURCES: readonly Resource[] = ['cpu', 'memory'];
 export const RESOURCE_LABELS: Record<Resource, string> = { cpu: 'CPU', memory: 'Memory' };
@@ -128,6 +131,13 @@ export interface HorizontalScaler {
   other: string[];
 }
 
+export interface JobContext extends JobTime {
+  /** "last 7 days". */
+  window?: string;
+  /** "2 days ago", when the runs suggest that the job is newer than the window. */
+  recentStart?: string;
+}
+
 export interface AutoscalerContext {
   horizontal: HorizontalScaler[];
   vpa: Array<{ name?: string; updateMode?: string }>;
@@ -137,8 +147,26 @@ export interface AutoscalerContext {
   /** The server reports autoscalers (status.autoscalers or status.scaling); older ones do not. */
   reported: boolean;
   scaling?: ScalingSummaryView;
+  /** Set for a job, whose pods run to completion and are not counted in replicas. */
+  job?: JobContext;
   conflicts: string[];
   shift?: string;
+}
+
+/** With this many runs or more, there may be earlier ones that the server left out. */
+const ALL_RUNS_KNOWN = 10;
+
+function jobContext(raw: unknown): JobContext | undefined {
+  const analysis = asRecord(raw);
+  const seconds = analysis.podSecondsPerDay;
+  const podSecondsPerDay = isFiniteNumber(seconds) && seconds >= 0 ? seconds : undefined;
+  if (podSecondsPerDay === undefined && !analysis.runs) return undefined;
+  const window = String(analysis.analysisWindow ?? '');
+  const runs = asRecord(analysis.runs);
+  const [end, from] = [analysis.timestamp, runs.from].map((t) => Date.parse(String(t ?? '')));
+  const measured = end - from;
+  const recent = measured >= 0 && isFiniteNumber(runs.considered) && runs.considered < ALL_RUNS_KNOWN && measured < (windowMinutes(window) * 60_000) / 2;
+  return { podSecondsPerDay, window: windowText(window), recentStart: recent ? formatDistance(from, end, { addSuffix: true }) : undefined };
 }
 
 export function autoscalerContext(status: Partial<Tailoring['status']> | undefined): AutoscalerContext {
@@ -195,6 +223,7 @@ export function autoscalerContext(status: Partial<Tailoring['status']> | undefin
     scalingReported: !!scaling,
     reported: Array.isArray(s.autoscalers) || !!scaling,
     scaling,
+    job: jobContext(s.lastAnalysis),
     conflicts: scalingConflicts(scaling, conditions).map(conflictText),
     shift: scalingPointShift(conditions),
   };
@@ -513,15 +542,15 @@ export function recommendationGroups({
   });
 }
 
-/** "Whole workload at 20 pods: CPU 20 cores → 2 cores · Memory 80 GiB → 57.2 GiB"; undefined without a replica count. */
-export function workloadTotals(containers: ContainerResources[], replicas: number | undefined): string | undefined {
-  if (!isFiniteNumber(replicas) || replicas <= 0) return undefined;
+/** "CPU 20 cores → 2 cores · Memory 80 GiB → 57.2 GiB" of all pods; undefined when it is not known how many there are. */
+export function workloadTotals(containers: ContainerResources[], pods: number | undefined): string | undefined {
+  if (!isFiniteNumber(pods) || pods <= 0) return undefined;
   const parts: string[] = [];
   for (const [resource, field] of [['cpu', 'cpuRequest'], ['memory', 'memoryRequest']] as const) {
     const both = containers.filter((c) => c.current[field] !== undefined && c.recommended[field] !== undefined);
     if (both.length === 0) continue;
-    const cur = both.reduce((sum, c) => sum + c.current[field]!, 0) * replicas;
-    const rec = both.reduce((sum, c) => sum + c.recommended[field]!, 0) * replicas;
+    const cur = both.reduce((sum, c) => sum + c.current[field]!, 0) * pods;
+    const rec = both.reduce((sum, c) => sum + c.recommended[field]!, 0) * pods;
     parts.push(`${RESOURCE_LABELS[resource]} ${formatTotal(resource, cur)} → ${formatTotal(resource, rec)}`);
   }
   return parts.length > 0 ? parts.join(' · ') : undefined;
@@ -546,6 +575,13 @@ export function typicalReplicas(ctx: AutoscalerContext): number | undefined {
   return isFiniteNumber(n) && n > 0 ? n : undefined;
 }
 
+/** The number of pods that the savings count, and how to say it; undefined when unknown or zero. */
+export function countedPods(ctx: AutoscalerContext): { pods: number; at: string } | undefined {
+  if (ctx.job) return ctx.job.podSecondsPerDay ? { pods: averagePods(ctx.job.podSecondsPerDay), at: 'on average' } : undefined;
+  const replicas = typicalReplicas(ctx);
+  return replicas ? { pods: replicas, at: `at ${replicas} pods` } : undefined;
+}
+
 type FieldTotal = ReturnType<typeof podTotal>;
 
 /** Which side of a per-pod total covers only some containers, so the comparison is not read as like for like. */
@@ -560,7 +596,7 @@ function partialNote(cur: FieldTotal, rec: FieldTotal) {
   return partial(only) ? ` · set on ${only.set} of ${only.of} containers` : '';
 }
 
-function requestTile(containers: ContainerResources[], field: 'cpuRequest' | 'memoryRequest', replicas: number | undefined): SummaryTile {
+function requestTile(containers: ContainerResources[], field: 'cpuRequest' | 'memoryRequest', counted: ReturnType<typeof countedPods>): SummaryTile {
   const { resource, label } = FIELDS[field];
   const cur = podTotal(containers, field, 'current');
   const rec = podTotal(containers, field, 'recommended');
@@ -569,7 +605,7 @@ function requestTile(containers: ContainerResources[], field: 'cpuRequest' | 'me
   let detail: string;
   if (cur.value !== undefined && rec.value !== undefined) {
     const pct = formatPercentChange(cur.value, rec.value);
-    const scaled = replicas ? ` · ${formatTotal(resource, cur.value * replicas)} → ${formatTotal(resource, rec.value * replicas)} at ${replicas} pods` : '';
+    const scaled = counted ? ` · ${formatTotal(resource, cur.value * counted.pods)} → ${formatTotal(resource, rec.value * counted.pods)} ${counted.at}` : '';
     detail = change.text === 'no change' ? `no change${scaled}` : `${pct ?? change.text}${scaled}`;
   } else if (rec.value !== undefined) {
     detail = 'new · none set today';
@@ -610,6 +646,16 @@ function limitTile(containers: ContainerResources[]): SummaryTile {
   };
 }
 
+function runningTimeTile({ podSecondsPerDay: seconds, window, recentStart }: JobContext): SummaryTile {
+  const tile = { key: 'runningTime', label: 'Running time · per day', tone: 'info' as const };
+  if (seconds === undefined) return { ...tile, current: 'unknown', detail: 'the metrics do not say how long the pods run, so savings are not counted', tone: 'neutral' };
+  const current = formatRunningTime(seconds);
+  if (seconds === 0) return { ...tile, current, detail: 'suspended, or no other run is expected, so there is nothing to save', tone: 'neutral' };
+  const detail = `${averagePodsText(seconds)}${window ? ` over the ${window}` : ''} · savings count only this time`;
+  if (!recentStart) return { ...tile, current, detail };
+  return { ...tile, current, detail: `${detail} · too low if the job is newer than that: the first known run was ${recentStart}`, tone: 'warn' };
+}
+
 function replicasTile(ctx: AutoscalerContext, projected?: { lo: number; hi: number }): SummaryTile {
   const h = ctx.horizontal[0];
   const range = h ? formatReplicaBounds(h.min, h.max) : undefined;
@@ -641,8 +687,8 @@ function replicasTile(ctx: AutoscalerContext, projected?: { lo: number; hi: numb
 }
 
 export function summaryTiles(containers: ContainerResources[], ctx: AutoscalerContext, projected?: { lo: number; hi: number }): SummaryTile[] {
-  const replicas = typicalReplicas(ctx);
-  return [requestTile(containers, 'cpuRequest', replicas), requestTile(containers, 'memoryRequest', replicas), limitTile(containers), replicasTile(ctx, projected)];
+  const counted = countedPods(ctx);
+  return [requestTile(containers, 'cpuRequest', counted), requestTile(containers, 'memoryRequest', counted), limitTile(containers), ctx.job ? runningTimeTile(ctx.job) : replicasTile(ctx, projected)];
 }
 
 export interface SavingEstimate {
@@ -654,21 +700,26 @@ export interface SavingEstimate {
 
 /** The request change over the workload; undefined when there is nothing to estimate. No prices are assumed. */
 export function savingEstimate(containers: ContainerResources[], ctx: AutoscalerContext, serverText?: string): SavingEstimate | undefined {
-  const replicas = typicalReplicas(ctx);
+  const text = serverText?.trim() || undefined;
+  const counted = countedPods(ctx);
+  const seconds = ctx.job?.podSecondsPerDay;
   const lines: SavingEstimate['lines'] = [];
   for (const [resource, field] of [['cpu', 'cpuRequest'], ['memory', 'memoryRequest']] as const) {
     const both = containers.filter((c) => c.current[field] !== undefined && c.recommended[field] !== undefined);
     if (both.length === 0) continue;
-    const delta = both.reduce((sum, c) => sum + c.recommended[field]! - c.current[field]!, 0) * (replicas ?? 1);
-    if (Math.abs(delta) < (resource === 'cpu' ? 0.0005 : 1)) continue;
-    const sign = delta < 0 ? '−' : '+';
-    const amount = formatTotal(resource, Math.abs(delta));
+    const perPod = both.reduce((sum, c) => sum + c.recommended[field]! - c.current[field]!, 0);
+    const delta = perPod * (seconds === 0 ? 0 : (counted?.pods ?? 1));
+    // What a job saves is shown even when it runs so briefly that it is next to nothing.
+    if (Math.abs(seconds ? perPod : delta) < (resource === 'cpu' ? 0.0005 : 1)) continue;
+    const amount = signedTotal(resource, delta);
     const what = resource === 'memory' ? ' memory' : amount.endsWith('m') ? ' CPU' : '';
-    lines.push({ resource, text: `${sign}${amount}${what}`, tone: delta < 0 ? 'good' : 'warn' });
+    lines.push({ resource, text: `${amount}${what}`, tone: delta < 0 ? 'good' : 'warn' });
   }
-  const text = serverText?.trim() || undefined;
   if (lines.length === 0 && !text) return undefined;
-  const basis = replicas ? `requested, at the typical ${replicas} pods` : 'requested per pod; the replica count is not reported';
+  let basis = 'requested per pod; the replica count is not reported';
+  if (seconds) basis = `requested on average, as the pods run ${formatRunningTime(seconds)} a day`;
+  else if (ctx.job) basis = 'requested per pod; the running time is not known';
+  else if (counted) basis = `requested, at the typical ${counted.pods} pods`;
   return { lines, basis, serverText: text };
 }
 
@@ -952,6 +1003,7 @@ function headlineFor(rows: Array<{ resource: Resource; current: string; suggeste
 }
 
 function replicasNote(ctx: AutoscalerContext): string {
+  if (ctx.job) return 'Replicas: none, the pods run to completion';
   const h = ctx.horizontal[0];
   if (!h) {
     const typical = typicalReplicas(ctx);
@@ -1051,12 +1103,16 @@ export function analysisLine(timestamp: string | undefined, window: string | und
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
+function windowMinutes(window: string): number {
+  const m = /^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(window);
+  return m ? Number(m[1] ?? 0) * 1440 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) + Number(m[4] ?? 0) / 60 : 0;
+}
+
 /** "168h" or the server's "168h0m0s" -> "last 7 days", "24h" -> "last 24 hours"; other text as sent. */
 export function windowText(window: string | undefined): string | undefined {
   const text = window?.trim();
   if (!text) return undefined;
-  const m = /^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(text);
-  const minutes = m ? Number(m[1] ?? 0) * 1440 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) + Number(m[4] ?? 0) / 60 : 0;
+  const minutes = windowMinutes(text);
   if (!(minutes >= 1) || !Number.isInteger(minutes)) return `window ${text}`;
   const hours = minutes / 60;
   if (hours >= 48 && hours % 24 === 0) return `last ${hours / 24} days`;

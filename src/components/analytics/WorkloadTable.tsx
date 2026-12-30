@@ -4,9 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowDown, ArrowUp, ChevronRight, ExternalLink } from 'lucide-react';
 import { apiClient, type WorkloadSavingsRow } from '@/lib/api';
 import { clusterLabel, tailoringPath } from '@/lib/analytics';
-import { changeTone, DASH, formatAmount, formatChangePercent, formatCount, formatSignedAmount, requestChangePercent, TONE_TEXT } from '@/lib/format';
+import { changeTone, DASH, formatAmount, formatChangePercent, formatSignedAmount, requestChangePercent, TONE_TEXT } from '@/lib/format';
 import { autoscalerOverview } from '@/lib/scaling';
 import { formatMoney } from '@/lib/pricing';
+import { averagePods, averagePodsText, formatRunningTime, replicasOrTime } from '@/lib/runningTime';
 import { cn } from '@/lib/utils';
 import type { SortOrder } from '@/lib/workloadQuery';
 import { conflictCountLabel, excludedReasonText, netChange, workloadRowKey } from '@/lib/workloadDisplay';
@@ -157,6 +158,7 @@ function AutoscalerDetail({ row }: { row: WorkloadSavingsRow }) {
 }
 
 function WorkloadDetail({ row, currency }: { row: WorkloadSavingsRow; currency?: string }) {
+  const allPods = row.podSecondsPerDay === undefined ? 'All replicas' : 'On average';
   return (
     <div className="grid gap-3 px-4 py-3 md:grid-cols-2 xl:grid-cols-4">
       <DetailBlock title="CPU per pod">
@@ -165,7 +167,7 @@ function WorkloadDetail({ row, currency }: { row: WorkloadSavingsRow; currency?:
             <DetailRow label="Current → recommended">
               <Pair from={row.cpu.currentPerPodCores} to={row.cpu.recommendedPerPodCores} /> cores
             </DetailRow>
-            <DetailRow label="All replicas">
+            <DetailRow label={allPods}>
               <Pair from={row.cpu.totalRequestedCores} to={row.cpu.totalRecommendedCores} /> cores
             </DetailRow>
             <DetailRow label="Freed · added">
@@ -184,7 +186,7 @@ function WorkloadDetail({ row, currency }: { row: WorkloadSavingsRow; currency?:
             <DetailRow label="Current → recommended">
               <Pair from={row.memory.currentPerPodGiB} to={row.memory.recommendedPerPodGiB} /> GiB
             </DetailRow>
-            <DetailRow label="All replicas">
+            <DetailRow label={allPods}>
               <Pair from={row.memory.totalRequestedGiB} to={row.memory.totalRecommendedGiB} /> GiB
             </DetailRow>
             <DetailRow label="Freed · added">
@@ -207,8 +209,20 @@ function WorkloadDetail({ row, currency }: { row: WorkloadSavingsRow; currency?:
             {row.workloadKind || DASH} {row.workloadNamespace || DASH}/{row.workloadName || DASH}
           </span>
         </DetailRow>
+        {row.podSecondsPerDay !== undefined && (
+          <>
+            <DetailRow label="Running time / day">
+              <span className="font-mono tabular-nums">{formatRunningTime(row.podSecondsPerDay)}</span>
+            </DetailRow>
+            <DetailRow label="Pods on average">
+              <span className="font-mono tabular-nums" title={averagePodsText(row.podSecondsPerDay)}>
+                {formatAmount(averagePods(row.podSecondsPerDay))}
+              </span>
+            </DetailRow>
+          </>
+        )}
         <DetailRow label="In totals">
-          {row.included ? <span className="text-good">Included</span> : <span className="text-warn">{excludedReasonText(row.excludedReason)}</span>}
+          {row.included ? <span className="text-good">Included</span> : <span className="text-warn">{excludedReasonText(row)}</span>}
         </DetailRow>
         {row.cost && (
           <DetailRow label="Net savings / month">
@@ -259,6 +273,7 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
           const open = expanded.has(key);
           const name = workloadName(row);
           const ns = row.workloadNamespace || row.namespace;
+          const replicas = replicasOrTime({ ...row, kind: row.workloadKind });
           const cell = 'border-b border-border/70 px-3 py-1.5 align-middle';
           return (
             <Fragment key={key}>
@@ -297,7 +312,9 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
                   </span>
                 </td>
                 <td className={cn(cell, 'whitespace-nowrap text-xs text-muted-foreground')}>{row.workloadKind || DASH}</td>
-                <td className={cn(cell, 'whitespace-nowrap text-right font-mono tabular-nums')}>{formatCount(row.replicas)}</td>
+                <td className={cn(cell, 'whitespace-nowrap text-right font-mono tabular-nums')} title={replicas.title}>
+                  {replicas.text}
+                </td>
                 <td className={cn(cell, 'whitespace-nowrap')}>
                   <div className="flex gap-1">{row.autoscalerKinds.length > 0 ? <AutoscalerKindBadges kinds={row.autoscalerKinds} /> : <span className="text-subtle">{DASH}</span>}</div>
                 </td>
@@ -322,7 +339,7 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
                 ) : (
                   <td colSpan={5} className={cn(cell, 'text-right')}>
                     <Pill tone="neutral" title="Left out of the totals">
-                      {row.excludedReason ? `Excluded · ${excludedReasonText(row.excludedReason)}` : 'Excluded'}
+                      {row.excludedReason ? `Excluded · ${excludedReasonText(row)}` : 'Excluded'}
                     </Pill>
                   </td>
                 )}
