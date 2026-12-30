@@ -246,13 +246,15 @@ describe('UsageSection', () => {
     expect(t).toContain('5-minute rate');
   });
 
-  test('gaps between runs are explained only when the server marks them', () => {
-    const between = (gap?: boolean) => {
+  test('gaps are explained only when the server marks them', () => {
+    const between = (gap?: boolean, kind = 'Deployment') => {
       const series = normalizeUsageSeries({ aggregation: 'max', points: [points[0], { timestamp: 1767225700, value: null, gap }, points[1]] });
-      return text(withClient(<UsageSection target={target} containers={containers} ctx={ctx} />, (c) => c.setQueryData(key('max'), series)));
+      const of = { ...target, kind };
+      return text(withClient(<UsageSection target={of} containers={containers} ctx={ctx} />, (c) => c.setQueryData(usageQueryOptions(of, 'app', 'cpu', 'max').queryKey, series)));
     };
-    expect(between(true)).toContain('no line where no run was going on');
-    expect(between()).not.toContain('no line where no run was going on');
+    expect(between(true)).toContain('no line where no pod had samples for a longer time');
+    expect(between(true, 'CronJob')).toContain('no line where no run was going on');
+    expect(between()).not.toContain('no line where');
   });
 
   test('no samples is explained, not drawn as zero', () => {

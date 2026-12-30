@@ -18,6 +18,7 @@ import { apiClient, ForecastUnavailableError, type TailoringMetricsTarget, type 
 import { isFiniteNumber } from '@/lib/format';
 import { computeYDomain, describeForecast, forecastSeries, withForecast, type ChartRow } from '@/lib/metricsChart';
 import { formatCpu, formatMemoryBytes, formatRatio, memoryUnitFor, seriesToBase, GIB, MIB, type MemoryUnit, type Resource } from '@/lib/resourceUnits';
+import { isJobKind } from '@/lib/runningTime';
 import { formatReplicaBounds } from '@/lib/scaling';
 import { NEWER_SERVER_NOTE, RESOURCE_LABELS, windowText, type AutoscalerContext, type ContainerResources } from '@/lib/tailoringDetail';
 import {
@@ -599,7 +600,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
               ? 'Average per pod = total ÷ running pods; it is what an HPA compares with its target.'
               : 'Busiest pod = the highest single pod at each point, so it can be a different pod each time.'}{' '}
           {perPod && 'The request and limit lines are per pod.'}
-          {gapRows && ' There is no line where no run was going on.'}
+          {gapRows && ` There is no line where ${isJobKind(target.kind ?? '') ? 'no run was going on' : 'no pod had samples for a longer time'}.`}
           {h && formatReplicaBounds(h.min, h.max) && pods.length > 0 ? ` Pod range is the ${h.kind}'s ${formatReplicaBounds(h.min, h.max)}.` : ''}
         </p>
       </div>
