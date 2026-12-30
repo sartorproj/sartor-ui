@@ -237,6 +237,43 @@ describe('Atelier', () => {
     expect(show({ gitProviderType: 'github', gitProviderConnected: false })).toMatch(/GitHub.*GitProviderConnected condition/);
   });
 
+  test('why Git is not connected', () => {
+    const failed = 'Failed to connect to Git provider: the token is expired or revoked';
+    for (const [gitProviderType, label] of [['github', 'GitHub'], ['gitlab', 'GitLab']]) {
+      const out = show({ gitProviderType, gitProviderConnected: false, gitProviderReason: 'ConnectionFailed', gitProviderMessage: failed });
+      for (const part of [label, 'Disconnected', 'Connection failed', failed]) expect(out).toContain(part);
+      expect(out).not.toContain('GitProviderConnected');
+    }
+    const disconnected = (gitProviderReason?: unknown, gitProviderMessage?: unknown) =>
+      show({ gitProviderConnected: false, gitProviderReason, gitProviderMessage } as Partial<AtelierSummary>);
+    expect(disconnected('SecretNamespaceNotAllowed', 'refused')).toContain('Secret in another namespace');
+    for (const reason of ['SomethingNew', 'constructor']) expect(disconnected(reason, 'new')).toContain(reason);
+    expect(disconnected('SomethingNew')).toContain('SomethingNew');
+    expect(disconnected(undefined, 'only a message')).toMatch(/Not connected.*only a message/);
+    expect(disconnected('ConnectionFailed', 'long '.repeat(5000))).toContain('long '.repeat(5000).trim());
+  });
+
+  test('a warning while Git is connected', () => {
+    const connected = (gitProviderReason?: unknown, gitProviderMessage?: unknown) =>
+      show({ gitProviderReason, gitProviderMessage } as Partial<AtelierSummary>);
+    const out = connected('TokenExpiresSoon', 'the token expires on 2030-01-02');
+    expect(out).toMatch(/Connected.*Token expires soon.*the token expires on 2030-01-02/);
+    expect(out).not.toContain('Disconnected');
+    expect(connected('SomethingNew', 'new')).toMatch(/Connected.*SomethingNew.*new/);
+    expect(connected('Connected', 'all is well')).toBe(show({}));
+    expect(connected(undefined, 'all is well')).toBe(show({}));
+  });
+
+  test('without a usable reason and message the page stays as on older servers', () => {
+    for (const gitProviderConnected of [true, false]) {
+      const before = show({ gitProviderConnected });
+      expect(before.includes('GitProviderConnected condition')).toBe(!gitProviderConnected);
+      for (const value of [null, '', '  ', 5, {}, ['x']] as unknown as string[]) {
+        expect(show({ gitProviderConnected, gitProviderReason: value, gitProviderMessage: value })).toBe(before);
+      }
+    }
+  });
+
   test('Flux only when Sartor may read it', () => {
     expect(show({ fluxEnabled: true })).toContain('Flux');
     for (const fluxEnabled of [false, undefined]) expect(show({ fluxEnabled })).not.toContain('Flux');

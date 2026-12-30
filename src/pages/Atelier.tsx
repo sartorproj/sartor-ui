@@ -2,12 +2,13 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api';
 import type { AtelierSummary } from '../lib/api';
-import { Settings, CheckCircle, XCircle, Database, GitBranch, Activity, DollarSign } from 'lucide-react';
+import { AlertTriangle, Settings, CheckCircle, XCircle, Database, GitBranch, Activity, DollarSign } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, Field, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { displayText, formatCount } from '@/lib/format';
-import { gitProviderLabel } from '@/lib/gitops';
+import { gitConnectionNotice, gitProviderLabel } from '@/lib/gitops';
 import { metricsSource } from '@/lib/metricsSource';
+import { cn } from '@/lib/utils';
 
 function ConnectionPill({ connected }: { connected: unknown }) {
   return connected === true ? (
@@ -88,6 +89,7 @@ export default function Atelier() {
   }
 
   const source = metricsSource(atelier);
+  const gitNotice = gitConnectionNotice(atelier);
 
   return (
     <>
@@ -118,7 +120,18 @@ export default function Atelier() {
             <Field label="Connection Status">
               <ConnectionPill connected={atelier.gitProviderConnected} />
             </Field>
-            {atelier.gitProviderConnected !== true && (
+            {gitNotice && (
+              <div className="pt-2.5 text-[12.5px]">
+                <dt className={cn('flex items-start gap-1.5 font-semibold', atelier.gitProviderConnected === true ? 'text-warn' : 'text-bad')}>
+                  <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{gitNotice.title}</span>
+                </dt>
+                {gitNotice.message && (
+                  <dd className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{gitNotice.message}</dd>
+                )}
+              </div>
+            )}
+            {!gitNotice && atelier.gitProviderConnected !== true && (
               <p className="pt-2.5 text-[12.5px] text-subtle">
                 The <span className="font-mono">GitProviderConnected</span> condition in the status of the Atelier says why.
               </p>
