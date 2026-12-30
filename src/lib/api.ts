@@ -520,6 +520,8 @@ export interface UsageSeries {
   points: UsagePoint[];
   /** Pods with samples at each step; empty when the server sent none. */
   podCount: UsagePoint[];
+  /** Steps between the runs of a job. Absent for other kinds and from servers that don't tell them from missing samples. */
+  gaps?: number[];
   /** "cores" or "MiB". */
   unit?: string;
   /** CPU only, a Go duration such as "5m0s". */
@@ -546,6 +548,12 @@ export function normalizeUsageSeries(raw: unknown): UsageSeries {
   const r = asRecord(raw);
   const aggregation = METRICS_AGGREGATIONS.find((a) => a === (typeof r.aggregation === 'string' ? r.aggregation.trim().toLowerCase() : ''));
   const series: UsageSeries = { aggregation, points: usagePoints(r.points), podCount: usagePoints(r.podCount) };
+  const gaps = asList(r.points)
+    .map(asRecord)
+    .filter((p) => p.gap === true && optionalNumber(p.value) === undefined)
+    .map((p) => optionalNumber(p.timestamp))
+    .filter((t) => t !== undefined);
+  if (gaps.length > 0) series.gaps = gaps;
   setIfDefined(series, 'unit', nonEmptyString(r.unit));
   setIfDefined(series, 'rateWindow', nonEmptyString(r.rateWindow));
   setIfDefined(series, 'stepSeconds', nonNegative(r.stepSeconds));

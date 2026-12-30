@@ -31,8 +31,10 @@ import {
   pointsFor,
   projectPods,
   quantile,
+  singlePoints,
   supportsAggregation,
   usageChartRows,
+  withGaps,
   type UsageView,
   rateWindowText,
 } from '@/lib/usageSeries';
@@ -71,6 +73,11 @@ interface RefLine {
   value: number;
   color: string;
   dash: string;
+}
+
+function runDot(timestamps: Set<number>, color: string) {
+  return ({ cx, cy, payload }: { cx?: number; cy?: number; payload?: { timestamp: number } }) =>
+    payload && timestamps.has(payload.timestamp) ? <circle key={payload.timestamp} cx={cx} cy={cy} r={2} fill={color} /> : null;
 }
 
 const toBase = (resource: Resource, points: UsagePoint[]) => points.map((p) => ({ timestamp: p.timestamp, value: seriesToBase(resource, p.value) }));
@@ -200,14 +207,19 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
         })
       : [];
 
-  const rows = usageChartRows({
+  const gaps = maxQ.data?.gaps ?? [];
+  const usageRows = usageChartRows({
     max: maxPts,
     avg: activeView !== 'sum' ? avgPts : [],
     sum: activeView === 'sum' ? sumPts : [],
     pods,
     projectedPods: projected,
     perPodRequest: curReq,
-  }) as unknown as ChartRow[];
+  });
+  const gapRows = gaps.length > 0 ? withGaps(usageRows, gaps) : undefined;
+  const rows = (gapRows ?? usageRows) as unknown as ChartRow[];
+  const lineOf = (view: UsageView) =>
+    gapRows ? { dataKey: `${view}Line`, dot: runDot(singlePoints(gapRows, view), VIEW_COLOR[view]) } : { dataKey: view, dot: false, connectNulls: true };
 
   const forecastResponse = forecastOn && activeView === 'max' && !forecastQ.error ? forecastQ.data : undefined;
   const forecast = forecastResponse
@@ -425,15 +437,15 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
                 />
               )}
               {activeView === 'max' && avgPts.length > 0 && (
-                <Line dataKey="avg" type="monotone" stroke={VIEW_COLOR.avg} strokeWidth={1.25} strokeOpacity={0.6} dot={false} isAnimationActive={false} connectNulls />
+                <Line {...lineOf('avg')} type="monotone" stroke={VIEW_COLOR.avg} strokeWidth={1.25} strokeOpacity={0.6} isAnimationActive={false} />
               )}
               {activeView === 'sum' ? (
                 <>
-                  <Area dataKey="sum" type="monotone" stroke={VIEW_COLOR.sum} fill={VIEW_COLOR.sum} fillOpacity={0.12} strokeWidth={1.75} dot={false} isAnimationActive={false} connectNulls />
+                  <Area {...lineOf('sum')} type="monotone" stroke={VIEW_COLOR.sum} fill={VIEW_COLOR.sum} fillOpacity={0.12} strokeWidth={1.75} isAnimationActive={false} />
                   <Line dataKey="requestedTotal" type="stepAfter" stroke="var(--color-muted-foreground)" strokeDasharray="6 4" strokeWidth={1.25} dot={false} isAnimationActive={false} connectNulls />
                 </>
               ) : (
-                <Line dataKey={activeView} type="monotone" stroke={VIEW_COLOR[activeView]} strokeWidth={1.75} dot={false} isAnimationActive={false} connectNulls />
+                <Line {...lineOf(activeView)} type="monotone" stroke={VIEW_COLOR[activeView]} strokeWidth={1.75} isAnimationActive={false} />
               )}
               {forecastShown && (
                 <>
@@ -587,6 +599,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
               ? 'Average per pod = total ÷ running pods; it is what an HPA compares with its target.'
               : 'Busiest pod = the highest single pod at each point, so it can be a different pod each time.'}{' '}
           {perPod && 'The request and limit lines are per pod.'}
+          {gapRows && ' There is no line where no run was going on.'}
           {h && formatReplicaBounds(h.min, h.max) && pods.length > 0 ? ` Pod range is the ${h.kind}'s ${formatReplicaBounds(h.min, h.max)}.` : ''}
         </p>
       </div>

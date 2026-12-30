@@ -246,6 +246,15 @@ describe('UsageSection', () => {
     expect(t).toContain('5-minute rate');
   });
 
+  test('gaps between runs are explained only when the server marks them', () => {
+    const between = (gap?: boolean) => {
+      const series = normalizeUsageSeries({ aggregation: 'max', points: [points[0], { timestamp: 1767225700, value: null, gap }, points[1]] });
+      return text(withClient(<UsageSection target={target} containers={containers} ctx={ctx} />, (c) => c.setQueryData(key('max'), series)));
+    };
+    expect(between(true)).toContain('no line where no run was going on');
+    expect(between()).not.toContain('no line where no run was going on');
+  });
+
   test('no samples is explained, not drawn as zero', () => {
     const t = text(withClient(<UsageSection target={target} containers={containers} ctx={ctx} />, (c) => c.setQueryData(key('max'), normalizeUsageSeries({ aggregation: 'max', points: [], podCount: [] }))));
     expect(t).toContain('No CPU samples for container app');
