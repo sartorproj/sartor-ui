@@ -110,6 +110,7 @@ export interface Tailoring {
       name: string;
       namespace?: string;
       cluster?: string;
+      component?: string;
     };
     fitProfileRef: {
       name: string;
@@ -457,6 +458,8 @@ export interface PrometheusMetricsTarget {
   cluster?: string;
   // Workload kind; the server assumes Deployment when it is omitted.
   kind?: string;
+  // Component of a kind that runs several, such as the node sets of an Elasticsearch.
+  component?: string;
 }
 
 export function prometheusMetricsParams(
@@ -482,6 +485,9 @@ export function prometheusMetricsParams(
   }
   if (target?.kind) {
     params.kind = target.kind;
+  }
+  if (target?.component) {
+    params.component = target.component;
   }
   if (aggregation) {
     params.aggregation = aggregation;
@@ -1876,6 +1882,7 @@ export function tailoringMetricsTarget(tailoring: Pick<Tailoring, 'metadata' | '
     name: target.name,
     cluster: target.cluster,
     kind: target.kind,
+    component: target.component,
   };
 }
 
@@ -1957,8 +1964,12 @@ export const apiClient = {
     aggregation?: MetricsAggregation
   ): Promise<UsageSeries> => {
     const params = prometheusMetricsParams(namespace, podNamePrefix, containerName, resourceType, window, target, aggregation);
-    const response = await api.get<ApiResponse<unknown>>('/api/v1/prometheus/metrics', { params });
-    return normalizeUsageSeries(response.data?.data);
+    try {
+      const response = await api.get<ApiResponse<unknown>>('/api/v1/prometheus/metrics', { params });
+      return normalizeUsageSeries(response.data?.data);
+    } catch (err) {
+      throw endpointError(err, 'Usage');
+    }
   },
 
   /**

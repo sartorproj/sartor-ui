@@ -90,7 +90,7 @@ const base = {
   resourceType: 'memory',
 } as const;
 
-const params = (window?: string, target?: { cluster?: string; kind?: string }) =>
+const params = (window?: string, target?: { cluster?: string; kind?: string; component?: string }) =>
   prometheusMetricsParams(base.namespace, base.podNamePrefix, base.containerName, base.resourceType, window, target);
 
 describe('prometheusMetricsParams', () => {
@@ -117,6 +117,11 @@ describe('prometheusMetricsParams', () => {
     expect('cluster' in result).toBe(false);
     expect('kind' in result).toBe(false);
     expect('window' in result).toBe(false);
+  });
+
+  test('passes the component when the target has one', () => {
+    expect(params('1h', { kind: 'Elasticsearch', component: 'hot' })).toEqual({ ...base, window: '1h', kind: 'Elasticsearch', component: 'hot' });
+    expect('component' in params('1h', { kind: 'Elasticsearch', component: '' })).toBe(false);
   });
 
   test('omits cluster but keeps kind when the target has no cluster', () => {
@@ -194,6 +199,13 @@ describe('tailoringMetricsTarget', () => {
 });
 
 describe('metrics requests for a Tailoring', () => {
+  test('usage and forecast ask for the component of the target', async () => {
+    const target = tailoringMetricsTarget(tailoring({ kind: 'Elasticsearch', name: 'example-logs', component: 'hot' }));
+    await apiClient.getPrometheusMetrics(target.namespace, target.name, 'elasticsearch', 'cpu', '1h', target, 'max');
+    expect(lastQuery!.get('component')).toBe('hot');
+    expect(forecastParams(target.namespace, target.name, 'elasticsearch', 'cpu', '1h', target).component).toBe('hot');
+  });
+
   const crossNamespace = tailoring({
     kind: 'StatefulSet',
     name: 'example-app',
@@ -279,6 +291,12 @@ describe('server contract: usage time series', () => {
     const series = await apiClient.getPrometheusMetrics('apps', 'example-api', 'app', 'cpu', '1h', undefined, 'avg');
     expect(series.points).toEqual([]);
     expect(series.reason).toContain('No cpu samples');
+  });
+
+  test('a rejected request says why', async () => {
+    const error = 'the pods of CronJob example-report are not known: no Tailoring targets it';
+    metricsResponse = () => Response.json({ success: false, error }, { status: 400 });
+    await expect(apiClient.getPrometheusMetrics('apps', 'example-report', 'app', 'cpu', '1h', undefined, 'max')).rejects.toThrow(error);
   });
 
   test('the legacy array, which is also what an older server answers to any aggregation', async () => {
