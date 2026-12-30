@@ -1,4 +1,5 @@
 import axios from 'axios';
+import type { JobTime } from './runningTime';
 
 // Empty means same-origin: /api is proxied by nginx in the image and by Vite in dev.
 // The API key is never part of the bundle; nginx injects it server-side (SARTOR_API_KEY).
@@ -1198,7 +1199,7 @@ export interface WorkloadMemory {
 }
 
 /** One row of GET /api/v1/analytics/savings/workloads: the workload of one Tailoring. */
-export interface WorkloadSavingsRow {
+export interface WorkloadSavingsRow extends JobTime {
   cluster: string;
   /** Namespace of the Tailoring. */
   namespace: string;
@@ -1209,6 +1210,7 @@ export interface WorkloadSavingsRow {
   included: boolean;
   /** noAnalysis, targetNotFound, noReplicas or noCurrentRequest (or a newer reason); null when included. */
   excludedReason: string | null;
+  /** null for jobs. */
   replicas: number | null;
   direction: WorkloadDirection | null;
   /** null for excluded rows. */
@@ -1310,6 +1312,7 @@ export function normalizeWorkloadRow(raw: unknown): WorkloadSavingsRow {
     autoscalerKinds: normalizeAutoscalerKinds(r.autoscalerKinds),
     autoscalerConflicts: count(r.autoscalerConflicts),
   };
+  setIfDefined(row, 'podSecondsPerDay', nonNegative(r.podSecondsPerDay));
   setIfDefined(row, 'cost', normalizeCost(r.cost));
   return row;
 }
@@ -1619,10 +1622,11 @@ export interface DiscoverySavings {
   cost?: CostSavings;
 }
 
-export interface DiscoveryWorkload extends DiscoverySavings {
+export interface DiscoveryWorkload extends DiscoverySavings, JobTime {
   namespace: string;
   kind: string;
   name: string;
+  /** 0 for jobs. */
   replicas: number;
   requestedCpuCores: number;
   requestedMemoryGiB: number;
@@ -1641,7 +1645,7 @@ export interface DiscoverySkipped {
   namespace: string;
   kind: string;
   name: string;
-  /** noMetrics, scaledToZero, timeout or failed; other values as sent. */
+  /** noMetrics, scaledToZero, suspended, timeout or failed; other values as sent. */
   reason: string;
   message?: string;
 }
@@ -1711,6 +1715,7 @@ export function normalizeDiscoveryReport(raw: unknown): DiscoveryReport {
         ...savings(w),
         ...requested(w),
         replicas: count(w.replicas),
+        podSecondsPerDay: nonNegative(w.podSecondsPerDay),
         provisioning: nonEmptyString(w.provisioning) ?? 'unknown',
         protected: w.protected === true,
         message: nonEmptyString(w.message),

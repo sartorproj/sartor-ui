@@ -28,12 +28,12 @@ import {
   autoscalerContext,
   autoscalingFitModel,
   containerResources,
+  countedPods,
   hasHorizontalScaler,
   recommendationGroups,
   savingEstimate,
   summaryTiles,
   summaryWarnings,
-  typicalReplicas,
   verdict,
   workloadTotals,
   type AutoscalerContext,
@@ -227,7 +227,7 @@ export default function TailoringDetail() {
   const profile = profileRecommendation(tailoring, fitProfile);
   const strategy = profile?.applied ? `sized with the recommended ${profile.recommended?.strategy} strategy` : fitProfile?.spec?.strategy?.trim();
   const groups = recommendationGroups({ containers, explanation, ctx, fitProfile, fitProfileName });
-  const replicas = typicalReplicas(ctx);
+  const counted = countedPods(ctx);
   const changes = changeHistory(tailoring);
   const signals = containerSignals(tailoring);
   const confidence = recommendationConfidence(tailoring);
@@ -295,8 +295,8 @@ export default function TailoringDetail() {
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
               <RecommendationCard
                 groups={groups}
-                totals={workloadTotals(containers, replicas)}
-                replicas={replicas}
+                totals={workloadTotals(containers, counted?.pods)}
+                totalsAt={counted?.at}
                 limitWarnings={limitWarnings}
                 vpa={ctx.scaling?.vpa ?? []}
               />

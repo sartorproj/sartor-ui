@@ -4,10 +4,12 @@ import { Link } from 'react-router';
 import { containerSizes, DISCOVERY_VIEWS, filterRows, type DiscoveryRow, type DiscoveryView } from '@/lib/discovery';
 import { changeTone, DASH, formatAmount, formatChangePercent, formatCount, TONE_TEXT, type Tone } from '@/lib/format';
 import { formatMoney } from '@/lib/pricing';
+import { replicasOrTime } from '@/lib/runningTime';
 import { oomValue, throttlingValue, type SignalValue } from '@/lib/provisioning';
 import { cn } from '@/lib/utils';
 import { Section, Segmented } from '../detail/primitives';
 import { Eyebrow, Pill } from '../ops';
+import { RunningTimeNote } from '../RunningTimeNote';
 import { Sizing } from '../TailoringSizing';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -126,6 +128,7 @@ function Details({ row }: { row: DiscoveryRow }) {
 
 function Row({ row, open, onToggle, priced, currency, linked, span }: { row: DiscoveryRow; open: boolean; onToggle: () => void; priced: boolean; currency?: string; linked: boolean; span: number }) {
   const { workload: w, confidence } = row;
+  const replicas = replicasOrTime(w);
   const td = 'px-3 py-2 align-top';
   return (
     <>
@@ -151,7 +154,9 @@ function Row({ row, open, onToggle, priced, currency, linked, span }: { row: Dis
             </div>
           </div>
         </td>
-        <td className={cn(td, 'text-right font-mono tabular-nums')}>{formatCount(w.replicas)}</td>
+        <td className={cn(td, 'whitespace-nowrap text-right font-mono tabular-nums')} title={replicas.title}>
+          {replicas.text}
+        </td>
         <td className={td}>
           <Sizing summary={row.sizing} />
         </td>
@@ -271,6 +276,7 @@ export function DiscoveryWorkloads({ rows, priced, currency, linked }: { rows: D
           </tbody>
         </table>
       </div>
+      <RunningTimeNote rows={matching.slice(0, limit).map((r) => r.workload)} className="border-t border-border px-5 py-2.5 text-xs text-subtle" />
       {rest > 0 && (
         <Button variant="ghost" size="sm" className="m-2" onClick={() => setLimit((n) => n + PAGE)}>
           Show {formatCount(Math.min(rest, PAGE))} more of {formatCount(rest)}

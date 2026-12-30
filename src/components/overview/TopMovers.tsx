@@ -3,12 +3,14 @@ import { Link } from 'react-router';
 import type { WorkloadScan } from '@/lib/api';
 import { clusterLabel, tailoringPath, type QueryView } from '@/lib/analytics';
 import { FLEET_RESOURCE_LABELS, serializeFleetView, topMovers, type FleetResourceName, type FleetViewState } from '@/lib/fleet';
-import { changeTone, formatAmount, formatChangePercent, formatCount, formatSignedAmount, TONE_TEXT } from '@/lib/format';
+import { changeTone, formatAmount, formatChangePercent, formatSignedAmount, TONE_TEXT } from '@/lib/format';
 import { formatMoney } from '@/lib/pricing';
+import { replicasOrTime } from '@/lib/runningTime';
 import { cn } from '@/lib/utils';
 import { ErrorNote } from '../AnalyticsNotes';
 import { Section, Segmented } from '../detail/primitives';
 import { Skeleton } from '../ops';
+import { RunningTimeNote } from '../RunningTimeNote';
 
 const RESOURCE_OPTIONS = [
   { value: 'cpu', label: 'CPU' },
@@ -60,45 +62,53 @@ export function TopMovers({ scan, view }: TopMoversProps) {
           {view.clusters.length + view.namespaces.length > 0 ? ' with these filters' : ''}.
         </p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="border-b border-border text-[10.5px] uppercase tracking-wider text-subtle">
-                <th className={cn(th, 'pl-5 text-left')}>Tailoring</th>
-                {showCluster && <th className={cn(th, 'text-left')}>Cluster</th>}
-                <th className={cn(th, 'text-right')}>Replicas</th>
-                <th className={cn(th, 'text-right')}>Requested → recommended</th>
-                <th className={cn(th, 'text-right', !showCost && 'pr-5')}>Change</th>
-                {showCost && <th className={cn(th, 'pr-5 text-right')}>Savings / month</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {movers.map(({ row, requested, recommended, change }) => (
-                <tr key={`${row.namespace}/${row.tailoring}`} className="border-b border-border/60 last:border-0 hover:bg-muted/50">
-                  <td className="py-2 pl-5 pr-3">
-                    <Link to={tailoringPath(row.namespace, row.tailoring)} className="font-medium text-primary hover:underline">
-                      {row.namespace}/{row.tailoring}
-                    </Link>
-                  </td>
-                  {showCluster && <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{clusterLabel(row.cluster)}</td>}
-                  <td className={num}>{formatCount(row.replicas)}</td>
-                  <td className={cn(num, 'text-muted-foreground')}>
-                    {formatAmount(requested)} → {formatAmount(recommended)} {unit}
-                  </td>
-                  <td className={cn(num, !showCost && 'pr-5', TONE_TEXT[changeTone(change)])}>
-                    {formatSignedAmount(change)} {unit}
-                    <span className="ml-2 inline-block w-16 text-[11.5px]">{formatChangePercent(requested > 0 ? (change / requested) * 100 : null)}</span>
-                  </td>
-                  {showCost && (
-                    <td className={cn(num, 'pr-5', TONE_TEXT[changeTone(row.cost && -row.cost.netPerMonth)])} title="CPU and memory together">
-                      {formatMoney(row.cost?.netPerMonth, scan.data?.pricing?.currency)}
-                    </td>
-                  )}
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="border-b border-border text-[10.5px] uppercase tracking-wider text-subtle">
+                  <th className={cn(th, 'pl-5 text-left')}>Tailoring</th>
+                  {showCluster && <th className={cn(th, 'text-left')}>Cluster</th>}
+                  <th className={cn(th, 'text-right')}>Replicas</th>
+                  <th className={cn(th, 'text-right')}>Requested → recommended</th>
+                  <th className={cn(th, 'text-right', !showCost && 'pr-5')}>Change</th>
+                  {showCost && <th className={cn(th, 'pr-5 text-right')}>Savings / month</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {movers.map(({ row, requested, recommended, change }) => {
+                  const replicas = replicasOrTime({ ...row, kind: row.workloadKind });
+                  return (
+                    <tr key={`${row.namespace}/${row.tailoring}`} className="border-b border-border/60 last:border-0 hover:bg-muted/50">
+                      <td className="py-2 pl-5 pr-3">
+                        <Link to={tailoringPath(row.namespace, row.tailoring)} className="font-medium text-primary hover:underline">
+                          {row.namespace}/{row.tailoring}
+                        </Link>
+                      </td>
+                      {showCluster && <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{clusterLabel(row.cluster)}</td>}
+                      <td className={num} title={replicas.title}>
+                        {replicas.text}
+                      </td>
+                      <td className={cn(num, 'text-muted-foreground')}>
+                        {formatAmount(requested)} → {formatAmount(recommended)} {unit}
+                      </td>
+                      <td className={cn(num, !showCost && 'pr-5', TONE_TEXT[changeTone(change)])}>
+                        {formatSignedAmount(change)} {unit}
+                        <span className="ml-2 inline-block w-16 text-[11.5px]">{formatChangePercent(requested > 0 ? (change / requested) * 100 : null)}</span>
+                      </td>
+                      {showCost && (
+                        <td className={cn(num, 'pr-5', TONE_TEXT[changeTone(row.cost && -row.cost.netPerMonth)])} title="CPU and memory together">
+                          {formatMoney(row.cost?.netPerMonth, scan.data?.pricing?.currency)}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <RunningTimeNote rows={movers.map((m) => m.row)} className="border-t border-border px-5 py-2.5 text-xs text-subtle" />
+        </>
       )}
     </Section>
   );

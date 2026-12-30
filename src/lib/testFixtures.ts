@@ -58,6 +58,23 @@ export function excludedRow(overrides: Partial<WorkloadSavingsRow> = {}): Worklo
   });
 }
 
+/** A job: requests of 1 core and 1 GiB per pod, halved, for the time its pods run. */
+export function jobRow(podSecondsPerDay: number, overrides: Partial<WorkloadSavingsRow> = {}): WorkloadSavingsRow {
+  const pods = podSecondsPerDay / 86400;
+  const saved = pods / 2;
+  return exampleRow({
+    tailoring: 'example-report',
+    workloadKind: 'CronJob',
+    workloadName: 'example-report',
+    replicas: null,
+    podSecondsPerDay,
+    cpu: { ...exampleRow().cpu!, totalRequestedCores: pods, totalRecommendedCores: saved, reclaimableCores: saved, netCores: saved },
+    memory: { ...exampleRow().memory!, totalRequestedGiB: pods, totalRecommendedGiB: saved, reclaimableGiB: saved, netGiB: saved },
+    autoscalerKinds: [],
+    ...overrides,
+  });
+}
+
 /** An increase: requests grow by `cores` cores and `gib` GiB over 2 replicas. */
 export function increaseRow(name: string, cores: number, gib: number, overrides: Partial<WorkloadSavingsRow> = {}): WorkloadSavingsRow {
   return exampleRow({

@@ -51,14 +51,15 @@ function VpaBounds({ vpa }: { vpa: VPARecommendationView[] }) {
 export function RecommendationCard({
   groups,
   totals,
-  replicas,
+  totalsAt,
   limitWarnings,
   vpa,
 }: {
   groups: RecommendationGroup[];
-  /** "CPU 20 cores → 2 cores · Memory …" at the typical replica count. */
+  /** "CPU 20 cores → 2 cores · Memory …" of all pods. */
   totals?: string;
-  replicas?: number;
+  /** "at 20 pods". */
+  totalsAt?: string;
   /** Containers whose recommended CPU limit is below the observed max. */
   limitWarnings: Set<string>;
   vpa: VPARecommendationView[];
@@ -119,7 +120,7 @@ export function RecommendationCard({
               <tfoot>
                 <tr className="border-t-2 border-border">
                   <td colSpan={2} className="px-3 py-2.5 text-[12px] text-muted-foreground">
-                    Whole workload at {replicas} pods
+                    Whole workload {totalsAt}
                   </td>
                   <td colSpan={3} className="px-3 py-2.5 font-mono text-[12.5px] text-foreground">
                     {totals}

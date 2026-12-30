@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { EndpointUnavailableError, normalizeFleet, normalizeWorkloadRow } from '@/lib/api';
 import { fleetQueryFor, parseFleetView } from '@/lib/fleet';
 import { FLEET_RESPONSE, FLEET_UNSUPPORTED_RESPONSE } from '@/lib/serverContract.fixtures';
-import { exampleRow, increaseRow } from '@/lib/testFixtures';
+import { RUNNING_TIME_NOTE } from '@/lib/runningTime';
+import { exampleRow, increaseRow, jobRow } from '@/lib/testFixtures';
 import Dashboard from '@/pages/Dashboard';
 import { FleetHeadline } from './FleetHeadline';
 import { FLEET_UNAVAILABLE_NOTE } from './FleetOverview';
@@ -282,6 +283,17 @@ describe('TopMovers', () => {
     expect(html).toContain(`href="/tailorings/${rows[0].namespace}/${rows[0].tailoring}"`);
     expect(html).toContain(`href="/analytics?namespace=${rows[0].workloadNamespace}"`);
     expectClean(html);
+  });
+
+  test('shows how long jobs run, with the explanation, and nothing of it without jobs', () => {
+    const data = (r: typeof rows) => ({ data: { rows: r, total: r.length, truncated: false }, isLoading: false });
+    const html = render(data([...rows, normalizeWorkloadRow(jobRow(133200))]));
+    expect(html).toContain('title="1.5 pods on average">37h/day<');
+    expect(html).toContain(RUNNING_TIME_NOTE);
+    expectClean(html);
+    const others = render(data(rows));
+    expect(others).not.toContain('/day');
+    expect(others).not.toContain(RUNNING_TIME_NOTE);
   });
 
   test('says when there is nothing to change', () => {

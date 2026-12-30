@@ -1,6 +1,7 @@
 import type { WorkloadDirection, WorkloadSavingsRow } from './api';
 import { clusterLabel } from './analytics';
 import { formatCount, isFiniteNumber } from './format';
+import { isJobKind } from './runningTime';
 import type { WorkloadFilters } from './workloadQuery';
 
 export const DIRECTION_LABELS: Record<WorkloadDirection, string> = {
@@ -18,8 +19,9 @@ export const EXCLUDED_REASON_TEXT: Record<string, string> = {
 };
 
 /** Why a row is left out of the totals; unknown reasons from newer servers are shown as sent. */
-export function excludedReasonText(reason: string | null): string {
+export function excludedReasonText({ excludedReason: reason, workloadKind }: Pick<WorkloadSavingsRow, 'excludedReason' | 'workloadKind'>): string {
   if (!reason) return 'Excluded';
+  if (reason === 'noReplicas' && isJobKind(workloadKind)) return 'No running time';
   return Object.hasOwn(EXCLUDED_REASON_TEXT, reason) ? EXCLUDED_REASON_TEXT[reason] : reason;
 }
 

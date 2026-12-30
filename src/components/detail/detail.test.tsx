@@ -174,7 +174,7 @@ describe('RecommendationCard', () => {
   });
 
   test('a single container needs no toggle and shows units', () => {
-    const t = text(<RecommendationCard groups={groups(1)} totals="CPU 20 cores → 2 cores" replicas={20} limitWarnings={new Set(['app'])} vpa={[]} />);
+    const t = text(<RecommendationCard groups={groups(1)} totals="CPU 20 cores → 2 cores" totalsAt="at 20 pods" limitWarnings={new Set(['app'])} vpa={[]} />);
     expect(t).not.toContain('Show all');
     expect(t).toContain('1000m');
     expect(t).toContain('−900m (−90%)');

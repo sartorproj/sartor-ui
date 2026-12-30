@@ -4,11 +4,13 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { EndpointUnavailableError, normalizeWorkloadSavings, type WorkloadSavingsRow } from '@/lib/api';
 import { legacyAnalyticsView } from '@/lib/analytics';
-import { exampleRow, excludedRow, increaseRow, workloadsBody } from '@/lib/testFixtures';
+import { RUNNING_TIME_NOTE } from '@/lib/runningTime';
+import { exampleRow, excludedRow, increaseRow, jobRow, workloadsBody } from '@/lib/testFixtures';
 import { clusterBreakdown, savingsGroups, workloadFacets } from '@/lib/workloadFacets';
 import { EMPTY_FILTERS, parseWorkloadViewState, workloadsApiParams } from '@/lib/workloadQuery';
 import { workloadRowKey } from '@/lib/workloadDisplay';
 import Analytics from '@/pages/Analytics';
+import { RunningTimeNote } from '../RunningTimeNote';
 import { ClusterBars } from './ClusterBars';
 import { FilterSidebar } from './FilterSidebar';
 import { SavingsHeadline } from './SavingsHeadline';
@@ -107,6 +109,65 @@ describe('WorkloadTable', () => {
     const unknown = wrap(<WorkloadTable rows={[excludedRow({ excludedReason: 'noMetrics' }), excludedRow({ excludedReason: null })]} {...tableProps} />);
     expect(unknown).toContain('Excluded · noMetrics');
     expect(unknown).toContain('>Excluded<');
+  });
+
+  describe('jobs', () => {
+    const table = (row: unknown, open = false) => {
+      const rows = report([row]).workloads;
+      return wrap(<WorkloadTable rows={rows} {...tableProps} expanded={new Set(open ? [workloadRowKey(rows[0], 0)] : [])} />);
+    };
+
+    test('show the running time instead of replicas', () => {
+      const html = table(jobRow(30000), true);
+      expect(html).toContain('title="0.35 pods on average">8h 20m/day<');
+      expect(html).toContain('>8h 20m</span>');
+      expect(html).toContain('>0.35</span>');
+      expect(html).toContain('>On average<');
+      expect(html).not.toContain('All replicas');
+      expectClean(html);
+    });
+
+    test('count more than a day when several pods run at once, and very short times', () => {
+      expect(table(jobRow(133200))).toContain('title="1.5 pods on average">37h/day<');
+      const short = table(jobRow(7));
+      expect(short).toContain('>7s/day<');
+      expect(short).toContain('&gt;−0.001');
+      expectClean(short);
+    });
+
+    test('say so when no other run is expected', () => {
+      const html = table(jobRow(0), true);
+      expect(html).toContain('>0s/day<');
+      expect(html).toContain('there is nothing to save');
+      expectClean(html);
+    });
+
+    test('without runs or a running time have a dash and the reason', () => {
+      const job = { workloadKind: 'CronJob', autoscalerKinds: [] };
+      expect(table(excludedRow({ ...job, excludedReason: 'noAnalysis' }))).toContain('Excluded · No analysis yet');
+      const html = table(excludedRow(job));
+      expect(html).toContain('Excluded · No running time');
+      expect(html).toContain('title="Not known how long its pods run">—<');
+    });
+
+    test('ignore a running time that is not one', () => {
+      for (const bad of ['soon', -5, null, NaN, {}]) expect(report([{ ...jobRow(60), podSecondsPerDay: bad }]).workloads[0].podSecondsPerDay).toBeUndefined();
+    });
+
+    test('are explained below the table, and only then', () => {
+      const text = (rows: unknown[]) => renderToStaticMarkup(<RunningTimeNote rows={report(rows).workloads} />);
+      expect(text([exampleRow(), jobRow(60)])).toContain(RUNNING_TIME_NOTE);
+      expect(text([exampleRow(), excludedRow()])).toBe('');
+      expect(text([])).toBe('');
+    });
+  });
+
+  test('rows of other kinds have no running time', () => {
+    const rows = [exampleRow()];
+    const html = wrap(<WorkloadTable rows={rows} {...tableProps} expanded={new Set([workloadRowKey(rows[0], 0)])} />);
+    expect(html).toContain('All replicas');
+    expect(html).not.toContain('Running time');
+    expect(html).not.toContain('/day');
   });
 
   test('increases are amber with a plus sign', () => {

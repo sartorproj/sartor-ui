@@ -2,7 +2,8 @@ import { asList, asRecord, type Tailoring } from './api';
 import { changeRequestLabel } from './fleet';
 import { isFiniteNumber, type Tone } from './format';
 import { oomValue, parseSignals, throttlingValue } from './provisioning';
-import { formatResource, formatResourceChange, formatTotal, memoryUnitFor, parseResource, type Resource } from './resourceUnits';
+import { formatResource, formatResourceChange, memoryUnitFor, parseResource, signedTotal, type Resource } from './resourceUnits';
+import { averagePods, formatRunningTime } from './runningTime';
 import { FIELDS, RESOURCE_LABELS, windowText, type ResourceField } from './tailoringDetail';
 import { phaseLabel } from './verification';
 
@@ -90,20 +91,21 @@ function changedValue(field: ResourceField, before: number | undefined, written:
   return { ...value, change: formatResourceChange(resource, delta, unit), tone: delta < 0 ? 'good' : 'warn' };
 }
 
-function totalText(before: Map<string, Quantities>, written: Map<string, Quantities>, replicas: number | undefined): string | undefined {
+function totalText(before: Map<string, Quantities>, written: Map<string, Quantities>, replicas: number | undefined, podSecondsPerDay: number | undefined): string | undefined {
   const parts: string[] = [];
   for (const [resource, field] of [['cpu', 'cpuRequest'], ['memory', 'memoryRequest']] as [Resource, ResourceField][]) {
-    let delta = 0;
+    let perPod = 0;
     for (const [name, values] of written) {
       const from = before.get(name)?.[field];
       const to = values[field];
-      if (from !== undefined && to !== undefined) delta += to - from;
+      if (from !== undefined && to !== undefined) perPod += to - from;
     }
-    delta *= replicas ?? 1;
-    if (Math.abs(delta) < (resource === 'cpu' ? 0.0005 : 1)) continue;
-    parts.push(`${RESOURCE_LABELS[resource]} ${delta < 0 ? '−' : '+'}${formatTotal(resource, Math.abs(delta))}`);
+    const delta = perPod * (podSecondsPerDay === undefined ? (replicas ?? 1) : averagePods(podSecondsPerDay));
+    if (Math.abs(podSecondsPerDay ? perPod : delta) < (resource === 'cpu' ? 0.0005 : 1)) continue;
+    parts.push(`${RESOURCE_LABELS[resource]} ${signedTotal(resource, delta)}`);
   }
   if (parts.length === 0) return undefined;
+  if (podSecondsPerDay !== undefined) return `${parts.join(' · ')} requested on average, running ${formatRunningTime(podSecondsPerDay)} a day`;
   return `${parts.join(' · ')} requested ${replicas === undefined ? 'per pod' : `at ${replicas} ${replicas === 1 ? 'pod' : 'pods'}`}`;
 }
 
@@ -164,6 +166,7 @@ export function changeHistory(tailoring: HistoryOf): ChangeView[] {
       const written = byContainer(r.written);
       const number = isFiniteNumber(r.prNumber) ? r.prNumber : undefined;
       const replicas = isFiniteNumber(r.replicas) && r.replicas > 0 ? r.replicas : undefined;
+      const podSecondsPerDay = isFiniteNumber(r.podSecondsPerDay) && r.podSecondsPerDay >= 0 ? r.podSecondsPerDay : undefined;
       return {
         key: `${number ?? ''}-${i}`,
         title: changeRequestLabel({ provider: text(r.provider) ?? '', number: number ?? 0 }),
@@ -178,7 +181,7 @@ export function changeHistory(tailoring: HistoryOf): ChangeView[] {
           name,
           values: (Object.keys(FIELDS) as ResourceField[]).flatMap((field) => (values[field] === undefined ? [] : [changedValue(field, before.get(name)?.[field], values[field])])),
         })),
-        total: totalText(before, written, replicas),
+        total: totalText(before, written, replicas, podSecondsPerDay),
         verification: verificationView(r, written.keys()),
       };
     });

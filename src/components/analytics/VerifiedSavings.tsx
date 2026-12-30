@@ -42,7 +42,7 @@ function Totals({ report }: { report: VerifiedSavingsReport }) {
   const verified = changes.filter((c) => c.phase === 'Verified');
   const unsized = verified.filter((c) => c.cpuCores === undefined).length;
   const regressed = count(changes, 'Regressed');
-  const title = 'Decrease of the requests by the verified changes, times the replicas at the merge, as far as it is still in place';
+  const title = 'Decrease of the requests by the verified changes, times the replicas at the merge (for a job, its pods running on average), as far as it is still in place';
   return (
     <StatStrip aria-label="Verified savings totals" className="rounded-md border">
       <Total label="CPU requests saved" value={totals.cpuCores} unit="cores" title={title} />

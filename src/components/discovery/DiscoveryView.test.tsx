@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { DiscoveryOffError, EndpointUnavailableError, NoDiscoveryReportError, normalizeDiscoveryReport, type DiscoveryReport, type TailoringSummary } from '@/lib/api';
 import { containerSizes, discoveryRows, filterRows, reportWarnings } from '@/lib/discovery';
+import { RUNNING_TIME_NOTE } from '@/lib/runningTime';
 import { DISCOVERY_REPORT_RESPONSE } from '@/lib/serverContract.fixtures';
 import { DiscoveryView } from './DiscoveryView';
 
@@ -106,6 +107,18 @@ describe('the report', () => {
     expect(html({ data: report() }, TAILORINGS)).toContain('href="/tailorings/apps/api"');
     expect(rowText('example-worker', report(), TAILORINGS)).toMatch(/None $/);
     expect(text({ data: report() })).not.toContain('None');
+  });
+
+  test('shows how long jobs run instead of replicas', () => {
+    const job = { ...API, kind: 'CronJob', name: 'example-report', replicas: 0 };
+    const withJobs = (...jobs: object[]) => report({ workloads: [API, ...jobs] });
+    expect(rowText('example-report', withJobs({ ...job, podSecondsPerDay: 30000 }))).toContain('8h 20m/day');
+    expect(rowText('example-report', withJobs({ ...job, podSecondsPerDay: 0 }))).toContain('0s/day');
+    expect(rowText('example-report', withJobs(job))).toContain('—');
+    expect(rowText('example-api', withJobs({ ...job, podSecondsPerDay: 30000 }))).not.toContain('/day');
+    expect(text({ data: withJobs({ ...job, podSecondsPerDay: 30000 }) })).toContain(RUNNING_TIME_NOTE);
+    expect(text({ data: report() })).not.toContain(RUNNING_TIME_NOTE);
+    expect(text({ data: report({ skipped: [{ namespace: 'apps', kind: 'CronJob', name: 'example-old', reason: 'suspended' }] }) })).toContain('Suspended');
   });
 
   test('lists what was skipped', () => {

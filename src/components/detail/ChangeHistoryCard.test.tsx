@@ -37,6 +37,14 @@ describe('changeHistory', () => {
     expect(history([{ ...RECORD, replicas: 0 }])[0].total).toContain('requested per pod');
   });
 
+  test('the total of a job is an average over the day', () => {
+    const total = (podSecondsPerDay: unknown) => history([{ ...RECORD, replicas: undefined, podSecondsPerDay }])[0].total;
+    expect(total(43200)).toBe('CPU −250m · Memory −128Mi requested on average, running 12h a day');
+    expect(total(1)).toBe('CPU <0.1m · Memory <0.01Mi requested on average, running 1s a day');
+    expect(total(0)).toBeUndefined();
+    for (const bad of [-1, 'x', null]) expect(total(bad)).toContain('requested per pod');
+  });
+
   describe('a change of another workload', () => {
     const target = { group: 'apps', kind: 'Deployment', namespace: 'apps', name: 'example-api' };
     const other = (then: unknown, now: object) =>
