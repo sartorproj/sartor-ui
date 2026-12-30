@@ -1,4 +1,4 @@
-import { asList, asRecord, nonEmptyString, type Tailoring, type TailoringSummary } from './api';
+import { asList, asRecord, nonEmptyString, type AtelierSummary, type Tailoring, type TailoringSummary } from './api';
 import { changeRequestLabel } from './fleet';
 import { isFiniteNumber } from './format';
 
@@ -46,6 +46,29 @@ const WARNING_TITLES: Record<string, string> = {
 
 const named = (names: Record<string, string>, key: string) => (Object.hasOwn(names, key) ? names[key] : key);
 const flag = (value: unknown) => (typeof value === 'boolean' ? value : undefined);
+
+export interface GitConnectionNotice {
+  /** What a reason means; other reasons as sent. */
+  title: string;
+  message?: string;
+}
+
+const CONNECTION_TITLES: Record<string, string> = {
+  ConnectionFailed: 'Connection failed',
+  SecretNamespaceNotAllowed: 'Secret in another namespace',
+  TokenExpiresSoon: 'Token expires soon',
+};
+
+/**
+ * Why Git is not connected, or what needs attention although it is. Undefined when there is nothing to tell,
+ * before the first check, and on older servers.
+ */
+export function gitConnectionNotice(atelier: AtelierSummary): GitConnectionNotice | undefined {
+  const reason = nonEmptyString(atelier.gitProviderReason);
+  const message = nonEmptyString(atelier.gitProviderMessage);
+  if (atelier.gitProviderConnected === true ? !reason || reason === 'Connected' : !reason && !message) return undefined;
+  return { title: reason ? named(CONNECTION_TITLES, reason) : 'Not connected', message };
+}
 
 /** status.gitOps for display; undefined when it was not checked, as in metrics-only mode, or when the server is older. */
 export function gitOpsView(raw: unknown): GitOpsView | undefined {

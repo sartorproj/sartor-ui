@@ -11,7 +11,7 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 - 📈 **Analytics** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
 - 📡 **Discovery** - What right-sizing every workload of the cluster would save, with or without a Tailoring
 - 📝 **YAML Generator** - Create FitProfile, Tailoring and Atelier resources, with Prometheus or ClickHouse (OpenTelemetry or SigNoz tables) as the metrics source, GitHub or GitLab as the Git provider, and write-back to manifests, Helm values, kustomize or Flux
-- ⚙️ **Atelier** - View global configuration, the metrics source and connection status
+- ⚙️ **Atelier** - View global configuration, the metrics source and connection status, with the reason when Git is not connected and a warning before its token expires
 
 ## Getting Started
 

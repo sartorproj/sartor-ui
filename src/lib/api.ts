@@ -311,6 +311,9 @@ export interface AtelierSummary {
   prometheusConnected: boolean;
   gitProviderType: string;
   gitProviderConnected: boolean;
+  /** Why Git is not connected, or what needs attention although it is; older servers omit both. Read them through gitConnectionNotice(). */
+  gitProviderReason?: string;
+  gitProviderMessage?: string;
   argoCDEnabled: boolean;
   argoCDConnected: boolean;
   /** Sartor may read the resources of Flux; older servers omit it. */
