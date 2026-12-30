@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { apiClient, BadRequestError, EndpointUnavailableError } from '@/lib/api';
 import {
   attentionCounts,
   clusterBreakdown,
@@ -11,24 +10,22 @@ import {
   type SavingsResource,
 } from '@/lib/workloadFacets';
 import {
-  DEFAULT_VIEW_STATE,
   EMPTY_FILTERS,
-  isDefaultViewState,
+  filtersOf,
+  hasActiveFilters,
   lastPageOffset,
   parseWorkloadViewState,
   serializeWorkloadViewState,
   withFilters,
   withSort,
-  workloadsApiParams,
   type WorkloadFilters,
   type WorkloadViewState,
 } from '@/lib/workloadQuery';
+import { workloadReport } from '@/lib/workloadReport';
+import { workloadsQuery } from '@/lib/v2/queries';
 import type { SavingsMapView } from './SavingsMap';
 
 const SEARCH_DEBOUNCE_MS = 300;
-
-const noRetryFor = (count: number, error: unknown) =>
-  !(error instanceof EndpointUnavailableError || error instanceof BadRequestError) && count < 2;
 
 interface NoticeState {
   workloadNotice?: string;
@@ -67,29 +64,15 @@ export function useWorkloadExplorer() {
     navigate({ search: location.search }, { replace: true, state: null });
   }, [navigate, location.search]);
 
-  const apiParams = workloadsApiParams(state).toString();
-  const page = useQuery({
-    queryKey: ['analytics-workloads', apiParams],
-    queryFn: () => apiClient.getWorkloadSavings(new URLSearchParams(apiParams)),
-    placeholderData: keepPreviousData,
-    refetchInterval: 60000,
-    retry: noRetryFor,
-  });
-  const unavailable = page.error instanceof EndpointUnavailableError;
-
-  const scan = useQuery({
-    queryKey: ['analytics-workloads-scan'],
-    queryFn: () => apiClient.scanWorkloadSavings(),
-    refetchInterval: 120000,
-    retry: noRetryFor,
-    enabled: !unavailable,
-  });
-
-  const rejected = page.error instanceof BadRequestError ? page.error : undefined;
-  useEffect(() => {
-    if (!rejected || isDefaultViewState(state)) return;
-    write(DEFAULT_VIEW_STATE, { replace: true, notice: `The server rejected this view (${rejected.message}), so all workloads are shown.` });
-  }, [rejected, state, write]);
+  const scan = useQuery(workloadsQuery());
+  const filters = filtersOf(state);
+  // Rows that match can be among those the scan of all workloads left out.
+  const narrowed = !!scan.data?.truncated && hasActiveFilters(filters);
+  const narrowedScan = useQuery({ ...workloadsQuery(filters), enabled: narrowed, placeholderData: keepPreviousData });
+  const page = narrowed ? narrowedScan : scan;
+  const found = page.data;
+  // The parsed state changes with the URL only.
+  const report = useMemo(() => found && workloadReport(found, state), [found, state]);
 
   const [draft, setDraft] = useState<{ value: string; base: string } | null>(null);
   const searchValue = draft && draft.base === state.search ? draft.value : state.search;
@@ -144,21 +127,20 @@ export function useWorkloadExplorer() {
   const [mapView, setMapView] = useState<SavingsMapView>('treemap');
 
   const rows = scan.data?.rows;
-  const derived = useMemo(() => {
-    if (!rows) return undefined;
-    const filters: WorkloadFilters = state;
-    return {
-      facets: workloadFacets(rows, filters),
-      map: savingsGroups(rows, filters, resource),
-      clusters: clusterBreakdown(rows, filters),
-      attention: attentionCounts(rows, filters),
-    };
-    // state's filter fields are covered by paramsKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, paramsKey, resource]);
+  const matching = found?.rows;
+  const derived = useMemo(
+    () =>
+      rows &&
+      matching && {
+        facets: workloadFacets(rows, state),
+        map: savingsGroups(matching, state, resource),
+        clusters: clusterBreakdown(rows, state),
+        attention: attentionCounts(matching, state),
+      },
+    [rows, matching, state, resource],
+  );
 
-  const report = page.data;
-  const pastEnd = !!report && report.workloads.length === 0 && report.total > 0 && state.offset > 0;
+  const pastEnd = !!report && report.workloads.length === 0 && report.available > 0 && state.offset > 0;
 
   return {
     state,
@@ -166,12 +148,10 @@ export function useWorkloadExplorer() {
     dismissNotice,
     page,
     report,
-    unavailable,
-    rejected,
     pastEnd,
-    lastOffset: report ? lastPageOffset(report.total, state.limit) : 0,
+    lastOffset: report ? lastPageOffset(report.available, state.limit) : 0,
     scan,
-    scanError: scan.error && !(scan.error instanceof EndpointUnavailableError) ? errorMessage(scan.error) : undefined,
+    scanError: scan.error && !scan.data ? errorMessage(scan.error) : undefined,
     derived,
     searchValue,
     onSearch,

@@ -350,34 +350,3 @@ export function formatReplicaBounds(min: number | undefined, max: number | undef
   if (max !== undefined) return `max ${max}`;
   return undefined;
 }
-
-/**
- * Runs at most `limit` calls at a time; the rest wait in order. Used for the
- * per-row Tailoring requests of the list, which has no autoscaler fields.
- */
-export function concurrencyLimiter(limit: number) {
-  let active = 0;
-  const queue: Array<() => void> = [];
-  const next = () => {
-    if (active >= limit) return;
-    const start = queue.shift();
-    if (start) {
-      active++;
-      start();
-    }
-  };
-  return function run<T>(fn: () => Promise<T>): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      queue.push(() => {
-        Promise.resolve()
-          .then(fn)
-          .then(resolve, reject)
-          .finally(() => {
-            active--;
-            next();
-          });
-      });
-      next();
-    });
-  };
-}

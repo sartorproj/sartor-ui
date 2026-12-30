@@ -1,5 +1,6 @@
+import { useMemo } from 'react';
+import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '../lib/api';
 import type { TailoringSummary } from '../lib/api';
 import { Scissors, ExternalLink } from 'lucide-react';
 import { DataTable, type TableColumn } from '../components/DataTable';
@@ -10,7 +11,12 @@ import { GitOpsCell } from '../components/GitOps';
 import { TailoringAutoscalers } from '../components/AutoscalerIndicator';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { webUrl } from '@/lib/changeHistory';
-import { displayText } from '@/lib/format';
+import { withClusters } from '@/lib/paths';
+import { inClusters, useSelectedClusters, useServer } from '@/lib/server';
+import { workloadSummary } from '@/lib/v2/adapters';
+import { workloadsQuery } from '@/lib/v2/queries';
+import { ErrorNote } from '@/components/AnalyticsNotes';
+import { displayText, formatCount, pluralCount } from '@/lib/format';
 import { gitOpsText, gitOpsTools, gitOpsView, summaryChangeLabel } from '@/lib/gitops';
 import { listConfidence } from '@/lib/confidence';
 import { provisioningBadge } from '@/lib/provisioning';
@@ -57,15 +63,16 @@ function ChangeCell({ tailoring: t }: { tailoring: TailoringSummary }) {
 }
 
 export default function Tailorings() {
-  const { data: tailorings, isLoading } = useQuery<TailoringSummary[]>({
-    queryKey: ['tailorings'],
-    queryFn: () => apiClient.listTailorings(),
-    refetchInterval: 30000,
-  });
+  const navigate = useNavigate();
+  const { showClusters } = useServer();
+  const [selected] = useSelectedClusters();
+  const { data: scan, isLoading, error, refetch } = useQuery(workloadsQuery());
+  const tailorings = useMemo(() => scan?.items.filter((w) => inClusters(selected, w.cluster)).map(workloadSummary), [scan, selected]);
 
   const header = (
     <PageHeader
       crumbs={[{ label: 'Tailorings' }]}
+      clusters="switch"
       description="Manage resource optimization for your workloads"
       actions={tailorings && tailorings.length > 0 ? <span className="font-mono text-subtle">{tailorings.length} total</span> : undefined}
     />
@@ -80,25 +87,37 @@ export default function Tailorings() {
     );
   }
 
-  const scored = tailorings?.some((t) => listConfidence(t)) === true;
-  const gitOpsKnown = tailorings?.some((t) => gitOpsView(t.gitOps)) === true;
+  if (!tailorings) {
+    return (
+      <>
+        {header}
+        <PageBody>
+          <ErrorNote error={error} onRetry={refetch} what="the Tailorings" />
+        </PageBody>
+      </>
+    );
+  }
+
+  const scored = tailorings.some((t) => listConfidence(t)) === true;
+  const gitOpsKnown = tailorings.some((t) => gitOpsView(t.gitOps)) === true;
 
   return (
     <>
       {header}
       <PageBody>
       <div className="flex flex-wrap items-center gap-1.5">
-        <AnalysisHealthSummary tailorings={tailorings ?? []} />
-        <UnderProvisionedCount tailorings={tailorings ?? []} />
+        <AnalysisHealthSummary tailorings={tailorings} />
+        {scan?.truncated && <Pill tone="warn">First {formatCount(scan.items.length)} of {formatCount(scan.total)} workloads</Pill>}
+        <UnderProvisionedCount tailorings={tailorings} />
       </div>
 
-      {tailorings && tailorings.length === 0 ? (
+      {tailorings.length === 0 ? (
         <EmptyState icon={<Scissors />} title="No Tailorings Found">
-          Create a Tailoring to start optimizing your workloads
+          {selected.length > 0 ? `There are none in ${selected.join(', ')}` : 'Create a Tailoring to start optimizing your workloads'}
         </EmptyState>
       ) : (
         <DataTable
-          data={(tailorings ?? []).map(tailoringRow)}
+          data={(tailorings).map(tailoringRow)}
           columns={[
             {
               key: 'name',
@@ -108,6 +127,11 @@ export default function Tailorings() {
                 <div className="min-w-0">
                   <div className="max-w-[16rem] truncate font-medium" title={t.name}>{t.name}</div>
                   <div className="max-w-[16rem] truncate text-xs text-subtle">{t.namespace}</div>
+                  {!!t.otherTailorings?.length && (
+                    <div className="max-w-[16rem] truncate text-xs text-warn" title={t.otherTailorings.map((o) => `${o.namespace}/${o.name}`).join('\n')}>
+                      {pluralCount(t.otherTailorings.length, 'other Tailoring')} for the same workload
+                    </div>
+                  )}
                 </div>
               ),
             },
@@ -123,6 +147,20 @@ export default function Tailorings() {
                 </span>
               ),
             },
+            ...(showClusters
+              ? [
+                  {
+                    key: 'cluster',
+                    label: 'Cluster',
+                    sortable: true,
+                    render: (t: TailoringSummary) => (
+                      <span className="block max-w-[12rem] truncate whitespace-nowrap font-mono text-xs text-muted-foreground" title={t.cluster}>
+                        {t.cluster}
+                      </span>
+                    ),
+                  },
+                ]
+              : []),
             {
               key: 'targetName',
               label: 'Target',
@@ -131,7 +169,9 @@ export default function Tailorings() {
               render: (t) => (
                 <div className="min-w-0">
                   <div className="max-w-[16rem] truncate" title={t.targetName}>{t.targetName}</div>
-                  <div className="text-xs text-subtle">{t.targetKind}</div>
+                  <div className="max-w-[16rem] truncate text-xs text-subtle">
+                    {[t.targetKind, t.targetComponent, t.targetNamespace !== t.namespace && t.targetNamespace].filter(Boolean).join(' · ')}
+                  </div>
                 </div>
               ),
             },
@@ -152,7 +192,7 @@ export default function Tailorings() {
                 </div>
               ),
             },
-            ...(tailorings?.some((t) => t.provisioning)
+            ...(tailorings.some((t) => t.provisioning)
               ? [
                   {
                     key: 'provisioning',
@@ -226,7 +266,7 @@ export default function Tailorings() {
           searchPlaceholder="Search tailorings..."
           defaultSort={{ key: 'name', direction: 'asc' }}
           onRowClick={(t) => {
-            window.location.href = `/tailorings/${t.namespace}/${t.name}`;
+            if (t.path) navigate(withClusters(t.path, selected));
           }}
         />
       )}

@@ -4,6 +4,7 @@ import type { ChangeVerificationView, ChangeView } from '@/lib/changeHistory';
 import { TONE_TEXT } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Pill, type PillTone } from '../ops';
+import { Button } from '../ui/button';
 import { Section } from './primitives';
 
 const STATE_TONES: Record<string, PillTone> = { merged: 'good', open: 'info', closed: 'neutral' };
@@ -103,15 +104,38 @@ function Change({ change }: { change: ChangeView }) {
   );
 }
 
+export interface ChangeHistoryCardProps {
+  changes: ChangeView[];
+  /** How far back they go, as a sentence. */
+  kept: string;
+  /** Loads older ones; undefined when these are all. */
+  onMore?: () => void;
+  loadingMore?: boolean;
+  /** Why older ones, or all, are missing. */
+  error?: string;
+}
+
 /** What Sartor wrote to Git for this workload: the values before and after, per pull or merge request. */
-export function ChangeHistoryCard({ changes }: { changes: ChangeView[] }) {
+export function ChangeHistoryCard({ changes, kept, onMore, loadingMore, error }: ChangeHistoryCardProps) {
   return (
-    <Section id="changes" title="Change history" description="What Sartor wrote to Git for this workload and how it did after the merge, newest first. The last 10 are kept." bodyClassName="p-0">
+    <Section id="changes" title="Change history" description={`What Sartor wrote to Git for this workload and how it did after the merge, newest first. ${kept}`} bodyClassName="p-0">
       <ul>
         {changes.map((c) => (
           <Change key={c.key} change={c} />
         ))}
       </ul>
+      {error && (
+        <p role="alert" className="border-t border-border px-5 py-2.5 text-[12.5px] text-warn first:border-0 [overflow-wrap:anywhere]">
+          Could not load the changes: {error}
+        </p>
+      )}
+      {onMore && (
+        <div className="border-t border-border px-5 py-2">
+          <Button variant="ghost" size="sm" onClick={onMore} disabled={loadingMore}>
+            {loadingMore ? 'Loading…' : 'Show older changes'}
+          </Button>
+        </div>
+      )}
       {changes.some((c) => c.state === 'open') && (
         <p className="border-t border-border px-5 py-2.5 text-[11.5px] text-subtle">Without --track-pull-requests the controller does not notice a merge, and the change stays listed as open.</p>
       )}

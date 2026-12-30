@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router';
-import { tailoringPath } from '@/lib/analytics';
 import { formatAmount, formatCount, formatSignedAmount } from '@/lib/format';
+import { useServer } from '@/lib/server';
 import { squarify } from '@/lib/treemap';
 import { cn } from '@/lib/utils';
 import type { GroupLevel, SavingsGroupView, SavingsResource } from '@/lib/workloadFacets';
 import { Eyebrow, Skeleton } from '../ops';
+import { TailoringLink } from '../TailoringLink';
 
 export type SavingsMapView = 'treemap' | 'bars';
 
@@ -63,11 +63,11 @@ function tileColor(g: SavingsGroupView, max: number): string {
 }
 
 function GroupLink({ group, onDrill, className, style, children }: { group: SavingsGroupView; onDrill: (g: SavingsGroupView) => void; className?: string; style?: React.CSSProperties; children: React.ReactNode }) {
-  if (group.tailoring !== undefined && group.tailoringNamespace !== undefined) {
+  if (group.row) {
     return (
-      <Link to={tailoringPath(group.tailoringNamespace, group.tailoring)} className={className} style={style}>
+      <TailoringLink of={group.row} className={className} style={style}>
         {children}
-      </Link>
+      </TailoringLink>
     );
   }
   return (
@@ -144,12 +144,13 @@ function Bars({ groups, unit, onDrill }: { groups: SavingsGroupView[]; unit: str
 
 /** Where the request changes sit: a treemap or bars of cluster / namespace groups (or workloads once narrowed). */
 export function SavingsMap({ groups, level, resource, onResource, view, onView, onDrill, loading, error, partial, className }: SavingsMapProps) {
+  const { showClusters } = useServer();
   const unit = resource === 'cpu' ? 'cores' : 'GiB';
   const limit = view === 'treemap' ? MAX_TILES : MAX_BARS;
   const shown = groups.slice(0, limit);
   const savings = groups.filter((g) => g.net > 0).length;
   const increases = groups.length - savings;
-  const caption = level === 'workload' ? 'by workload' : 'by cluster / namespace';
+  const caption = level === 'workload' ? 'by workload' : showClusters ? 'by cluster / namespace' : 'by namespace';
 
   return (
     <section aria-label="Savings map" className={cn('min-w-0', className)}>
@@ -187,7 +188,7 @@ export function SavingsMap({ groups, level, resource, onResource, view, onView, 
       {!loading && !error && (groups.length > shown.length || partial) && (
         <p className="mt-1 text-[11px] text-subtle">
           {groups.length > shown.length && `Largest ${formatCount(shown.length)} of ${formatCount(groups.length)} groups. `}
-          {partial && 'Based on the first rows only.'}
+          {partial && 'Not all workloads could be read.'}
         </p>
       )}
     </section>

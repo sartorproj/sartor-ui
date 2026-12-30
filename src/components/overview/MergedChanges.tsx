@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { Link } from 'react-router';
 import type { FleetReport } from '@/lib/api';
-import { clusterLabel, tailoringPath } from '@/lib/analytics';
+import { clusterLabel } from '@/lib/analytics';
 import { byEventSize, changeRequestLabel, formatDay } from '@/lib/fleet';
 import { changeTone, DASH, formatCount, formatSignedAmount, isFiniteNumber, pluralCount, TONE_TEXT } from '@/lib/format';
+import { useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
 import { Section, Segmented } from '../detail/primitives';
 import { Pill, type PillTone } from '../ops';
 import { Button } from '../ui/button';
+import { TailoringLink } from '../TailoringLink';
 
 const FIRST_ROWS = 6;
 const MORE_ROWS = 50;
@@ -38,13 +39,14 @@ function Size({ value, unit }: { value: number | undefined; unit: string }) {
 export function MergedChanges({ report }: { report: FleetReport }) {
   const [order, setOrder] = useState<(typeof ORDER_OPTIONS)[number]['value']>('newest');
   const [limit, setLimit] = useState(FIRST_ROWS);
+  const { showClusters } = useServer();
   const { events, eventsFrom } = report;
   const sorted = useMemo(() => (order === 'largest' ? [...(events ?? [])].sort(byEventSize) : [...(events ?? [])].reverse()), [events, order]);
   if (!events) return null;
 
   const shown = sorted.slice(0, limit);
   const rest = sorted.length - shown.length;
-  const showCluster = events.some((e) => e.cluster);
+  const showCluster = showClusters && events.some((e) => e.cluster);
   const showVerification = events.some((e) => e.verification);
   const incomplete = eventsFrom !== undefined && report.timestamps.length > 0 && eventsFrom > report.timestamps[0] + report.stepSeconds;
   const th = 'h-8 whitespace-nowrap px-3 font-semibold';
@@ -82,14 +84,14 @@ export function MergedChanges({ report }: { report: FleetReport }) {
                 {shown.map((e, i) => {
                   const verification = e.verification ? (VERIFICATION[e.verification] ?? { label: e.verification, tone: 'neutral' as const }) : undefined;
                   return (
-                    <tr key={`${e.namespace}/${e.tailoring}/${e.number}/${i}`} className="border-b border-border/60 last:border-0 hover:bg-muted/50">
+                    <tr key={`${e.cluster}/${e.namespace}/${e.tailoring}/${e.number}/${i}`} className="border-b border-border/60 last:border-0 hover:bg-muted/50">
                       <td className="whitespace-nowrap py-2 pl-5 pr-3 text-muted-foreground">
                         {new Date(e.time * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                       </td>
                       <td className="px-3 py-2">
-                        <Link to={tailoringPath(e.namespace, e.tailoring)} className="font-medium text-primary hover:underline">
+                        <TailoringLink of={e} className="font-medium text-primary hover:underline">
                           {e.namespace}/{e.tailoring}
-                        </Link>
+                        </TailoringLink>
                       </td>
                       {showCluster && <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{clusterLabel(e.cluster)}</td>}
                       <td className="whitespace-nowrap px-3 py-2 font-mono text-[12px]">

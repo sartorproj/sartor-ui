@@ -6,6 +6,7 @@ import { formatCount } from '@/lib/format';
 import { AUTOSCALER_FILTERS, WORKLOAD_DIRECTIONS, type AutoscalerFilter, type WorkloadDirection } from '@/lib/api';
 import { activeFilterCount, isFilterableValue, MAX_SEARCH_LENGTH, toggleValue, type WorkloadFilters } from '@/lib/workloadQuery';
 import type { FacetValue, WorkloadFacets } from '@/lib/workloadFacets';
+import { useServer } from '@/lib/server';
 import { DIRECTION_LABELS } from '@/lib/workloadDisplay';
 import { Skeleton } from '../ops';
 
@@ -203,6 +204,7 @@ export function FilterSidebar({
   onReset,
   className,
 }: FilterSidebarProps) {
+  const { showClusters } = useServer();
   const active = activeFilterCount(filters);
   const countOf = <T extends string>(list: FacetValue<T>[] | undefined, value: T) => list?.find((v) => v.value === value)?.count ?? (list ? 0 : undefined);
   const flag = (key: 'conflicts' | 'included', value: boolean) => onChange({ [key]: filters[key] === value ? undefined : value });
@@ -231,10 +233,10 @@ export function FilterSidebar({
           )}
         </div>
         {facetsError && <p className="mt-1 text-[11px] text-warn">Counts unavailable: {facetsError}</p>}
-        {facetsPartial && !facetsError && <p className="mt-1 text-[11px] text-subtle">Counts cover the first rows only.</p>}
+        {facetsPartial && !facetsError && <p className="mt-1 text-[11px] text-subtle">There are too many workloads to count all.</p>}
       </div>
 
-      <Section title="Cluster">
+      {(showClusters || filters.clusters.length > 0) && <Section title="Cluster">
         <ValueFacet
           values={facets?.clusters}
           selected={filters.clusters}
@@ -244,7 +246,7 @@ export function FilterSidebar({
           facet="cluster"
           onToggle={(v) => onChange({ clusters: toggleValue(filters.clusters, v) })}
         />
-      </Section>
+      </Section>}
 
       <Section title="Direction">
         {WORKLOAD_DIRECTIONS.map((d) => (

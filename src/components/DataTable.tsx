@@ -41,6 +41,9 @@ interface DataTableProps<T> {
   onRowClick?: (item: T) => void
 }
 
+/** More rows than this make the page slow, so they come on request. */
+const ROWS = 200
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function DataTable<T extends Record<string, any>>({
   data,
@@ -54,6 +57,7 @@ export function DataTable<T extends Record<string, any>>({
   const [sortConfig, setSortConfig] = React.useState<{ key: string; direction: 'asc' | 'desc' } | null>(
     defaultSort || null
   )
+  const [limit, setLimit] = React.useState(ROWS)
   const [filters, setFilters] = React.useState<Record<string, string>>({})
 
   // Get unique filter values for filterable columns
@@ -290,7 +294,7 @@ export function DataTable<T extends Record<string, any>>({
                 </TableCell>
               </TableRow>
             ) : (
-              filteredAndSortedData.map((item, idx) => (
+              filteredAndSortedData.slice(0, limit).map((item, idx) => (
                 <TableRow 
                   key={idx}
                   className={onRowClick ? 'cursor-pointer' : ''}
@@ -306,6 +310,13 @@ export function DataTable<T extends Record<string, any>>({
             )}
           </TableBody>
         </Table>
+        {filteredAndSortedData.length > limit && (
+          <div className="border-t border-border px-3 py-2">
+            <Button variant="ghost" size="sm" onClick={() => setLimit((n) => n + ROWS)}>
+              Show {Math.min(ROWS, filteredAndSortedData.length - limit)} more of {filteredAndSortedData.length - limit}
+            </Button>
+          </div>
+        )}
         <div className="border-t border-border bg-panel px-3 py-2 font-mono text-[11.5px] text-subtle">
           {filteredAndSortedData.length} of {data.length} rows
           {sortConfig && ` · sorted by ${columns.find(c => c.key === sortConfig.key)?.label.toLowerCase() ?? sortConfig.key} ${sortConfig.direction === 'asc' ? '↑' : '↓'}`}

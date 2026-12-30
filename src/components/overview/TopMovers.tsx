@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { WorkloadScan } from '@/lib/api';
-import { clusterLabel, tailoringPath, type QueryView } from '@/lib/analytics';
+import { clusterLabel, type QueryView } from '@/lib/analytics';
 import { FLEET_RESOURCE_LABELS, serializeFleetView, topMovers, type FleetResourceName, type FleetViewState } from '@/lib/fleet';
 import { changeTone, formatAmount, formatChangePercent, formatSignedAmount, TONE_TEXT } from '@/lib/format';
 import { formatMoney } from '@/lib/pricing';
 import { replicasOrTime } from '@/lib/runningTime';
+import { useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
 import { ErrorNote } from '../AnalyticsNotes';
 import { Section, Segmented } from '../detail/primitives';
 import { Skeleton } from '../ops';
 import { RunningTimeNote } from '../RunningTimeNote';
+import { TailoringLink } from '../TailoringLink';
 
 const RESOURCE_OPTIONS = [
   { value: 'cpu', label: 'CPU' },
@@ -27,7 +29,8 @@ export function TopMovers({ scan, view }: TopMoversProps) {
   const [resource, setResource] = useState<FleetResourceName>('cpu');
   const movers = scan.data ? topMovers(scan.data.rows, view, resource) : [];
   const showCost = movers.some((m) => m.row.cost);
-  const showCluster = movers.some((m) => m.row.cluster);
+  const { showClusters } = useServer();
+  const showCluster = showClusters && movers.some((m) => m.row.cluster);
   const unit = resource === 'cpu' ? 'cores' : 'GiB';
   const filters = serializeFleetView({ window: '168h', clusters: view.clusters, namespaces: view.namespaces }).toString();
   const th = 'h-8 whitespace-nowrap px-3 font-semibold';
@@ -79,11 +82,11 @@ export function TopMovers({ scan, view }: TopMoversProps) {
                 {movers.map(({ row, requested, recommended, change }) => {
                   const replicas = replicasOrTime({ ...row, kind: row.workloadKind });
                   return (
-                    <tr key={`${row.namespace}/${row.tailoring}`} className="border-b border-border/60 last:border-0 hover:bg-muted/50">
+                    <tr key={`${row.cluster}/${row.namespace}/${row.tailoring}`} className="border-b border-border/60 last:border-0 hover:bg-muted/50">
                       <td className="py-2 pl-5 pr-3">
-                        <Link to={tailoringPath(row.namespace, row.tailoring)} className="font-medium text-primary hover:underline">
+                        <TailoringLink of={row} className="font-medium text-primary hover:underline">
                           {row.namespace}/{row.tailoring}
-                        </Link>
+                        </TailoringLink>
                       </td>
                       {showCluster && <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{clusterLabel(row.cluster)}</td>}
                       <td className={num} title={replicas.title}>
@@ -107,6 +110,7 @@ export function TopMovers({ scan, view }: TopMoversProps) {
               </tbody>
             </table>
           </div>
+          {scan.data.truncated && <p className="border-t border-border px-5 py-2.5 text-xs text-subtle">There are too many workloads to compare all of them.</p>}
           <RunningTimeNote rows={movers.map((m) => m.row)} className="border-t border-border px-5 py-2.5 text-xs text-subtle" />
         </>
       )}

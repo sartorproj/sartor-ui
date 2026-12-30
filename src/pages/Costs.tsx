@@ -82,7 +82,7 @@ const th = 'h-8 whitespace-nowrap px-3 text-[10.5px] font-semibold uppercase tra
 const td = 'whitespace-nowrap px-3 py-2';
 
 function Header({ actions }: { actions?: ReactNode }) {
-  return <PageHeader crumbs={[{ label: 'Cost Analysis' }]} description="Kubernetes cost visibility powered by OpenCost" actions={actions} />;
+  return <PageHeader crumbs={[{ label: 'Cost Analysis' }]} clusters="own" description="Kubernetes cost visibility powered by OpenCost" actions={actions} />;
 }
 
 export default function Costs() {

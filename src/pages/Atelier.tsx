@@ -60,6 +60,7 @@ export default function Atelier() {
 
   const header = (
     <PageHeader
+      clusters="own"
       crumbs={[{ label: 'Atelier Configuration' }]}
       description="Global configuration and connection status"
       actions={atelier ? <span className="font-mono text-subtle">{displayText(atelier.name, '')}</span> : undefined}

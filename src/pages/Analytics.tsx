@@ -2,16 +2,17 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Link2 } from 'lucide-react';
-import { apiClient, EndpointUnavailableError, type OpenCostHealthStatus } from '@/lib/api';
+import { apiClient, type OpenCostHealthStatus } from '@/lib/api';
+import { useServer } from '@/lib/server';
+import { apiV2 } from '@/lib/v2/api';
+import { retryUnlessFinal } from '@/lib/v2/client';
 import { ANALYTICS_RESOURCES_SECTION, isOpenCostReady, legacyAnalyticsView, type QueryView } from '@/lib/analytics';
 import { OpenCostGate } from '@/components/OpenCostGate';
-import { SavingsSummary } from '@/components/SavingsSummary';
-import { TopGains } from '@/components/TopGains';
-import { PageBody, PageHeader, Pill } from '@/components/ops';
+import { PageHeader, Pill } from '@/components/ops';
 import { Button } from '@/components/ui/button';
 import { FilterSidebar } from '@/components/analytics/FilterSidebar';
 import { OpenCostPanels } from '@/components/analytics/OpenCostPanels';
-import { Banner, FilterChips, WorkloadExplorerMain } from '@/components/analytics/WorkloadExplorer';
+import { FilterChips, WorkloadExplorerMain } from '@/components/analytics/WorkloadExplorer';
 import { VerifiedSavings } from '@/components/analytics/VerifiedSavings';
 import { useWorkloadExplorer } from '@/components/analytics/useWorkloadExplorer';
 
@@ -74,40 +75,26 @@ function ResourcesSection({ health, ready = true }: { health: QueryView<OpenCost
   );
 }
 
-function LegacySavings({ health }: { health: QueryView<OpenCostHealthStatus> }) {
-  return (
-    <div className="flex-1 overflow-y-auto">
-      <Banner tone="warn">
-        The workload savings explorer needs a newer Sartor server (GET /api/v1/analytics/savings/workloads). The summary below comes from the
-        older savings endpoint.
-      </Banner>
-      <PageBody>
-        <SavingsSummary />
-        <TopGains />
-      </PageBody>
-      <ResourcesSection health={health} />
-    </div>
-  );
-}
-
 export default function Analytics() {
   useLegacyViewRedirect();
   const explorer = useWorkloadExplorer();
+  const clusters = explorer.state.clusters;
+  const { v1 } = useServer();
   const health = useQuery<OpenCostHealthStatus>({
     queryKey: ['opencost-health'],
     queryFn: () => apiClient.getOpenCostHealth(),
+    enabled: v1,
     refetchInterval: 60000,
   });
   const verified = useQuery({
-    queryKey: ['analytics-verified-savings'],
-    queryFn: () => apiClient.getVerifiedSavings(),
+    queryKey: ['v2', 'verified-savings', clusters],
+    queryFn: () => apiV2.getVerifiedSavings(clusters),
     refetchInterval: 60000,
-    retry: (failures, err) => !(err instanceof EndpointUnavailableError) && failures < 1,
+    retry: retryUnlessFinal,
   });
 
   return (
     <div className="flex h-screen overflow-hidden">
-      {!explorer.unavailable && (
         <FilterSidebar
           className="hidden md:flex"
           filters={explorer.state}
@@ -120,32 +107,28 @@ export default function Analytics() {
           onChange={explorer.updateFilters}
           onReset={explorer.resetFilters}
         />
-      )}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <PageHeader
           crumbs={[{ label: 'Analytics' }]}
+          clusters="switch"
           actions={
             <>
-              <OpenCostStatus health={health} />
+              {v1 && <OpenCostStatus health={health} />}
               <CopyLink />
             </>
           }
         >
           <FilterChips explorer={explorer} />
         </PageHeader>
-        {explorer.unavailable ? (
-          <LegacySavings health={health} />
-        ) : (
           <WorkloadExplorerMain
             explorer={explorer}
             after={
               <>
-                <VerifiedSavings query={verified} />
-                <ResourcesSection health={health} ready={!!explorer.report && !explorer.scan.isLoading && !verified.isLoading && !health.isLoading} />
+                <VerifiedSavings query={verified} clusters={clusters} />
+                {v1 && <ResourcesSection health={health} ready={!!explorer.report && !explorer.scan.isLoading && !verified.isLoading && !health.isLoading} />}
               </>
             }
           />
-        )}
       </div>
     </div>
   );

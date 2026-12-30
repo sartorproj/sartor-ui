@@ -1,5 +1,5 @@
 import type { DiscoveryReport, DiscoveryWorkload, TailoringSummary } from './api';
-import { tailoringPath } from './analytics';
+import { tailoringPath } from './paths';
 import { recommendationConfidence, type ConfidenceView } from './confidence';
 import { pluralCount } from './format';
 import { containerSignals, sizingSummary, type ContainerSignals, type SizingSummary } from './provisioning';
@@ -54,7 +54,7 @@ function notCounted({ cost, cpuCores, memoryGiB }: DiscoveryWorkload, confidence
 }
 
 export function discoveryRows(report: DiscoveryReport, tailorings: TailoringSummary[] = []): DiscoveryRow[] {
-  const byTarget = new Map(tailorings.map((t) => [targetKey(t.targetKind, t.namespace, t.targetName), tailoringPath(t.namespace, t.name)]));
+  const byTarget = new Map(tailorings.map((t) => [targetKey(t.targetKind, t.targetNamespace || t.namespace, t.targetName), t.path ?? tailoringPath(t.namespace, t.name, t.cluster)]));
   return report.workloads.map((workload) => {
     const signals = containerSignals(workload) ?? [];
     const confidence = recommendationConfidence(workload);

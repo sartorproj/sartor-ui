@@ -190,7 +190,7 @@ export default function YAMLGenerator() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: 'YAML Generator' }]} description="Generate ready-to-use YAML for FitProfile, Tailoring and Atelier resources" />
+      <PageHeader crumbs={[{ label: 'YAML Generator' }]} clusters="own" description="Generate ready-to-use YAML for FitProfile, Tailoring and Atelier resources" />
       <PageBody className="grid grid-cols-1 items-start gap-4 space-y-0 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as GeneratorTab)} className="min-w-0">
         <TabsList>
