@@ -5,6 +5,7 @@ import { CheckCircle, AlertCircle } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageBody, PageHeader, Pill, Skeleton, StatStrip, StatTile } from '@/components/ops';
 import { FleetOverview } from '@/components/overview/FleetOverview';
+import { changeRequestLabel } from '@/lib/fleet';
 import { formatCount } from '@/lib/format';
 import { metricsSource } from '@/lib/metricsSource';
 
@@ -55,7 +56,7 @@ export default function Dashboard() {
           <StatTile loading={statsLoading} label="Paused Tailorings" value={<span className="text-warn">{formatCount(stats?.pausedTailorings ?? 0)}</span>} />
           <StatTile
             loading={statsLoading}
-            label="Open PRs"
+            label={`Open ${changeRequestLabel({ provider: atelier?.gitProviderType ?? '', number: 0 })}s`}
             value={<span className="text-info">{formatCount(stats?.openPRs ?? 0)}</span>}
             detail={`${formatCount(stats?.mergedPRs ?? 0)} merged · ${formatCount(stats?.closedPRs ?? 0)} closed`}
           />

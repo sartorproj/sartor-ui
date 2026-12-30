@@ -20,6 +20,7 @@ import { ProfileRecommendationCard } from '@/components/detail/ProfileRecommenda
 import { RecommendationCard } from '@/components/detail/RecommendationCard';
 import { SafetySignalsCard } from '@/components/detail/SafetySignalsCard';
 import { CalculationCard } from '@/components/detail/CalculationCard';
+import { DeployedBy } from '@/components/GitOps';
 import { UsageSection } from '@/components/detail/UsageSection';
 import { errorMessage, usageQueryOptions } from '@/components/detail/usageQueries';
 import {
@@ -40,9 +41,10 @@ import {
   type ContainerResources,
   type ObservedUsage,
 } from '@/lib/tailoringDetail';
-import { changeHistory } from '@/lib/changeHistory';
+import { changeHistory, webUrl } from '@/lib/changeHistory';
 import { confidenceWarning, recommendationConfidence } from '@/lib/confidence';
 import { containerSignals, safetyWarnings, withProvisioning } from '@/lib/provisioning';
+import { gitOpsView, statusChangeLabel } from '@/lib/gitops';
 import { profileRecommendation } from '@/lib/profileRecommendation';
 import { statusWarnings } from '@/lib/statusWarnings';
 import { median, peak, pointsFor, projectPods, supportsAggregation } from '@/lib/usageSeries';
@@ -93,10 +95,10 @@ function DetailHeader({ tailoring, ctx, strategy }: { tailoring: Tailoring; ctx:
         <span className="ml-auto flex items-center gap-1.5">
           <Pill tone={PR_TONE[status.prState] ?? 'neutral'}>
             <GitPullRequest />
-            {status.prNumber ? `PR #${status.prNumber}` : 'PR'} {status.prState}
+            {statusChangeLabel(status)} {status.prState}
           </Pill>
-          {status.prUrl && (
-            <a href={status.prUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+          {webUrl(status.prUrl) && (
+            <a href={webUrl(status.prUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
               <ExternalLink className="h-3.5 w-3.5" />
               View
             </a>
@@ -255,6 +257,7 @@ export default function TailoringDetail() {
       />
       <PageBody>
         <DetailHeader tailoring={tailoring} ctx={ctx} strategy={strategy} />
+        <DeployedBy view={gitOpsView(tailoring.status.gitOps)} />
         {!tailoring.status.lastAnalysis ? (
           <>
             {status.length > 0 && (

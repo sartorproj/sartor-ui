@@ -60,6 +60,7 @@ export function AtelierForm({ value, onChange }: { value: AtelierInput; onChange
     </div>
   );
 
+  const gitlab = value.gitProvider === 'gitlab';
   const row = 'grid grid-cols-1 gap-4 md:grid-cols-2';
   return (
     <Card>
@@ -123,10 +124,33 @@ export function AtelierForm({ value, onChange }: { value: AtelierInput; onChange
         </div>
 
         <div className={`${row} border-t border-border pt-4`}>
-          {select('gitProvider', 'Git Provider *', [{ value: 'github', label: 'GitHub' }])}
-          {field('gitSecret', 'Git Secret *', 'github-token', 'Key token, or the keys of a GitHub App')}
+          {select(
+            'gitProvider',
+            'Git Provider *',
+            [{ value: 'github', label: 'GitHub' }, { value: 'gitlab', label: 'GitLab' }],
+            gitlab ? 'Needs a Sartor version with GitLab support' : undefined,
+          )}
+          {gitlab
+            ? field('gitSecret', 'Git Secret *', 'gitlab-token', 'Key token with the scope api, and ca.crt when GitLab uses a private CA')
+            : field('gitSecret', 'Git Secret *', 'github-token', 'Key token, or the keys of a GitHub App')}
         </div>
-        {field('gitSecretNamespace', 'Git Secret Namespace', 'sartor-system', 'The namespace Sartor runs in')}
+        <div className={row}>
+          {field('gitSecretNamespace', 'Git Secret Namespace', 'sartor-system', 'The namespace Sartor runs in')}
+          {gitlab && field('gitBaseUrl', 'GitLab URL', 'https://gitlab.example.com', 'Only for a self-managed GitLab')}
+        </div>
+
+        <div className="space-y-2 border-t border-border pt-4">
+          <div className="flex items-center space-x-2">
+            <input type="checkbox" id="a-flux" aria-describedby="a-flux-note" checked={value.fluxRead} onChange={(e) => set({ fluxRead: e.target.checked })} className="h-4 w-4 rounded border-input accent-primary" />
+            <Label htmlFor="a-flux" className="cursor-pointer">
+              Read the resources of Flux
+            </Label>
+          </div>
+          <p id="a-flux-note" className="text-xs text-muted-foreground">
+            Sartor then warns when a HelmRelease or Kustomization is suspended, not ready or overrides the values. Needs a Sartor version with Flux
+            support, and the permission to get both kinds.
+          </p>
+        </div>
       </CardContent>
     </Card>
   );

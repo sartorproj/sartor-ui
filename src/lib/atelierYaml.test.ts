@@ -98,4 +98,33 @@ spec:
   test('settings of the other source are not checked', () => {
     expect(atelierErrors({ ...prometheus, clickhouseUrl: 'nope' })).toEqual({});
   });
+
+  test('GitLab, with its address only when it is self-managed, and Flux read access', () => {
+    const gitlab: AtelierInput = { ...prometheus, gitProvider: 'gitlab', gitSecret: 'gitlab-token' };
+    expect(atelierYaml(gitlab)).toEndWith(`  gitProvider:
+    type: gitlab
+    secretRef:
+      name: gitlab-token
+      namespace: sartor-system
+`);
+    expect(atelierYaml({ ...gitlab, gitBaseUrl: ' https://git.example.com/gitlab ', fluxRead: true })).toEndWith(`  gitProvider:
+    type: gitlab
+    baseURL: https://git.example.com/gitlab
+    secretRef:
+      name: gitlab-token
+      namespace: sartor-system
+  flux:
+    enabled: true
+`);
+  });
+
+  test('checks the address of GitLab, but not when the provider is GitHub', () => {
+    for (const gitBaseUrl of ['http://gitlab.example.com', 'gitlab.example.com', 'https://user:pass@gitlab.example.com', 'https://gitlab.example.com?a=b', 'https://gitlab.example.com#a', 'https://']) {
+      expect(Object.keys(atelierErrors({ ...prometheus, gitProvider: 'gitlab', gitBaseUrl }))).toEqual(['gitBaseUrl']);
+      expect(atelierYaml({ ...prometheus, gitBaseUrl })).toBe(atelierYaml(prometheus));
+    }
+    for (const gitBaseUrl of ['http://localhost:8080', 'http://127.0.0.1', 'http://[::1]:8080', 'https://gitlab.example.com:8443/']) {
+      expect(atelierErrors({ ...prometheus, gitProvider: 'gitlab', gitBaseUrl })).toEqual({});
+    }
+  });
 });

@@ -179,7 +179,7 @@ export function VerifiedSavings({ query }: { query: QueryView<VerifiedSavingsRep
       {data ? (
         data.changes.length === 0 ? (
           <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-[13px] text-subtle">
-            No merged pull requests yet. The controller only notices a merge with --track-pull-requests.
+            No merged pull or merge requests yet. The controller only notices a merge with --track-pull-requests.
           </p>
         ) : (
           <>

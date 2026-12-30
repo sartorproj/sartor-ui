@@ -10,9 +10,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Copy, Check, Sparkles, Scissors, Settings, Loader2 } from 'lucide-react';
 import { apiClient, type FitProfile, type Strategy } from '../lib/api';
 import { AtelierForm } from '@/components/generator/AtelierForm';
+import { WriteBackFields } from '@/components/generator/WriteBackFields';
 import { PageBody, PageHeader } from '@/components/ops';
 import { atelierYaml, EMPTY_ATELIER } from '@/lib/atelierYaml';
-import { fitProfileYaml, tailoringErrors, tailoringYaml, type TailoringInput } from '@/lib/generatorYaml';
+import { EMPTY_WRITE_BACK, fitProfileYaml, tailoringErrors, tailoringYaml, type TailoringInput } from '@/lib/generatorYaml';
 import { DEFAULT_MIN_CONFIDENCE } from '@/lib/profileRecommendation';
 
 type GeneratorTab = 'fitprofile' | 'tailoring' | 'atelier';
@@ -57,10 +58,7 @@ export default function YAMLGenerator() {
   const [tailoringTargetName, setTailoringTargetName] = useState('');
   const [tailoringFitProfileName, setTailoringFitProfileName] = useState('');
   const [tailoringFitProfileNamespace, setTailoringFitProfileNamespace] = useState('default');
-  const [tailoringRepository, setTailoringRepository] = useState('');
-  const [tailoringFilePath, setTailoringFilePath] = useState('');
-  const [tailoringWriteBackType, setTailoringWriteBackType] = useState('raw');
-  const [tailoringHelmValuePath, setTailoringHelmValuePath] = useState('');
+  const [tailoringWriteBack, setTailoringWriteBack] = useState(EMPTY_WRITE_BACK);
   const [tailoringAnalysisWindow, setTailoringAnalysisWindow] = useState('168h');
   const [tailoringPaused, setTailoringPaused] = useState(false);
   const [tailoringProfileMode, setTailoringProfileMode] = useState('recommend');
@@ -85,10 +83,7 @@ export default function YAMLGenerator() {
     fitProfileNamespace: tailoringFitProfileNamespace,
     profileMode: tailoringProfileMode,
     minConfidence: tailoringMinConfidence,
-    repository: tailoringRepository,
-    filePath: tailoringFilePath,
-    writeBackType: tailoringWriteBackType,
-    helmValuePath: tailoringHelmValuePath,
+    ...tailoringWriteBack,
     analysisWindow: tailoringAnalysisWindow,
     paused: tailoringPaused,
   };
@@ -481,56 +476,7 @@ export default function YAMLGenerator() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="t-repository">Repository *</Label>
-                  <Input
-                    id="t-repository"
-                    value={tailoringRepository}
-                    onChange={(e) => setTailoringRepository(e.target.value)}
-                    placeholder="https://github.com/user/repo.git"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="t-filepath">File Path *</Label>
-                  <Input
-                    id="t-filepath"
-                    value={tailoringFilePath}
-                    onChange={(e) => setTailoringFilePath(e.target.value)}
-                    placeholder="manifests/app.yaml"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="t-writeback-type">Write-back Type *</Label>
-                  <Select
-                    value={tailoringWriteBackType}
-                    onValueChange={setTailoringWriteBackType}
-                  >
-                    <SelectTrigger id="t-writeback-type">
-                      <SelectValue placeholder="Select write-back type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="raw">raw</SelectItem>
-                      <SelectItem value="helm">helm</SelectItem>
-                      <SelectItem value="kustomize">kustomize</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                {tailoringWriteBackType === 'helm' && (
-                  <div className="space-y-2">
-                    <Label htmlFor="t-helm-value-path">Helm Value Path</Label>
-                    <Input
-                      id="t-helm-value-path"
-                      value={tailoringHelmValuePath}
-                      onChange={(e) => setTailoringHelmValuePath(e.target.value)}
-                      placeholder="deployment.resources"
-                    />
-                  </div>
-                )}
-              </div>
+              <WriteBackFields value={tailoringWriteBack} onChange={setTailoringWriteBack} errors={tailoringProblems} />
 
               <div className="space-y-2">
                 <Label htmlFor="t-analysis-window">Analysis Window</Label>

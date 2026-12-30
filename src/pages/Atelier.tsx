@@ -6,6 +6,7 @@ import { Settings, CheckCircle, XCircle, Database, GitBranch, Activity, DollarSi
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, Field, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { displayText, formatCount } from '@/lib/format';
+import { gitProviderLabel } from '@/lib/gitops';
 import { metricsSource } from '@/lib/metricsSource';
 
 function ConnectionPill({ connected }: { connected: unknown }) {
@@ -112,11 +113,16 @@ export default function Atelier() {
 
           <Panel icon={<GitBranch />} title="Git Provider">
             <Field label="Type">
-              <span className="capitalize">{displayText(atelier.gitProviderType, 'Not configured')}</span>
+              {gitProviderLabel(atelier.gitProviderType) ?? 'Not configured'}
             </Field>
             <Field label="Connection Status">
               <ConnectionPill connected={atelier.gitProviderConnected} />
             </Field>
+            {atelier.gitProviderConnected !== true && (
+              <p className="pt-2.5 text-[12.5px] text-subtle">
+                The <span className="font-mono">GitProviderConnected</span> condition in the status of the Atelier says why.
+              </p>
+            )}
           </Panel>
 
           {atelier.argoCDEnabled && (
@@ -127,6 +133,18 @@ export default function Atelier() {
               <Field label="Connection Status">
                 <ConnectionPill connected={atelier.argoCDConnected} />
               </Field>
+            </Panel>
+          )}
+
+          {atelier.fluxEnabled === true && (
+            <Panel icon={<Activity />} title="Flux">
+              <Field label="Read access">
+                <Pill tone="good">Enabled</Pill>
+              </Field>
+              <p className="pt-2.5 text-[12.5px] text-subtle">
+                Sartor reads the HelmRelease or Kustomization of a workload. The Tailoring warns when a merge may not reach the workload, and says when the
+                permission to read is missing.
+              </p>
             </Panel>
           )}
 

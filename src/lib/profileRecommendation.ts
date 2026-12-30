@@ -48,7 +48,7 @@ export interface ProfileRecommendationView {
   applied: boolean;
   /** What happens with the recommendation, or what to do to use it. */
   next?: string;
-  /** Why applied settings can still lead to no pull request, or to one that only raises values. */
+  /** Why applied settings can still lead to no pull or merge request, or to one that only raises values. */
   held?: string;
 }
 
@@ -136,7 +136,7 @@ export function profileRecommendation(tailoring: Tailoring, fitProfile?: FitProf
     applied,
     held:
       applied && trust?.held
-        ? `The recommendation confidence is low (${trust.score} of 100), so nothing is lowered for now: Sartor opens no pull request, or one that only raises values.`
+        ? `The recommendation confidence is low (${trust.score} of 100), so nothing is lowered for now: Sartor opens no pull or merge request, or one that only raises values.`
         : undefined,
     next: nextStep({ recommended, applied, confidence, active }, tailoring),
   };
