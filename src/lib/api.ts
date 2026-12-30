@@ -521,7 +521,7 @@ export interface UsageSeries {
   points: UsagePoint[];
   /** Pods with samples at each step; empty when the server sent none. */
   podCount: UsagePoint[];
-  /** Steps between the runs of a job. Absent for other kinds and from servers that don't tell them from missing samples. */
+  /** Steps between the runs of a job, or where no pod had samples for long. Absent from servers that don't tell them from missed scrapes. */
   gaps?: number[];
   /** "cores" or "MiB". */
   unit?: string;

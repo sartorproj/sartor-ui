@@ -116,8 +116,8 @@ export function usageChartRows({
 }
 
 /**
- * Adds the lines to draw when there are gaps between the runs of a job: they
- * stop at a gap, but go on where only samples are missing.
+ * Adds the lines to draw when there are gaps: they stop at a gap, but go on
+ * where only a few samples are missing.
  */
 export function withGaps(rows: UsageChartRow[], gaps: number[]): UsageChartRow[] {
   const known = new Set(rows.map((r) => r.timestamp));
@@ -148,7 +148,7 @@ export function withGaps(rows: UsageChartRow[], gaps: number[]): UsageChartRow[]
   return out;
 }
 
-/** The timestamps of the runs that fill a single step. A line needs two points, so they are drawn as a dot. */
+/** The timestamps of the values between two gaps that fill a single step. A line needs two points, so they are drawn as a dot. */
 export function singlePoints(rows: UsageChartRow[], view: UsageView): Set<number> {
   const key = `${view}Line` as const;
   return new Set(
