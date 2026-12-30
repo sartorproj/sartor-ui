@@ -1,10 +1,8 @@
 import { AlertTriangle } from 'lucide-react';
-import { NEWER_SERVER_NOTE, RESOURCE_LABELS, type FitCell, type FitModel } from '@/lib/tailoringDetail';
+import { RESOURCE_LABELS, type FitCell, type FitModel } from '@/lib/tailoringDetail';
 import { cn } from '@/lib/utils';
 import { Eyebrow } from '../ops';
 import { CONTROLLER_CELL, CONTROLLER_TEXT } from './controllerStyles';
-
-export const AUTOSCALING_UNAVAILABLE_NOTE = `Autoscaling suggestions: ${NEWER_SERVER_NOTE.charAt(0).toLowerCase()}${NEWER_SERVER_NOTE.slice(1)}`;
 
 const EVIDENCE_CLASSES = {
   cpu: 'border-busiest/30 bg-busiest/10 text-busiest',
@@ -38,7 +36,7 @@ export function AutoscalingFitSection({
   conflicts,
   shift,
   loading,
-  note = AUTOSCALING_UNAVAILABLE_NOTE,
+  note = NO_SUGGESTION_NOTE,
 }: {
   model: FitModel;
   conflicts: string[];

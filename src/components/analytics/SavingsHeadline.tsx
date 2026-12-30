@@ -1,4 +1,4 @@
-import type { WorkloadSavingsReport } from '@/lib/api';
+import type { WorkloadSavingsReport } from '@/lib/workloadReport';
 import {
   changeTone,
   formatChangePercent,
@@ -88,8 +88,8 @@ export function SavingsHeadline({ report, loading }: { report?: WorkloadSavingsR
   const memory = report?.totals.memory;
   const cost = report?.totals.cost;
   const currency = report?.pricing?.currency;
-  const counts = report?.tailorings;
-  const excluded = counts ? Math.max(0, counts.total - counts.included) : 0;
+  const total = report?.total;
+  const included = report?.included;
   return (
     <StatStrip aria-label="Savings totals">
       <RequestedTile
@@ -130,11 +130,11 @@ export function SavingsHeadline({ report, loading }: { report?: WorkloadSavingsR
         title="Matching Tailorings with an analysis, replica count and current request are included in the totals"
         value={
           <>
-            {formatCount(counts?.included)}
-            <Unit>included</Unit>
+            {formatCount(included ?? total)}
+            {included !== undefined && <Unit>included</Unit>}
           </>
         }
-        detail={`of ${formatCount(counts?.total)} · ${formatCount(excluded)} excluded`}
+        detail={total !== undefined && included !== undefined ? `of ${formatCount(total)} · ${formatCount(total - included)} excluded` : 'matching'}
       />
     </StatStrip>
   );

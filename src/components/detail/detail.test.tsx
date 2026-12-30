@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { EndpointUnavailableError, normalizeExplanation, normalizeUsageSeries, type FitProfile, type Tailoring } from '@/lib/api';
+import { normalizeExplanation, normalizeUsageSeries, type FitProfile, type Tailoring } from '@/lib/api';
 import {
   autoscalerContext,
   autoscalingFitModel,
@@ -16,11 +16,14 @@ import {
 } from '@/lib/tailoringDetail';
 import FitProfileDetail from '@/pages/FitProfileDetail';
 import TailoringDetail from '@/pages/TailoringDetail';
-import { ADVICE_ONLY, AUTOSCALING_UNAVAILABLE_NOTE, AutoscalingFitSection } from './AutoscalingFitSection';
-import { CALCULATION_UNAVAILABLE_NOTE, CalculationCard } from './CalculationCard';
+import { ADVICE_ONLY, AutoscalingFitSection, NO_SUGGESTION_NOTE } from './AutoscalingFitSection';
+import { CalculationCard } from './CalculationCard';
 import { COLLAPSED_CONTAINERS, RecommendationCard } from './RecommendationCard';
 import { SummaryCard } from './SummaryCard';
 import { LEGACY_USAGE_NOTE, UsageSection } from './UsageSection';
+import { ServerContext, serverState } from '@/lib/server';
+import type { Schemas } from '@/lib/v2/client';
+import { agent, cluster, serverInfo, setTailoring, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
 import { CompactSelect } from './primitives';
 import { USAGE_WINDOWS, usageQueryOptions } from './usageQueries';
 import { EMBEDDED_EXPLANATION, EXPLANATION_NOT_RECORDED_RESPONSE, USAGE_SERIES_RESPONSE } from '@/lib/serverContract.fixtures';
@@ -61,7 +64,7 @@ const HPA_STATUS = {
 } as unknown as Partial<Tailoring['status']>;
 
 describe('CalculationCard', () => {
-  const props = { containers: ['app'], hideAveragePerPod: false, reasons: [] };
+  const props = { containers: ['app'], hideAveragePerPod: false };
 
   test('renders the request and the limit derivations separately', () => {
     const node = <CalculationCard {...props} explanation={explanation} />;
@@ -111,19 +114,6 @@ describe('CalculationCard', () => {
   test('an analysis without a recorded explanation shows the server reason', () => {
     const t = text(<CalculationCard {...props} explanation={normalizeExplanation(EXPLANATION_NOT_RECORDED_RESPONSE.data)} />);
     expect(t).toContain('The last analysis did not record an explanation; it is recorded from the next analysis on.');
-    expect(t).not.toContain(CALCULATION_UNAVAILABLE_NOTE);
-  });
-
-  test('an older server gets a short note and what the analysis reported', () => {
-    const t = text(<CalculationCard {...props} unavailable reasons={['Fit profile balanced.']} />);
-    expect(t).toContain(CALCULATION_UNAVAILABLE_NOTE);
-    expect(t).toContain('Fit profile balanced.');
-  });
-
-  test('a failed request offers a retry', () => {
-    const t = text(<CalculationCard {...props} error="timeout" onRetry={() => {}} />);
-    expect(t).toContain('Could not load the calculation: timeout');
-    expect(t).toContain('Retry');
   });
 
   test('a container without steps says so', () => {
@@ -152,7 +142,7 @@ describe('AutoscalingFitSection', () => {
   test('without suggestions it shows the note instead', () => {
     const model = autoscalingFitModel(autoscalerContext({} as Tailoring['status']), containers, undefined);
     const t = text(<AutoscalingFitSection model={model} conflicts={[]} />);
-    expect(t).toContain(AUTOSCALING_UNAVAILABLE_NOTE);
+    expect(t).toContain(NO_SUGGESTION_NOTE);
     expect(t).toContain('Not reported');
     expect(t).not.toContain('Nobody');
   });
@@ -205,7 +195,7 @@ describe('SummaryCard', () => {
   });
 });
 
-const target = { namespace: 'apps', name: 'example-api', kind: 'Deployment' };
+const target = { cluster: 'example-east', namespace: 'apps', name: 'example-api', kind: 'Deployment' };
 const points = [
   { timestamp: 1767225600, value: 0.4 },
   { timestamp: 1767225900, value: 0.5 },
@@ -265,19 +255,20 @@ describe('UsageSection', () => {
 });
 
 describe('TailoringDetail page', () => {
-  function page(t: Tailoring, setup: (client: QueryClient) => void = () => {}) {
+  function page(t: Tailoring, setup: (client: QueryClient) => void = () => {}, clusters?: Schemas['Cluster'][]) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
+    const path = setTailoring(client, t);
+    setup(client);
     return text(
-      withClient(
-        <MemoryRouter initialEntries={['/tailorings/apps/example-api']}>
-          <Routes>
-            <Route path="/tailorings/:namespace/:name" element={<TailoringDetail />} />
-          </Routes>
-        </MemoryRouter>,
-        (c) => {
-          c.setQueryData(['tailoring', 'apps', 'example-api'], t);
-          setup(c);
-        },
-      ),
+      <QueryClientProvider client={client}>
+        <ServerContext value={clusters ? serverState(serverInfo(), { items: clusters }) : { clusters: [], agentsUnavailable: false, showClusters: true, v1: true }}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route path={WORKLOAD_ROUTE} element={<TailoringDetail />} />
+            </Routes>
+          </MemoryRouter>
+        </ServerContext>
+      </QueryClientProvider>,
     );
   }
 
@@ -290,18 +281,6 @@ describe('TailoringDetail page', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(t).toContain('780m ÷ 20 replicas = 39m');
     expect(t).toContain(ADVICE_ONLY);
-  });
-
-  test('an older server falls back with short notes', () => {
-    const t = page(tailoring(), (c) => {
-      c.getQueryCache()
-        .build(c, { queryKey: ['tailoring-explanation', 'apps', 'example-api', '2026-01-01T00:00:00Z'] })
-        .setState({ status: 'error', error: new EndpointUnavailableError(), fetchStatus: 'idle', data: undefined });
-    });
-    expect(t).toContain(CALCULATION_UNAVAILABLE_NOTE);
-    expect(t).toContain(AUTOSCALING_UNAVAILABLE_NOTE);
-    expect(t).toContain('replica counts need a newer Sartor server');
-    expect(t).not.toContain('Nobody');
   });
 
   test('a Tailoring that was never analysed', () => {
@@ -343,16 +322,6 @@ describe('TailoringDetail page', () => {
     expect(different).toContain('Not ready (TargetNotFound) : other message');
   });
 
-  test('a failing explanation endpoint shows the error, not the older-server note', () => {
-    const t = page(tailoring(HPA_STATUS), (c) => {
-      c.getQueryCache()
-        .build(c, { queryKey: ['tailoring-explanation', 'apps', 'example-api', '2026-01-01T00:00:00Z'] })
-        .setState({ status: 'error', error: new Error('HTTP 500'), fetchStatus: 'idle', data: undefined });
-    });
-    expect(t).toContain('Could not load the calculation: HTTP 500');
-    expect(t).not.toContain(CALCULATION_UNAVAILABLE_NOTE);
-  });
-
   test('an unnamed container', () => {
     const t = tailoring();
     t.status.lastAnalysis!.containers![0].name = '';
@@ -360,11 +329,16 @@ describe('TailoringDetail page', () => {
   });
 
   test('an analysis without a recorded explanation shows the server reason in both sections', () => {
-    const t = page(tailoring(HPA_STATUS), (c) =>
-      c.setQueryData(['tailoring-explanation', 'apps', 'example-api', '2026-01-01T00:00:00Z'], normalizeExplanation(EXPLANATION_NOT_RECORDED_RESPONSE.data)),
-    );
+    const withExplanation = tailoring(HPA_STATUS);
+    Object.assign(withExplanation.status.lastAnalysis!, { explanation: EXPLANATION_NOT_RECORDED_RESPONSE.data });
+    const t = page(withExplanation);
     expect(t.match(/did not record an explanation/g)).toHaveLength(2);
-    expect(t).not.toContain(CALCULATION_UNAVAILABLE_NOTE);
+  });
+
+  test('an analysis that predates explanations says so in both sections, without asking for a newer server', () => {
+    const t = page(tailoring(HPA_STATUS));
+    expect(t.match(/did not record an explanation/g)).toHaveLength(2);
+    expect(t).not.toContain('newer Sartor server');
   });
 
   test('a very long name still renders', () => {
@@ -373,10 +347,21 @@ describe('TailoringDetail page', () => {
     expect(() => page(long)).not.toThrow();
   });
 
+  test('with several clusters the breadcrumb and the header name the cluster', () => {
+    const t = page(tailoring(), () => {}, [cluster('example-east'), cluster('example-west')]);
+    expect(t).toContain('Tailorings / example-east / example-api');
+    expect(t).toContain('cluster example-east');
+  });
+
+  test('a cluster whose agent is away has a note with the age of the data', () => {
+    const away = cluster('example-east', { agent: agent('unreachable', { lastSeenAt: '2026-01-01T00:00:00Z' }) });
+    expect(page(tailoring(), (c) => c.setQueryData(['v2', 'clusters'], { items: [away] }, { updatedAt: Date.parse('2026-01-01T05:00:00Z') }), [away, cluster('example-west')])).toContain('example-east (unreachable, last contact 5 hours ago)');
+  });
+
   test('the breadcrumb is Tailorings / name, and the namespace is shown in the header', () => {
-    const t = page(tailoring());
+    const t = page(tailoring(), () => {}, [cluster('example-east')]);
     expect(t).toContain('Tailorings / example-api');
-    expect(t).not.toContain('Tailorings / apps');
+    expect(t).not.toContain('example-east');
     expect(t).toContain('namespace apps');
   });
 });

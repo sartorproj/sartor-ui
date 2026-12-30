@@ -14,7 +14,9 @@ import {
   YAxis,
   Area,
 } from 'recharts';
-import { apiClient, ForecastUnavailableError, type TailoringMetricsTarget, type UsagePoint } from '@/lib/api';
+import type { UsagePoint } from '@/lib/api';
+import type { WorkloadRef } from '@/lib/paths';
+import { apiV2 } from '@/lib/v2/api';
 import { isFiniteNumber } from '@/lib/format';
 import { computeYDomain, describeForecast, forecastSeries, withForecast, type ChartRow } from '@/lib/metricsChart';
 import { formatCpu, formatMemoryBytes, formatRatio, memoryUnitFor, seriesToBase, GIB, MIB, type MemoryUnit, type Resource } from '@/lib/resourceUnits';
@@ -146,7 +148,7 @@ function LegendItem({ color, label, kind = 'line' }: { color: string; label: str
 }
 
 export interface UsageSectionProps {
-  target: TailoringMetricsTarget;
+  target: WorkloadRef;
   containers: ContainerResources[];
   ctx: AutoscalerContext;
 }
@@ -171,8 +173,8 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
   const sumQ = useQuery({ ...usageQueryOptions(target, container ?? '', resource, 'sum', window), enabled: has && supported && view === 'sum' });
   const activeView: UsageView = supported ? view : 'max';
   const forecastQ = useQuery({
-    queryKey: ['prometheus-forecast', target.namespace, target.name, target.cluster, target.kind, target.component, container, resource, window],
-    queryFn: () => apiClient.getPrometheusForecast(target.namespace, target.name, container ?? '', resource, window, target),
+    queryKey: ['v2', 'forecast', target, container, resource, window],
+    queryFn: () => apiV2.getForecast(target, container ?? '', resource, window),
     enabled: has && forecastOn && activeView === 'max',
     retry: false,
     staleTime: 5 * 60_000,
@@ -534,9 +536,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
     ? forecastQ.isLoading
       ? 'Loading forecast…'
       : forecastQ.error
-        ? forecastQ.error instanceof ForecastUnavailableError
-          ? forecastQ.error.message
-          : `Forecast failed: ${errorMessage(forecastQ.error)}`
+        ? `Forecast failed: ${errorMessage(forecastQ.error)}`
         : forecastResponse && !forecastShown
           ? `No forecast: ${forecastResponse.fallbackReason?.trim() || 'the server returned no usable forecast points.'}`
           : forecastResponse?.fallbackReason?.trim()
@@ -600,7 +600,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
               ? 'Average per pod = total ÷ running pods; it is what an HPA compares with its target.'
               : 'Busiest pod = the highest single pod at each point, so it can be a different pod each time.'}{' '}
           {perPod && 'The request and limit lines are per pod.'}
-          {gapRows && ` There is no line where ${isJobKind(target.kind ?? '') ? 'no run was going on' : 'no pod had samples for a longer time'}.`}
+          {gapRows && ` There is no line where ${isJobKind(target.kind) ? 'no run was going on' : 'no pod had samples for a longer time'}.`}
           {h && formatReplicaBounds(h.min, h.max) && pods.length > 0 ? ` Pod range is the ${h.kind}'s ${formatReplicaBounds(h.min, h.max)}.` : ''}
         </p>
       </div>

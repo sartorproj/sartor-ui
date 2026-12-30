@@ -7,6 +7,7 @@ import type { WorkloadSavingsRow } from './api';
 export function exampleRow(overrides: Partial<WorkloadSavingsRow> = {}): WorkloadSavingsRow {
   return {
     cluster: 'example-cluster-a',
+    path: '/clusters/example-cluster-a/namespaces/example-namespace/workloads/Deployment/example-app',
     namespace: 'example-namespace',
     tailoring: 'example-app',
     workloadKind: 'Deployment',
@@ -105,26 +106,4 @@ export function increaseRow(name: string, cores: number, gib: number, overrides:
     autoscalerKinds: [],
     ...overrides,
   });
-}
-
-/** A server response body for the workloads endpoint. */
-export function workloadsBody(rows: unknown[], extra: Record<string, unknown> = {}) {
-  return {
-    success: true,
-    data: {
-      workloads: rows,
-      total: rows.length,
-      offset: 0,
-      limit: 50,
-      nextOffset: null,
-      sort: 'cpu.netCores',
-      order: 'desc',
-      totals: {
-        cpu: { reclaimableCores: 1.5, increaseCores: 0, netCores: 1.5, totalRequestedCores: 3, netPercent: 50 },
-        memory: { reclaimableGiB: 1.5, increaseGiB: 0, netGiB: 1.5, totalRequestedGiB: 3, netPercent: 50 },
-      },
-      tailorings: { total: rows.length, included: rows.length, skippedNoAnalysis: 0, skippedTargetNotFound: 0, skippedNoReplicas: 0, skippedNoCurrentRequest: 0 },
-      ...extra,
-    },
-  };
 }

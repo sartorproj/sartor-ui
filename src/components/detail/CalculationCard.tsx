@@ -3,7 +3,6 @@ import type { RecommendationExplanation, ValueDerivation } from '@/lib/api';
 import { formatResource, parseResource, type Resource } from '@/lib/resourceUnits';
 import {
   BASIS_KEY_TEXT,
-  NEWER_SERVER_NOTE,
   RESOURCE_LABELS,
   basesIn,
   explanationFor,
@@ -11,10 +10,7 @@ import {
   stepViews,
   type StepView,
 } from '@/lib/tailoringDetail';
-import { Button } from '../ui/button';
-import { BasisTag, CompactSelect, InlineNote, Section, Segmented, WarningList } from './primitives';
-
-export const CALCULATION_UNAVAILABLE_NOTE = `How the recommendation was calculated: ${NEWER_SERVER_NOTE.charAt(0).toLowerCase()}${NEWER_SERVER_NOTE.slice(1)}`;
+import { BasisTag, CompactSelect, Section, Segmented, WarningList } from './primitives';
 
 const RESOURCE_OPTIONS = [
   { value: 'cpu', label: 'CPU' },
@@ -52,14 +48,7 @@ export function StepList({ steps }: { steps: StepView[] }) {
 export interface CalculationCardProps {
   containers: string[];
   explanation?: RecommendationExplanation;
-  loading?: boolean;
-  /** The server has no explanation endpoint. */
-  unavailable?: boolean;
-  error?: string;
-  onRetry?: () => void;
   hideAveragePerPod: boolean;
-  /** What the last analysis reported instead, for an older server. */
-  reasons: string[];
 }
 
 const KIND_LABELS = { request: 'Request', limit: 'Limit' } as const;
@@ -84,11 +73,11 @@ function Derivation({ kind, resource, derivation, hideAveragePerPod }: { kind: '
   );
 }
 
-export function CalculationCard({ containers, explanation, loading, unavailable, error, onRetry, hideAveragePerPod, reasons }: CalculationCardProps) {
+export function CalculationCard({ containers, explanation, hideAveragePerPod }: CalculationCardProps) {
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const [resource, setResource] = useState<Resource>('cpu');
   const container = picked !== undefined && containers.includes(picked) ? picked : containers[0];
-  const ready = !!explanation && !unavailable && !error;
+  const ready = !!explanation && explanation.containers.length > 0;
   const entry = ready && container !== undefined ? explanationFor(explanation, container) : undefined;
   const res = entry?.[resource];
   const checks = ready && container !== undefined ? otherChecks(explanation, container, resource) : [];
@@ -109,34 +98,7 @@ export function CalculationCard({ containers, explanation, loading, unavailable,
         )
       }
     >
-      {loading ? (
-        <p className="text-[13px] text-subtle">Loading the calculation…</p>
-      ) : unavailable ? (
-        <div className="space-y-3">
-          <InlineNote>{CALCULATION_UNAVAILABLE_NOTE}</InlineNote>
-          {reasons.length > 0 && (
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-subtle">What the last analysis reported</p>
-              <ul className="mt-1 space-y-1 text-[12.5px] text-muted-foreground">
-                {reasons.map((r, i) => (
-                  <li key={i} className="[overflow-wrap:anywhere]">
-                    {r}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      ) : error ? (
-        <div role="alert" className="space-y-2 text-[13px]">
-          <p className="text-bad [overflow-wrap:anywhere]">Could not load the calculation: {error}</p>
-          {onRetry && (
-            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onRetry}>
-              Retry
-            </Button>
-          )}
-        </div>
-      ) : !res ? (
+      {!res ? (
         <p className="text-[13px] text-subtle [overflow-wrap:anywhere]">
           {explanation?.containers.length === 0 && explanation.reason ? (
             explanation.reason

@@ -17,6 +17,7 @@ export default function FitProfiles() {
 
   const header = (
     <PageHeader
+      clusters="own"
       crumbs={[{ label: 'Fit Profiles' }]}
       description="Manage optimization profiles with strategy-specific configurations"
       actions={fitProfiles && fitProfiles.length > 0 ? <span className="font-mono text-subtle">{fitProfiles.length} total</span> : undefined}

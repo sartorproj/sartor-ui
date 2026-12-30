@@ -104,8 +104,7 @@ export interface SavingsGroupView {
   cluster?: string;
   namespace?: string;
   /** Set for workload groups. */
-  tailoringNamespace?: string;
-  tailoring?: string;
+  row?: WorkloadSavingsRow;
   requested: number;
   recommended: number;
   /** requested - recommended: positive frees requests. */
@@ -145,12 +144,12 @@ export function savingsGroups(rows: WorkloadSavingsRow[], f: WorkloadFilters, re
   for (const row of matching) {
     const a = amounts(row, resource);
     if (!a) continue;
-    const key = level === 'workload' ? `${row.namespace}/${row.tailoring}` : `${row.cluster}\u0000${row.workloadNamespace}`;
+    const key = level === 'workload' ? `${row.cluster}/${row.namespace}/${row.tailoring}` : `${row.cluster}\u0000${row.workloadNamespace}`;
     let g = groups.get(key);
     if (!g) {
       g =
         level === 'workload'
-          ? { key, label: row.workloadName || row.tailoring || '(unnamed)', tailoringNamespace: row.namespace, tailoring: row.tailoring, requested: 0, recommended: 0, net: 0, conflicts: 0, workloads: 0 }
+          ? { key, label: row.workloadName || row.tailoring || '(unnamed)', row, requested: 0, recommended: 0, net: 0, conflicts: 0, workloads: 0 }
           : {
               key,
               label: singleCluster ? row.workloadNamespace || '(no namespace)' : `${row.cluster || '(default)'} / ${row.workloadNamespace || '(no namespace)'}`,

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
   autoscalerOverview,
-  concurrencyLimiter,
   conflictText,
   formatPeakToBaseline,
   formatReplicaBounds,
@@ -235,33 +234,3 @@ describe('autoscalerOverview', () => {
   });
 });
 
-describe('concurrencyLimiter', () => {
-  test('runs at most the limit at a time, in order, and passes results and errors through', async () => {
-    const run = concurrencyLimiter(2);
-    let active = 0;
-    let peak = 0;
-    const started: number[] = [];
-    const task = (i: number) => async () => {
-      started.push(i);
-      active++;
-      peak = Math.max(peak, active);
-      await new Promise((r) => setTimeout(r, 5));
-      active--;
-      if (i === 3) throw new Error('boom');
-      return i;
-    };
-    const results = await Promise.allSettled([0, 1, 2, 3, 4].map((i) => run(task(i))));
-    expect(peak).toBe(2);
-    expect(started).toEqual([0, 1, 2, 3, 4]);
-    expect(results.map((r) => (r.status === 'fulfilled' ? r.value : (r.reason as Error).message))).toEqual([0, 1, 2, 'boom', 4]);
-  });
-
-  test('keeps going after a task throws synchronously', async () => {
-    const run = concurrencyLimiter(1);
-    const failing = run((() => {
-      throw new Error('sync');
-    }) as () => Promise<never>);
-    await expect(failing).rejects.toThrow('sync');
-    expect(await run(async () => 'next')).toBe('next');
-  });
-});

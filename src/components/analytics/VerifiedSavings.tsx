@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { Link } from 'react-router';
 import { EndpointUnavailableError, type VerifiedChange, type VerifiedSavingsReport } from '@/lib/api';
-import { clusterLabel, tailoringPath, type QueryView } from '@/lib/analytics';
+import { clusterLabel, type QueryView } from '@/lib/analytics';
 import { webUrl } from '@/lib/changeHistory';
 import { changeRequestLabel } from '@/lib/fleet';
 import { changeTone, DASH, formatAmount, formatCompactAmount, formatCount, pluralCount, TONE_TEXT } from '@/lib/format';
 import { formatMoney } from '@/lib/pricing';
+import { useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
 import { PHASE_ORDER, phaseLabel } from '@/lib/verification';
 import { ErrorNote } from '../AnalyticsNotes';
@@ -14,6 +14,7 @@ import { PricingNote } from '../PricingNote';
 import { Segmented } from '../detail/primitives';
 import { Pill, Skeleton, StatStrip, StatTile } from '../ops';
 import { Button } from '../ui/button';
+import { TailoringLink } from '../TailoringLink';
 
 const FIRST_ROWS = 6;
 const MORE_ROWS = 50;
@@ -99,14 +100,14 @@ function ChangesTable({ changes, showCluster }: { changes: VerifiedChange[]; sho
           const title = changeRequestLabel({ provider: c.provider, number: c.prNumber ?? 0 });
           const merged = c.mergedAt ? new Date(c.mergedAt) : undefined;
           return (
-            <tr key={`${c.namespace}/${c.tailoring}/${c.prNumber}/${i}`} className="border-b border-border/60 last:border-0 hover:bg-muted/50">
+            <tr key={`${c.cluster}/${c.namespace}/${c.tailoring}/${c.prNumber}/${i}`} className="border-b border-border/60 last:border-0 hover:bg-muted/50">
               <td className="whitespace-nowrap px-3 py-2 align-top text-muted-foreground">
                 {merged && !Number.isNaN(merged.getTime()) ? merged.toLocaleDateString(undefined, { dateStyle: 'medium' }) : DASH}
               </td>
               <td className="whitespace-nowrap px-3 py-2 align-top">
-                <Link to={tailoringPath(c.namespace, c.tailoring)} className="font-medium text-primary hover:underline">
+                <TailoringLink of={c} className="font-medium text-primary hover:underline">
                   {c.namespace}/{c.tailoring}
-                </Link>
+                </TailoringLink>
               </td>
               {showCluster && <td className="whitespace-nowrap px-3 py-2 align-top text-muted-foreground">{clusterLabel(c.cluster)}</td>}
               <td className="whitespace-nowrap px-3 py-2 align-top font-mono text-[12px]">
@@ -134,6 +135,7 @@ function ChangesTable({ changes, showCluster }: { changes: VerifiedChange[]; sho
 }
 
 function Changes({ changes }: { changes: VerifiedChange[] }) {
+  const { showClusters } = useServer();
   const [phase, setPhase] = useState(ALL);
   const [limit, setLimit] = useState(FIRST_ROWS);
   const options = useMemo(() => {
@@ -152,7 +154,7 @@ function Changes({ changes }: { changes: VerifiedChange[] }) {
         </div>
       )}
       <div className={cn('overflow-x-auto rounded-md border border-border', limit > FIRST_ROWS && 'max-h-[32rem] overflow-y-auto')}>
-        <ChangesTable changes={matching.slice(0, limit)} showCluster={changes.some((c) => c.cluster)} />
+        <ChangesTable changes={matching.slice(0, limit)} showCluster={showClusters && changes.some((c) => c.cluster)} />
       </div>
       {rest > 0 && (
         <Button variant="ghost" size="sm" className="mt-2" onClick={() => setLimit((n) => n + MORE_ROWS)}>
@@ -164,7 +166,7 @@ function Changes({ changes }: { changes: VerifiedChange[] }) {
 }
 
 /** What merged changes saved, counted once the workload is known to have enough CPU and memory; nothing on servers that do not check. */
-export function VerifiedSavings({ query }: { query: QueryView<VerifiedSavingsReport> }) {
+export function VerifiedSavings({ query, clusters = [] }: { query: QueryView<VerifiedSavingsReport>; clusters?: string[] }) {
   const { data, error } = query;
   if (error instanceof EndpointUnavailableError) return null;
   return (
@@ -173,7 +175,7 @@ export function VerifiedSavings({ query }: { query: QueryView<VerifiedSavingsRep
         Verified savings
       </h2>
       <p className="mb-4 mt-0.5 max-w-[60rem] text-[12px] text-subtle">
-        Merged changes of all Tailorings, whatever the filters above. Each workload is watched for OOM kills and CPU throttling for 3 days after the rollout, and only then counts as saved.
+        Merged changes of all Tailorings{clusters.length > 0 && ` in ${clusters.join(', ')}`}, whatever the other filters above. Each workload is watched for OOM kills and CPU throttling for 3 days after the rollout, and only then counts as saved.
         {data && data.changes.length > 0 && ` ${pluralCount(data.changes.length, 'merged change')}; every Tailoring keeps its last 10.`}
       </p>
       {data ? (

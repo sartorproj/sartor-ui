@@ -1,18 +1,20 @@
 import { Fragment, type ReactNode } from 'react';
-import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowDown, ArrowUp, ChevronRight, ExternalLink } from 'lucide-react';
-import { apiClient, type WorkloadSavingsRow } from '@/lib/api';
-import { clusterLabel, tailoringPath } from '@/lib/analytics';
+import type { Tailoring, WorkloadSavingsRow } from '@/lib/api';
+import { clusterLabel } from '@/lib/analytics';
 import { changeTone, DASH, formatAmount, formatChangePercent, formatSignedAmount, requestChangePercent, TONE_TEXT } from '@/lib/format';
+import { useServer } from '@/lib/server';
 import { autoscalerOverview } from '@/lib/scaling';
 import { formatMoney } from '@/lib/pricing';
 import { averagePods, averagePodsText, formatRunningTime, replicasOrTime } from '@/lib/runningTime';
 import { cn } from '@/lib/utils';
+import { workloadQuery } from '@/lib/v2/queries';
 import type { SortOrder } from '@/lib/workloadQuery';
 import { conflictCountLabel, excludedReasonText, netChange, workloadRowKey } from '@/lib/workloadDisplay';
 import { AutoscalerKindBadges } from '../AutoscalerIndicator';
 import { Eyebrow, Pill, Skeleton } from '../ops';
+import { TailoringLink } from '../TailoringLink';
 
 interface Column {
   label: string;
@@ -22,9 +24,9 @@ interface Column {
   className?: string;
 }
 
-const COLUMNS: Column[] = [
+const columns = (showClusters: boolean): Column[] => [
   { label: 'Workload', sort: 'workloadName', className: 'min-w-[12rem]' },
-  { label: 'Cluster / NS', sort: 'cluster' },
+  showClusters ? { label: 'Cluster / NS', sort: 'cluster' } : { label: 'Namespace', sort: 'workloadNamespace' },
   { label: 'Kind', sort: 'workloadKind' },
   { label: 'Replicas', sort: 'replicas', align: 'right' },
   { label: 'Scalers' },
@@ -115,15 +117,9 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
 }
 
 function AutoscalerDetail({ row }: { row: WorkloadSavingsRow }) {
-  const enabled = row.namespace !== '' && row.tailoring !== '';
-  const query = useQuery({
-    queryKey: ['tailoring', row.namespace, row.tailoring],
-    queryFn: () => apiClient.getTailoring(row.namespace, row.tailoring),
-    enabled,
-    staleTime: 5 * 60 * 1000,
-    retry: false,
-  });
-  const overview = query.data ? autoscalerOverview(query.data.status) : undefined;
+  const query = useQuery({ ...workloadQuery(row.ref), staleTime: 5 * 60 * 1000, retry: false });
+  const { autoscalerDetails: autoscalers, scaling } = query.data ?? {};
+  const overview = query.data && autoscalerOverview({ autoscalers, scaling } as Partial<Tailoring['status']>);
   return (
     <DetailBlock title="Autoscalers">
       {row.autoscalerKinds.length === 0 ? (
@@ -152,7 +148,7 @@ function AutoscalerDetail({ row }: { row: WorkloadSavingsRow }) {
           )}
         </div>
       )}
-      {query.error && <p className="mt-2 text-[11px] text-subtle">Could not load the Tailoring for details.</p>}
+      {!!query.error && <p className="mt-2 text-[11px] text-subtle">Could not load the details.</p>}
     </DetailBlock>
   );
 }
@@ -230,9 +226,9 @@ function WorkloadDetail({ row, currency }: { row: WorkloadSavingsRow; currency?:
           </DetailRow>
         )}
         {row.namespace && row.tailoring && (
-          <Link to={tailoringPath(row.namespace, row.tailoring)} className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline">
+          <TailoringLink of={row} className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline">
             Open Tailoring <ExternalLink className="h-3 w-3" />
-          </Link>
+          </TailoringLink>
         )}
       </DetailBlock>
     </div>
@@ -254,7 +250,9 @@ export interface WorkloadTableProps {
 
 /** The workload rows of the current page; rows expand to per-pod sizing, autoscalers and conflicts. */
 export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, stale, currency }: WorkloadTableProps) {
-  const span = COLUMNS.length + 1;
+  const { showClusters } = useServer();
+  const shown = columns(showClusters);
+  const span = shown.length + 1;
   return (
     <table className={cn('w-full border-separate border-spacing-0 text-[13px] transition-opacity', stale && 'opacity-60')} aria-busy={stale || undefined}>
       <thead>
@@ -262,7 +260,7 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
           <th scope="col" className="sticky top-0 z-10 w-1 border-b border-border bg-panel p-0">
             <span className="sr-only">Direction</span>
           </th>
-          {COLUMNS.map((c) => (
+          {shown.map((c) => (
             <SortHeader key={c.label} column={c} sort={sort} order={order} onSort={onSort} />
           ))}
         </tr>
@@ -293,9 +291,9 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
                       <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-90')} />
                     </button>
                     {row.namespace && row.tailoring ? (
-                      <Link to={tailoringPath(row.namespace, row.tailoring)} title={`Tailoring ${row.namespace}/${row.tailoring}`} className="truncate font-medium text-foreground hover:text-primary hover:underline">
+                      <TailoringLink of={row} title={`Tailoring ${row.namespace}/${row.tailoring}`} className="truncate font-medium text-foreground hover:text-primary hover:underline">
                         {name}
-                      </Link>
+                      </TailoringLink>
                     ) : (
                       <span className="truncate font-medium">{name}</span>
                     )}
@@ -307,8 +305,13 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
                   </div>
                 </td>
                 <td className={cn(cell, 'max-w-[13rem]')}>
-                  <span className="block truncate whitespace-nowrap font-mono text-[11.5px] text-muted-foreground" title={`${clusterLabel(row.cluster)} / ${ns || DASH}`}>
-                    {clusterLabel(row.cluster)} <span className="text-subtle/70">/</span> {ns || DASH}
+                  <span className="block truncate whitespace-nowrap font-mono text-[11.5px] text-muted-foreground" title={showClusters ? `${clusterLabel(row.cluster)} / ${ns || DASH}` : ns}>
+                    {showClusters && (
+                      <>
+                        {clusterLabel(row.cluster)} <span className="text-subtle/70">/</span>{' '}
+                      </>
+                    )}
+                    {ns || DASH}
                   </span>
                 </td>
                 <td className={cn(cell, 'whitespace-nowrap text-xs text-muted-foreground')}>{row.workloadKind || DASH}</td>

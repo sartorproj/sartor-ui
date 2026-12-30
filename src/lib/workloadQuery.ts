@@ -7,11 +7,7 @@ import {
   type WorkloadDirection,
 } from './api';
 
-/**
- * The workload explorer's filters, sort and page. They live in the page URL
- * under the same names the server's query parameters use, so a view can be
- * shared and maps one-to-one onto a request.
- */
+/** The workload explorer's filters, sort and page. They live in the page URL, so a view can be shared. */
 export interface WorkloadFilters {
   clusters: string[];
   namespaces: string[];
@@ -32,7 +28,7 @@ export interface WorkloadViewState extends WorkloadFilters {
   offset: number;
 }
 
-/** Sort keys the server accepts without a price; cost.* keys need one and are not offered. */
+/** What the rows can be sorted by, as in the URL. */
 export const WORKLOAD_SORT_KEYS = [
   'cluster',
   'namespace',
@@ -94,7 +90,7 @@ const NAMESPACE_PATTERN = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
 const KIND_PATTERN = /^[A-Za-z][A-Za-z0-9]{0,62}$/;
 const INTEGER_PATTERN = /^\d+$/;
 
-/** Whether a facet value can be sent as a filter: the server splits on commas and validates namespaces and kinds. */
+/** Whether a facet value can be a filter: the URL separates values with commas, and the server validates namespaces and kinds. */
 export function isFilterableValue(key: 'cluster' | 'namespace' | 'kind', value: string): boolean {
   if (value !== value.trim() || value === '' || value.includes(',')) return false;
   if (key === 'namespace') return NAMESPACE_PATTERN.test(value);
@@ -230,17 +226,6 @@ export function serializeWorkloadViewState(state: WorkloadViewState): URLSearchP
   return params;
 }
 
-/** The query of GET /api/v1/analytics/savings/workloads for a view state. */
-export function workloadsApiParams(state: WorkloadViewState): URLSearchParams {
-  const params = new URLSearchParams();
-  appendFilters(params, state);
-  params.set('sort', state.sort);
-  params.set('order', state.order);
-  params.set('limit', String(Math.min(MAX_WORKLOADS_LIMIT, Math.max(1, Math.floor(state.limit)))));
-  params.set('offset', String(Math.max(0, Math.floor(state.offset))));
-  return params;
-}
-
 export function hasActiveFilters(f: WorkloadFilters): boolean {
   return (
     f.clusters.length + f.namespaces.length + f.kinds.length + f.directions.length + f.autoscalers.length > 0 ||
@@ -263,8 +248,9 @@ export function activeFilterCount(f: WorkloadFilters): number {
   );
 }
 
-export function isDefaultViewState(state: WorkloadViewState): boolean {
-  return serializeWorkloadViewState(state).toString() === '';
+/** Only the filters of a view, as a key for what depends on nothing else. */
+export function filtersOf({ clusters, namespaces, kinds, directions, autoscalers, conflicts, included, search }: WorkloadFilters): WorkloadFilters {
+  return { clusters, namespaces, kinds, directions, autoscalers, conflicts, included, search };
 }
 
 /** Applies a filter change and goes back to the first page. */

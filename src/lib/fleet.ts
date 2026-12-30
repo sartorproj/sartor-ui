@@ -314,19 +314,11 @@ export function fleetErrorTitle(errors: FleetReport['errors']): string {
   return [...new Set(names)].join(', ');
 }
 
-export interface FleetFilterOptions {
-  clusters: string[];
-  namespaces: string[];
-}
-
-/** Clusters and namespaces of the Tailorings, plus the selected ones so they can be cleared. */
-export function fleetFilterOptions(rows: WorkloadSavingsRow[], view: Pick<FleetViewState, 'clusters' | 'namespaces'>): FleetFilterOptions {
-  const sorted = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b));
+/** The namespaces of the Tailorings in the picked clusters, plus the selected ones so they can be cleared. */
+export function fleetNamespaces(rows: WorkloadSavingsRow[], view: FleetFilters): string[] {
   const inCluster = view.clusters.length > 0 ? rows.filter((r) => view.clusters.includes(r.cluster)) : rows;
-  return {
-    clusters: sorted([...rows.map((r) => r.cluster).filter((v) => isFilterableValue('cluster', v)), ...view.clusters]),
-    namespaces: sorted([...inCluster.map((r) => r.workloadNamespace).filter((v) => isFilterableValue('namespace', v)), ...view.namespaces]),
-  };
+  const names = inCluster.map((r) => r.workloadNamespace).filter((v) => isFilterableValue('namespace', v));
+  return [...new Set([...names, ...view.namespaces])].sort((a, b) => a.localeCompare(b));
 }
 
 export interface FleetMover {

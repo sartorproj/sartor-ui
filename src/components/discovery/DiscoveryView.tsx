@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import type { QueryView } from '@/lib/analytics';
 import { DiscoveryOffError, EndpointUnavailableError, NoDiscoveryReportError, type DiscoveryReport, type TailoringSummary } from '@/lib/api';
 import { discoveryRows, reportWarnings } from '@/lib/discovery';
-import { Banner } from '../analytics/WorkloadExplorer';
+import { Banner } from '../Banner';
 import { ErrorNote } from '../AnalyticsNotes';
 import { GPUSummary } from '../gpu/GPUSummary';
 import { GPUTables } from '../gpu/GPUTables';

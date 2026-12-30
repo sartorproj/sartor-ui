@@ -97,7 +97,7 @@ describe('savingsGroups', () => {
     const { level, groups } = savingsGroups(rows, filters({ clusters: ['example-cluster-a'], namespaces: ['example-namespace'] }), 'memory');
     expect(level).toBe('workload');
     expect(groups.map((g) => g.label)).toEqual(['example-api']);
-    expect(groups[0]).toMatchObject({ tailoring: 'example-api', tailoringNamespace: 'example-namespace' });
+    expect(groups[0]).toMatchObject({ row: { tailoring: 'example-api', namespace: 'example-namespace' } });
   });
 
   test('labels namespaces alone when there is one cluster', () => {

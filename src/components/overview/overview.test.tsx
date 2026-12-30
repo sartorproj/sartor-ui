@@ -2,14 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { EndpointUnavailableError, normalizeFleet, normalizeWorkloadRow } from '@/lib/api';
+import { normalizeFleet, normalizeWorkloadRow } from '@/lib/api';
 import { fleetQueryFor, parseFleetView } from '@/lib/fleet';
 import { FLEET_RESPONSE, FLEET_UNSUPPORTED_RESPONSE } from '@/lib/serverContract.fixtures';
 import { RUNNING_TIME_NOTE } from '@/lib/runningTime';
 import { exampleRow, increaseRow, jobRow } from '@/lib/testFixtures';
+import { scanOf, scanOfRows, workload } from '@/lib/v2/testFixtures';
 import Dashboard from '@/pages/Dashboard';
 import { FleetHeadline } from './FleetHeadline';
-import { FLEET_UNAVAILABLE_NOTE } from './FleetOverview';
 import { FleetSection } from './FleetSection';
 import { MergedChanges } from './MergedChanges';
 import { TopMovers } from './TopMovers';
@@ -37,9 +37,8 @@ const rows = [exampleRow(), increaseRow('example-db', 0.5, 1)].map(normalizeWork
 describe('Overview page', () => {
   test('shows the charts, movers, counts and connections', () => {
     const client = new QueryClient();
-    client.setQueryData(['analytics-fleet', fleetQueryFor(view)], report());
-    client.setQueryData(['analytics-workloads-scan'], { rows, total: rows.length, truncated: false });
-    client.setQueryData(['dashboard-stats'], { totalTailorings: 42, activeTailorings: 40, pausedTailorings: 2, openPRs: 3, mergedPRs: 7, closedPRs: 1, ignoredPRs: 0, totalFitProfiles: 5 });
+    client.setQueryData(['v2', 'fleet', fleetQueryFor(view)], report());
+    client.setQueryData(['v2', 'workloads', {}], scanOf([workload(), workload({ name: 'example-web', paused: true })]));
     client.setQueryData(['atelier'], { prometheusConnected: true, gitProviderConnected: false, managedTailorings: 42 });
     const html = page(client);
     expect(html).toContain('Workloads with a Tailoring (142)');
@@ -67,24 +66,10 @@ describe('Overview page', () => {
     expect(shown({ prometheusConnected: false })).toMatch(/Prometheus\s+Disconnected/);
   });
 
-  test('an older server keeps the counts and connections, without charts', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
-    const query = client.getQueryCache().build(client, { queryKey: ['analytics-fleet', fleetQueryFor(view)] });
-    query.setState({ status: 'error', error: new EndpointUnavailableError(), fetchStatus: 'idle' });
-    client.setQueryData(['dashboard-stats'], { totalTailorings: 42 });
-    client.setQueryData(['atelier'], { prometheusConnected: true, gitProviderConnected: true, managedTailorings: 42 });
-    const html = page(client);
-    expect(html).toContain(FLEET_UNAVAILABLE_NOTE);
-    expect(html).not.toContain('Requests and usage</h2>');
-    expect(html).toContain('Total Tailorings');
-    expect(html).toContain('Atelier Configuration');
-    expectClean(html);
-  });
-
   test('without any Tailoring it shows all workloads and says so', () => {
     const client = new QueryClient();
-    client.setQueryData(['analytics-fleet', fleetQueryFor(view)], report({ workloads: 0 }));
-    client.setQueryData(['analytics-fleet', fleetQueryFor(view, 'all')], report({ workloads: 0, scope: 'all' }));
+    client.setQueryData(['v2', 'fleet', fleetQueryFor(view)], report({ workloads: 0 }));
+    client.setQueryData(['v2', 'fleet', fleetQueryFor(view, 'all')], report({ workloads: 0, scope: 'all' }));
     const html = page(client);
     expect(html).toContain('No workload has a Tailoring yet, so this shows all workloads.');
     expect(html).toMatch(/aria-pressed="true"[^>]*>All workloads/);
@@ -139,7 +124,7 @@ describe('MergedChanges', () => {
 describe('TopMovers with prices', () => {
   test('have their savings per month', () => {
     const rows = [exampleRow({ cost: { reclaimablePerHour: 1, increasePerHour: 0, netPerHour: 1, reclaimablePerMonth: 730, increasePerMonth: 0, netPerMonth: 730 } })];
-    const html = inRouter(<TopMovers scan={{ data: { rows, total: 1, truncated: false, pricing: { currency: 'EUR' } }, isLoading: false }} view={{ window: '168h', clusters: [], namespaces: [] }} />);
+    const html = inRouter(<TopMovers scan={{ data: scanOfRows(rows, { pricing: { currency: 'EUR' } }), isLoading: false }} view={{ window: '168h', clusters: [], namespaces: [] }} />);
     expect(html).toContain('Savings / month');
     expect(html).toContain('€730');
   });
@@ -279,14 +264,14 @@ describe('TopMovers', () => {
     );
 
   test('links each workload to its Tailoring and keeps the filters for Analytics', () => {
-    const html = render({ data: { rows, total: 2, truncated: false }, isLoading: false }, { ...view, namespaces: [rows[0].workloadNamespace] });
-    expect(html).toContain(`href="/tailorings/${rows[0].namespace}/${rows[0].tailoring}"`);
+    const html = render({ data: scanOfRows(rows), isLoading: false }, { ...view, namespaces: [rows[0].workloadNamespace] });
+    expect(html).toContain(`href="${rows[0].path}"`);
     expect(html).toContain(`href="/analytics?namespace=${rows[0].workloadNamespace}"`);
     expectClean(html);
   });
 
   test('shows how long jobs run, with the explanation, and nothing of it without jobs', () => {
-    const data = (r: typeof rows) => ({ data: { rows: r, total: r.length, truncated: false }, isLoading: false });
+    const data = (r: typeof rows) => ({ data: scanOfRows(r), isLoading: false });
     const html = render(data([...rows, normalizeWorkloadRow(jobRow(133200))]));
     expect(html).toContain('title="1.5 pods on average">37h/day<');
     expect(html).toContain(RUNNING_TIME_NOTE);
@@ -297,6 +282,6 @@ describe('TopMovers', () => {
   });
 
   test('says when there is nothing to change', () => {
-    expect(render({ data: { rows: [], total: 0, truncated: false }, isLoading: false })).toContain('No open recommendation changes requested CPU.');
+    expect(render({ data: scanOfRows([]), isLoading: false })).toContain('No open recommendation changes requested CPU.');
   });
 });

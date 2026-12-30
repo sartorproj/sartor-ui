@@ -1,4 +1,7 @@
-import { apiClient, type MetricsAggregation, type TailoringMetricsTarget } from '@/lib/api';
+import type { MetricsAggregation } from '@/lib/api';
+import type { WorkloadRef } from '@/lib/paths';
+import { apiV2 } from '@/lib/v2/api';
+import { retryUnlessFinal } from '@/lib/v2/client';
 import type { Resource } from '@/lib/resourceUnits';
 
 /** The analysis window; the summary warnings and the default chart share these queries. */
@@ -17,17 +20,17 @@ export function errorMessage(error: unknown): string {
 }
 
 export function usageQueryOptions(
-  target: TailoringMetricsTarget,
+  target: WorkloadRef,
   container: string,
   resource: Resource,
   aggregation: MetricsAggregation,
   window: string = DEFAULT_USAGE_WINDOW,
 ) {
   return {
-    queryKey: ['prometheus-usage', target.namespace, target.name, target.cluster, target.kind, target.component, container, resource, aggregation, window],
-    queryFn: () => apiClient.getPrometheusMetrics(target.namespace, target.name, container, resource, window, target, aggregation),
+    queryKey: ['v2', 'usage', target, container, resource, aggregation, window],
+    queryFn: () => apiV2.getMetrics(target, container, resource, window, aggregation),
     staleTime: 60_000,
     refetchInterval: 120_000,
-    retry: 1,
+    retry: retryUnlessFinal,
   } as const;
 }

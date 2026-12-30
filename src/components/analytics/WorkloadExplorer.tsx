@@ -1,10 +1,12 @@
 import { useId, type ReactNode } from 'react';
-import { AlertTriangle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Info, RefreshCw, SearchX, X } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, RefreshCw, SearchX, X } from 'lucide-react';
 import { clusterLabel } from '@/lib/analytics';
 import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { useServer } from '@/lib/server';
 import { DIRECTION_LABELS, rangeText } from '@/lib/workloadDisplay';
 import { activeFilterCount, hasActiveFilters, isFilterableValue, PAGE_SIZES, toggleValue, WORKLOAD_SORT_KEYS, type WorkloadFilters } from '@/lib/workloadQuery';
+import { Banner } from '../Banner';
 import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { EmptyState } from '../ops';
@@ -31,26 +33,6 @@ const SORT_LABELS: Record<string, string> = {
 
 function sortLabel(sort: string): string {
   return Object.hasOwn(SORT_LABELS, sort) ? SORT_LABELS[sort] : (WORKLOAD_SORT_KEYS as readonly string[]).includes(sort) ? sort : 'net cores';
-}
-
-export function Banner({ tone = 'info', children, onDismiss }: { tone?: 'info' | 'warn'; children: React.ReactNode; onDismiss?: () => void }) {
-  return (
-    <div
-      role={tone === 'warn' ? 'alert' : 'status'}
-      className={cn(
-        'flex items-start gap-2 border-b px-5 py-2 text-xs',
-        tone === 'warn' ? 'border-warn/30 bg-warn/10 text-warn' : 'border-info/30 bg-info/10 text-info',
-      )}
-    >
-      {tone === 'warn' ? <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
-      <div className="min-w-0 flex-1 break-words">{children}</div>
-      {onDismiss && (
-        <button type="button" onClick={onDismiss} aria-label="Dismiss" className="shrink-0 opacity-70 hover:opacity-100">
-          <X className="h-3.5 w-3.5" />
-        </button>
-      )}
-    </div>
-  );
 }
 
 interface Chip {
@@ -100,13 +82,14 @@ function Footer({ explorer }: { explorer: WorkloadExplorer }) {
   if (!report) return null;
   const count = report.workloads.length;
   const atStart = state.offset === 0;
-  const atEnd = report.nextOffset === null || state.offset + state.limit >= report.total;
-  const pages = Math.max(1, Math.ceil(report.total / state.limit));
+  const atEnd = state.offset + state.limit >= report.available;
+  const pages = Math.max(1, Math.ceil(report.available / state.limit));
   const pageNumber = Math.min(pages, Math.floor(state.offset / state.limit) + 1);
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-border bg-panel px-5 py-2 text-[11.5px] text-subtle">
       <span className="whitespace-nowrap font-mono tabular-nums">
-        {rangeText(state.offset, count, report.total)} rows · sorted by {sortLabel(state.sort)} {state.order === 'asc' ? '↑' : '↓'}
+        {rangeText(state.offset, count, report.available)} rows · sorted by {sortLabel(state.sort)} {state.order === 'asc' ? '↑' : '↓'}
+        {report.available < report.total && ` · ${formatCount(report.total)} match, too many to list`}
       </span>
       {explorer.page.isFetching && <RefreshCw aria-label="Updating" className="h-3 w-3 animate-spin" />}
       <div className="ml-auto flex items-center gap-2">
@@ -135,7 +118,7 @@ function Footer({ explorer }: { explorer: WorkloadExplorer }) {
           <Button variant="ghost" size="icon" className="h-6 w-6" aria-label="Previous page" disabled={atStart} onClick={() => explorer.setOffset(state.offset - state.limit)}>
             <ChevronLeft className="h-3.5 w-3.5" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-6 w-6" aria-label="Next page" disabled={atEnd} onClick={() => explorer.setOffset(report.nextOffset ?? state.offset + state.limit)}>
+          <Button variant="ghost" size="icon" className="h-6 w-6" aria-label="Next page" disabled={atEnd} onClick={() => explorer.setOffset(state.offset + state.limit)}>
             <ChevronRight className="h-3.5 w-3.5" />
           </Button>
           <Button variant="ghost" size="icon" className="h-6 w-6" aria-label="Last page" disabled={atEnd} onClick={() => explorer.setOffset(explorer.lastOffset)}>
@@ -150,7 +133,7 @@ function Footer({ explorer }: { explorer: WorkloadExplorer }) {
 function TableArea({ explorer }: { explorer: WorkloadExplorer }) {
   const { page, report, state } = explorer;
   if (!report) {
-    if (page.error && !explorer.rejected) {
+    if (page.error) {
       return (
         <div className="p-5">
           <EmptyState icon={<AlertTriangle />} title="Could not load workloads">
@@ -162,15 +145,6 @@ function TableArea({ explorer }: { explorer: WorkloadExplorer }) {
         </div>
       );
     }
-    if (explorer.rejected) {
-      return (
-        <div className="p-5">
-          <EmptyState icon={<AlertTriangle />} title="The server rejected the request">
-            {explorer.rejected.message}
-          </EmptyState>
-        </div>
-      );
-    }
     return <WorkloadTableSkeleton />;
   }
   if (explorer.pastEnd) {
@@ -178,7 +152,7 @@ function TableArea({ explorer }: { explorer: WorkloadExplorer }) {
       <div className="p-5">
         <EmptyState icon={<SearchX />} title="This page is past the last row">
           <p>
-            {formatCount(report.total)} workloads match, fewer than this page starts at ({formatCount(state.offset + 1)}).
+            {formatCount(report.available)} workloads match, fewer than this page starts at ({formatCount(state.offset + 1)}).
           </p>
           <Button variant="outline" size="sm" className="mt-3" onClick={() => explorer.setOffset(explorer.lastOffset)}>
             Go to the last page
@@ -259,10 +233,10 @@ function AttentionBanner({ explorer }: { explorer: WorkloadExplorer }) {
   );
 }
 
-/** Everything right of the filter sidebar on the savings tab. */
 /** The explorer column; `after` is rendered below the footer, and the column then scrolls as one page. */
 export function WorkloadExplorerMain({ explorer, after }: { explorer: WorkloadExplorer; after?: ReactNode }) {
   const { scan, derived, state } = explorer;
+  const { showClusters } = useServer();
   const scanLoading = scan.isLoading;
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -274,7 +248,7 @@ export function WorkloadExplorerMain({ explorer, after }: { explorer: WorkloadEx
       <SavingsHeadline report={explorer.report} loading={!explorer.report && !explorer.page.error} />
       <PricingNote pricing={explorer.report?.pricing} className="border-b border-border px-5 py-2" />
       <AttentionBanner explorer={explorer} />
-      <div className="grid shrink-0 grid-cols-1 gap-5 border-b border-border px-5 py-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className={cn('grid shrink-0 grid-cols-1 gap-5 border-b border-border px-5 py-4', showClusters && 'lg:grid-cols-[minmax(0,1fr)_300px]')}>
         <SavingsMap
           groups={derived?.map.groups ?? []}
           level={derived?.map.level ?? 'namespace'}
@@ -287,14 +261,14 @@ export function WorkloadExplorerMain({ explorer, after }: { explorer: WorkloadEx
           error={explorer.scanError}
           partial={scan.data?.truncated}
         />
-        <ClusterBars
+        {showClusters && <ClusterBars
           clusters={derived?.clusters ?? []}
           selected={state.clusters}
           canFilter={(c) => isFilterableValue('cluster', c)}
           onToggle={(c) => explorer.updateFilters({ clusters: toggleValue(state.clusters, c) })}
           loading={scanLoading}
           error={explorer.scanError}
-        />
+        />}
       </div>
       <div className={cn('min-h-[22rem] overflow-auto', after ? 'max-h-[75vh] shrink-0' : 'flex-1')}>
         <TableArea explorer={explorer} />

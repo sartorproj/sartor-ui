@@ -1,5 +1,4 @@
 import { ExternalLink, GitMerge } from 'lucide-react';
-import { Link } from 'react-router';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,11 +7,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { tailoringPath } from '@/lib/analytics';
 import { changeRequestLabel, formatDay, labelAlign, labelledMarkers, markerLabel, markerTone, type FleetMarker } from '@/lib/fleet';
 import { formatCount, formatSignedAmount, TONE_TEXT, type Tone } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PLOT_RIGHT, Y_AXIS_WIDTH } from './plot';
+import { TailoringLink } from '../TailoringLink';
 
 const MAX_MENU_EVENTS = 20;
 
@@ -38,7 +37,7 @@ function MarkerMenu({ marker }: { marker: FleetMarker }) {
       {shown.map((e, i) => (
         <div key={i} className="flex items-center gap-1">
           <DropdownMenuItem asChild className="min-w-0 flex-1 cursor-pointer text-[12px]">
-            <Link to={tailoringPath(e.namespace, e.tailoring)}>
+            <TailoringLink of={e}>
               <span className="min-w-0 flex-1 truncate font-medium">
                 {e.namespace}/{e.tailoring}
               </span>
@@ -47,7 +46,7 @@ function MarkerMenu({ marker }: { marker: FleetMarker }) {
                   ? 'size unknown'
                   : [e.cpuCores !== undefined && `${formatSignedAmount(e.cpuCores)} cores`, e.memoryGiB !== undefined && `${formatSignedAmount(e.memoryGiB)} GiB`].filter(Boolean).join(' · ')}
               </span>
-            </Link>
+            </TailoringLink>
           </DropdownMenuItem>
           {e.url && (
             <DropdownMenuItem asChild className="cursor-pointer font-mono text-[12px]">

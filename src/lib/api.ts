@@ -1,5 +1,9 @@
 import axios from 'axios';
 import type { JobTime } from './runningTime';
+import type { WorkloadRef } from './paths';
+import type { components } from './v2/schema';
+
+type Schemas = components['schemas'];
 
 // Empty means same-origin: /api is proxied by nginx in the image and by Vite in dev.
 // The API key is never part of the bundle; nginx injects it server-side (SARTOR_API_KEY).
@@ -15,13 +19,22 @@ const api = axios.create({
 export interface TailoringSummary {
   name: string;
   namespace: string;
+  /** Where the workload is. */
+  cluster?: string;
+  /** The page of the workload. */
+  path?: string;
+  /** More Tailorings of the same workload; the oldest one is shown. */
+  otherTailorings?: Array<{ namespace: string; name: string }>;
   targetKind: string;
   targetName: string;
+  targetNamespace?: string;
+  /** For kinds with several parts, such as the node sets of an Elasticsearch. */
+  targetComponent?: string;
   intent?: string; // Deprecated, use fitProfile
   fitProfile?: string;
   paused: boolean;
   targetFound: boolean;
-  vpaDetected: boolean;
+  vpaDetected?: boolean;
   lastAnalysis?: string;
   containerCount: number;
   readyCondition: string;
@@ -230,6 +243,11 @@ export interface ResourceScaling {
   reason?: string;
 }
 
+export interface ResourceValues {
+  cpu?: string;
+  memory?: string;
+}
+
 export interface ScalingSummary {
   /** Kind/name. */
   autoscalers?: string[];
@@ -253,7 +271,6 @@ export interface ScalingSummary {
   conflicts?: Array<{ resource?: string; autoscalers: string[]; message: string }>;
   reason: string;
 }
-
 
 export interface FitProfile {
   metadata: {
@@ -455,65 +472,11 @@ export interface NamespaceResourceBreakdown {
   containers: ContainerBreakdown[];
 }
 
-export interface DashboardStats {
-  totalTailorings: number;
-  activeTailorings: number;
-  pausedTailorings: number;
-  openPRs: number;
-  mergedPRs: number;
-  closedPRs: number;
-  ignoredPRs: number;
-  totalFitProfiles: number;
-}
-
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;
   error?: string;
   message?: string;
-}
-
-export interface PrometheusMetricsTarget {
-  // Required by the server when the Atelier sets prometheus.clusterLabel or metricsSource.clickhouse.clusterAttribute.
-  cluster?: string;
-  // Workload kind; the server assumes Deployment when it is omitted.
-  kind?: string;
-  // Component of a kind that runs several, such as the node sets of an Elasticsearch.
-  component?: string;
-}
-
-export function prometheusMetricsParams(
-  namespace: string,
-  podNamePrefix: string,
-  containerName: string,
-  resourceType: 'cpu' | 'memory',
-  window?: string,
-  target?: PrometheusMetricsTarget,
-  aggregation?: MetricsAggregation
-): Record<string, string> {
-  const params: Record<string, string> = {
-    namespace,
-    podNamePrefix,
-    containerName,
-    resourceType,
-  };
-  if (window) {
-    params.window = window;
-  }
-  if (target?.cluster) {
-    params.cluster = target.cluster;
-  }
-  if (target?.kind) {
-    params.kind = target.kind;
-  }
-  if (target?.component) {
-    params.component = target.component;
-  }
-  if (aggregation) {
-    params.aggregation = aggregation;
-    params.include = 'podCount';
-  }
-  return params;
 }
 
 /**
@@ -806,20 +769,12 @@ export function normalizeExplanation(raw: unknown): RecommendationExplanation {
   return explanation;
 }
 
-/** status.lastAnalysis.explanation of a Tailoring; undefined for analyses (or servers) that predate it. */
+export const EXPLANATION_NOT_RECORDED = 'The last analysis did not record an explanation; it is recorded from the next analysis on.';
+
+/** status.lastAnalysis.explanation of a Tailoring; undefined for analyses that predate it. */
 export function embeddedExplanation(tailoring: unknown): RecommendationExplanation | undefined {
   const raw = asRecord(asRecord(asRecord(tailoring).status).lastAnalysis).explanation;
   return isObject(raw) ? normalizeExplanation(raw) : undefined;
-}
-
-export const DEFAULT_FORECAST_HORIZON = '24h';
-export const DEFAULT_FORECAST_CONFIDENCE = 0.95;
-
-export interface ForecastOptions {
-  /** Go duration, e.g. "24h". */
-  horizon?: string;
-  /** Interval level in (0, 1), e.g. 0.95. */
-  confidence?: number;
 }
 
 /** Values use the units of the metrics endpoint: cores for CPU, MiB for memory. */
@@ -831,60 +786,6 @@ export interface PrometheusForecast {
   sampleInterval: number | string;
   fallbackReason?: string;
 }
-
-/** The server has no forecast endpoint (it predates it). */
-export class ForecastUnavailableError extends Error {
-  constructor(message = 'Forecasting is not available on this server. It needs a newer Sartor server version.') {
-    super(message);
-    this.name = 'ForecastUnavailableError';
-  }
-}
-
-export function forecastParams(
-  namespace: string,
-  podNamePrefix: string,
-  containerName: string,
-  resourceType: 'cpu' | 'memory',
-  window?: string,
-  target?: PrometheusMetricsTarget,
-  options?: ForecastOptions
-): Record<string, string> {
-  return {
-    ...prometheusMetricsParams(namespace, podNamePrefix, containerName, resourceType, window, target),
-    horizon: options?.horizon || DEFAULT_FORECAST_HORIZON,
-    confidence: String(options?.confidence ?? DEFAULT_FORECAST_CONFIDENCE),
-  };
-}
-
-/**
- * Converts a failed forecast request into an Error carrying the server's
- * message. A 404 without a JSON error body comes from a server without the
- * endpoint and becomes a ForecastUnavailableError.
- */
-export function forecastError(err: unknown): Error {
-  if (axios.isAxiosError(err)) {
-    const body: unknown = err.response?.data;
-    const serverMessage =
-      body && typeof body === 'object' && typeof (body as ApiResponse<unknown>).error === 'string'
-        ? (body as ApiResponse<unknown>).error?.trim()
-        : undefined;
-    if (serverMessage) return new Error(serverMessage);
-    if (err.response?.status === 404) return new ForecastUnavailableError();
-    if (err.response) return new Error(`Forecast request failed with status ${err.response.status}`);
-    return new Error(err.message || 'Forecast request failed');
-  }
-  return err instanceof Error ? err : new Error(String(err));
-}
-
-export const ANALYTICS_PATHS = {
-  savings: '/api/v1/analytics/savings',
-  workloads: '/api/v1/analytics/savings/workloads',
-  topGains: '/api/v1/analytics/top-gains',
-  fleet: '/api/v1/analytics/fleet',
-  verifiedSavings: '/api/v1/analytics/verified-savings',
-} as const;
-
-export const MAX_TOP_GAINS_LIMIT = 200;
 
 /** The server does not have the requested endpoint (it predates it). */
 export class EndpointUnavailableError extends Error {
@@ -963,26 +864,6 @@ export interface SavingsAmounts {
   cost?: CostSavings;
 }
 
-export interface SavingsGroup extends SavingsAmounts {
-  /** spec.target.cluster; empty when the Tailorings set none. */
-  cluster: string;
-  /** Workload namespace; only set in byNamespace. */
-  namespace?: string;
-  /** Included Tailorings in the group. */
-  tailorings: number;
-}
-
-/** Which Tailorings a result covers. */
-export interface SavingsCounts {
-  total: number;
-  included: number;
-  skippedNoAnalysis: number;
-  /** 0 on servers that still count a deleted workload. */
-  skippedTargetNotFound: number;
-  skippedNoReplicas: number;
-  skippedNoCurrentRequest: number;
-}
-
 /** The prices behind the cost figures. A resource without a price is not counted. */
 export interface SavingsPricing {
   cpuPricePerCoreHour?: number;
@@ -999,47 +880,7 @@ export interface SavingsPricing {
   note?: string;
 }
 
-export interface SavingsReport {
-  totals: SavingsAmounts;
-  byCluster: SavingsGroup[];
-  /** Flat list keyed by cluster and namespace. */
-  byNamespace: SavingsGroup[];
-  tailorings: SavingsCounts;
-  /** The prices used for the cost figures, or only a note on why there are none. */
-  pricing?: SavingsPricing;
-}
-
 /** Kubernetes quantities as serialized by the server, e.g. "250m", "512Mi". */
-export interface ResourceValues {
-  cpu?: string;
-  memory?: string;
-}
-
-export interface ContainerGain {
-  cluster: string;
-  /** Namespace and name of the Tailoring. */
-  namespace: string;
-  tailoring: string;
-  workloadKind: string;
-  workloadName: string;
-  workloadNamespace: string;
-  container: string;
-  replicas: number;
-  /** Per-pod requests. */
-  currentRequests?: ResourceValues;
-  recommendedRequests?: ResourceValues;
-  /** (current - recommended) x replicas: positive when reclaimable, negative for an increase, absent when a request is missing. */
-  cpuSavingCores?: number;
-  memorySavingGiB?: number;
-}
-
-export interface TopGainsReport {
-  limit: number;
-  byCPU: ContainerGain[];
-  byMemory: ContainerGain[];
-  tailorings: SavingsCounts;
-}
-
 function finiteNumber(value: unknown): number {
   const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
   return typeof n === 'number' && Number.isFinite(n) ? n : 0;
@@ -1089,7 +930,7 @@ function normalizeCost(raw: unknown): CostSavings | undefined {
   };
 }
 
-function normalizePricing(raw: unknown): SavingsPricing | undefined {
+export function normalizePricing(raw: unknown): SavingsPricing | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const r = asRecord(raw);
   const pricing: SavingsPricing = {};
@@ -1120,77 +961,6 @@ export function normalizeAmounts(raw: unknown): SavingsAmounts {
   setIfDefined(amounts.memory, 'netPercent', optionalNumber(memory.netPercent));
   setIfDefined(amounts, 'cost', normalizeCost(r.cost));
   return amounts;
-}
-
-function normalizeGroup(raw: unknown): SavingsGroup {
-  const r = asRecord(raw);
-  const group: SavingsGroup = {
-    cluster: nonEmptyString(r.cluster) ?? '',
-    tailorings: count(r.tailorings),
-    ...normalizeAmounts(raw),
-  };
-  if (r.namespace !== undefined) group.namespace = nonEmptyString(r.namespace) ?? '';
-  return group;
-}
-
-export function normalizeCounts(raw: unknown): SavingsCounts {
-  const r = asRecord(raw);
-  return {
-    total: count(r.total),
-    included: count(r.included),
-    skippedNoAnalysis: count(r.skippedNoAnalysis),
-    skippedTargetNotFound: count(r.skippedTargetNotFound),
-    skippedNoReplicas: count(r.skippedNoReplicas),
-    skippedNoCurrentRequest: count(r.skippedNoCurrentRequest),
-  };
-}
-
-/** Coerces a savings response into SavingsReport, tolerating missing or malformed fields. */
-export function normalizeSavings(raw: unknown): SavingsReport {
-  const r = asRecord(raw);
-  const report: SavingsReport = {
-    totals: normalizeAmounts(r.totals),
-    byCluster: asList(r.byCluster).map(normalizeGroup),
-    byNamespace: asList(r.byNamespace).map(normalizeGroup),
-    tailorings: normalizeCounts(r.tailorings),
-  };
-  setIfDefined(report, 'pricing', normalizePricing(r.pricing));
-  return report;
-}
-
-function normalizeResourceValues(raw: unknown): ResourceValues | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const r = asRecord(raw);
-  return { cpu: nonEmptyString(r.cpu), memory: nonEmptyString(r.memory) };
-}
-
-function normalizeGain(raw: unknown): ContainerGain {
-  const g = asRecord(raw);
-  return {
-    cluster: nonEmptyString(g.cluster) ?? '',
-    namespace: nonEmptyString(g.namespace) ?? '',
-    tailoring: nonEmptyString(g.tailoring) ?? '',
-    workloadKind: nonEmptyString(g.workloadKind) ?? '',
-    workloadName: nonEmptyString(g.workloadName) ?? '',
-    workloadNamespace: nonEmptyString(g.workloadNamespace) ?? '',
-    container: nonEmptyString(g.container) ?? '',
-    replicas: count(g.replicas),
-    currentRequests: normalizeResourceValues(g.currentRequests),
-    recommendedRequests: normalizeResourceValues(g.recommendedRequests),
-    cpuSavingCores: optionalNumber(g.cpuSavingCores),
-    memorySavingGiB: optionalNumber(g.memorySavingGiB),
-  };
-}
-
-/** Coerces a top-gains response into TopGainsReport, tolerating missing or malformed fields. */
-export function normalizeTopGains(raw: unknown): TopGainsReport {
-  const r = asRecord(raw);
-  return {
-    limit: count(r.limit),
-    byCPU: asList(r.byCPU).map(normalizeGain),
-    byMemory: asList(r.byMemory).map(normalizeGain),
-    tailorings: normalizeCounts(r.tailorings),
-  };
 }
 
 export const WORKLOAD_DIRECTIONS = ['over', 'under', 'unchanged', 'mixed'] as const;
@@ -1231,9 +1001,13 @@ export interface WorkloadMemory {
   netPercent: number | null;
 }
 
-/** One row of GET /api/v1/analytics/savings/workloads: the workload of one Tailoring. */
+/** What the workload of a Tailoring requests, and what its recommendation would change. */
 export interface WorkloadSavingsRow extends JobTime {
   cluster: string;
+  /** The page of the workload. */
+  path?: string;
+  /** The workload as the API v2 names it. */
+  ref?: WorkloadRef;
   /** Namespace of the Tailoring. */
   namespace: string;
   tailoring: string;
@@ -1252,22 +1026,6 @@ export interface WorkloadSavingsRow extends JobTime {
   cost?: CostSavings;
   autoscalerKinds: string[];
   autoscalerConflicts: number;
-}
-
-export interface WorkloadSavingsReport {
-  workloads: WorkloadSavingsRow[];
-  /** Matching rows over all pages. */
-  total: number;
-  offset: number;
-  limit: number;
-  /** null on the last page. */
-  nextOffset: number | null;
-  sort: string;
-  order: 'asc' | 'desc';
-  /** Totals of the included matching rows over all pages. */
-  totals: SavingsAmounts;
-  tailorings: SavingsCounts;
-  pricing?: SavingsPricing;
 }
 
 function nullableNumber(value: unknown): number | null {
@@ -1345,31 +1103,10 @@ export function normalizeWorkloadRow(raw: unknown): WorkloadSavingsRow {
     autoscalerKinds: normalizeAutoscalerKinds(r.autoscalerKinds),
     autoscalerConflicts: count(r.autoscalerConflicts),
   };
+  setIfDefined(row, 'path', nonEmptyString(r.path));
   setIfDefined(row, 'podSecondsPerDay', nonNegative(r.podSecondsPerDay));
   setIfDefined(row, 'cost', normalizeCost(r.cost));
   return row;
-}
-
-/** Coerces a workloads response into WorkloadSavingsReport, tolerating missing or malformed fields. */
-export function normalizeWorkloadSavings(raw: unknown): WorkloadSavingsReport {
-  const r = asRecord(raw);
-  const workloads = asList(r.workloads).map(normalizeWorkloadRow);
-  const offset = count(r.offset);
-  const limit = Math.min(MAX_WORKLOADS_LIMIT, count(r.limit) || DEFAULT_WORKLOADS_LIMIT);
-  const next = optionalNumber(r.nextOffset);
-  const report: WorkloadSavingsReport = {
-    workloads,
-    total: Math.max(count(r.total), workloads.length > 0 ? offset + workloads.length : 0),
-    offset,
-    limit,
-    nextOffset: next !== undefined && next > offset ? Math.round(next) : null,
-    sort: nonEmptyString(r.sort) ?? '',
-    order: r.order === 'desc' ? 'desc' : 'asc',
-    totals: normalizeAmounts(r.totals),
-    tailorings: normalizeCounts(r.tailorings),
-  };
-  setIfDefined(report, 'pricing', normalizePricing(r.pricing));
-  return report;
 }
 
 export const FLEET_SCOPES = ['managed', 'all'] as const;
@@ -1460,13 +1197,6 @@ export interface FleetReport {
   eventsFrom?: number;
   savings?: FleetSavings;
   errors: FleetSeriesError[];
-}
-
-export function fleetParams(query: FleetQuery): URLSearchParams {
-  const params = new URLSearchParams({ window: query.window, scope: query.scope });
-  for (const cluster of query.clusters) params.append('cluster', cluster);
-  for (const namespace of query.namespaces) params.append('namespace', namespace);
-  return params;
 }
 
 function unixSeconds(value: unknown): number | undefined {
@@ -1987,39 +1717,17 @@ async function fetchDiscoveryReport(): Promise<DiscoveryReport> {
   }
 }
 
+/** All workloads that match a filter, or as many as are read. */
 export interface WorkloadScan {
+  items: Schemas['Workload'][];
+  /** The same workloads, as the analytics count them. */
   rows: WorkloadSavingsRow[];
-  /** Matching rows on the server; more than rows.length when the scan stopped at its cap. */
+  /** Matching workloads on the server; more than rows.length when truncated. */
   total: number;
   truncated: boolean;
+  /** Over all matching workloads, also when truncated. */
+  totals: SavingsAmounts;
   pricing?: SavingsPricing;
-}
-
-export const WORKLOAD_SCAN_PAGE = MAX_WORKLOADS_LIMIT;
-export const WORKLOAD_SCAN_MAX_ROWS = 5000;
-
-export function savingsParams(pricing?: SavingsPricing): Record<string, string> {
-  const params: Record<string, string> = {};
-  const set = (name: 'cpuPricePerCoreHour' | 'memPricePerGiBHour') => {
-    const value = pricing?.[name];
-    if (value !== undefined && Number.isFinite(value) && value >= 0) params[name] = String(value);
-  };
-  set('cpuPricePerCoreHour');
-  set('memPricePerGiBHour');
-  return params;
-}
-
-async function getEndpointData<T>(path: string, what: string, params: Record<string, string> | URLSearchParams): Promise<T | undefined> {
-  let body: ApiResponse<T>;
-  try {
-    body = (await api.get<ApiResponse<T>>(path, { params })).data;
-  } catch (err) {
-    throw endpointError(err, what);
-  }
-  if (body && typeof body === 'object' && body.success === false) {
-    throw new Error((typeof body.error === 'string' && body.error.trim()) || `${what} request failed`);
-  }
-  return body?.data;
 }
 
 /** A quantity as a string; numbers are stringified, anything else dropped. */
@@ -2109,37 +1817,11 @@ export function normalizeTailoring(raw: unknown): Tailoring {
   return normalized;
 }
 
-export interface TailoringMetricsTarget extends PrometheusMetricsTarget {
-  namespace: string;
-  name: string;
-}
-
-/**
- * Returns the workload whose metrics belong to a Tailoring. The target may live
- * in another namespace; when spec.target.namespace is unset it defaults to the
- * Tailoring's own namespace, as on the server.
- */
-export function tailoringMetricsTarget(tailoring: Pick<Tailoring, 'metadata' | 'spec'>): TailoringMetricsTarget {
-  const { target } = tailoring.spec;
-  return {
-    namespace: target.namespace || tailoring.metadata.namespace,
-    name: target.name,
-    cluster: target.cluster,
-    kind: target.kind,
-    component: target.component,
-  };
-}
-
 export const apiClient = {
   // Tailorings
-  listTailorings: async (namespace?: string): Promise<TailoringSummary[]> => {
-    const params = namespace ? { namespace } : {};
-    const response = await api.get<ApiResponse<TailoringSummary[]>>('/api/v1/tailorings', { params });
-    return response.data.data || [];
-  },
-
+  /** The whole custom resource, with what the API v2 leaves out. */
   getTailoring: async (namespace: string, name: string): Promise<Tailoring> => {
-    const response = await api.get<ApiResponse<unknown>>(`/api/v1/tailorings/${namespace}/${name}`);
+    const response = await api.get<ApiResponse<unknown>>(`/api/v1/tailorings/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`);
     const data = response.data?.data;
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Tailoring not found');
     return normalizeTailoring(data);
@@ -2178,131 +1860,7 @@ export const apiClient = {
     return response.data.data;
   },
 
-  // Dashboard
-  getDashboardStats: async (): Promise<DashboardStats> => {
-    const response = await api.get<ApiResponse<DashboardStats>>('/api/v1/dashboard/stats');
-    return response.data.data || {
-      totalTailorings: 0,
-      activeTailorings: 0,
-      pausedTailorings: 0,
-      openPRs: 0,
-      mergedPRs: 0,
-      closedPRs: 0,
-      ignoredPRs: 0,
-      totalFitProfiles: 0,
-    };
-  },
-
-  /**
-   * A container's usage over time, reduced over the workload's pods with
-   * `aggregation`. Check the returned aggregation: a server that predates the
-   * parameter ignores it and always returns the max.
-   */
-  getPrometheusMetrics: async (
-    namespace: string,
-    podNamePrefix: string,
-    containerName: string,
-    resourceType: 'cpu' | 'memory',
-    window?: string,
-    target?: PrometheusMetricsTarget,
-    aggregation?: MetricsAggregation
-  ): Promise<UsageSeries> => {
-    const params = prometheusMetricsParams(namespace, podNamePrefix, containerName, resourceType, window, target, aggregation);
-    try {
-      const response = await api.get<ApiResponse<unknown>>('/api/v1/prometheus/metrics', { params });
-      return normalizeUsageSeries(response.data?.data);
-    } catch (err) {
-      throw endpointError(err, 'Usage');
-    }
-  },
-
-  /**
-   * How the last recommendation was calculated. A server without the endpoint
-   * rejects with EndpointUnavailableError.
-   */
-  getTailoringExplanation: async (namespace: string, name: string): Promise<RecommendationExplanation> => {
-    const path = `/api/v1/tailorings/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/explanation`;
-    try {
-      return normalizeExplanation(await getEndpointData<unknown>(path, 'Explanation', {}));
-    } catch (err) {
-      // Older servers route the path to the Tailoring handler, which rejects the extra segment.
-      if (err instanceof BadRequestError && /invalid path/i.test(err.message)) throw new EndpointUnavailableError();
-      throw err;
-    }
-  },
-
-  // Unlike the metrics calls, failures are thrown with the server's message
-  // instead of becoming an empty series.
-  getPrometheusForecast: async (
-    namespace: string,
-    podNamePrefix: string,
-    containerName: string,
-    resourceType: 'cpu' | 'memory',
-    window?: string,
-    target?: PrometheusMetricsTarget,
-    options?: ForecastOptions
-  ): Promise<PrometheusForecast> => {
-    const params = forecastParams(namespace, podNamePrefix, containerName, resourceType, window, target, options);
-    let body: ApiResponse<PrometheusForecast>;
-    try {
-      body = (await api.get<ApiResponse<PrometheusForecast>>('/api/v1/prometheus/forecast', { params })).data;
-    } catch (err) {
-      throw forecastError(err);
-    }
-    if (!body || typeof body !== 'object' || body.success === false || !body.data || typeof body.data !== 'object') {
-      throw new Error((typeof body?.error === 'string' && body.error.trim()) || 'The server returned no forecast');
-    }
-    return body.data;
-  },
-
-  // Right-sizing analytics; these do not depend on OpenCost. A server without
-  // the endpoint rejects with EndpointUnavailableError.
-  getSavingsSummary: async (pricing?: SavingsPricing): Promise<SavingsReport> =>
-    normalizeSavings(await getEndpointData<unknown>(ANALYTICS_PATHS.savings, 'Savings', savingsParams(pricing))),
-
-  // The server accepts a limit from 1 to MAX_TOP_GAINS_LIMIT.
-  /** One page of workloads; params come from workloadsApiParams(). */
-  getWorkloadSavings: async (params: URLSearchParams): Promise<WorkloadSavingsReport> =>
-    normalizeWorkloadSavings(await getEndpointData<unknown>(ANALYTICS_PATHS.workloads, 'Workload savings', params)),
-
-  /**
-   * Every workload, unfiltered, read page by page up to maxRows; the analytics
-   * page derives facet counts, the savings map and the cluster bars from it.
-   */
-  scanWorkloadSavings: async (maxRows = WORKLOAD_SCAN_MAX_ROWS): Promise<WorkloadScan> => {
-    const rows: WorkloadSavingsRow[] = [];
-    let offset = 0;
-    let total = 0;
-    let pricing: SavingsPricing | undefined;
-    for (;;) {
-      const params = new URLSearchParams({ sort: 'cluster', order: 'asc', limit: String(WORKLOAD_SCAN_PAGE), offset: String(offset) });
-      const page = normalizeWorkloadSavings(await getEndpointData<unknown>(ANALYTICS_PATHS.workloads, 'Workload savings', params));
-      rows.push(...page.workloads);
-      pricing ??= page.pricing;
-      total = Math.max(total, page.total, rows.length);
-      if (page.nextOffset === null || page.workloads.length === 0 || page.nextOffset <= offset || rows.length >= maxRows) break;
-      offset = page.nextOffset;
-    }
-    const kept = rows.slice(0, maxRows);
-    const scan: WorkloadScan = { rows: kept, total, truncated: total > kept.length };
-    setIfDefined(scan, 'pricing', pricing);
-    return scan;
-  },
-
-  getVerifiedSavings: async (): Promise<VerifiedSavingsReport> =>
-    normalizeVerifiedSavings(await getEndpointData<unknown>(ANALYTICS_PATHS.verifiedSavings, 'Verified savings', {})),
-
   getDiscoveryReport: fetchDiscoveryReport,
-
-  getTopGains: async (limit = 10): Promise<TopGainsReport> => {
-    const n = Number.isFinite(limit) ? Math.min(MAX_TOP_GAINS_LIMIT, Math.max(1, Math.floor(limit))) : 10;
-    const params = { limit: String(n) };
-    return normalizeTopGains(await getEndpointData<unknown>(ANALYTICS_PATHS.topGains, 'Top gains', params));
-  },
-
-  /** Total requests, limits and usage over time. */
-  getFleet: async (query: FleetQuery): Promise<FleetReport> =>
-    normalizeFleet(await getEndpointData<unknown>(ANALYTICS_PATHS.fleet, 'Fleet overview', fleetParams(query))),
 
   // OpenCost APIs
   getOpenCostAllocations: async (

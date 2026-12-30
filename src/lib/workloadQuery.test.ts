@@ -3,14 +3,12 @@ import {
   DEFAULT_VIEW_STATE,
   activeFilterCount,
   hasActiveFilters,
-  isDefaultViewState,
   lastPageOffset,
   parseWorkloadViewState,
   serializeWorkloadViewState,
   toggleValue,
   withFilters,
   withSort,
-  workloadsApiParams,
   type WorkloadViewState,
 } from './workloadQuery';
 
@@ -91,7 +89,6 @@ describe('parseWorkloadViewState', () => {
 describe('serializeWorkloadViewState', () => {
   test('the default view has an empty query', () => {
     expect(serializeWorkloadViewState(DEFAULT_VIEW_STATE).toString()).toBe('');
-    expect(isDefaultViewState(DEFAULT_VIEW_STATE)).toBe(true);
   });
 
   test('round-trips through the URL', () => {
@@ -110,19 +107,6 @@ describe('serializeWorkloadViewState', () => {
     };
     const query = serializeWorkloadViewState(state);
     expect(parseWorkloadViewState(new URLSearchParams(query.toString()))).toEqual({ state, invalid: [] });
-  });
-});
-
-describe('workloadsApiParams', () => {
-  test('always sends sort, order, limit and offset', () => {
-    const params = workloadsApiParams(DEFAULT_VIEW_STATE);
-    expect(params.toString()).toBe('sort=cpu.netCores&order=desc&limit=50&offset=0');
-  });
-
-  test('clamps the page', () => {
-    const params = workloadsApiParams({ ...DEFAULT_VIEW_STATE, limit: 9999, offset: -3 });
-    expect(params.get('limit')).toBe('500');
-    expect(params.get('offset')).toBe('0');
   });
 });
 

@@ -59,6 +59,7 @@ export default function FitProfileDetail() {
   return (
     <>
       <PageHeader
+        clusters="own"
         crumbs={crumbs}
         actions={
           isValid ? (

@@ -1,6 +1,5 @@
-import { BadRequestError, EndpointUnavailableError } from '@/lib/api';
+import { BadRequestError } from '@/lib/api';
 import { FLEET_WINDOW_OPTIONS, openSavingsPerMonth, scopeLabel } from '@/lib/fleet';
-import { UnavailableNote } from '../AnalyticsNotes';
 import { Segmented } from '../detail/primitives';
 import { PricingNote } from '../PricingNote';
 import { Button } from '../ui/button';
@@ -12,14 +11,10 @@ import { TopMovers } from './TopMovers';
 import { TrendSection } from './TrendSection';
 import { useFleetOverview } from './useFleetOverview';
 
-export const FLEET_UNAVAILABLE_NOTE = 'Requests and usage over time need a newer Sartor server.';
-
 /** Total requests, limits and usage over time, with the filters that apply to everything under them. */
 export function FleetOverview() {
-  const { view, scope, workloads, noTailorings, fleet, unavailable, scan, options, update } = useFleetOverview();
-  if (unavailable) return <UnavailableNote>{FLEET_UNAVAILABLE_NOTE}</UnavailableNote>;
+  const { view, scope, workloads, noTailorings, fleet, scan, namespaces, update } = useFleetOverview();
 
-  const filtered = view.clusters.length + view.namespaces.length > 0;
   const report = fleet.data;
   const pricing = report?.savings?.pricing ?? scan.data?.pricing;
   const headline = report ? report.supported : !fleet.error;
@@ -35,14 +30,11 @@ export function FleetOverview() {
           value={scope}
           onChange={(value) => update({ scope: value })}
         />
-        {(options.clusters.length > 1 || view.clusters.length > 0) && (
-          <MultiSelect noun="clusters" options={options.clusters} selected={view.clusters} onChange={(clusters) => update({ clusters })} />
+        {(namespaces.length > 1 || view.namespaces.length > 0) && (
+          <MultiSelect noun="namespaces" options={namespaces} selected={view.namespaces} onChange={(selected) => update({ namespaces: selected })} />
         )}
-        {(options.namespaces.length > 1 || view.namespaces.length > 0) && (
-          <MultiSelect noun="namespaces" options={options.namespaces} selected={view.namespaces} onChange={(namespaces) => update({ namespaces })} />
-        )}
-        {filtered && (
-          <Button variant="ghost" size="sm" onClick={() => update({ clusters: [], namespaces: [] })}>
+        {view.namespaces.length > 0 && (
+          <Button variant="ghost" size="sm" onClick={() => update({ namespaces: [] })}>
             Clear filters
           </Button>
         )}
@@ -64,7 +56,7 @@ export function FleetOverview() {
           <TrendSection report={report} />
         </>
       )}
-      {!(scan.error instanceof EndpointUnavailableError) && <TopMovers scan={scan} view={view} />}
+      <TopMovers scan={scan} view={view} />
     </>
   );
 }

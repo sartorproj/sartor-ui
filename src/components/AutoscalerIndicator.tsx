@@ -1,7 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
-import { apiClient, type TailoringSummary } from '@/lib/api';
-import { autoscalerOverview, concurrencyLimiter, listAutoscalers, type AutoscalerOverview } from '@/lib/scaling';
+import type { TailoringSummary } from '@/lib/api';
+import { listAutoscalers, type AutoscalerOverview } from '@/lib/scaling';
 import { conflictCountLabel } from '@/lib/workloadDisplay';
 import { Pill, type PillTone } from './ops';
 
@@ -73,30 +72,9 @@ export function AutoscalerIndicator({ overview, conflictCount = 0, loading, fail
   );
 }
 
-// Older servers' list entries carry no autoscaler fields, so those rows load
-// their Tailoring; this keeps those requests from crowding out the rest.
-const limitTailoringRequests = concurrencyLimiter(4);
-
-function FetchedTailoringAutoscalers({ summary }: { summary: TailoringSummary }) {
-  const query = useQuery({
-    queryKey: ['tailoring', summary.namespace, summary.name],
-    queryFn: () => limitTailoringRequests(() => apiClient.getTailoring(summary.namespace, summary.name)),
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    retry: false,
-  });
-  if (query.data) return <AutoscalerIndicator overview={autoscalerOverview(query.data.status)} />;
-  const fallback = autoscalerOverview({ vpaDetected: summary.vpaDetected === true });
-  return <AutoscalerIndicator overview={fallback} loading={query.isLoading} failed={!!query.error} />;
-}
-
-/**
- * The autoscaler indicator of a Tailorings list row, from the list entry's
- * autoscalerKinds and autoscalerConflicts. Servers that predate those fields
- * get the Tailoring loaded per row instead.
- */
+/** The autoscaler indicator of a Tailorings list row. */
 export function TailoringAutoscalers({ summary }: { summary: TailoringSummary }) {
   const listed = listAutoscalers(summary);
-  if (!listed) return <FetchedTailoringAutoscalers summary={summary} />;
+  if (!listed) return null;
   return <AutoscalerIndicator overview={{ kinds: listed.kinds, names: [], conflicts: [] }} conflictCount={listed.conflicts} />;
 }

@@ -1,12 +1,17 @@
+import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api';
-import type { DashboardStats, AtelierSummary } from '../lib/api';
+import type { AtelierSummary } from '../lib/api';
 import { CheckCircle, AlertCircle } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageBody, PageHeader, Pill, Skeleton, StatStrip, StatTile } from '@/components/ops';
 import { FleetOverview } from '@/components/overview/FleetOverview';
 import { changeRequestLabel } from '@/lib/fleet';
 import { formatCount } from '@/lib/format';
+import { inClusters, useSelectedClusters, useServer } from '@/lib/server';
+import type { Schemas } from '@/lib/v2/client';
+import { workloadsQuery } from '@/lib/v2/queries';
+import { ErrorNote } from '@/components/AnalyticsNotes';
 import { metricsSource } from '@/lib/metricsSource';
 
 function ConnectionRow({ label, connected }: { label: string; connected: boolean }) {
@@ -26,42 +31,60 @@ function ConnectionRow({ label, connected }: { label: string; connected: boolean
   );
 }
 
-export default function Dashboard() {
-  const { data: stats, isLoading: statsLoading } = useQuery<DashboardStats>({
-    queryKey: ['dashboard-stats'],
-    queryFn: () => apiClient.getDashboardStats(),
-    refetchInterval: 30000, // Refresh every 30 seconds
-  });
+const countBy = (items: Schemas['Workload'][], state: string) => formatCount(items.filter((w) => w.pullRequest?.state === state).length);
 
+/** Counts of the Tailorings in the picked clusters. */
+function Counts({ gitProvider }: { gitProvider?: string }) {
+  const { clusters, showClusters, v1 } = useServer();
+  const [selected] = useSelectedClusters();
+  const { data: scan, isLoading, error, refetch } = useQuery(workloadsQuery());
+  const profiles = useQuery({ queryKey: ['fitprofiles'], queryFn: () => apiClient.listFitProfiles(), enabled: v1 });
+
+  if (!scan && error) return <ErrorNote error={error} onRetry={refetch} what="the Tailorings" />;
+  const items = scan?.items.filter((w) => inClusters(selected, w.cluster)) ?? [];
+  const paused = items.filter((w) => w.paused).length;
+  const total = scan && selected.length === 0 ? scan.total : items.length;
+  const [activeText, pausedText] = [formatCount(items.length - paused), formatCount(paused)];
+  const provider = gitProvider ?? items.find((w) => w.pullRequest?.provider)?.pullRequest?.provider ?? '';
+  return (
+    <StatStrip className="rounded-lg border">
+      {showClusters && (
+        <StatTile
+          label="Clusters"
+          value={formatCount(clusters.filter((c) => inClusters(selected, c.name)).length)}
+          detail={selected.length > 0 ? `of ${formatCount(clusters.length)}` : <Link to="/clusters" className="text-primary hover:underline">Compare them</Link>}
+        />
+      )}
+      <StatTile loading={isLoading} label="Total Tailorings" value={formatCount(total)} detail={`${activeText} active · ${pausedText} paused`} />
+      <StatTile loading={isLoading} label="Active Tailorings" value={<span className="text-good">{activeText}</span>} />
+      <StatTile loading={isLoading} label="Paused Tailorings" value={<span className="text-warn">{pausedText}</span>} />
+      <StatTile
+        loading={isLoading}
+        label={`Open ${changeRequestLabel({ provider, number: 0 })}s`}
+        value={<span className="text-info">{countBy(items, 'open')}</span>}
+        detail={`${countBy(items, 'merged')} merged · ${countBy(items, 'closed')} closed`}
+      />
+      {profiles.data && <StatTile label="Fit Profiles" value={formatCount(profiles.data.length)} />}
+    </StatStrip>
+  );
+}
+
+export default function Dashboard() {
+  const { info, showClusters, v1 } = useServer();
   const { data: atelier, isLoading: atelierLoading } = useQuery<AtelierSummary>({
     queryKey: ['atelier'],
     queryFn: () => apiClient.getAtelier(),
+    enabled: v1,
   });
 
   const source = atelier && metricsSource(atelier);
 
   return (
     <>
-      <PageHeader crumbs={[{ label: 'Overview' }]} description="What your workloads request and use, and what Sartor changed" />
+      <PageHeader crumbs={[{ label: 'Overview' }]} clusters="switch" description="What your workloads request and use, and what Sartor changed" />
       <PageBody>
         <FleetOverview />
-        <StatStrip className="rounded-lg border">
-          <StatTile
-            loading={statsLoading}
-            label="Total Tailorings"
-            value={formatCount(stats?.totalTailorings ?? 0)}
-            detail={`${formatCount(stats?.activeTailorings ?? 0)} active · ${formatCount(stats?.pausedTailorings ?? 0)} paused`}
-          />
-          <StatTile loading={statsLoading} label="Active Tailorings" value={<span className="text-good">{formatCount(stats?.activeTailorings ?? 0)}</span>} />
-          <StatTile loading={statsLoading} label="Paused Tailorings" value={<span className="text-warn">{formatCount(stats?.pausedTailorings ?? 0)}</span>} />
-          <StatTile
-            loading={statsLoading}
-            label={`Open ${changeRequestLabel({ provider: atelier?.gitProviderType ?? '', number: 0 })}s`}
-            value={<span className="text-info">{formatCount(stats?.openPRs ?? 0)}</span>}
-            detail={`${formatCount(stats?.mergedPRs ?? 0)} merged · ${formatCount(stats?.closedPRs ?? 0)} closed`}
-          />
-          <StatTile loading={statsLoading} label="Fit Profiles" value={formatCount(stats?.totalFitProfiles ?? 0)} />
-        </StatStrip>
+        <Counts gitProvider={atelier?.gitProviderType} />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {atelierLoading && <Skeleton className="h-40" />}
@@ -69,7 +92,7 @@ export default function Dashboard() {
             <Card>
               <CardHeader>
                 <CardTitle>Atelier Configuration</CardTitle>
-                <CardDescription>Connection status and configuration</CardDescription>
+                <CardDescription>Connection status and configuration{showClusters && info && ` of ${info.cluster}`}</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 <ConnectionRow label={source.label} connected={source.connected} />

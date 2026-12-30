@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { useServer } from '@/lib/server';
 import { apiClient, type DiscoveryReport, type Tailoring } from '@/lib/api';
 import { DASH, formatCount } from '@/lib/format';
 import { gpuBusy, gpuModels, gpuRecommendationLabel, tailoringGPUs } from '@/lib/gpuReport';
@@ -67,9 +68,11 @@ export function GPUCard({ report, tailoring }: { report?: DiscoveryReport; tailo
 
 /** Loads the report on its own, so a server without discovery changes nothing on the page. */
 export function TailoringGPUs({ tailoring }: { tailoring: Tailoring }) {
+  const { v1 } = useServer();
   const { data } = useQuery({
     queryKey: ['discovery-report'],
     queryFn: () => apiClient.getDiscoveryReport(),
+    enabled: v1,
     retry: false,
     staleTime: 5 * 60_000,
   });

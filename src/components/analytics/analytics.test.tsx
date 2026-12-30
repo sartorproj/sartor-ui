@@ -2,13 +2,16 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { EndpointUnavailableError, normalizeWorkloadSavings, type WorkloadSavingsRow } from '@/lib/api';
+import { normalizeAmounts, normalizeWorkloadRow, type WorkloadSavingsRow } from '@/lib/api';
 import { legacyAnalyticsView } from '@/lib/analytics';
 import { RUNNING_TIME_NOTE } from '@/lib/runningTime';
-import { exampleRow, excludedRow, increaseRow, jobRow, workloadsBody } from '@/lib/testFixtures';
+import { exampleRow, excludedRow, increaseRow, jobRow } from '@/lib/testFixtures';
 import { clusterBreakdown, savingsGroups, workloadFacets } from '@/lib/workloadFacets';
-import { EMPTY_FILTERS, parseWorkloadViewState, workloadsApiParams } from '@/lib/workloadQuery';
+import { EMPTY_FILTERS, parseWorkloadViewState } from '@/lib/workloadQuery';
 import { workloadRowKey } from '@/lib/workloadDisplay';
+import { scanOf, scanOfRows, serverInfo, workload } from '@/lib/v2/testFixtures';
+import { ServerContext, serverState } from '@/lib/server';
+import { workloadReport, type WorkloadSavingsReport } from '@/lib/workloadReport';
 import Analytics from '@/pages/Analytics';
 import { RunningTimeNote } from '../RunningTimeNote';
 import { ClusterBars } from './ClusterBars';
@@ -31,7 +34,10 @@ const wrap = (node: React.ReactNode, client = new QueryClient()) =>
     </QueryClientProvider>,
   );
 
-const report = (rows: unknown[], extra: Record<string, unknown> = {}) => normalizeWorkloadSavings(workloadsBody(rows, extra).data);
+const report = (rows: unknown[], extra: Partial<WorkloadSavingsReport> = {}): WorkloadSavingsReport => ({
+  ...workloadReport(scanOfRows(rows.map(normalizeWorkloadRow)), parseWorkloadViewState(new URLSearchParams()).state),
+  ...extra,
+});
 
 const tableProps = { sort: 'cpu.netCores', order: 'desc' as const, onSort: () => {}, onToggle: () => {}, expanded: new Set<string>() };
 
@@ -50,7 +56,7 @@ describe('SavingsHeadline', () => {
     const html = renderToStaticMarkup(
       <SavingsHeadline
         report={report([], {
-          totals: { cpu: { reclaimableCores: 0, increaseCores: 2, netCores: -2, totalRequestedCores: 0 }, memory: { reclaimableGiB: 0, increaseGiB: 0, netGiB: 0 } },
+          totals: normalizeAmounts({ cpu: { reclaimableCores: 0, increaseCores: 2, netCores: -2, totalRequestedCores: 0 }, memory: { reclaimableGiB: 0, increaseGiB: 0, netGiB: 0 } }),
         })}
       />,
     );
@@ -62,7 +68,7 @@ describe('SavingsHeadline', () => {
 
   test('very large totals stay short', () => {
     const html = renderToStaticMarkup(
-      <SavingsHeadline report={report([], { totals: { cpu: { reclaimableCores: 3e5, increaseCores: 0, netCores: 3e5, totalRequestedCores: 4.9e5, netPercent: 61 }, memory: { reclaimableGiB: 0, increaseGiB: 0, netGiB: 0 } } })} />,
+      <SavingsHeadline report={report([], { totals: normalizeAmounts({ cpu: { reclaimableCores: 3e5, increaseCores: 0, netCores: 3e5, totalRequestedCores: 4.9e5, netPercent: 61 }, memory: { reclaimableGiB: 0, increaseGiB: 0, netGiB: 0 } }) })} />,
     );
     expect(html).toContain('490K');
     expect(html).toContain('−300K');
@@ -77,7 +83,7 @@ describe('SavingsHeadline', () => {
   });
 
   test('garbage totals render without broken text', () => {
-    const html = renderToStaticMarkup(<SavingsHeadline report={normalizeWorkloadSavings({ totals: 'x', tailorings: { total: 'many' } })} />);
+    const html = renderToStaticMarkup(<SavingsHeadline report={report([], { totals: normalizeAmounts('x') })} />);
     expectClean(html);
   });
 });
@@ -92,7 +98,7 @@ describe('WorkloadTable', () => {
 
   test('rows link to the Tailoring and show the change of requests', () => {
     const html = wrap(<WorkloadTable rows={rows} {...tableProps} />);
-    expect(html).toContain('href="/tailorings/example-namespace/example-app"');
+    expect(html).toContain('href="/clusters/example-cluster-a/namespaces/example-namespace/workloads/Deployment/example-app"');
     expect(html).toContain('−50.0%');
     expect(html).toContain('>HPA<');
     expect(html).toContain('>VPA<');
@@ -187,7 +193,7 @@ describe('WorkloadTable', () => {
   });
 
   test('garbage rows render without broken text', () => {
-    const garbage = normalizeWorkloadSavings({ workloads: [null, 'x', { cluster: { a: 1 }, included: true, cpu: { netCores: 'NaN', netPercent: Infinity }, memory: [], replicas: -1 }] }).workloads;
+    const garbage = [null, 'x', { cluster: { a: 1 }, included: true, cpu: { netCores: 'NaN', netPercent: Infinity }, memory: [], replicas: -1 }].map(normalizeWorkloadRow);
     const expanded = new Set(garbage.map((r, i) => workloadRowKey(r, i)));
     expectClean(wrap(<WorkloadTable rows={garbage} {...tableProps} expanded={expanded} />));
   });
@@ -239,7 +245,7 @@ describe('SavingsMap and ClusterBars', () => {
     const filters = { ...EMPTY_FILTERS, clusters: ['example-cluster-a'], namespaces: ['example-namespace'] };
     const { groups, level } = savingsGroups(rows, filters, 'memory');
     expect(level).toBe('workload');
-    expect(wrap(<SavingsMap {...mapProps} groups={groups} level={level} />)).toContain('href="/tailorings/example-namespace/example-app"');
+    expect(wrap(<SavingsMap {...mapProps} groups={groups} level={level} />)).toContain('href="/clusters/example-cluster-a/namespaces/example-namespace/workloads/Deployment/example-app"');
   });
 
   test('empty, loading and error states', () => {
@@ -270,71 +276,65 @@ describe('Analytics page', () => {
       </QueryClientProvider>,
     );
   }
-  const pageKey = (search: string) => ['analytics-workloads', workloadsApiParams(parseWorkloadViewState(new URLSearchParams(search)).state).toString()];
-  const rows = [exampleRow(), excludedRow()];
+  const scanKey = ['v2', 'workloads', {}];
+  const loaded = (c: QueryClient) => c.setQueryData(scanKey, scanOf([workload(), workload({ name: 'example-worker', savings: { included: false, excludedReason: 'noReplicas' } })]));
 
-  test('shows the sidebar, KPIs, map and table for a newer server', () => {
-    const html = renderPage('/analytics', (c) => {
-      c.setQueryData(pageKey(''), report(rows));
-      c.setQueryData(['analytics-workloads-scan'], { rows, total: rows.length, truncated: false });
-    });
+  test('shows the sidebar, KPIs, map and table', () => {
+    const html = renderPage('/analytics', loaded);
     expect(html).toContain('aria-label="Filters"');
     expect(html).toContain('Savings map');
     expect(html).toContain('Per cluster');
-    expect(html).toContain('example-app');
+    expect(html).toContain('example-api');
+    expect(html).toContain('href="/clusters/example-east/namespaces/apps/workloads/Deployment/example-api"');
     expect(html).toContain('1–2 of 2 rows');
     expectClean(html);
   });
 
   test('a page past the end offers the last page', () => {
-    const html = renderPage('/analytics?offset=500', (c) => {
-      c.setQueryData(pageKey('offset=500'), report([], { total: 2, offset: 500 }));
-    });
+    const html = renderPage('/analytics?offset=500', loaded);
     expect(html).toContain('This page is past the last row');
     expect(html).toContain('Go to the last page');
   });
 
   test('no matches with filters offers to clear them', () => {
-    const html = renderPage('/analytics?search=example-nothing', (c) => {
-      c.setQueryData(pageKey('search=example-nothing'), report([], { total: 0 }));
-    });
+    const html = renderPage('/analytics?search=example-nothing', loaded);
     expect(html).toContain('No workloads match these filters');
     expect(html).toContain('Clear filters');
     expect(html).toContain('example-nothing');
   });
 
-  test('an older server gets a notice and the previous savings summary', () => {
+  test('a failure shows the error and offers a retry', () => {
     const html = renderPage('/analytics', (c) => {
-      const query = c.getQueryCache().build(c, { queryKey: pageKey('') });
-      query.setState({ status: 'error', error: new EndpointUnavailableError(), fetchStatus: 'idle' });
+      c.getQueryCache().build(c, { queryKey: scanKey }).setState({ status: 'error', error: new Error('HTTP 500'), fetchStatus: 'idle' });
     });
-    expect(html).toContain('needs a newer Sartor server');
-    expect(html).not.toContain('aria-label="Filters"');
-    expect(html).toContain('Right-sizing savings');
-    expect(html).toContain('Biggest gains');
-    expect(html).toContain('Resources &amp; cost');
+    expect(html).toContain('HTTP 500');
+    expect(html).toContain('Retry');
   });
 
   test('is one page: no sub-tabs, the breadcrumb is just Analytics, Resources & cost is a section', () => {
-    const html = renderPage('/analytics?namespaces=example-apps', (c) => {
-      c.setQueryData(pageKey('namespaces=example-apps'), report(rows));
-    });
+    const html = renderPage('/analytics?namespaces=apps', loaded);
     expect(html).not.toContain('role="tablist"');
     expect(html).not.toContain('role="tab"');
     expect(html).toMatch(/<h1[^>]*>Analytics<\/h1>/);
-    expect(html).not.toContain('Analytics / Savings');
     expect(html).toContain('id="resources"');
     expect(html).toContain('Resources &amp; cost');
-    expect(html).toContain('example-app');
+    expect(html).toContain('example-api');
     expectClean(html);
   });
 
+  test('a key for some clusters gets no OpenCost, which only the API v1 has', () => {
+    const client = new QueryClient();
+    loaded(client);
+    const info = serverInfo({ caller: { role: 'viewer', authenticated: true, clusters: ['example-east'] } });
+    const html = wrap(<ServerContext value={serverState(info)}><Analytics /></ServerContext>, client);
+    expect(html).toContain('example-api');
+    expect(html).not.toContain('OpenCost');
+    expect(html).not.toContain('Per cluster');
+  });
+
   test.each(['gains', 'resources', 'savings', 'unknown'])('an old ?view=%s link still shows the single page', (view) => {
-    const html = renderPage(`/analytics?view=${view}`, (c) => {
-      c.setQueryData(pageKey(''), report(rows));
-    });
+    const html = renderPage(`/analytics?view=${view}`, loaded);
     expect(html).toContain('Savings map');
-    expect(html).toContain('example-app');
     expect(html).toContain('id="resources"');
     expect(html).not.toContain('role="tablist"');
   });
