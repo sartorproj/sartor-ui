@@ -4,6 +4,7 @@ import { AlertCircle, ExternalLink, GitPullRequest, Pause, Scissors } from 'luci
 import {
   apiClient,
   embeddedExplanation,
+  EXPLANATION_NOT_RECORDED,
   type FitProfile,
   type Tailoring,
   type UsagePoint,
@@ -12,7 +13,7 @@ import { ClusterNotes } from '@/components/ClusterNotes';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { SummaryCard } from '@/components/detail/SummaryCard';
 import { WarningList } from '@/components/detail/primitives';
-import { AUTOSCALING_UNAVAILABLE_NOTE, AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
+import { AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
 import { ChangeHistoryCard } from '@/components/detail/ChangeHistoryCard';
 import { ConfidenceCard } from '@/components/detail/ConfidenceCard';
 import { ProfileRecommendationCard } from '@/components/detail/ProfileRecommendationCard';
@@ -38,7 +39,6 @@ import {
   verdict,
   workloadTotals,
   type AutoscalerContext,
-  type ContainerResources,
   type ObservedUsage,
 } from '@/lib/tailoringDetail';
 import { changeHistory, webUrl } from '@/lib/changeHistory';
@@ -121,19 +121,6 @@ function DetailHeader({ cluster, tailoring, ctx, strategy }: { /** Undefined whe
   );
 }
 
-function lastAnalysisReasons(ctx: AutoscalerContext, containers: ContainerResources[], tailoring: Tailoring, fitProfile?: FitProfile): string[] {
-  const reasons: string[] = [];
-  const name = tailoring.spec.fitProfileRef?.name;
-  const strategy = fitProfile?.spec?.strategy?.trim();
-  if (name) reasons.push(`Fit profile ${name}${strategy ? `, ${strategy} strategy` : ''}.`);
-  for (const c of ctx.scaling?.containers ?? []) {
-    for (const r of [c.cpu?.reason, c.memory?.reason]) if (r) reasons.push(containers.length > 1 ? `${c.name}: ${r}` : r);
-  }
-  if (ctx.scaling?.reason) reasons.push(ctx.scaling.reason);
-  if (tailoring.status.message) reasons.push(tailoring.status.message);
-  return [...new Set(reasons)].slice(0, 5);
-}
-
 const rangeOf = (points: UsagePoint[]) =>
   points.length > 0 ? { lo: Math.min(...points.map((p) => p.value)), hi: Math.max(...points.map((p) => p.value)) } : undefined;
 
@@ -213,7 +200,7 @@ export default function TailoringDetail() {
     retry: false,
   });
 
-  const explanation = tailoring ? embeddedExplanation(tailoring) : undefined;
+  const explanation = (tailoring && embeddedExplanation(tailoring)) ?? { containers: [], reason: EXPLANATION_NOT_RECORDED };
 
   const containers = tailoring ? containerResources(tailoring) : [];
   const observedNames = [...containers]
@@ -347,7 +334,7 @@ export default function TailoringDetail() {
               model={autoscalingFitModel(ctx, containers, explanation?.autoscalingFit)}
               conflicts={ctx.conflicts}
               shift={ctx.shift}
-              note={explanation ? (explanation.containers.length === 0 && explanation.reason) || NO_SUGGESTION_NOTE : AUTOSCALING_UNAVAILABLE_NOTE}
+              note={(explanation.containers.length === 0 && explanation.reason) || NO_SUGGESTION_NOTE}
             />
             {profile && <ProfileRecommendationCard view={profile} />}
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
@@ -362,7 +349,6 @@ export default function TailoringDetail() {
                 containers={containers.map((c) => c.name)}
                 explanation={explanation}
                 hideAveragePerPod={!hasHorizontalScaler(ctx)}
-                reasons={lastAnalysisReasons(ctx, containers, tailoring, fitProfile)}
               />
             </div>
             <UsageSection target={target} containers={containers} ctx={ctx} />

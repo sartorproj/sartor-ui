@@ -769,7 +769,9 @@ export function normalizeExplanation(raw: unknown): RecommendationExplanation {
   return explanation;
 }
 
-/** status.lastAnalysis.explanation of a Tailoring; undefined for analyses (or servers) that predate it. */
+export const EXPLANATION_NOT_RECORDED = 'The last analysis did not record an explanation; it is recorded from the next analysis on.';
+
+/** status.lastAnalysis.explanation of a Tailoring; undefined for analyses that predate it. */
 export function embeddedExplanation(tailoring: unknown): RecommendationExplanation | undefined {
   const raw = asRecord(asRecord(asRecord(tailoring).status).lastAnalysis).explanation;
   return isObject(raw) ? normalizeExplanation(raw) : undefined;

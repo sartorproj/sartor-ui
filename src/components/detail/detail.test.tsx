@@ -16,8 +16,8 @@ import {
 } from '@/lib/tailoringDetail';
 import FitProfileDetail from '@/pages/FitProfileDetail';
 import TailoringDetail from '@/pages/TailoringDetail';
-import { ADVICE_ONLY, AUTOSCALING_UNAVAILABLE_NOTE, AutoscalingFitSection } from './AutoscalingFitSection';
-import { CALCULATION_UNAVAILABLE_NOTE, CalculationCard } from './CalculationCard';
+import { ADVICE_ONLY, AutoscalingFitSection, NO_SUGGESTION_NOTE } from './AutoscalingFitSection';
+import { CalculationCard } from './CalculationCard';
 import { COLLAPSED_CONTAINERS, RecommendationCard } from './RecommendationCard';
 import { SummaryCard } from './SummaryCard';
 import { LEGACY_USAGE_NOTE, UsageSection } from './UsageSection';
@@ -64,7 +64,7 @@ const HPA_STATUS = {
 } as unknown as Partial<Tailoring['status']>;
 
 describe('CalculationCard', () => {
-  const props = { containers: ['app'], hideAveragePerPod: false, reasons: [] };
+  const props = { containers: ['app'], hideAveragePerPod: false };
 
   test('renders the request and the limit derivations separately', () => {
     const node = <CalculationCard {...props} explanation={explanation} />;
@@ -114,19 +114,6 @@ describe('CalculationCard', () => {
   test('an analysis without a recorded explanation shows the server reason', () => {
     const t = text(<CalculationCard {...props} explanation={normalizeExplanation(EXPLANATION_NOT_RECORDED_RESPONSE.data)} />);
     expect(t).toContain('The last analysis did not record an explanation; it is recorded from the next analysis on.');
-    expect(t).not.toContain(CALCULATION_UNAVAILABLE_NOTE);
-  });
-
-  test('an older server gets a short note and what the analysis reported', () => {
-    const t = text(<CalculationCard {...props} unavailable reasons={['Fit profile balanced.']} />);
-    expect(t).toContain(CALCULATION_UNAVAILABLE_NOTE);
-    expect(t).toContain('Fit profile balanced.');
-  });
-
-  test('a failed request offers a retry', () => {
-    const t = text(<CalculationCard {...props} error="timeout" onRetry={() => {}} />);
-    expect(t).toContain('Could not load the calculation: timeout');
-    expect(t).toContain('Retry');
   });
 
   test('a container without steps says so', () => {
@@ -155,7 +142,7 @@ describe('AutoscalingFitSection', () => {
   test('without suggestions it shows the note instead', () => {
     const model = autoscalingFitModel(autoscalerContext({} as Tailoring['status']), containers, undefined);
     const t = text(<AutoscalingFitSection model={model} conflicts={[]} />);
-    expect(t).toContain(AUTOSCALING_UNAVAILABLE_NOTE);
+    expect(t).toContain(NO_SUGGESTION_NOTE);
     expect(t).toContain('Not reported');
     expect(t).not.toContain('Nobody');
   });
@@ -346,7 +333,12 @@ describe('TailoringDetail page', () => {
     Object.assign(withExplanation.status.lastAnalysis!, { explanation: EXPLANATION_NOT_RECORDED_RESPONSE.data });
     const t = page(withExplanation);
     expect(t.match(/did not record an explanation/g)).toHaveLength(2);
-    expect(t).not.toContain(CALCULATION_UNAVAILABLE_NOTE);
+  });
+
+  test('an analysis that predates explanations says so in both sections, without asking for a newer server', () => {
+    const t = page(tailoring(HPA_STATUS));
+    expect(t.match(/did not record an explanation/g)).toHaveLength(2);
+    expect(t).not.toContain('newer Sartor server');
   });
 
   test('a very long name still renders', () => {
