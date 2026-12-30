@@ -222,6 +222,11 @@ describe('UsageSection', () => {
   const ctx = autoscalerContext({} as Tailoring['status']);
   const key = (aggregation: 'max' | 'avg') => usageQueryOptions(target, 'app', 'cpu', aggregation).queryKey;
 
+  test('the components of one target do not share a chart', () => {
+    const of = (component: string) => usageQueryOptions({ ...target, component }, 'app', 'cpu', 'max').queryKey;
+    expect(of('hot')).not.toEqual(of('hot-2'));
+  });
+
   test('an older server: busiest pod only, no toggle, a short note', () => {
     const node = withClient(<UsageSection target={target} containers={containers} ctx={ctx} />, (c) => c.setQueryData(key('max'), normalizeUsageSeries(points)));
     expect(text(node)).toContain(LEGACY_USAGE_NOTE);

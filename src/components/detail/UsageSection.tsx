@@ -163,7 +163,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
   const sumQ = useQuery({ ...usageQueryOptions(target, container ?? '', resource, 'sum', window), enabled: has && supported && view === 'sum' });
   const activeView: UsageView = supported ? view : 'max';
   const forecastQ = useQuery({
-    queryKey: ['prometheus-forecast', target.namespace, target.name, target.cluster, target.kind, container, resource, window],
+    queryKey: ['prometheus-forecast', target.namespace, target.name, target.cluster, target.kind, target.component, container, resource, window],
     queryFn: () => apiClient.getPrometheusForecast(target.namespace, target.name, container ?? '', resource, window, target),
     enabled: has && forecastOn && activeView === 'max',
     retry: false,

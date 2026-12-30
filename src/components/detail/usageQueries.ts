@@ -24,7 +24,7 @@ export function usageQueryOptions(
   window: string = DEFAULT_USAGE_WINDOW,
 ) {
   return {
-    queryKey: ['prometheus-usage', target.namespace, target.name, target.cluster, target.kind, container, resource, aggregation, window],
+    queryKey: ['prometheus-usage', target.namespace, target.name, target.cluster, target.kind, target.component, container, resource, aggregation, window],
     queryFn: () => apiClient.getPrometheusMetrics(target.namespace, target.name, container, resource, window, target, aggregation),
     staleTime: 60_000,
     refetchInterval: 120_000,
