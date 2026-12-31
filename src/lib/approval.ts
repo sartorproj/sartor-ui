@@ -1,4 +1,5 @@
 import { isPerson } from './access';
+import { actorText } from './changePhase';
 import type { Tone } from './format';
 import { isMissing, isProblem, type Schemas } from './v2/client';
 
@@ -74,4 +75,14 @@ export function decisionProblem(error: unknown, doing: 'approve' | 'reject'): st
   if (isProblem(error, 'session_required')) return `${nothing}: only somebody who signed in with a browser can decide.`;
   if (isMissing(error)) return `${nothing}: the change isn't there any more, or you may not see it.`;
   return `Could not ${doing} the change: ${message}`;
+}
+
+/** Who asked for the change: the people from the approval, or an unknown API key, before Sartor itself. */
+export function requestedByText({ approval, requestedBy }: Pick<Change, 'approval' | 'requestedBy'>): string | undefined {
+  if (approval) {
+    const names = approval.requesters.map(actorText);
+    if (approval.requesterUnknown) names.push("an API key whose person isn't known");
+    if (names.length > 0) return names.length === 1 && approval.requesterUnknown ? "An API key whose person isn't known" : names.join(', ');
+  }
+  return requestedBy ? actorText(requestedBy) : undefined;
 }

@@ -10,7 +10,7 @@ import { Facts, Page, Panel, type Fact } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import type { Tailoring } from '@/lib/api';
-import { isOther, isPullRequest } from '@/lib/approval';
+import { isOther, isPullRequest, requestedByText } from '@/lib/approval';
 import { changeHistory } from '@/lib/changeHistory';
 import { actorText, changePhase, waitText } from '@/lib/changePhase';
 import { changeRequestLabel } from '@/lib/fleet';
@@ -116,6 +116,7 @@ function ChangePage({ id }: { id: string }) {
   const name = `${w.name}${w.component ? `/${w.component}` : ''}`;
   const request = change.number === undefined ? undefined : changeRequestLabel({ provider: change.provider ?? '', number: change.number });
   const { label, hint } = changePhase(change.phase);
+  const requestedBy = requestedByText(change);
   const facts: Fact[] = [
     { label: 'State', value: <PhasePill phase={change.phase} /> },
     {
@@ -144,7 +145,7 @@ function ChangePage({ id }: { id: string }) {
       ),
     }]),
     { label: 'Created', value: when(change.createdAt) },
-    ...(change.requestedBy ? [{ label: 'Requested by', value: actorText(change.requestedBy) }] : []),
+    ...(requestedBy ? [{ label: 'Requested by', value: requestedBy }] : []),
   ];
   return (
     <Page title={`${request ?? 'Change'} for ${name}`} sentence={`${hint ?? label}.`} crumbs={crumbs}>

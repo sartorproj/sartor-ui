@@ -84,7 +84,7 @@ function Facts({ approval: a }: { approval: Approval }) {
     ...(a.branch || byPullRequest ? [['Branch', a.branch ? <span className="font-mono">{a.branch}</span> : 'The default branch'] as Row] : []),
     ...(a.path ? [['File', <span className="font-mono">{a.path}</span>] as Row] : []),
     ...(byPullRequest ? [['Pull request', a.pullRequest ? <>Updates {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">#{a.pullRequest.number}</a> : `#${a.pullRequest.number}`}, which is open</> : 'A new one'] as Row] : []),
-    ['Asked for by', a.requesters.length > 0 ? `${a.requesters.map(actorText).join(', ')}${a.allowSelf ? ', who can also approve it' : ''}` : 'Sartor itself'],
+    ['Asked for by', a.requesters.length > 0 ? `${a.requesters.map(actorText).join(', ')}${a.allowSelf ? ', who can also approve it' : ''}` : a.requesterUnknown ? "An API key whose person isn't known" : 'Sartor itself'],
     [
       'Required by',
       <ul>

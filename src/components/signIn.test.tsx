@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { exactValues, isApprover, isOther, keepsApprovals } from '@/lib/approval';
+import { exactValues, isApprover, isOther, keepsApprovals, requestedByText } from '@/lib/approval';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { accessRule, cluster, granted, serverInfo } from '@/lib/v2/testFixtures';
 import { NewAccessRule } from '@/pages/access/AccessRuleEdit';
@@ -302,5 +302,16 @@ describe('approvals', () => {
     expect(isApprover(serverInfo({ caller: { ...ADMIN, credential: 'personalToken' } }))).toBe(false);
     expect(keepsApprovals(serverInfo({ missing: [{ feature: 'approvals', reason: 'x' }] }), signIn)).toBe(false);
     expect(keepsApprovals(serverInfo(), undefined)).toBe(false);
+  });
+
+  test('names the person who asked for the change, or an unknown API key, before Sartor', () => {
+    const sartor = { kind: 'system' as const, id: 'sartor', name: 'sartor' };
+    const carol = { kind: 'person' as const, id: 'usr_1', name: 'Carol' };
+    expect(requestedByText({ requestedBy: sartor, approval: approval({ requesters: [carol] }) })).toBe('Carol');
+    expect(requestedByText({ requestedBy: sartor, approval: approval({ requesters: [], requesterUnknown: true }) })).toBe("An API key whose person isn't known");
+    expect(requestedByText({ requestedBy: sartor, approval: approval({ requesters: [carol], requesterUnknown: true }) })).toBe("Carol, an API key whose person isn't known");
+    expect(requestedByText({ requestedBy: sartor, approval: approval({ requesters: [], requesterUnknown: false }) })).toBe('sartor');
+    expect(requestedByText({ requestedBy: carol })).toBe('Carol');
+    expect(requestedByText({})).toBeUndefined();
   });
 });
