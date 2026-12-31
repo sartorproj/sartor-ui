@@ -162,7 +162,6 @@ export const apiV2 = {
 
   listScimProviders: () => unwrap(v2.GET('/scim-providers')),
 
-  confirmScimSync: (provider: string) => done(v2.POST('/scim-providers/{provider}/confirm-sync', { params: { path: { provider } } })),
 
   endUserSessions: (user: string) => done(v2.DELETE('/users/{user}/sessions', { params: { path: { user } } })),
 

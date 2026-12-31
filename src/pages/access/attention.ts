@@ -6,7 +6,7 @@ const action = { label: 'Show the groups', to: '/groups' };
 
 /**
  * What is wrong with the groups of identity providers. Only for those who can do something about it: whoever
- * has fewer rights because of it reads that above every page.
+ * has no rights because of it reads that instead of every page.
  */
 export const groupAttention: AttentionSource = {
   id: 'groups',
@@ -18,14 +18,14 @@ export const groupAttention: AttentionSource = {
     return [
       ...noAdmins.map((p, i): AttentionItem => ({ id: `admins-${i}`, title: 'Nobody is admin through the admin group', text: p.message, tone: 'bad', action })),
       ...providers.items
-        .filter((p) => p.limitedSince)
+        .filter((p) => p.syncNeededSince)
         .map(
           (p): AttentionItem => ({
-            id: `limited-${p.id}`,
-            title: `The groups of ${p.name} give at most the role viewer`,
-            text: `The database was restored from a backup. Confirm that ${p.name} has sent all people and groups again.`,
-            tone: 'warn',
-            since: Date.parse(p.limitedSince!),
+            id: `sync-${p.id}`,
+            title: `${p.name} has to send everything again`,
+            text: `The database was restored from a backup, and nobody is in a group of ${p.name} since. Start a full sync there.`,
+            tone: 'bad',
+            since: Date.parse(p.syncNeededSince!),
             action,
           }),
         ),

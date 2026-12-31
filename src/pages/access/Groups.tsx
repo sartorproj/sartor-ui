@@ -80,7 +80,7 @@ export default function Groups() {
       <AccessGate page="groups">
         {signIn?.providers.some((p) => p.scim) ? (
           <>
-            <ScimNotices linkToRules />
+            <ScimNotices onGroups />
             <ScimProviders />
             <List />
           </>

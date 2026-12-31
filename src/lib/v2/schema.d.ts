@@ -1253,30 +1253,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/scim-providers/{provider}/confirm-sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Confirm that an identity provider has sent everything again
-         * @description After the database was restored from a backup, somebody can be in a group again that they
-         *     have left since. So groups from SCIM give no more than the role `viewer` until an
-         *     admin confirms here that the identity provider has sent all people and groups again,
-         *     which has to be started there. If nobody is admin without these groups, use the
-         *     recovery key. Confirming when nothing is limited changes nothing.
-         */
-        post: operations["confirmScimSync"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api-keys": {
         parameters: {
             query?: never;
@@ -1971,9 +1947,9 @@ export interface components {
              *     `too_many_exports`, `integration_not_testable`, `fix_changed`,
              *     `fix_not_possible`, `position_taken`, `too_many_routes`,
              *     `sign_in_required`, `sign_in_not_configured`, `session_required`, `several_credentials`, `cross_origin`, `personal_token_invalid`,
-             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `change_differs`,
-             *     `already_decided`, `approval_ended`, `own_request`, `approvals_unavailable`,
-             *     `scim_not_configured`, `idp_token_invalid` or `identity_provider_unavailable`. There can be others.
+             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`,
+             *     `scim_not_configured`, `idp_token_invalid`, `identity_provider_unavailable`, `change_differs`,
+             *     `already_decided`, `approval_ended`, `own_request` or `approvals_unavailable`. There can be others.
              */
             code: string;
             detail: string;
@@ -2070,11 +2046,6 @@ export interface components {
              */
             groups?: string[];
             groupDetails?: components["schemas"]["GroupDetails"];
-            /**
-             * @description Why this caller's rights are reduced. Absent when they have all of them. The UI says
-             *     `message` and offers what it names to whoever can confirm the sync.
-             */
-            limited?: components["schemas"]["Limited"];
             noAccess?: components["schemas"]["NoAccess"];
         };
         /** @description The same groups as in `groups`, in the same order, with their names. */
@@ -2083,17 +2054,6 @@ export interface components {
             id: string;
             /** @description What it is called now. Absent for a group from the sign-in, of which only the id is known. */
             name?: string;
-        };
-        /** @description Why a caller's rights are reduced, and who can give them back. */
-        Limited: {
-            /**
-             * @description `scim_sync_unconfirmed`: the database was restored, and nobody has confirmed since that
-             *     the identity provider has sent everybody again. Rights from its SCIM groups are viewer
-             *     until then.
-             * @enum {string}
-             */
-            code: "scim_sync_unconfirmed";
-            message: string;
         };
         /** @description Why somebody who signed in has no rights. */
         NoAccess: {
@@ -2234,7 +2194,10 @@ export interface components {
              */
             id: string;
             provider: string;
-            /** @description What it is called now. Two groups can have the same. */
+            /**
+             * @description What it is called now. Two groups can have the same name. A new group is only
+             *     refused when another one has its name and both have an `externalId`.
+             */
             name: string;
             /** @description Its id at the identity provider. Absent when that sent none. */
             externalId?: string;
@@ -2266,10 +2229,12 @@ export interface components {
             lastRequestAt?: string;
             /**
              * Format: date-time
-             * @description Since when its groups give no more than the role `viewer`, because the database was
-             *     restored from a backup. Absent when they give their full rights.
+             * @description When the database was restored from a backup, if nobody is in any of its groups since. They
+             *     lose their members then, because somebody can have left since the backup. Let the identity
+             *     provider send everything again, not only changes. Absent as soon as one member has
+             *     arrived, so the others can still be missing.
              */
-            limitedSince?: string;
+            syncNeededSince?: string;
             /** @description How many access rules are for a `group` of it. They have no effect, because only a `scimGroup` counts. */
             groupRulesWithoutEffect: number;
             adminGroupProblem?: components["schemas"]["AdminGroupProblem"];
@@ -5075,8 +5040,8 @@ export interface components {
              *       all sessions and personal tokens of the person.
              *     - `group.create`, `group.update` and `group.delete`: The same for groups.
              *       `details.added` and `details.removed` have the ids of the first 100 people who came and went.
-             *     - `scim.confirm_sync`: An admin confirmed that everything was sent again after the
-             *       database was restored.
+             *     - `scim.remove_members`: The database was restored, so nobody is in a group that this
+             *       identity provider sent, until it sends the members again. `details.members` counts them.
              *     - `access.refused`: Somebody tried to change something without the
              *       right to. `object.name` is the operation. The same one is
              *       recorded once a minute, and `details.attempts` counts the others.
@@ -7730,28 +7695,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ScimProviderList"];
                 };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    confirmScimSync: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The `id` of the identity provider, from `GET /auth/session`. */
-                provider: components["parameters"]["ProviderPath"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The groups give their full rights again */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             default: components["responses"]["Problem"];
         };

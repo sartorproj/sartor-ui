@@ -113,19 +113,6 @@ export function ServerGate({ children }: { children: ReactNode }) {
           </Banner>
         )
       )}
-      {info.caller.limited && (
-        <Banner tone="warn">
-          {info.caller.limited.message}
-          {mayManageAccess(info) && (
-            <>
-              {' '}
-              <Link to="/groups" className="whitespace-nowrap underline underline-offset-2">
-                Show the groups
-              </Link>
-            </>
-          )}
-        </Banner>
-      )}
       {info.caller.credential === 'recovery' && (
         <Banner tone="warn">
           You use the recovery key and are admin{info.caller.expiresAt && ` until ${new Date(info.caller.expiresAt).toLocaleTimeString(undefined, { timeStyle: 'short' })}`}. Give somebody the role admin with an <Link to="/access" className="underline underline-offset-2">access rule</Link>, sign out, and take the recovery key away from the server.

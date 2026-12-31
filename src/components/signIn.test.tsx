@@ -98,17 +98,6 @@ describe('the gate', () => {
     expect(t).not.toContain('secret page');
   });
 
-  test('reduced rights are said above every page, with a way to the groups only for who can confirm them', () => {
-    const limited: Schemas['Limited'] = { code: 'scim_sync_unconfirmed', message: 'Your groups give you less for now.' };
-    const gate = <ServerGate>{page}</ServerGate>;
-    const viewer = text(gate, { caller: person({ limited }, { role: 'viewer' }) });
-    expect(viewer).toContain('Your groups give you less for now.');
-    expect(viewer).toContain('secret page');
-    expect(viewer).not.toContain('Show the groups');
-    expect(text(gate, { caller: person({ limited }, { role: 'admin' }) })).toContain('Your groups give you less for now. Show the groups');
-    expect(text(gate)).not.toContain('for now');
-  });
-
   test('the recovery key is always noticed', () => {
     const recovery = { ...ADMIN, credential: 'recovery', subject: { type: 'recovery', name: 'Recovery key' } };
     expect(text(<ServerGate>{page}</ServerGate>, { caller: recovery })).toContain('You use the recovery key');
@@ -150,7 +139,7 @@ describe('groups that an identity provider sends', () => {
   const provider = (over: Partial<Schemas['ScimProvider']> = {}): Schemas['ScimProvider'] => ({ id: 'main', name: 'Example ID', baseUrl: 'https://sartor.example.com/scim/v2/main', users: 1, groups: 2, groupRulesWithoutEffect: 0, ...over });
   const group = (id: string, over: Partial<Schemas['Group']> = {}): Schemas['Group'] => ({ id, provider: 'main', name: 'Platform', members: 1, adminGroup: false, createdAt: '2026-01-01T00:00:00Z', ...over });
   const pages = (items: unknown[]) => ({ pages: [{ items }], pageParams: [undefined] });
-  const limited: NonNullable<Setup['data']>[number] = [['scim-providers'], { items: [provider({ limitedSince: '2026-01-02T00:00:00Z' })] }];
+  const restored: NonNullable<Setup['data']>[number] = [['scim-providers'], { items: [provider({ syncNeededSince: '2026-01-02T00:00:00Z' })] }];
 
   test('rules for them count, those for groups of the sign-in no longer do', () => {
     const rules = [
@@ -162,15 +151,17 @@ describe('groups that an identity provider sends', () => {
     expect(t).toContain('group Platform of main Your group');
     expect(t).toContain('group grp_2 of main Not there any more');
     expect(t).toContain('group team-a of main No effect any more');
-    expect(t).not.toContain('at most the role viewer');
+    expect(t).not.toContain('send everything again');
   });
 
-  test('an admin learns that they give less after a restored backup', () => {
-    for (const page of [<Groups />, <AccessRules />]) {
-      const data: Setup['data'] = [limited, [['access-rules'], { items: [] }], [['groups', ''], pages([])]];
-      expect(text(page, { session: scimSession(), data })).toContain('The groups of Example ID have given at most the role viewer');
-      expect(text(page, { session: scimSession(), data, caller: person({}, { role: 'viewer' }) })).not.toContain('at most the role viewer');
-      expect(text(page, { data })).not.toContain('at most the role viewer');
+  test('an admin learns that they are empty after a restored backup, and never that all have arrived', () => {
+    for (const [page, where] of [[<Groups />, 'in each group below with'], [<AccessRules />, 'in each group on the page Groups with']] as const) {
+      const data: Setup['data'] = [restored, [['access-rules'], { items: [] }], [['groups', ''], pages([])]];
+      const t = text(page, { session: scimSession(), data });
+      for (const part of ['Example ID has to send everything again.', 'Start a full sync at Example ID', 'others can still be missing then', where]) expect(t).toContain(part);
+      expect(html(page, { session: scimSession(), data })).toContain('docs/sign-in.md#after-a-restore');
+      expect(text(page, { session: scimSession(), data, caller: person({}, { role: 'viewer' }) })).not.toContain('send everything again');
+      expect(text(page, { data })).not.toContain('send everything again');
     }
   });
 
@@ -214,7 +205,11 @@ describe('groups that an identity provider sends', () => {
     const scimText = text(gate, { caller, session: scimSession(caller) });
     expect(scimText).toContain('once the identity provider has sent them');
     expect(scimText).toContain('Platform, grp_9');
+    expect(scimText).toContain('all groups are empty until Example ID sends them again. An admin has to start a full sync there.');
     expect(text(gate, { caller })).toContain('after you sign in again');
+    expect(text(gate, { caller })).not.toContain('full sync');
+    const noRule = { ...caller, noAccess: { code: 'no_matching_rule', message: 'No rule.' } };
+    expect(text(gate, { caller: noRule, session: scimSession(noRule) })).not.toContain('full sync');
   });
 });
 

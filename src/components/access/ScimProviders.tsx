@@ -1,18 +1,14 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router';
 import { mayManageAccess } from '@/lib/access';
 import { useServer } from '@/lib/server';
-import { apiV2 } from '@/lib/v2/api';
 import type { Schemas } from '@/lib/v2/client';
 import { scimProvidersQuery } from '@/lib/v2/queries';
 import { ApiProblem } from '../ApiProblem';
 import { CopyButton } from '../CopyButton';
 import { Section } from '../detail/primitives';
-import { errorMessage } from '../detail/usageQueries';
 import { Loading } from '../State';
-import { Button } from '../ui/button';
 
 type Provider = Schemas['ScimProvider'];
 
@@ -24,58 +20,47 @@ function useScimProviders() {
   return { data: enabled ? data : undefined, error, refetch };
 }
 
-function Limited({ provider: p }: { provider: Provider }) {
-  const client = useQueryClient();
-  const [asking, setAsking] = useState(false);
-  const confirm = useMutation({
-    mutationFn: () => apiV2.confirmScimSync(p.id),
-    // It can change what everybody may do, also whoever is signed in here.
-    onSettled: () => {
-      client.invalidateQueries({ queryKey: ['v2'] });
-      client.invalidateQueries({ queryKey: ['attention', 'groups'] });
-    },
-  });
+const RESTORE_DOCS = 'https://github.com/sartorproj/sartor/blob/main/docs/sign-in.md#after-a-restore';
+
+/** Never says that everything has arrived: the server only knows whether anybody is in a group. */
+function SendAgain({ provider: p, onGroups }: { provider: Provider; onGroups: boolean }) {
   return (
     <div role="status" className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-13 text-warn">
       <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
       <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
         <p>
-          The groups of {p.name} have given at most the role viewer since {new Date(p.limitedSince!).toLocaleString()}, because the database was restored from a backup. Somebody can be in a group again that they have left since.
+          <span className="font-medium">{p.name} has to send everything again.</span> The database was restored from a backup on {new Date(p.syncNeededSince!).toLocaleString()}, and nobody is in a group of {p.name} since. Whoever has rights only from these groups has none until then.
         </p>
-        {asking ? (
-          <>
-            <p>Has {p.name} sent all people and groups again since then? If not, first start that there. Afterwards all its groups give their full rights again.</p>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate()}>
-                {confirm.isPending ? 'Confirming…' : 'Yes, everything was sent again'}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setAsking(false)}>
-                Cancel
-              </Button>
-            </div>
-          </>
-        ) : (
-          <Button variant="outline" size="sm" onClick={() => setAsking(true)} aria-label={`Give full rights again… to the groups of ${p.name}`}>
-            Give full rights again…
-          </Button>
-        )}
-        {confirm.error && (
-          <p role="alert" className="text-bad">
-            Could not confirm it: {errorMessage(confirm.error)}
-          </p>
-        )}
+        <p>
+          Start a full sync at {p.name}, not only one of what changed.{' '}
+          <a href={RESTORE_DOCS} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+            How to do that
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </p>
+        <p>
+          This note goes away as soon as one person is in a group, so others can still be missing then. Compare the number of people in each group{' '}
+          {onGroups ? (
+            'below'
+          ) : (
+            <Link to="/groups" className="underline underline-offset-2">
+              on the page Groups
+            </Link>
+          )}{' '}
+          with {p.name}.
+        </p>
       </div>
     </div>
   );
 }
 
 /** Warnings about SCIM providers that need an admin's attention. Nothing when there are none. */
-export function ScimNotices({ linkToRules = false }: { linkToRules?: boolean }) {
+export function ScimNotices({ onGroups = false }: { /** Whether it is the page Groups, and not the one of the access rules. */ onGroups?: boolean }) {
   const { data } = useScimProviders();
   if (!data) return null;
   return (
     <>
-      {data.items.filter((p) => p.limitedSince).map((p) => <Limited key={`${p.id}-limited`} provider={p} />)}
+      {data.items.filter((p) => p.syncNeededSince).map((p) => <SendAgain key={`${p.id}-sync`} provider={p} onGroups={onGroups} />)}
       {data.items.map(
         (p) =>
           p.groupRulesWithoutEffect > 0 && (
@@ -83,7 +68,7 @@ export function ScimNotices({ linkToRules = false }: { linkToRules?: boolean }) 
               <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
               <p className="min-w-0 [overflow-wrap:anywhere]">
                 {p.groupRulesWithoutEffect === 1 ? '1 access rule' : `${p.groupRulesWithoutEffect} access rules`} for groups of {p.name} {p.groupRulesWithoutEffect === 1 ? 'has' : 'have'} no effect, because {p.name} now sends its groups by itself. Replace {p.groupRulesWithoutEffect === 1 ? 'it' : 'them'} with rules for the groups it sends.
-                {linkToRules && (
+                {onGroups && (
                   <>
                     {' '}
                     <Link to="/access" className="font-medium underline">

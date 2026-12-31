@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
-import { actionText, attempts, objectPath, objectText, resultOf, typeText, valueText, type AuditEvent } from '@/lib/audit';
+import { actionText, attempts, objectPath, objectText, removedMembers, resultOf, typeText, valueText, type AuditEvent } from '@/lib/audit';
 import { actorText } from '@/lib/changePhase';
 import { pluralCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -99,6 +99,7 @@ function Event({ event: e, showCluster, set, only, open: initial }: { event: Aud
   const [open, setOpen] = useState(initial);
   const result = resultOf(e.result);
   const again = attempts(e);
+  const removed = removedMembers(e);
   const at = new Date(e.time);
   return (
     <li>
@@ -111,6 +112,7 @@ function Event({ event: e, showCluster, set, only, open: initial }: { event: Aud
           <span className="min-w-0">
             <span className="font-medium">{actionText(e.action)}</span> <span className="line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">{[objectText(e.object), showCluster && e.object.cluster && e.object.type !== 'cluster' && `in ${e.object.cluster}`].filter(Boolean).join(' ')}</span>
             {again > 0 && <span className="block text-xs text-muted-foreground">and {pluralCount(again, 'more time')} within a minute</span>}
+            {removed !== undefined && <span className="block text-xs text-muted-foreground">{pluralCount(removed, 'membership')} removed, until the provider sends them again</span>}
             {e.reason && <span className="line-clamp-2 text-xs text-bad [overflow-wrap:anywhere]">{e.reason}</span>}
           </span>
           <span className="truncate text-muted-foreground" title={actorText(e.actor)}>

@@ -18,12 +18,18 @@ export function NoAccess({ caller }: { caller: Schemas['Caller'] }) {
   const { subject, noAccess } = caller;
   const groups = groupLabels(caller.groups, caller.groupDetails);
   const provider = providerName(signIn?.providers, subject?.provider);
+  const scim = usesScim(signIn?.providers, subject?.provider);
   return (
     <Page title="No access yet">
       <Panel flush>
         <State kind="forbidden" title="You are signed in, but have no access yet">
           <p className="[overflow-wrap:anywhere]">{noAccess?.message ?? 'No access rule is about you.'}</p>
-          <p className="mt-1">A new access rule counts at once. New groups count {usesScim(signIn?.providers, subject?.provider) ? 'once the identity provider has sent them' : 'after you sign in again'}. This is what an admin needs to know:</p>
+          {scim && noAccess?.code === 'no_groups' && (
+            <p className="mt-1">
+              If you had access before, the database of Sartor may have been restored from a backup. Then all groups are empty until {provider ?? 'the identity provider'} sends them again. An admin has to start a full sync there.
+            </p>
+          )}
+          <p className="mt-1">A new access rule counts at once. New groups count {scim ? 'once the identity provider has sent them' : 'after you sign in again'}. This is what an admin needs to know:</p>
           <dl className="mt-3 space-y-1 [overflow-wrap:anywhere]">
             {subject && (
               <div>

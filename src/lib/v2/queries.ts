@@ -56,6 +56,8 @@ export const groupsQuery = (search: string) =>
     queryFn: ({ pageParam }) => apiV2.listGroups(search, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextPageToken,
+    // The identity provider sends them on its own, and after a restore of the database one waits for that.
+    refetchInterval: SERVER_MS,
     retry: retryUnlessFinal,
   });
 

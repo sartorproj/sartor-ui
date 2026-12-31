@@ -9,7 +9,7 @@ export interface Scenario {
   /** Without it, people can't sign in to the server. */
   signIn?: components['schemas']['SignIn'];
   problems?: Info['problems'];
-  /** The database was restored, and nobody has confirmed the groups of the identity provider since. */
+  /** The database was restored, and the identity provider hasn't sent the members of its groups since. */
   restored?: boolean;
   caller: Info['caller'];
   /** The server has nothing to show yet. */
@@ -67,7 +67,7 @@ const session = (grants: Caller['grants'], groups: Array<{ id: string; name: str
 
 const person: Scenario = { ...full, description: 'An admin who signed in', signIn, caller: session([{ role: 'admin' }], [PLATFORM]) };
 
-const noAdmins = 'The group "grp_admins" of Example ID, which the settings of the server make admin, was deleted there. Another group with the same name does not count.';
+const noAdmins = 'Nobody active is in the admin group "00g-platform". Add somebody at the identity provider. After a restore of the database, let it send everything again. Until then, the recovery key or an API key with the role admin still work';
 
 export const SCENARIOS = {
   full,
@@ -83,14 +83,12 @@ export const SCENARIOS = {
   person,
   approver: { ...person, description: 'Someone who can approve changes in one of the clusters', caller: session([{ role: 'viewer' }, { role: 'approver', clusters: ['prod-east'] }], [SHOP]) },
   norights: { ...person, description: 'Someone who signed in, but whom no access rule is about', caller: session([], [SHOP], { noAccess: { code: 'no_matching_rule', message: 'No access rule is about you or one of your groups.' } }) },
-  restored: { ...person, description: 'An admin after the database was restored from a backup', restored: true, problems: [{ code: 'adminGroupMissing', message: noAdmins }] },
-  reduced: {
+  restored: { ...person, description: 'An admin with a rule of their own after the database was restored from a backup', restored: true, problems: [{ code: 'adminGroupMissing', message: noAdmins }], caller: session([{ role: 'admin' }], []) },
+  nogroups: {
     ...person,
-    description: 'Someone with fewer rights until an admin has confirmed the groups',
+    description: 'Someone who had rights only from groups, after the database was restored from a backup',
     restored: true,
-    caller: session([{ role: 'viewer' }], [SHOP], {
-      limited: { code: 'scim_sync_unconfirmed', message: 'Your groups give you no more than the role viewer, because the database was restored from a backup. An admin has to confirm that the identity provider has sent everybody again.' },
-    }),
+    caller: session([], [], { noAccess: { code: 'no_groups', message: 'You are signed in, but the identity provider sent no groups, and no access rule is about you. An admin has to change that.' } }),
   },
   expired: {
     ...person,

@@ -28,7 +28,7 @@ const ACTIONS: Record<string, string> = {
   'group.create': 'Added a group',
   'group.update': 'Changed a group',
   'group.delete': 'Deleted a group',
-  'scim.confirm_sync': 'Confirmed that all people and groups were sent again',
+  'scim.remove_members': 'Emptied the groups of an identity provider after a restore',
   'audit_log.export': 'Downloaded the audit log',
   'audit_log.prune': 'Deleted old audit events',
   'settings.update': 'Started the server with other settings',
@@ -213,6 +213,12 @@ export function valueText(value: unknown): string {
 export function attempts({ action, details }: AuditEvent): number {
   const more = details?.attempts;
   return (action === 'access.refused' || action === 'session.refused') && typeof more === 'number' && more > 0 ? more : 0;
+}
+
+/** After a restore of the database. Somebody in two groups counts twice. */
+export function removedMembers({ action, details }: AuditEvent): number | undefined {
+  const members = details?.members;
+  return action === 'scim.remove_members' && typeof members === 'number' ? members : undefined;
 }
 
 /** Without what is on two pages because new events came in between. */

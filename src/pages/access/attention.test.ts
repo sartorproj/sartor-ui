@@ -48,20 +48,20 @@ describe('changes that wait for an approval', () => {
       expect((await itemsOf(count, scenario))!.length).toBe((await itemsOf(approvals, scenario))!.length);
     }
     expect(await itemsOf(count, 'person', ['staging'])).toEqual([]);
-    for (const scenario of ['full', 'viewer', 'reduced'] as const) expect(await itemsOf(count, scenario)).toBeUndefined();
+    for (const scenario of ['full', 'viewer', 'nogroups'] as const) expect(await itemsOf(count, scenario)).toBeUndefined();
   });
 
   test('are not asked for without sign-in or the role', async () => {
-    for (const scenario of ['full', 'viewer', 'reduced'] as const) expect(await itemsOf(approvals, scenario)).toBeUndefined();
+    for (const scenario of ['full', 'viewer', 'nogroups'] as const) expect(await itemsOf(approvals, scenario)).toBeUndefined();
   });
 });
 
 describe('the groups of the identity provider', () => {
-  test('that nobody has confirmed after a restore, and without admins, need an admin', async () => {
+  test('that are empty after a restore, and without admins, need an admin', async () => {
     const items = (await itemsOf(groupAttention, 'restored'))!;
     expect(items.map(({ id, tone, action }) => [id, tone, action.to])).toEqual([
       ['admins-0', 'bad', '/groups'],
-      ['limited-main', 'warn', '/groups'],
+      ['sync-main', 'bad', '/groups'],
     ]);
   });
 
@@ -70,6 +70,6 @@ describe('the groups of the identity provider', () => {
   });
 
   test('are not asked for where the caller could do nothing about them', async () => {
-    for (const scenario of ['full', 'approver', 'reduced'] as const) expect(await itemsOf(groupAttention, scenario)).toBeUndefined();
+    for (const scenario of ['full', 'approver', 'nogroups'] as const) expect(await itemsOf(groupAttention, scenario)).toBeUndefined();
   });
 });

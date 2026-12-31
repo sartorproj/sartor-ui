@@ -74,6 +74,9 @@ function events({ scenario, ago }: MockContext): Schemas['AuditEvent'][] {
       object: { type: 'policy', id: 'production-guardrails', name: 'production-guardrails', cluster: 'prod-east' },
       operationId: 'op_2',
     },
+    ...(scenario.restored
+      ? [{ id: 'evt_4', time: ago(20), action: 'scim.remove_members', result: 'succeeded' as const, actor: { kind: 'system' as const, name: 'server sessions end-all' }, object: { type: 'scimProvider', id: 'main' }, details: { members: 3, why: 'The database was restored from a backup' } }]
+      : []),
     {
       id: 'evt_3',
       time: ago(45),
@@ -95,7 +98,7 @@ function people({ scenario, ago }: MockContext): Schemas['User'][] {
   if (!scenario.signIn) return [];
   const { id, name, email } = PERSON;
   const user = (user: Pick<Schemas['User'], 'id' | 'name'> & Partial<Schemas['User']>): Schemas['User'] => {
-    const groupDetails = user.groupDetails ?? [];
+    const groupDetails = (scenario.restored && user.provider !== 'partners' ? [] : user.groupDetails) ?? [];
     return { provider: 'main', active: true, scim: true, sessions: 0, personalTokens: 0, createdAt: ago(1500), ...user, groupDetails, groups: groupDetails.map((g) => g.id) };
   };
   const own = scenario.caller.groupDetails;
@@ -111,11 +114,12 @@ function people({ scenario, ago }: MockContext): Schemas['User'][] {
 function groups({ scenario, ago }: MockContext): Schemas['Group'][] {
   if (!scenario.signIn) return [];
   const group = { provider: 'main', adminGroup: false, createdAt: ago(1500) };
-  return [
-    { ...group, ...PLATFORM, externalId: '00g-platform', members: 1, adminGroup: !scenario.problems },
+  const sent: Schemas['Group'][] = [
+    { ...group, ...PLATFORM, externalId: '00g-platform', members: 1, adminGroup: true },
     { ...group, ...SHOP, externalId: '00g-shop', members: 2 },
     { ...group, id: 'grp_finance', name: 'Finance', externalId: '00g-finance', members: 0 },
   ];
+  return scenario.restored ? sent.map((g) => ({ ...g, members: 0 })) : sent;
 }
 
 const found = <T extends { name: string }>(items: T[], { query }: MockContext): { items: T[] } => {
@@ -126,7 +130,7 @@ const found = <T extends { name: string }>(items: T[], { query }: MockContext): 
 const providers = ({ scenario, ago }: MockContext): Schemas['ScimProvider'][] =>
   (scenario.signIn?.providers ?? [])
     .filter((p) => p.scim)
-    .map(({ id, name }) => ({ id, name, baseUrl: `https://sartor.example.com/scim/v2/${id}`, users: 4, groups: 3, lastRequestAt: ago(0.2), ...(scenario.restored && { limitedSince: ago(20) }), groupRulesWithoutEffect: 0 }));
+    .map(({ id, name }) => ({ id, name, baseUrl: `https://sartor.example.com/scim/v2/${id}`, users: 4, groups: 3, lastRequestAt: ago(0.2), ...(scenario.restored && { syncNeededSince: ago(20), adminGroupProblem: { code: 'empty', message: scenario.problems?.[0].message ?? 'Nobody active is in the admin group' } }), groupRulesWithoutEffect: 0 }));
 
 const tokens = ({ scenario, ago }: MockContext): Schemas['PersonalToken'][] =>
   scenario.signIn
