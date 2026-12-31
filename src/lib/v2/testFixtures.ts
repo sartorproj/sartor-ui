@@ -96,7 +96,7 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
     fitProfile: t.spec.fitProfileRef.name,
     paused: t.spec.paused,
     gitOps: status.gitOps as Schemas['GitOps'],
-    pullRequest: { provider: asRecord(asList(status.changes)[0]).provider as string, number: t.status.prNumber, url: t.status.prUrl, state: t.status.prState },
+    pullRequest: { provider: asRecord(asList(status.changes)[0]).provider as string, number: t.status.prNumber, url: t.status.prUrl, state: t.status.prState, warning: t.status.prWarning } as Schemas['PullRequest'],
   });
   const detail = { ...base, conditions: t.status.conditions ?? [], autoscalerDetails: status.autoscalers, scaling: status.scaling } as Schemas['WorkloadDetail'];
   const recommendation = {
@@ -115,7 +115,7 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
   return `/clusters/${ref.cluster}/namespaces/${ref.namespace}/workloads/${ref.kind}/${ref.name}`;
 }
 
-export const WORKLOAD_ROUTE = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name';
+export const WORKLOAD_ROUTE = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name/:tab?';
 
 /** The settings of a server whose Atelier summary reads as the given one. */
 export function settingsOf(summary: AtelierSummary): Schemas['Settings'] {

@@ -87,6 +87,12 @@ export function workloadRow(w: Schemas['Workload']): WorkloadSavingsRow {
   return { ...row, ref: workloadRef(w), convertible: isConvertible(w.autoscaling) };
 }
 
+/** What to check before merging the open pull request. Newer servers send it, and the copy of the specification doesn't have it yet. */
+export function pullRequestWarning({ pullRequest }: Pick<Schemas['Workload'], 'pullRequest'>): string | undefined {
+  const { warning } = (pullRequest ?? {}) as { warning?: unknown };
+  return typeof warning === 'string' && warning.trim() ? warning.trim() : undefined;
+}
+
 /** The workload and its recommendation in the form of a Tailoring, which the detail page is made for. */
 export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommendation'], ownCluster?: string): Tailoring {
   const usage = new Map(r.usage?.map((u) => [u.name, u]));
@@ -112,6 +118,7 @@ export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommenda
       prNumber: w.pullRequest?.number,
       prUrl: w.pullRequest?.url,
       branchName: w.pullRequest?.branch,
+      prWarning: pullRequestWarning(w),
       lastAnalysis: r.analyzedAt && {
         timestamp: r.analyzedAt,
         analysisWindow: r.analysisWindow,

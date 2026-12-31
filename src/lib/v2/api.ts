@@ -19,6 +19,8 @@ import { done, etagOf, ProblemError, unwrap, v2, type Schemas } from './client';
 import type { operations } from './schema';
 
 const PAGE = 1000;
+/** More than one a day for half a year. */
+const RECENT_CHANGES = 200;
 export const MAX_WORKLOADS = 10_000;
 
 export interface DiscoveredFilters {
@@ -156,6 +158,13 @@ export const apiV2 = {
         params: { query: { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, pageSize: 20, pageToken } },
       }),
     ),
+
+  /** The newest changes of a workload in one go, with those that have no pull request. */
+  listRecentChanges: async (w: WorkloadRef): Promise<{ items: Schemas['Change'][]; more: boolean }> => {
+    const query = { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, phase: ['all' as const], pageSize: RECENT_CHANGES };
+    const { items, nextPageToken } = await unwrap(v2.GET('/changes', { params: { query } }));
+    return { items, more: !!nextPageToken };
+  },
 
   /** Changes that are ready but have no pull request yet. */
   listWaitingChanges: async (w: WorkloadRef): Promise<Schemas['Change'][]> => {
