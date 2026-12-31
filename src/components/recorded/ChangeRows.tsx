@@ -48,6 +48,7 @@ export function ClusterChangeRow({ change, start, mark }: { change: ClusterChang
 
 export function PromotionRow({ promotion: p, start }: { promotion: Promotion; start?: number }) {
   const phase = promotionPhase(p.phase);
+  const incomplete = (p as Promotion & { incomplete?: boolean }).incomplete;
   return (
     <li className={row}>
       <When time={p.startedAt ?? p.createdAt} start={start} />
@@ -57,6 +58,7 @@ export function PromotionRow({ promotion: p, start }: { promotion: Promotion; st
         </p>
         <Quiet>Kargo project {p.project}</Quiet>
         {p.message && <p className="mt-1">{p.message}</p>}
+        {incomplete && <Quiet>Some workloads or details may be missing.</Quiet>}
       </div>
     </li>
   );
@@ -94,6 +96,7 @@ export function GapRow({ gap }: { gap: RecorderGap }) {
 export function StageRow({ stage }: { stage: Schemas['PromotionStage'] }) {
   const running = stage.currentPromotion;
   const last = stage.lastPromotion;
+  const incomplete = (stage as Schemas['PromotionStage'] & { incomplete?: boolean }).incomplete;
   return (
     <li className="border-t border-border px-4 py-2.5 [overflow-wrap:anywhere]">
       <p className="font-medium">
@@ -107,6 +110,7 @@ export function StageRow({ stage }: { stage: Schemas['PromotionStage'] }) {
           Writes to {stage.writesTo.map(targetText).join('; ')}. What Sartor changes there can be overwritten by the next promotion.
         </Quiet>
       )}
+      {incomplete && <Quiet>Some workloads or details may be missing.</Quiet>}
     </li>
   );
 }

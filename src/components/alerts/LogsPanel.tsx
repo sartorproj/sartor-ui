@@ -80,7 +80,14 @@ export function LogsPanel({ alert, evidence, now }: { alert: Schemas['AlertDetai
         ) : data ? (
           <>
             {note && <State kind={note.kind} title={note.title}>{data.message}</State>}
-            {data.items.length === 0 && !note && <State kind="empty" title="No container wrote anything at that time" />}
+            {data.items.length === 0 && !note && (
+              data.message
+                ? <State kind="empty" title="No lines to show">{data.message}</State>
+                : <State kind="empty" title="No container wrote anything at that time" />
+            )}
+            {data.items.length > 0 && !note && data.message && (
+              <p className="border-t border-border px-4 py-2.5 text-13 text-muted-foreground [overflow-wrap:anywhere]">{data.message}</p>
+            )}
             {data.items.map((log) => (
               <ContainerLog key={[log.pod, log.container, log.previous].join('/')} log={log} now={now} />
             ))}

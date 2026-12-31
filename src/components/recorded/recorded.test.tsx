@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ClusterChange } from '@/lib/recorded';
 import type { Schemas } from '@/lib/v2/client';
-import { ClusterChangeRow, GapRow, StageRow } from './ChangeRows';
+import { ClusterChangeRow, GapRow, PromotionRow, StageRow } from './ChangeRows';
 
 const change: ClusterChange = { id: 'c', cluster: 'east', at: '2026-12-30T12:00:00Z', count: 1, type: 'spec', object: { kind: 'Deployment', namespace: 'shop', name: 'cart' }, manager: '<b>helm</b>', message: '<img src=x>', fields: [{ path: 'spec.replicas', before: '1', after: '<i>2</i>' }] };
 
@@ -35,4 +35,11 @@ test('fields that stayed the same, and those of a finished rollout, are left out
   const html = (more: Partial<ClusterChange>) => renderToStaticMarkup(<ClusterChangeRow change={{ ...change, ...more }} />);
   expect(html({ fields: [{ path: 'spec.replicas', before: '0', after: '0' }] })).not.toContain('replicas');
   expect(html({ type: 'rollout', reason: 'Completed', fields: [{ path: 'status.availableReplicas', after: '0' }] })).not.toContain('availableReplicas');
+});
+
+test('incomplete stages and promotions say that something may be missing', () => {
+  const stage = { cluster: 'east', project: 'cart', name: 'production', workloads: [], incomplete: true } as unknown as Schemas['PromotionStage'];
+  const promotion = { id: 'p1', cluster: 'east', project: 'cart', stage: 'production', phase: 'Succeeded', createdAt: change.at, workloads: [], incomplete: true } as unknown as Schemas['Promotion'];
+  expect(renderToStaticMarkup(<StageRow stage={stage} />)).toContain('may be missing');
+  expect(renderToStaticMarkup(<PromotionRow promotion={promotion} />)).toContain('may be missing');
 });
