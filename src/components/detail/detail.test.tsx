@@ -370,6 +370,20 @@ describe('TailoringDetail page', () => {
     expect(never).toContain(shown);
   });
 
+  test('an open pull request with values that may be too low', () => {
+    const prWarning = "Check pull request #1 before merging it: it lowers the cpu request of container app from 200m to 120m. The reason: <b>$& isn't comparable</b>.";
+    const ready = (rest = '') => ({ prNumber: 1, prState: 'open', prWarning, conditions: [OK[0], OK[1], condition('Ready', 'True', 'Ready', `Recommendations calculated${rest}. ${prWarning}`)] });
+    for (const over of [ready(), { ...ready(), lastAnalysis: undefined }]) {
+      const t = page(tailoring(over));
+      expect(t).toMatch(/PR #1 open.*Check the open pull request before you merge it Check pull request #1 before merging it: it lowers the cpu request/);
+      expect(t).toContain("&lt;b&gt;$& isn't comparable&lt;/b&gt;");
+      expect(t.match(/before merging it/g)).toHaveLength(1);
+      expect(t).not.toContain('Git write-back');
+    }
+    expect(page(tailoring(ready('. The cooldown is not over')))).toContain('Git write-back : Recommendations calculated. The cooldown is not over');
+    expect(page(tailoring({ prNumber: 1, prState: 'open' }))).not.toContain('Check the open pull request');
+  });
+
   test('says when only the requests of a change are live', () => {
     const waiting = (status: string) => [...OK, condition('AutoscalerNotUpdated', status, 'RequestsOnly', 'The requests of !7 are live, but not the scaling target.')];
     expect(page(tailoring({ conditions: waiting('True') }))).toContain('Only the requests of the last change are live : The requests of !7 are live, but not the scaling target.');

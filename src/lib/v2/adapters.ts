@@ -112,6 +112,7 @@ export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommenda
       prNumber: w.pullRequest?.number,
       prUrl: w.pullRequest?.url,
       branchName: w.pullRequest?.branch,
+      prWarning: w.pullRequest?.warning,
       lastAnalysis: r.analyzedAt && {
         timestamp: r.analyzedAt,
         analysisWindow: r.analysisWindow,

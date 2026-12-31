@@ -19,6 +19,7 @@ import { AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/A
 import { ChangeHistoryCard } from '@/components/detail/ChangeHistoryCard';
 import { ConfidenceCard } from '@/components/detail/ConfidenceCard';
 import { ProfileRecommendationCard } from '@/components/detail/ProfileRecommendationCard';
+import { PullRequestWarning } from '@/components/detail/PullRequestWarning';
 import { RecommendationCard } from '@/components/detail/RecommendationCard';
 import { SafetySignalsCard } from '@/components/detail/SafetySignalsCard';
 import { CalculationCard } from '@/components/detail/CalculationCard';
@@ -345,6 +346,7 @@ export default function TailoringDetail() {
       <ClusterNotes clusters={[target.cluster]} />
       <PageBody>
         <DetailHeader cluster={showClusters ? target.cluster : undefined} tailoring={tailoring} ctx={ctx} strategy={strategy} hasTailoring={!!ref} />
+        <PullRequestWarning text={tailoring.status.prWarning} />
         <DeployedBy view={gitOpsView(tailoring.status.gitOps)} />
         <WorkloadSettings workload={target} part="writes" containers={containers} signals={signals} />
         {!tailoring.status.lastAnalysis ? (

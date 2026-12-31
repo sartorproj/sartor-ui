@@ -111,7 +111,7 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
     fitProfile: t.spec.fitProfileRef.name,
     paused: t.spec.paused,
     gitOps: status.gitOps as Schemas['GitOps'],
-    pullRequest: { provider: asRecord(asList(status.changes)[0]).provider as string, number: t.status.prNumber, url: t.status.prUrl, state: t.status.prState },
+    pullRequest: { provider: asRecord(asList(status.changes)[0]).provider as string, number: t.status.prNumber, url: t.status.prUrl, state: t.status.prState, warning: t.status.prWarning },
   });
   const detail = { ...base, conditions: t.status.conditions ?? [], autoscalerDetails: status.autoscalers, scaling: status.scaling } as Schemas['WorkloadDetail'];
   const recommendation = {

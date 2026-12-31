@@ -1365,6 +1365,12 @@ export interface components {
             url?: string;
             state?: string;
             branch?: string;
+            /**
+             * @description What to check before merging it. Set while it is open and has a value that is or
+             *     may be too low, and Sartor doesn't raise it: because somebody else changed it, or
+             *     because the scaling target can't be compared with Git.
+             */
+            warning?: string;
         };
         /** @description The tools that deploy the workload, and why a change in Git may not reach it. Absent when that wasn't checked. */
         GitOps: {
