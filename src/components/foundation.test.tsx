@@ -92,6 +92,10 @@ describe('Timeline', () => {
   test('the chart describes itself', () => {
     const chart = { label: 'Memory', format: (v: number) => `${v} GiB`, points: [{ time: 0, value: 1 }, { time: 50, value: null }, { time: 90, value: 3 }], limit: [{ time: -10, value: 4 }] };
     expect(html(<Timeline label="x" from={0} to={100} rows={[]} chart={chart} />)).toContain('aria-label="Memory, now 3 GiB, highest 3 GiB, limit 4 GiB"');
+    const both = html(<Timeline label="x" from={0} to={100} rows={[]} chart={{ ...chart, request: [{ time: 0, value: 2 }] }} />);
+    expect(both).toContain('limit 4 GiB, request 2 GiB"');
+    expect(both).toContain('Request 2 GiB');
+    expect(html(<Timeline label="x" from={0} to={100} rows={[]} chart={{ ...chart, request: chart.limit }} />)).toContain('Request and limit 4 GiB');
   });
 
   test('a chart without values and a time of no length do not break', () => {

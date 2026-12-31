@@ -117,7 +117,7 @@ function Workloads({ cluster: c, currency }: { cluster: ClusterView; currency?: 
 function sentenceOf({ own, agent, lastAnalysis }: ClusterView, problems: number) {
   if (problems > 0) return problems === 1 ? 'One thing needs attention.' : `${formatCount(problems)} things need attention.`;
   if (agent?.state === 'waiting') return own ? 'The agent connects by itself within about three minutes after the installation.' : 'Sartor waits for its agent. This page notices when it connects.';
-  if (agent) return 'The agent is connected and everything works.';
+  if (agent) return agent.metrics?.checkedAt ? 'The agent is connected and everything works.' : 'The agent is connected. Its usage metrics are checked with the first analysis.';
   return lastAnalysis ? 'Sartor analyzes it without an agent.' : 'Nothing was analyzed yet.';
 }
 

@@ -17,10 +17,18 @@ export function helmCommand({ servers, token, caHash }: Pick<Schemas['ClusterReg
 
 export type Join = 'waiting' | 'refused' | 'connected' | 'noMetrics' | 'ready';
 
-/** How far an agent is that got a token. `before` is when it connected last, if it was here already. */
-export function joinOf(agent: Schemas['Agent'] | undefined, before?: string): Join {
+const REFUSALS = ['tokenReused', 'otherCluster', 'clusterRegistered', 'agentTooOld'];
+
+/** Why the server turned away an agent that wanted to register, unless that was before. */
+export function refusalOf(agent: Schemas['Agent'] | undefined, before?: Schemas['Agent']): string | undefined {
+  const known = new Map(before?.problems.map((p) => [p.code, Date.parse(p.lastAt)]));
+  return agent?.problems.find((p) => REFUSALS.includes(p.code) && Date.parse(p.lastAt) > (known.get(p.code) ?? 0))?.message;
+}
+
+/** How far an agent is that got a token. `before` is how it was then, if it was here already. */
+export function joinOf(agent: Schemas['Agent'] | undefined, before?: Schemas['Agent']): Join {
   if (agent?.state === 'tooOld') return 'refused';
   // A token that was not used yet still has its time.
-  if (agent?.state !== 'connected' || agent.tokenExpiresAt || agent.connectedAt === before) return 'waiting';
+  if (agent?.state !== 'connected' || agent.tokenExpiresAt || agent.connectedAt === before?.connectedAt) return refusalOf(agent, before) ? 'refused' : 'waiting';
   return agent.metrics?.error ? 'noMetrics' : agent.metrics?.checkedAt ? 'ready' : 'connected';
 }

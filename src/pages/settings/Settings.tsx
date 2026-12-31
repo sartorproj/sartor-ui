@@ -87,7 +87,7 @@ function Sizing({ settings: { analysisWindow, safetyRails: rails = {} } }: { set
       note={
         <>
           For all workloads.{' '}
-          <Link to="/policies" className="text-primary hover:underline">
+          <Link to="/policies" className="text-primary underline underline-offset-2">
             Policies
           </Link>{' '}
           set something else for some of them.
@@ -153,7 +153,7 @@ function HowToChange() {
         <CodeBlock text="helm upgrade sartor oci://ghcr.io/sartorproj/charts/sartor -n sartor-system -f values.yaml --wait" what="the command for Helm" />
         <p className="text-muted-foreground">
           Without Helm, the{' '}
-          <Link to="/generator?kind=atelier" className="text-primary hover:underline">
+          <Link to="/generator?kind=atelier" className="text-primary underline underline-offset-2">
             YAML generator
           </Link>{' '}
           writes an Atelier. Tokens and passwords belong into Secrets, never into this UI.

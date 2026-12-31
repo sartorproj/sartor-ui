@@ -174,7 +174,7 @@ export default function PolicyDetail() {
         </Panel>
         <Panel title="Settings" flush>
           <Facts layout="rows" facts={factsOf(values.settings)} />
-          <p className="border-t border-border px-4 py-2 text-13 text-muted-foreground">{values.settings.length > 0 ? 'They apply where no higher priority, override or Tailoring sets them.' : 'This policy sets nothing.'}</p>
+          <p className="border-t border-border px-4 py-2 text-13 text-muted-foreground">{values.settings.length > 0 ? 'They apply where no higher priority, override or Tailoring sets them.' : 'Nothing besides the guardrails.'}</p>
         </Panel>
       </div>
       {!mayWritePolicies(info) && !policy.scope.otherClusters && (

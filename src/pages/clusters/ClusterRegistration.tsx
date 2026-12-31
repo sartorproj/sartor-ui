@@ -16,7 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { BadRequestError } from '@/lib/api';
 import { acceptsAgents, mayAddClusters, mayRenewTokens } from '@/lib/access';
 import { agentState } from '@/lib/agent';
-import { helmCommand, joinOf } from '@/lib/agentInstall';
+import { helmCommand, joinOf, refusalOf } from '@/lib/agentInstall';
 import { clusterPath } from '@/lib/paths';
 import { useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
@@ -50,14 +50,14 @@ function useNow() {
   return now;
 }
 
-/** Follows the agent after its token was made. `before` is when it connected last, for one that was here already. */
+/** Follows the agent after its token was made. `before` is how it was then, for one that was here already. */
 function useJoined(cluster: string) {
   const client = useQueryClient();
-  const [before] = useState(() => client.getQueryData<Schemas['ClusterList']>(['v2', 'clusters'])?.items.find((c) => c.name === cluster)?.agent?.connectedAt);
+  const [before] = useState(() => client.getQueryData<Schemas['ClusterList']>(['v2', 'clusters'])?.items.find((c) => c.name === cluster)?.agent);
   const { data } = useQuery({ ...clustersQuery(), refetchInterval: POLL_MS });
   const agent = data?.items.find((c) => c.name === cluster)?.agent;
   const state = joinOf(agent, before);
-  return { state, joined: state !== 'waiting' && state !== 'refused', agent };
+  return { state, joined: state !== 'waiting' && state !== 'refused', agent, refusal: refusalOf(agent, before) };
 }
 
 function CheckRow({ ok, name, children }: { ok?: boolean; name: string; children: ReactNode }) {
@@ -81,7 +81,7 @@ function CheckRow({ ok, name, children }: { ok?: boolean; name: string; children
 export function RegistrationResult({ registration: r, onAnother, first, metrics = 'auto' }: { registration: Registration; onAnother?: () => void; /** The number of the first step. */ first: number; metrics?: string }) {
   const expired = Date.parse(r.tokenExpiresAt) <= useNow();
   const [way, setWay] = useState<'kubectl' | 'helm'>('kubectl');
-  const { state, joined, agent } = useJoined(r.cluster);
+  const { state, joined, agent, refusal } = useJoined(r.cluster);
   useEffect(() => {
     // A used token is worth nothing.
     if (joined || expired) return;
@@ -149,7 +149,7 @@ export function RegistrationResult({ registration: r, onAnother, first, metrics 
                   Run this in {r.cluster}. {metrics === 'central' ? 'The usage comes from the central metrics, so it needs no address for them.' : 'Use the address of the metrics in that cluster, or leave the last line out when the central metrics have them.'}
                 </p>
                 <CodeBlock text={helmCommand(r, metrics)} what="the command for Helm" />
-                <p className="text-13 text-muted-foreground">Not in a cluster that already has a Sartor controller or agent. Helm keeps the token in its release, so choose a short time for it.</p>
+                <p className="text-13 text-muted-foreground">Not in a cluster that already has or had a Sartor controller or agent installed without Helm. Helm keeps the token in its release, so choose a short time for it.</p>
               </div>
             )}
           </div>
@@ -158,7 +158,7 @@ export function RegistrationResult({ registration: r, onAnother, first, metrics 
       <StepPanel number={first + 1} title="Check the connection" state={state === 'ready' ? 'done' : state === 'noMetrics' || state === 'refused' ? 'problem' : lost ? 'waiting' : 'running'} word={state === 'waiting' && !lost ? 'Waiting for the agent' : undefined} flush>
         <ul aria-live="polite">
           <CheckRow name="Agent" ok={state === 'refused' ? false : joined || undefined}>
-            {state === 'refused' ? agentState(agent!).hint : joined ? `Connected${agent?.version ? ` with version ${agent.version}` : ''}.` : 'This page notices by itself when it connects.'}
+            {state === 'refused' ? (refusal ?? agentState(agent!).hint) : joined ? `Connected${agent?.version ? ` with version ${agent.version}` : ''}.` : 'This page notices by itself when it connects.'}
           </CheckRow>
           <CheckRow name="Usage metrics" ok={state === 'noMetrics' ? false : state === 'ready' || undefined}>
             {agent?.metrics?.error ?? (state === 'ready' ? `Sartor reads them ${agent?.metrics?.source === 'agent' ? 'through the agent' : 'from the central metrics'}.` : 'Checked with the first analysis.')}

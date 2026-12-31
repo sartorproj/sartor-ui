@@ -4,8 +4,8 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 
 ## Features
 
-- 📊 **Home** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
-- 🖥️ **Clusters** - Every cluster the server knows, problems first: the state and version of its agent, the last contact, workloads, savings, open PRs and the last analysis. With several clusters, a switch in the header limits the other pages to one. With an admin key, the UI also adds clusters and shows the commands for the agent
+- 📊 **Home** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status. After the installation it is a list of steps instead, with the next one to do, until the first workload is followed
+- 🖥️ **Clusters** - Every cluster the server knows, problems first: the state and version of its agent, the last contact, workloads, savings, open PRs and the last analysis. With several clusters, a switch in the header limits the other pages to one. A page for each cluster says what is wrong and how to fix it. With an admin key, the UI also adds clusters: it shows the commands for the agent, for kubectl or Helm, and then whether it connected
 - ✂️ **Workloads** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
 - 🔀 **Changes** - Every pull request that Sartor opened and what became of it, and the changes that wait for one with the reason
 - 🛡️ **Policies** - Settings, limits and whether there are pull requests, for many workloads at once, and the overrides of single workloads. Before a policy or an override is saved or deleted, the UI shows what changes for which workloads
@@ -57,7 +57,7 @@ Without a Sartor server, start it with invented data:
 bun run dev:mock
 ```
 
-`?mock=<name>` in the address of any page switches to another state of the server, until the browser is closed: `full` (three clusters), `one` (one cluster), `empty` (just installed), `nodb` (no database), `viewer` (may only look), `limited` (a key for one cluster), `down` and `old` (without the API v2). The data is in `src/mocks`, typed by the API; nothing can be changed there, and it is not part of a production build. A new endpoint is one more entry in the list of routes of its area in `src/mocks/areas`. A test compares every answer with `api/v2.yaml`, also with values that only a description lists, such as `ok` or `underProvisioned`.
+`?mock=<name>` in the address of any page switches to another state of the server, until the browser is closed: `full` (three clusters), `one` (one cluster), `empty` (just installed, the agent is expected), `fresh` and `fresh-admin` (a few minutes later, with the key of the UI or as an admin), `fresh-nometrics` and `fresh-noatelier` (just installed, but the metrics fail or have no address), `nodb` (no database), `viewer` (may only look), `limited` (a key for one cluster), `down` and `old` (without the API v2). The data is in `src/mocks`, typed by the API; nothing can be changed there, and it is not part of a production build. A new endpoint is one more entry in the list of routes of its area in `src/mocks/areas`. A test compares every answer with `api/v2.yaml`, also with values that only a description lists, such as `ok` or `underProvisioned`.
 
 `/dev/components` shows every shared component in all its states, in development only.
 
