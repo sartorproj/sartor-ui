@@ -82,7 +82,7 @@ export function ChangeValues({ change }: { change: ChangeView }) {
   return (
     <>
       {change.containers.length === 0 ? (
-        <p className="mt-1.5 text-xs text-subtle">The values were not recorded for this change.</p>
+        <p className="mt-1.5 text-xs text-subtle">No requests or limits are recorded for this change. One that only adds or removes the forecast trigger of a ScaledObject has none.</p>
       ) : (
         change.containers.map((c) => (
           <div key={c.name} className="mt-2">

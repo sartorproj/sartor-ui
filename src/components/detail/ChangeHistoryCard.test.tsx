@@ -132,7 +132,7 @@ describe('ChangeHistoryCard', () => {
   });
 
   test('says when the values were not recorded', () => {
-    expect(text([{ ...RECORD, before: [], written: [] }])).toContain('The values were not recorded for this change.');
+    expect(text([{ ...RECORD, before: [], written: [] }])).toContain('No requests or limits are recorded for this change.');
   });
 
   test('explains why a change can stay open', () => {
