@@ -14,16 +14,23 @@ export interface Scenario {
 }
 
 const CLUSTERS = ['prod-east', 'prod-west', 'staging'];
-const ADMIN: Info['caller'] = { role: 'admin', authenticated: true };
-const full: Scenario = { description: 'Three clusters, 51 workloads, and some problems', clusters: CLUSTERS, database: 'ready', caller: ADMIN };
+
+/** With the rights as newer servers list them, which others don't send. */
+function caller(role: 'viewer' | 'operator' | 'admin', clusters?: string[]): Info['caller'] {
+  const limit = clusters && { clusters };
+  const answer = { role, authenticated: true, ...limit, grants: [{ role, ...limit }] };
+  return answer;
+}
+
+const full: Scenario = { description: 'Three clusters, 51 workloads, and some problems', clusters: CLUSTERS, database: 'ready', caller: caller('admin') };
 
 export const SCENARIOS = {
   full,
   one: { ...full, description: 'One cluster', clusters: ['prod-east'] },
   empty: { ...full, description: 'Just installed: one cluster and nothing in it', clusters: ['prod-east'], empty: true },
   nodb: { ...full, description: 'A server without a database', clusters: ['prod-east'], database: 'none' },
-  viewer: { ...full, description: 'Someone who may only look', caller: { role: 'viewer', authenticated: true } },
-  limited: { ...full, description: 'A key for one of the clusters', clusters: ['prod-west'], caller: { ...ADMIN, clusters: ['prod-west'] } },
+  viewer: { ...full, description: 'Someone who may only look', caller: caller('viewer') },
+  limited: { ...full, description: 'A key for one of the clusters', clusters: ['prod-west'], caller: caller('admin', ['prod-west']) },
   down: { ...full, description: "The server doesn't answer", server: 'down' },
   old: { ...full, description: 'A server that is too old for this UI', server: 'old' },
 } satisfies Record<string, Scenario>;
