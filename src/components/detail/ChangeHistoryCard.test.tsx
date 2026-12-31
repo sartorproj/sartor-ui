@@ -132,7 +132,24 @@ describe('ChangeHistoryCard', () => {
   });
 
   test('says when the values were not recorded', () => {
-    expect(text([{ ...RECORD, before: [], written: [] }])).toContain('No requests or limits are recorded for this change.');
+    expect(text([{ ...RECORD, before: [], written: [] }])).toContain('The values were not recorded for this change.');
+  });
+
+  test('shows a forecast trigger change without complaining about missing values', () => {
+    const shown = text([
+      {
+        ...RECORD,
+        before: [],
+        written: [],
+        verification: undefined,
+        trigger: { scaledObject: 'web', action: 'added', url: 'http://sartor-forecast/v1/shop/web', fallbackReplicas: 3, result: 'read', appliedAt: '2026-12-30T12:00:00Z' },
+      },
+    ]);
+    expect(shown).toContain('Forecast trigger added to web');
+    expect(shown).toContain('Read by KEDA');
+    expect(shown).toContain('3 pods');
+    expect(shown).toContain('http://sartor-forecast/v1/shop/web');
+    expect(shown).not.toContain('not recorded');
   });
 
   test('explains why a change can stay open', () => {

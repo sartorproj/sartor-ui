@@ -8,7 +8,7 @@ import { Facts, Page, Panel, type Fact } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import type { Tailoring } from '@/lib/api';
-import { changeHistory } from '@/lib/changeHistory';
+import { changeHistory, triggerResultView } from '@/lib/changeHistory';
 import { actorText, changePhase, waitText } from '@/lib/changePhase';
 import { changeRequestLabel } from '@/lib/fleet';
 import { withClusters, workloadPath } from '@/lib/paths';
@@ -130,8 +130,13 @@ export default function ChangeDetail() {
     { label: 'Created', value: when(change.createdAt) },
     ...(change.requestedBy ? [{ label: 'Requested by', value: actorText(change.requestedBy) }] : []),
   ];
+  const triggerOnly = view.containers.length === 0 && !!view.trigger;
+  const sentence =
+    triggerOnly && change.phase === 'rolledOut'
+      ? `${triggerResultView(view.trigger!)?.label ?? 'The ScaledObject has the change'}.`
+      : `${hint ?? label}.`;
   return (
-    <Page title={`${request ?? 'Change'} for ${name}`} sentence={`${hint ?? label}.`} crumbs={crumbs}>
+    <Page title={`${request ?? 'Change'} for ${name}`} sentence={sentence} crumbs={crumbs}>
       <Panel>
         <Facts facts={facts} />
       </Panel>
@@ -143,7 +148,7 @@ export default function ChangeDetail() {
           </State>
         </Panel>
       )}
-      <Panel title="Requests and limits" note={view.total}>
+      <Panel title={triggerOnly ? 'Forecast trigger' : 'Requests and limits'} note={view.total}>
         <ChangeValues change={view} />
       </Panel>
       <Panel title="What happened" note={info?.database === 'none' ? 'Without a database only the times of the change are known.' : 'The oldest first'}>

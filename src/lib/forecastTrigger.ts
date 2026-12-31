@@ -41,6 +41,7 @@ const REASONS: Record<string, string> = {
   ModeOff: 'The setting doesn’t let KEDA scale on the forecast.',
   RemovedByHand: 'The ScaledObject doesn’t have the trigger any more.',
   NotDeployed: 'The tool that deploys the workload hasn’t applied the merged file yet.',
+  KedaTooOld: 'With KEDA before 2.17, Sartor doesn’t add a fallback, and doesn’t add the trigger to a ScaledObject that already has one. Update KEDA to 2.17 or newer.',
   NeverRead: 'KEDA hasn’t read the trigger yet. Check its address, the service of the agent, and the network rules between KEDA and the agent.',
   NotReadAnyMore: 'KEDA hasn’t read the trigger for more than 10 minutes. Check its address, the service of the agent, and the network rules between KEDA and the agent.',
 };

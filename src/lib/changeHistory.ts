@@ -36,6 +36,16 @@ export interface ChangedTargets {
   liveAt?: Date;
 }
 
+/** What a change does to the forecast trigger of a ScaledObject. */
+export interface ChangedTrigger {
+  scaledObject: string;
+  action: Schemas['ChangeTrigger']['action'];
+  url?: string;
+  fallbackReplicas?: number;
+  result?: Schemas['ChangeTrigger']['result'];
+  appliedAt?: Date;
+}
+
 export interface ChangeView {
   key: string;
   /** For the page of the change; undefined when the server has none. */
@@ -54,6 +64,7 @@ export interface ChangeView {
   commit?: string;
   containers: Array<{ name: string; values: ChangedValue[] }>;
   scaling?: ChangedTargets;
+  trigger?: ChangedTrigger;
   /** "−1.5 cores CPU · −0.75 GiB memory requested at 3 pods"; undefined when nothing can be compared. */
   total?: string;
   /** Undefined before the merge and on servers that do not check. */
@@ -161,6 +172,47 @@ function changedTargets(raw: unknown): ChangedTargets | undefined {
   return targets.length === 0 ? undefined : { path: text(a.path), targets: targets.map(targetView), liveAt: date(a.liveAt) };
 }
 
+const TRIGGER_ACTIONS = new Set<string>(['added', 'updated', 'removed']);
+const TRIGGER_RESULTS = new Set<string>(['notApplied', 'applied', 'read', 'notRead']);
+
+function changedTrigger(raw: unknown): ChangedTrigger | undefined {
+  const t = asRecord(raw);
+  const scaledObject = text(t.scaledObject);
+  const action = text(t.action);
+  if (!scaledObject || !action || !TRIGGER_ACTIONS.has(action)) return undefined;
+  const result = text(t.result);
+  return {
+    scaledObject,
+    action: action as ChangedTrigger['action'],
+    url: text(t.url),
+    fallbackReplicas: isFiniteNumber(t.fallbackReplicas) ? t.fallbackReplicas : undefined,
+    result: result && TRIGGER_RESULTS.has(result) ? (result as ChangedTrigger['result']) : undefined,
+    appliedAt: date(t.appliedAt),
+  };
+}
+
+/** Short text for the Changes table when a change only touches the forecast trigger. */
+export function triggerSummary(t: ChangedTrigger): string {
+  if (t.action === 'added') return `Forecast trigger added to ${t.scaledObject}`;
+  if (t.action === 'removed') return `Forecast trigger removed from ${t.scaledObject}`;
+  return `Forecast trigger updated in ${t.scaledObject}`;
+}
+
+export function triggerResultView(t: ChangedTrigger): { label: string; tone: Tone } | undefined {
+  switch (t.result) {
+    case 'notApplied':
+      return { label: 'Merged, not applied in the cluster yet', tone: 'info' };
+    case 'applied':
+      return { label: t.action === 'removed' ? 'Removed from the cluster' : 'In the cluster', tone: t.action === 'removed' ? 'good' : 'info' };
+    case 'read':
+      return { label: 'Read by KEDA', tone: 'good' };
+    case 'notRead':
+      return { label: 'Not read by KEDA', tone: 'warn' };
+    default:
+      return undefined;
+  }
+}
+
 type HistoryOf = Pick<Tailoring, 'status'> & Partial<Pick<Tailoring, 'metadata' | 'spec'>>;
 
 /** Undefined for the current target, and for records that don't say what they changed. */
@@ -204,6 +256,7 @@ export function changeHistory(tailoring: HistoryOf): ChangeView[] {
           values: (Object.keys(FIELDS) as ResourceField[]).flatMap((field) => (values[field] === undefined ? [] : [changedValue(field, before.get(name)?.[field], values[field])])),
         })),
         scaling: changedTargets(r.autoscaling),
+        trigger: changedTrigger(r.trigger),
         total: totalText(before, written, replicas, podSecondsPerDay),
         verification: verificationView(r, written.keys()),
       };

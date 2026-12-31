@@ -78,4 +78,10 @@ describe('fallback', () => {
     expect(title('notAdded', false)).toBeUndefined();
     expect(title('removed', false)).toBeUndefined();
   });
+
+  test('explains KedaTooOld when the server sends no message', () => {
+    const v = view({ state: 'notAdded', reason: { code: 'KedaTooOld', message: '' } });
+    expect(v.reason).toContain('KEDA before 2.17');
+    expect(v.reason).toContain('2.17 or newer');
+  });
 });
