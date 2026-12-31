@@ -16,14 +16,14 @@ export const policies: Area = {
     ],
   },
   routes: {
-    '/policies': () => import('../Policies'),
+    '/policies': () => import('./Policies'),
     // Not below /policies, where it would be a name.
-    '/new-policy': () => import('../PolicyEdit').then((m) => ({ default: m.NewPolicy })),
-    '/policies/:policy': () => import('../PolicyDetail'),
-    '/policies/:policy/edit': () => import('../PolicyEdit').then((m) => ({ default: m.EditPolicy })),
-    '/overrides': () => import('../Overrides'),
-    '/fitprofiles': () => import('../FitProfiles'),
-    '/clusters/:cluster/namespaces/:namespace/fit-profiles/:name': () => import('../FitProfileDetail'),
-    '/fitprofiles/:namespace/:name': () => import('../FitProfileRedirect'),
+    '/new-policy': () => import('./PolicyEdit').then((m) => ({ default: m.NewPolicy })),
+    '/policies/:policy': () => import('./PolicyDetail'),
+    '/policies/:policy/edit': () => import('./PolicyEdit').then((m) => ({ default: m.EditPolicy })),
+    '/overrides': () => import('./Overrides'),
+    '/fitprofiles': () => import('./FitProfiles'),
+    '/clusters/:cluster/namespaces/:namespace/fit-profiles/:name': () => import('./FitProfileDetail'),
+    '/fitprofiles/:namespace/:name': () => import('./FitProfileRedirect'),
   },
 };

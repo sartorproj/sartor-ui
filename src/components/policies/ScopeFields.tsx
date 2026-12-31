@@ -15,7 +15,7 @@ const LABELS: Record<SelectorKey, { label: string; example: string }> = {
 function Rows({ title, none, noun, rows, onChange, error }: { title: string; none: string; noun: string; rows: SelectorDraft[]; onChange: (rows: SelectorDraft[]) => void; error?: string }) {
   return (
     <fieldset className="min-w-0 space-y-3">
-      <legend className="text-[13px] font-medium">{title}</legend>
+      <legend className="font-medium">{title}</legend>
       {rows.length === 0 && <p className="text-xs text-muted-foreground">{none}</p>}
       {rows.map((row, i) => (
         <div key={row.id} role="group" aria-label={`${noun} ${i + 1}`} className="flex items-start gap-2 rounded-md border border-border p-3">

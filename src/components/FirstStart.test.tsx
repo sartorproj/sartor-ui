@@ -1,52 +1,21 @@
-import { describe, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
-import { FirstStart } from './FirstStart';
-import { ServerContext, type ServerState } from '@/lib/server';
+import type { StartStep } from '@/lib/firstStart';
+import { StartSteps } from './FirstStart';
 
-const renderWith = (server: Partial<ServerState>, props?: { hasAtelier?: boolean; gitConnected?: boolean }) =>
-  renderToStaticMarkup(
-    <MemoryRouter>
-      <ServerContext.Provider value={{ clusters: [], showClusters: false, agentsUnavailable: false, ...server }}>
-        <FirstStart {...props} />
-      </ServerContext.Provider>
-    </MemoryRouter>,
-  );
+const step = (id: StartStep['id'], over: Partial<StartStep>): StartStep => ({ id, title: id, state: 'later', text: 'x', ...over });
+const html = (steps: StartStep[]) => renderToStaticMarkup(<MemoryRouter><StartSteps steps={steps} /></MemoryRouter>);
+const primary = /bg-primary[^>]*>(?:<a[^>]*>)?([^<]*)/g;
 
-describe('FirstStart', () => {
-  test('shows simplified install steps for an admin with agents and policies', () => {
-    const html = renderWith({
-      info: {
-        version: '0.5.0',
-        cluster: 'prod-east',
-        database: 'ready',
-        missing: [],
-        problems: [],
-        caller: { role: 'admin', authenticated: true },
-      },
-    });
-    expect(html).toContain('Getting started');
-    expect(html).toContain('Open YAML generator');
-    expect(html).toContain('Add a cluster');
-    expect(html).toContain('New policy');
-  });
-
-  test('hides admin actions for a viewer and mentions metrics.url when Atelier is missing', () => {
-    const html = renderWith(
-      {
-        info: {
-          version: '0.5.0',
-          cluster: 'prod-east',
-          database: 'ready',
-          missing: [],
-          problems: [],
-          caller: { role: 'viewer', authenticated: true },
-        },
-      },
-      { hasAtelier: false },
-    );
-    expect(html).toContain('metrics.url');
-    expect(html).not.toContain('Add a cluster');
-    expect(html).not.toContain('New policy');
-  });
+test('only the step that is next has a main button, and its commands are open', () => {
+  const out = html([
+    step('metrics', { state: 'done' }),
+    step('workloads', { state: 'next', link: { to: '/new-policy', label: 'Choose workloads' } }),
+    step('git', { run: { label: 'Turn on', commands: ['helm upgrade'] } }),
+    step('clusters', { link: { to: '/new-cluster', label: 'Add a cluster' } }),
+  ]);
+  expect([...out.matchAll(primary)].map((m) => m[1])).toEqual(['Choose workloads']);
+  expect(out).not.toContain('<details open');
+  expect(html([step('metrics', { state: 'next', run: { label: 'Set it', commands: ['helm upgrade'] } })])).toContain('<details open');
 });

@@ -7,9 +7,10 @@ export const clusters: Area = {
   nav: { group: 'setup', label: 'Clusters', icon: Network, to: '/clusters', words: ['agents'] },
   shown: ({ info, showClusters }) => !!info && (showClusters || (acceptsAgents(info) && !info.caller.clusters)),
   routes: {
-    '/clusters': () => import('../Clusters'),
+    '/clusters': () => import('./Clusters'),
+    '/clusters/:cluster': () => import('./ClusterDetail'),
     // Not below /clusters, where it would be a name.
-    '/new-cluster': () => import('../ClusterRegistration').then((m) => ({ default: m.NewCluster })),
-    '/clusters/:cluster/bootstrap-token': () => import('../ClusterRegistration').then((m) => ({ default: m.NewBootstrapToken })),
+    '/new-cluster': () => import('./ClusterRegistration').then((m) => ({ default: m.NewCluster })),
+    '/clusters/:cluster/bootstrap-token': () => import('./ClusterRegistration').then((m) => ({ default: m.NewBootstrapToken })),
   },
 };

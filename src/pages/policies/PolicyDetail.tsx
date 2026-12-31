@@ -1,18 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Check, Pencil, Trash2 } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ApiCalls } from '@/components/ApiCall';
 import { ApiProblem } from '@/components/ApiProblem';
-import { Section } from '@/components/detail/primitives';
 import { errorMessage } from '@/components/detail/usageQueries';
-import { Page } from '@/components/Page';
-import { Pill } from '@/components/ops';
+import { Facts, Page, Panel } from '@/components/Page';
+import { SettingRow } from '@/components/SettingRow';
 import { Loading } from '@/components/State';
 import { Overruled } from '@/components/policies/Overruled';
 import { PolicyPreview } from '@/components/policies/PolicyPreview';
 import { Button } from '@/components/ui/button';
 import { mayChangePolicy, mayWritePolicies } from '@/lib/access';
 import { actorText } from '@/lib/changePhase';
+import { pluralCount } from '@/lib/format';
 import { inputOf, modeText, policyValues, selectorText, type Policy } from '@/lib/policies';
 import { useServer } from '@/lib/server';
 import { settingLabel, settingValue } from '@/lib/sizing';
@@ -20,22 +20,8 @@ import { apiV2 } from '@/lib/v2/api';
 import { etagOf, isMissing, isOutdated } from '@/lib/v2/client';
 import { policiesQuery, policyPresetsQuery, policyQuery } from '@/lib/v2/queries';
 
-function Values({ rows, none }: { rows: Array<{ name: string; value: unknown; fromPreset: boolean }>; none: string }) {
-  if (rows.length === 0) return <p className="text-[13px] text-muted-foreground">{none}</p>;
-  return (
-    <dl className="divide-y divide-border/60 text-[13px]">
-      {rows.map((r) => (
-        <div key={r.name} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-1.5">
-          <dt className="text-muted-foreground">{settingLabel(r.name)}</dt>
-          <dd className="min-w-0 font-mono text-[12.5px] [overflow-wrap:anywhere]">
-            {settingValue(r.name, r.value)}
-            {r.fromPreset && <span className="ml-2 font-sans text-xs text-subtle">from the preset</span>}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+const factsOf = (rows: Array<{ name: string; value: unknown; fromPreset: boolean }>) =>
+  rows.map((r) => ({ label: settingLabel(r.name), value: settingValue(r.name, r.value), note: r.fromPreset ? 'from the preset' : undefined }));
 
 /** Asks before the policy is deleted, with what that changes. */
 function DeletePolicy({ policy, onCancel }: { policy: Policy; onCancel: () => void }) {
@@ -51,16 +37,16 @@ function DeletePolicy({ policy, onCancel }: { policy: Policy; onCancel: () => vo
   });
   const outdated = remove.error && isOutdated(remove.error);
   return (
-    <Section id="delete-policy" title={`Delete ${policy.name}?`} description="It can't be brought back.">
+    <Panel title={`Delete ${policy.name}?`} note="It can't be brought back." className="border-bad">
       <div className="space-y-3">
-        {preview.data ? <PolicyPreview preview={preview.data} deleting /> : !preview.error && <p role="status" className="text-[13px] text-muted-foreground">Loading which workloads change…</p>}
+        {preview.data ? <PolicyPreview preview={preview.data} deleting /> : !preview.error && <p role="status" className="text-muted-foreground">Loading which workloads change…</p>}
         {preview.error && (
-          <p role="alert" className="text-[13px] text-bad [overflow-wrap:anywhere]">
+          <p role="alert" className="text-bad [overflow-wrap:anywhere]">
             Could not load which workloads change, so it can&apos;t be deleted: {errorMessage(preview.error)}
           </p>
         )}
         {remove.error && (
-          <p role="alert" className="text-[13px] text-bad [overflow-wrap:anywhere]">
+          <p role="alert" className="text-bad [overflow-wrap:anywhere]">
             {isMissing(remove.error) ? 'Somebody else deleted it already.' : outdated ? 'Somebody changed the policy after you opened it, so it was not deleted.' : `Could not delete the policy: ${errorMessage(remove.error)}`}
           </p>
         )}
@@ -85,21 +71,27 @@ function DeletePolicy({ policy, onCancel }: { policy: Policy; onCancel: () => vo
           </Button>
         </div>
       </div>
-    </Section>
+    </Panel>
   );
 }
 
 function Rows({ title, rows }: { title: string; rows: string[] }) {
   return (
-    <div>
-      <p className="text-xs text-subtle">{title}</p>
-      <ul className="mt-1 space-y-1 text-[13px] [overflow-wrap:anywhere]">
+    <SettingRow name={title}>
+      <ul className="grid gap-1 text-sm text-foreground">
         {rows.map((row, i) => (
-          <li key={i}>{row}</li>
+          <li key={i}>{row[0].toUpperCase() + row.slice(1)}</li>
         ))}
       </ul>
-    </div>
+    </SettingRow>
   );
+}
+
+function sentenceOf(policy: Policy): string {
+  if (!policy.enabled) return 'Turned off, so it changes nothing.';
+  const what = policy.mode === 'write' ? 'Opens pull requests' : policy.mode === 'recommend' ? 'Only recommends' : 'Leaves pull requests to other policies';
+  if (policy.matching === undefined) return `${what}.`;
+  return policy.matching === 0 ? 'No workload matches, so it changes nothing.' : `${what}, for ${pluralCount(policy.matching, 'workload')}.`;
 }
 
 const when = (time: string) => new Date(time).toLocaleString();
@@ -131,7 +123,7 @@ export default function PolicyDetail() {
     <Page
       title={policy.name}
       crumbs={crumbs}
-      sentence={policy.description || undefined}
+      sentence={sentenceOf(policy)}
       actions={
         mayChange && (
           <>
@@ -148,45 +140,42 @@ export default function PolicyDetail() {
       }
     >
       {state.saved && (
-        <p role="status" className="rounded-lg border border-good/30 bg-good/10 px-5 py-2.5 text-[13px] text-good">
+        <p role="status" className="flex items-start gap-2 rounded-lg border border-good px-4 py-3">
+          <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-good" />
           Saved. The workloads get the new settings with their next analysis, which starts within a few minutes.
         </p>
       )}
       {state.deleting && mayChange && <DeletePolicy key={policy.revision} policy={policy} onCancel={() => setDeleting(false)} />}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-muted-foreground">
-        <Pill tone={policy.enabled ? 'good' : 'neutral'}>{policy.enabled ? 'Enabled' : 'Off'}</Pill>
-        <span>
-          priority <span className="font-mono text-foreground">{policy.priority}</span>
-        </span>
-        <Pill tone={policy.mode === 'write' ? 'good' : policy.mode ? 'warn' : 'neutral'}>{policy.mode ? modeText(policy.mode) : 'Leaves pull requests to others'}</Pill>
-        {policy.preset && (
-          <span className="[overflow-wrap:anywhere]">
-            preset <span className="font-mono text-foreground">{policy.preset}</span>
-          </span>
-        )}
-        <span className="text-subtle [overflow-wrap:anywhere]" title={`Created by ${actorText(policy.createdBy)} on ${when(policy.createdAt)}`}>
-          changed by {actorText(policy.updatedBy)} on {when(policy.updatedAt)}
-        </span>
-      </div>
       <Overruled policy={policy} others={policies?.items ?? []} />
-      <Section title="Workloads">
-        <div className="space-y-3">
+      <Facts
+        facts={[
+          { label: 'Priority', value: policy.priority },
+          { label: 'Pull requests', value: modeText(policy.mode) },
+          ...(policy.preset ? [{ label: 'Preset', value: policy.preset }] : []),
+          { label: 'Last change', value: <span title={`Created by ${actorText(policy.createdBy)} on ${when(policy.createdAt)}`}>{when(policy.updatedAt)}</span>, note: `by ${actorText(policy.updatedBy)}` },
+        ]}
+      />
+      {policy.description && <p className="max-w-[75ch] text-muted-foreground [overflow-wrap:anywhere]">{policy.description}</p>}
+      <Panel title="Workloads" note={policy.matching !== undefined && pluralCount(policy.matching, 'workload')} flush>
+        <ul>
           <Rows title="Applies to" rows={policy.scope.include?.map(selectorText) ?? ['Every workload']} />
           {policy.scope.exclude && <Rows title="Except" rows={policy.scope.exclude.map(selectorText)} />}
-          {(policy.scope.otherClusters || (mayWritePolicies(info) && !mayChange)) && (
-            <p className="text-xs text-muted-foreground">
-              The policy {policy.scope.otherClusters ? 'also names' : 'can also apply to'} clusters that the API key isn&apos;t for.{mayWritePolicies(info) && ' Only a key for all of its clusters can change it.'}
-            </p>
-          )}
-        </div>
-      </Section>
+        </ul>
+        {(policy.scope.otherClusters || (mayWritePolicies(info) && !mayChange)) && (
+          <p className="border-t border-border px-4 py-2 text-13 text-muted-foreground">
+            The policy {policy.scope.otherClusters ? 'also names' : 'can also apply to'} clusters that the API key isn&apos;t for.{mayWritePolicies(info) && ' Only a key for all of its clusters can change it.'}
+          </p>
+        )}
+      </Panel>
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-        <Section title="Guardrails" description="They apply with those of all other matching policies.">
-          <Values rows={values.guardrails} none="This policy has no guardrails." />
-        </Section>
-        <Section title="Settings" description="They apply where no higher priority, override or Tailoring sets them.">
-          <Values rows={values.settings} none="This policy sets nothing." />
-        </Section>
+        <Panel title="Guardrails" flush>
+          <Facts layout="rows" facts={factsOf(values.guardrails)} />
+          <p className="border-t border-border px-4 py-2 text-13 text-muted-foreground">{values.guardrails.length > 0 ? 'They apply with those of all other matching policies. The strictest wins.' : 'This policy has no guardrails.'}</p>
+        </Panel>
+        <Panel title="Settings" flush>
+          <Facts layout="rows" facts={factsOf(values.settings)} />
+          <p className="border-t border-border px-4 py-2 text-13 text-muted-foreground">{values.settings.length > 0 ? 'They apply where no higher priority, override or Tailoring sets them.' : 'This policy sets nothing.'}</p>
+        </Panel>
       </div>
       {!mayWritePolicies(info) && !policy.scope.otherClusters && (
         <ApiCalls

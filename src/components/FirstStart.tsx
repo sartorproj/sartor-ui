@@ -1,86 +1,78 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Panel } from '@/components/Page';
+import { ErrorNote } from '@/components/AnalyticsNotes';
+import { CodeBlock } from '@/components/CopyButton';
+import { Page } from '@/components/Page';
+import { Loading } from '@/components/State';
+import { StepPanel } from '@/components/Steps';
 import { Button } from '@/components/ui/button';
-import { acceptsAgents, keepsPolicies, mayAddClusters, mayWritePolicies } from '@/lib/access';
+import { nextStep, startSentence, startSteps, type StartStep } from '@/lib/firstStart';
 import { useServer } from '@/lib/server';
+import { isProblem } from '@/lib/v2/client';
+import { clustersQuery, discoveryQuery, settingsQuery } from '@/lib/v2/queries';
 
-interface Step {
-  title: string;
-  body: string;
-  to?: string;
-  action?: string;
+const FAST_MS = 10_000;
+
+function useStart() {
+  const { info } = useServer();
+  const looks = !!info && !info.missing.some((m) => m.feature === 'discovery');
+  const clusters = useQuery({ ...clustersQuery(), refetchInterval: FAST_MS });
+  const settings = useQuery({ ...settingsQuery(), refetchInterval: FAST_MS });
+  const scans = useQuery({ ...discoveryQuery(), enabled: looks, refetchInterval: FAST_MS });
+  const noAtelier = isProblem(settings.error, 'atelier_not_found');
+  const known = settings.data ?? (noAtelier ? null : undefined);
+  // The scans are the slowest part, and an older server has none.
+  const waits = looks && scans.isLoading;
+  const steps = info && clusters.data && known !== undefined && !waits ? startSteps({ info, clusters: clusters.data.items, settings: known, scans: scans.data?.items }) : undefined;
+  return { steps, error: clusters.error ?? (noAtelier ? undefined : settings.error), retry: () => void Promise.all([clusters.refetch(), settings.refetch()]) };
 }
 
-/** Shown on a fresh install before the first workloads are analyzed. */
-export function FirstStart({ hasAtelier = true, gitConnected }: { hasAtelier?: boolean; gitConnected?: boolean }) {
-  const { info, agentsUnavailable } = useServer();
-  const canAddCluster = acceptsAgents(info) && !agentsUnavailable && mayAddClusters(info);
-  const canAddPolicy = keepsPolicies(info) && mayWritePolicies(info);
-
-  const steps: Step[] = [
-    hasAtelier
-      ? {
-          title: '1. Wait for the first scan, or follow a workload',
-          body: 'With auto-discovery enabled (server.autoDiscover.enabled=true), Sartor finds workloads on its own. To follow one workload right away, generate a Tailoring manifest.',
-          to: '/generator',
-          action: 'Open YAML generator',
-        }
-      : {
-          title: '1. Connect a metrics source',
-          body: 'Set metrics.url in the Helm chart to create the Atelier automatically, or generate an Atelier manifest and apply it to the cluster.',
-          to: '/generator',
-          action: 'Open YAML generator',
-        },
-    {
-      title: '2. Add Git write-back when ready for pull requests',
-      body:
-        gitConnected === true
-          ? 'Git is connected. Sartor can open pull requests once workloads have recommendations.'
-          : 'Without a Git provider, Sartor analyzes workloads and shows recommendations without opening pull requests. Add credentials via integrations.existingSecret in Helm when ready.',
-      to: '/settings',
-      action: 'View settings',
-    },
-    ...(canAddCluster
-      ? [
-          {
-            title: '3. Connect another cluster',
-            body: 'Register a cluster to get a one-time token and CA hash. Pass them as agent.token and agent.caHash when installing the agent chart.',
-            to: '/new-cluster',
-            action: 'Add a cluster',
-          },
-        ]
-      : []),
-    ...(canAddPolicy
-      ? [
-          {
-            title: `${canAddCluster ? '4' : '3'}. Set guardrails with a policy`,
-            body: 'Policies apply minimum and maximum requests, cooldowns, or recommend-only mode across namespaces and clusters.',
-            to: '/new-policy',
-            action: 'New policy',
-          },
-        ]
-      : []),
-  ];
-
+function Step({ step, number, now }: { step: StartStep; number: number; now: boolean }) {
+  const { run, link } = step;
   return (
-    <Panel title="Getting started" note="No workloads analyzed yet">
-      <ol className="grid gap-3 sm:grid-cols-2">
-        {steps.map((step) => (
-          <li key={step.title} className="flex flex-col justify-between gap-2 rounded-md border border-border bg-background/50 p-3.5">
-            <div>
-              <p className="font-medium text-foreground">{step.title}</p>
-              <p className="mt-1 text-13 text-muted-foreground [overflow-wrap:anywhere]">{step.body}</p>
-            </div>
-            {step.to && step.action && (
-              <div>
-                <Button asChild size="sm" variant="outline">
-                  <Link to={step.to}>{step.action}</Link>
-                </Button>
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
-    </Panel>
+    <StepPanel number={number} title={step.title} state={step.state}>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <p className="min-w-0 max-w-[70ch] flex-1 basis-72 text-muted-foreground [overflow-wrap:anywhere]">{step.text}</p>
+        {link && (
+          <Button asChild variant={now && !run ? 'default' : 'outline'}>
+            <Link to={link.to}>{link.label}</Link>
+          </Button>
+        )}
+      </div>
+      {run && (
+        <details open={now} className="mt-2">
+          <summary className="w-fit cursor-pointer select-none py-1 text-13 font-medium text-primary hover:underline">{run.label}</summary>
+          <div className="mt-2 grid gap-2">
+            {run.commands.map((command, i) => (
+              <CodeBlock key={i} text={command} what={`${run.label}, command ${i + 1}`} />
+            ))}
+            {run.note && <p className="text-13 text-muted-foreground">{run.note}</p>}
+          </div>
+        </details>
+      )}
+    </StepPanel>
+  );
+}
+
+export function StartSteps({ steps }: { steps: StartStep[] }) {
+  const next = nextStep(steps);
+  return (
+    <ol aria-label="Set up Sartor" className="grid gap-3">
+      {steps.map((step, i) => (
+        <li key={step.id}>
+          <Step step={step} number={i + 1} now={step === next} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Home as long as Sartor follows no workload: what works already, and the one thing to do next. */
+export function FirstStart() {
+  const { steps, error, retry } = useStart();
+  return (
+    <Page title="Set up Sartor" sentence={steps && startSentence(steps)}>
+      <div className="grid max-w-4xl gap-4">{steps ? <StartSteps steps={steps} /> : error ? <ErrorNote error={error} what="what is set up" onRetry={retry} /> : <Loading what="what is set up" />}</div>
+    </Page>
   );
 }

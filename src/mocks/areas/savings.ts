@@ -83,6 +83,11 @@ function fleetTrend(context: MockContext): Schemas['Fleet'] {
 }
 
 function discovery({ fleet, ago, scenario }: MockContext): Schemas['Discovery'] {
+  if (scenario.found) {
+    const none = { workloads: 0, cpuCores: 0, memoryGiB: 0 };
+    const totals = { ...scenario.found, underProvisioned: 1, protected: 0, signalsUnknown: 1, cpuCores: 0.4, memoryGiB: 1.2, requestedCpuCores: 2, requestedMemoryGiB: 4, lowConfidence: none };
+    return { items: scenario.clusters.map((cluster) => ({ cluster, state: 'ready', generatedAt: ago(0.02), window: '168h', metricsSource: 'Atelier default', partial: false, totals, pricing: { note: 'the Atelier sets no spec.pricing to get cost figures from' } })) };
+  }
   if (scenario.empty) return { items: scenario.clusters.map((cluster) => ({ cluster, state: 'pending' })) };
   return {
     items: fleet.clusters.map(({ name }) => ({

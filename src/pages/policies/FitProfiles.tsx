@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { CheckCircle, XCircle, MinusCircle } from 'lucide-react';
 import { ErrorNote } from '@/components/AnalyticsNotes';
-import { DataTable, type TableColumn } from '../components/DataTable';
+import { DataTable, type TableColumn } from '@/components/DataTable';
 import { Page } from '@/components/Page';
 import { Pill } from '@/components/ops';
 import { Loading, State } from '@/components/State';
+import { Button } from '@/components/ui/button';
 import { displayText, pluralCount } from '@/lib/format';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import type { Schemas } from '@/lib/v2/client';
@@ -47,7 +48,7 @@ export default function FitProfiles() {
   const sentence = !fitProfiles
     ? undefined
     : fitProfiles.length === 0
-      ? 'No Fit Profiles found.'
+      ? 'No Fit Profiles yet.'
       : `${pluralCount(fitProfiles.length, 'Fit Profile')}${invalidCount > 0 ? `, ${invalidCount} invalid` : ''}.`;
 
   return (
@@ -57,8 +58,8 @@ export default function FitProfiles() {
       ) : !fitProfiles ? (
         <ErrorNote error={error} onRetry={refetch} what="the Fit Profiles" />
       ) : fitProfiles.length === 0 ? (
-        <State kind="empty" title="No Fit Profiles Found">
-          Create a Fit Profile to define custom optimization strategies.
+        <State kind="empty" title="No Fit Profiles yet" action={<Button asChild variant="outline"><Link to="/generator?kind=fitprofile">Write one</Link></Button>}>
+          A Fit Profile says how Sartor turns usage into requests. Only a Tailoring needs one; a policy names its strategy itself.
         </State>
       ) : (
         <DataTable
@@ -73,7 +74,7 @@ export default function FitProfiles() {
                     <div className="truncate font-medium" title={displayText(p.displayName || p.name)}>
                       {displayText(p.displayName || p.name)}
                     </div>
-                    <div className="truncate font-mono text-[11px] text-subtle">{p.name}</div>
+                    <div className="truncate font-mono text-xs text-muted-foreground">{p.name}</div>
                   </div>
                 ),
               },
@@ -96,6 +97,7 @@ export default function FitProfiles() {
               {
                 key: 'namespace',
                 label: 'Namespace',
+                className: 'max-lg:hidden',
                 sortable: true,
                 filterable: true,
                 getFilterValue: (p) => p.namespace,
@@ -104,6 +106,7 @@ export default function FitProfiles() {
               {
                 key: 'strategy',
                 label: 'Strategy',
+                className: 'max-sm:hidden',
                 sortable: true,
                 filterable: true,
                 getFilterValue: (p) => p.strategy,
@@ -112,6 +115,7 @@ export default function FitProfiles() {
               {
                 key: 'description',
                 label: 'Description',
+                className: 'max-lg:hidden',
                 sortable: false,
                 render: (p) => (
                   <span className="block max-w-[24rem] truncate text-muted-foreground" title={p.description || undefined}>
@@ -121,7 +125,8 @@ export default function FitProfiles() {
               },
               {
                 key: 'workloads',
-                label: 'Usage',
+                label: 'Used by',
+                className: 'max-sm:hidden',
                 sortable: true,
                 render: (p) => (
                   <span className="whitespace-nowrap font-mono text-xs" title="Workloads that use it, of those this key can see">

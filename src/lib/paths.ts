@@ -37,3 +37,7 @@ export function withClusters(path: string, clusters: string[]): string {
   for (const cluster of clusters) params.append('cluster', cluster);
   return `${pathname}?${params}`;
 }
+
+export const clusterPath = (name: string): string => `/clusters/${encodeURIComponent(name)}`;
+
+export const policyPath = (name: string): string => `/policies/${encodeURIComponent(name)}`;

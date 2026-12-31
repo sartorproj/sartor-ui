@@ -134,7 +134,7 @@ export function Panel({
   flush?: boolean;
 }) {
   return (
-    <section aria-label={title} className={cn('min-w-0 rounded-lg border border-border bg-panel', className)} {...props}>
+    <section aria-label={title} className={cn('@container min-w-0 rounded-lg border border-border bg-panel', className)} {...props}>
       {title && (
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
           <h2 className="text-sm font-semibold">{title}</h2>

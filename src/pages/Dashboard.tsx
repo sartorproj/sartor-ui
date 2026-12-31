@@ -10,7 +10,9 @@ import { formatCount } from '@/lib/format';
 import { inClusters, useSelectedClusters, useServer } from '@/lib/server';
 import type { Schemas } from '@/lib/v2/client';
 import { atelierSummary } from '@/lib/v2/adapters';
-import { fitProfilesQuery, settingsQuery, workloadsQuery } from '@/lib/v2/queries';
+import { isFresh } from '@/lib/firstStart';
+import { FirstStart } from '@/components/FirstStart';
+import { clustersQuery, fitProfilesQuery, settingsQuery, workloadsQuery } from '@/lib/v2/queries';
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { metricsSource } from '@/lib/metricsSource';
 
@@ -70,6 +72,12 @@ function Counts({ gitProvider }: { gitProvider?: string }) {
 }
 
 export default function Dashboard() {
+  const { agentsUnavailable } = useServer();
+  const { data: clusters } = useQuery(clustersQuery());
+  return !agentsUnavailable && isFresh(clusters?.items) ? <FirstStart /> : <Overview />;
+}
+
+function Overview() {
   const { data: settings, isLoading: atelierLoading } = useQuery(settingsQuery());
   const { data: scan } = useQuery(workloadsQuery());
   const atelier = settings && atelierSummary(settings, scan?.total ?? 0);

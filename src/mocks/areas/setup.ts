@@ -57,24 +57,44 @@ const STRATEGIES: Schemas['Strategy'][] = [
   { name: 'arima', displayName: 'ARIMA', description: 'Continues the trend of the usage', parametersSchema: {}, exampleParameters: {} },
 ];
 
-const settings = (): Schemas['Settings'] => ({
+const PRESETS: Schemas['PolicyPreset'][] = [
+  { name: 'conservative', description: 'Small steps with much room, for a start or for services that must not slow down', settings: { analysisWindow: '336h', minChangePercent: 20 }, guardrails: { minCPU: '100m', minMemory: '128Mi', maxChangePercent: 20 } },
+  { name: 'balanced', description: 'For most workloads', settings: { analysisWindow: '168h', minChangePercent: 10 }, guardrails: { minMemory: '64Mi', maxChangePercent: 50 } },
+  { name: 'savings', description: 'Large steps with little room, for what may slow down for a moment', settings: { analysisWindow: '168h', minChangePercent: 5 }, guardrails: { maxChangePercent: 80 } },
+];
+
+function settings({ scenario }: MockContext): Schemas['Settings'] | ReturnType<typeof problem> {
+  if (scenario.atelier === 'none') return problem(404, 'atelier_not_found', 'There is no Atelier');
+  if (!scenario.atelier) return checked;
+  return {
+    name: 'default',
+    metricsSource: { type: 'prometheus', url: 'http://prometheus.monitoring.svc:9090', connected: false, ...(scenario.atelier === 'failing' && { message: 'dial tcp: lookup prometheus.monitoring.svc: no such host' }) },
+    gitProvider: { type: 'github', connected: false },
+    argoCD: { enabled: false },
+    flux: { enabled: false },
+    openCost: { enabled: false },
+    analysisWindow: '168h',
+  };
+}
+
+const checked: Schemas['Settings'] = {
   name: 'default',
   metricsSource: { type: 'prometheus', url: 'http://prometheus.monitoring:9090', connected: true },
-  gitProvider: { type: 'github', connected: false, reason: 'TokenExpired', message: 'The token expired on 2026-12-28.' },
+  gitProvider: { type: 'github', connected: false, reason: 'ConnectionFailed', message: 'The token is expired or revoked.' },
   argoCD: { enabled: true, connected: true },
   flux: { enabled: true },
   openCost: { enabled: true, connected: true, url: 'http://opencost:9003' },
   analysisWindow: '168h',
   safetyRails: { minCPU: '50m', minMemory: '64Mi' },
   pullRequests: { cooldownPeriod: '24h', minChangePercent: 10, maxChangePercent: 50, baseBranch: 'main', labels: ['sartor'] },
-});
+};
 
 const orMissing = (found: object | undefined) => found ?? problem(404, 'not_found', 'There is nothing with this name');
 
 export const setupRoutes: MockRoute[] = [
   { path: '/policies', answer: withDatabase((context) => ({ items: policies(context) })) },
   { path: '/policies/:policy', answer: withDatabase((context) => orMissing(policies(context).find((p) => p.name === context.params.policy))) },
-  { path: '/policy-presets', answer: withDatabase(() => ({ items: [] }) satisfies Schemas['PolicyPresetList']) },
+  { path: '/policy-presets', answer: withDatabase(() => ({ items: PRESETS }) satisfies Schemas['PolicyPresetList']) },
   { path: '/fit-profiles', answer: (context) => ({ items: fitProfiles(context) }) satisfies Schemas['FitProfileList'] },
   { path: '/clusters/:cluster/namespaces/:namespace/fit-profiles/:name', answer: (context) => orMissing(fitProfiles(context).find((f) => f.cluster === context.params.cluster && f.name === context.params.name)) },
   { path: '/strategies', answer: () => ({ items: STRATEGIES }) },

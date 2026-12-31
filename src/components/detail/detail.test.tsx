@@ -14,7 +14,7 @@ import {
   verdict,
   type ContainerResources,
 } from '@/lib/tailoringDetail';
-import FitProfileDetail from '@/pages/FitProfileDetail';
+import FitProfileDetail from '@/pages/policies/FitProfileDetail';
 import TailoringDetail from '@/pages/TailoringDetail';
 import { ADVICE_ONLY, AutoscalingFitSection, NO_SUGGESTION_NOTE } from './AutoscalingFitSection';
 import { CalculationCard } from './CalculationCard';
