@@ -25,7 +25,17 @@ export type Settings = Omit<Schemas['Settings'], 'metricsSource' | 'gitProvider'
 
 /** Whether the answer needs the usage to be believed: only servers without `checkedBy` say `false` without knowing. */
 const isDoubtful = ({ connected, checkedBy }: Settings['metricsSource']) => connected === false && !checkedBy;
-const TOKEN_REASONS = new Set(['TokenExpired', 'TokenExpiresSoon']);
+const TOKEN_REASONS = new Set(['TokenExpired', 'TokenRefused', 'TokenExpiresSoon']);
+/** Nobody has to do anything: the requests go on by themselves, or this server opens no pull requests. */
+const NOTHING_TO_DO = new Set(['RateLimited', 'WriteBackDisabled']);
+/** For a server that sends the reason without a message. */
+const GIT_REASONS: Record<string, string> = {
+  TokenExpired: 'The token expired',
+  TokenRefused: 'The token is invalid, expired or revoked',
+  TokenNotAllowed: 'The token lacks a right that pull requests need',
+  Unreachable: 'It can’t be reached or has a problem',
+  RepositoryNotAllowed: 'The token doesn’t work for all repositories',
+};
 const GIT_WAITS = new Set(['gitRefused', 'gitUnavailable']);
 
 /** How many changes can't be written, where that is known. */
@@ -67,17 +77,19 @@ export function connectionItems(settings: Settings, waiting = '', usage: Usage =
   const items: AttentionItem[] = [];
   const atelier = atelierSummary(settings as Schemas['Settings']);
 
-  const { type, connected, reason } = settings.gitProvider;
-  const notice = connected === undefined ? undefined : gitConnectionNotice(atelier);
+  const { type, connected, reason = '' } = settings.gitProvider;
+  const notice = connected === undefined && !reason ? undefined : gitConnectionNotice(atelier);
   // A check that failed has a reason. Without one nobody has checked, unless changes already wait for it.
-  if (type && (notice || (!connected && waiting))) {
+  if (type && !NOTHING_TO_DO.has(reason) && (notice || (!connected && waiting))) {
     const name = gitProviderLabel(type)!;
+    const broken = connected === false || (!notice && !connected);
+    const titles: Record<string, string> = { TokenExpiresSoon: `The token for ${name} expires soon`, RepositoryNotAllowed: `Sartor can't use every repository on ${name}` };
     items.push({
       id: GIT,
-      tone: connected ? 'warn' : 'bad',
-      title: connected ? (reason === 'TokenExpiresSoon' ? `The token for ${name} expires soon` : `${name} needs a look`) : `Sartor can't write to ${name}`,
-      text: `${sentence(notice?.message ?? notice?.title ?? 'The server gives no reason')}${waiting}`,
-      action: { label: reason && TOKEN_REASONS.has(reason) ? 'Renew the token' : 'See the connection', to: TO },
+      tone: broken ? 'bad' : 'warn',
+      title: broken ? `Sartor can't write to ${name}` : (titles[reason] ?? `${name} needs a look`),
+      text: `${sentence(notice?.message ?? GIT_REASONS[reason] ?? notice?.title ?? 'The server gives no reason')}${waiting}`,
+      action: { label: TOKEN_REASONS.has(reason) ? 'Renew the token' : 'See the connection', to: TO },
     });
   }
 
@@ -120,8 +132,8 @@ export const connectionAttention: AttentionSource = {
       if (!isMissing(error)) throw error;
       return [{ id: 'none', tone: 'warn', title: 'Sartor has no settings yet', text: 'There is no Atelier, which says where the metrics and the repository are. Nothing is analyzed without it.', action: { label: 'Write the settings', to: '/generator' } }];
     }
-    const { type, connected } = settings.gitProvider;
-    const [waiting, usage] = await Promise.all([type && !connected ? waitingForGit(clusters) : '', isDoubtful(settings.metricsSource) ? usageOfOwnCluster() : undefined]);
+    const { type, connected, reason = '' } = settings.gitProvider;
+    const [waiting, usage] = await Promise.all([type && !connected && !NOTHING_TO_DO.has(reason) ? waitingForGit(clusters) : '', isDoubtful(settings.metricsSource) ? usageOfOwnCluster() : undefined]);
     return connectionItems(settings, waiting, usage);
   },
 };

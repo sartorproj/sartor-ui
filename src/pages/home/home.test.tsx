@@ -93,6 +93,30 @@ describe('the connections', () => {
     }
   });
 
+  describe('Git, as a server without a controller checks it', () => {
+    const base = settingsOf({ prometheusConnected: true } as AtelierSummary);
+    const git = (over: Partial<Settings['gitProvider']>, waiting = '') => connectionItems({ ...base, gitProvider: { type: 'github', ...over } }, waiting);
+
+    test('what stops all pull requests is serious, with the message or else what the reason means', () => {
+      for (const reason of ['TokenExpired', 'TokenRefused', 'TokenNotAllowed', 'Unreachable', 'ConnectionFailed', 'SecretNamespaceNotAllowed', 'SomethingNew']) {
+        expect(git({ connected: false, reason, message: 'What happened' })).toMatchObject([{ id: 'git', tone: 'bad', title: "Sartor can't write to GitHub", text: 'What happened.' }]);
+      }
+      expect(git({ connected: false, reason: 'TokenNotAllowed' })[0].text).toBe('The token lacks a right that pull requests need.');
+      expect(git({ connected: false, reason: 'SomethingNew' })[0].text).toBe('SomethingNew.');
+      expect(git({ connected: false, reason: 'TokenRefused' })[0].action.label).toBe('Renew the token');
+    });
+
+    test('what needs a look although it works is a warning', () => {
+      expect(git({ connected: true, reason: 'RepositoryNotAllowed', message: 'The credentials may not write to apps/shop' })).toMatchObject([{ tone: 'warn', title: "Sartor can't use every repository on GitHub", text: 'The credentials may not write to apps/shop.' }]);
+      expect(git({ connected: true, reason: 'SomethingNew', message: 'Look here' })).toMatchObject([{ tone: 'warn', title: 'GitHub needs a look', text: 'Look here.' }]);
+      expect(git({ reason: 'SomethingNew', message: 'Look here' })).toMatchObject([{ tone: 'warn', text: 'Look here.' }]);
+    });
+
+    test('a rate limit and a server that opens no pull requests need nobody', () => {
+      for (const reason of ['RateLimited', 'WriteBackDisabled']) for (const connected of [true, undefined]) expect(git({ connected, reason, message: 'x' }, ' 2 changes wait for it.')).toEqual([]);
+    });
+  });
+
   test('usage is current when one of the last hours has some', () => {
     const timestamps = [5, 4, 3, 2, 1, 0].map((h) => NOW / 1000 - h * 3600);
     const report = (usage: Array<number | null>, over = {}) => usageState({ supported: true, partial: false, timestamps, cpu: { requested: [], limits: [], usage }, ...over } as never, NOW);
