@@ -34,7 +34,8 @@ export interface DiscoveredFilters {
 interface Page<T> {
   items: T[];
   nextPageToken?: string;
-  total: number;
+  /** Some lists don't count. */
+  total?: number;
 }
 
 /** Every page of an answer, up to `max`, without repeats when an item moves between pages. */
@@ -48,7 +49,7 @@ async function allPages<T>(read: (pageToken?: string) => Promise<Page<T>>, keyOf
     pageToken = page.nextPageToken;
   } while (pageToken && page.items.length > 0 && items.size < max);
   const kept = [...items.values()].slice(0, max);
-  return { items: kept, total: Math.max(page.total, kept.length), truncated: !!pageToken };
+  return { items: kept, total: Math.max(page.total ?? 0, kept.length), truncated: !!pageToken };
 }
 
 const workloadParams = (w: WorkloadRef) => ({
@@ -94,6 +95,9 @@ export interface ChangeFilters {
   /** Only changes created at this time or later. */
   since?: string;
 }
+
+export type AuditFilters = Omit<NonNullable<operations['listAuditEvents']['parameters']['query']>, 'pageSize' | 'pageToken'>;
+export type ExportFormat = 'jsonl' | 'csv';
 
 export const apiV2 = {
   getServerInfo: () => unwrap(v2.GET('/server-info')),
@@ -204,6 +208,30 @@ export const apiV2 = {
   previewOverride: (w: WorkloadRef, override?: Schemas['OverrideInput']) => unwrap(v2.POST(`${WORKLOAD}/override:preview`, { params: workloadParams(w), body: { override } })),
 
   deleteOverride: (w: WorkloadRef, current: { revision: number }) => done(v2.DELETE(`${WORKLOAD}/override`, { params: { ...workloadParams(w), ...ifMatch(current) } })),
+
+  listAccessRules: () => unwrap(v2.GET('/access-rules')),
+
+  getAccessRule: (rule: string) => unwrap(v2.GET('/access-rules/{rule}', { params: { path: { rule } } })),
+
+  /** Creates the rule, or replaces `current` if nobody changed it since. */
+  saveAccessRule: (rule: string, body: Schemas['AccessRuleInput'], current?: { revision: number }) => {
+    const request = unwrap(v2.PUT('/access-rules/{rule}', { params: { path: { rule }, ...ifUnchanged(current) }, body }));
+    return current ? request : creating(request, `There is already an access rule ${rule}`);
+  },
+
+  deleteAccessRule: (rule: string, current: { revision: number }) => done(v2.DELETE('/access-rules/{rule}', { params: { path: { rule }, ...ifMatch(current) } })),
+
+  listApiKeys: () =>
+    allPages(
+      (pageToken) => unwrap(v2.GET('/api-keys', { params: { query: { pageSize: PAGE, pageToken } } })),
+      (key) => key.id,
+    ),
+
+  /** One page of the audit log, newest first. */
+  listAuditEvents: (filters: AuditFilters, pageToken?: string) => unwrap(v2.GET('/audit-events', { params: { query: { ...filters, pageSize: 100, pageToken } } })),
+
+  exportAuditEvents: (filters: AuditFilters, format: ExportFormat, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> =>
+    unwrap<ReadableStream<Uint8Array>>(v2.GET('/audit-events:export', { params: { query: { ...filters, format } }, parseAs: 'stream', signal }) as never),
 
   createCluster: (body: Schemas['NewCluster']) => unwrap(v2.POST('/clusters', { body })),
 

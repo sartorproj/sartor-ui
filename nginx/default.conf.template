@@ -29,6 +29,8 @@ server {
             return 502;
         }
         proxy_pass $sartor_api_upstream;
+        # Downloads can be larger than the disk of the container, and need none.
+        proxy_max_temp_file_size 0;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

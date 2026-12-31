@@ -5,6 +5,7 @@ import { formatDistance, formatDistanceStrict } from 'date-fns';
 import { AlertTriangle, Plus, Server } from 'lucide-react';
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { AddCluster, ClusterAttention } from '@/components/ClusterAttention';
+import { CoverageNote } from '@/components/CoverageNote';
 import { DataTable, type TableColumn } from '@/components/DataTable';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { PricingNote } from '@/components/PricingNote';
@@ -266,6 +267,7 @@ export default function Clusters() {
               {scan?.truncated && !savings.data && <p className="text-xs text-subtle">Savings only cover the first {formatCount(scan.items.length)} of {formatCount(scan.total)} workloads.</p>}
               <ClusterAttention clusters={rows} now={now} />
               {canGrow && !mayAdd && <AddCluster />}
+              <CoverageNote coverage={savings.data?.coverage} />
               <PricingNote pricing={pricing} />
             </>
           )}

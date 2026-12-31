@@ -1,8 +1,8 @@
 import { Link, useLocation } from 'react-router';
-import { LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3, GitPullRequest, Radar, Server, ShieldCheck } from 'lucide-react';
-import { acceptsAgents } from '@/lib/access';
+import { LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3, GitPullRequest, Radar, ScrollText, Server, ShieldCheck, UserCog } from 'lucide-react';
+import { acceptsAgents, keepsAccess, keepsAudit, mayManageAccess, mayReadAudit } from '@/lib/access';
 import { withClusters } from '@/lib/paths';
-import { useSelectedClusters, useServer } from '@/lib/server';
+import { useSelectedClusters, useServer, type ServerState } from '@/lib/server';
 import { ThemeToggle } from './ThemeToggle';
 
 interface LayoutProps {
@@ -14,11 +14,13 @@ interface NavItem {
   label: string;
   icon: typeof Server;
   description: string;
+  /** Only for those who can use it. */
+  shown?: (server: ServerState) => boolean;
 }
 
 const navItems: NavItem[] = [
   { path: '/', label: 'Overview', icon: LayoutDashboard, description: 'Requests, usage and system status' },
-  { path: '/clusters', label: 'Clusters', icon: Server, description: 'State and savings of each cluster' },
+  { path: '/clusters', label: 'Clusters', icon: Server, description: 'State and savings of each cluster', shown: ({ info, showClusters }) => !!info && (showClusters || (acceptsAgents(info) && !info.caller.clusters)) },
   { path: '/tailorings', label: 'Workloads', icon: Scissors, description: 'Workload optimizations' },
   { path: '/changes', label: 'Changes', icon: GitPullRequest, description: 'Pull requests and what became of them' },
   { path: '/policies', label: 'Policies', icon: ShieldCheck, description: 'Settings and limits for many workloads' },
@@ -28,6 +30,8 @@ const navItems: NavItem[] = [
   { path: '/costs', label: 'Cost Analysis', icon: DollarSign, description: 'OpenCost cost visibility' },
   { path: '/generator', label: 'YAML Generator', icon: FileCode, description: 'Generate FitProfile & Tailoring YAML' },
   { path: '/atelier', label: 'Atelier', icon: Settings, description: 'Global configuration' },
+  { path: '/access', label: 'Access rules', icon: UserCog, description: 'Who has which role, and where', shown: ({ info }) => mayManageAccess(info) && keepsAccess(info) },
+  { path: '/audit', label: 'Audit log', icon: ScrollText, description: 'Who did what', shown: ({ info }) => mayReadAudit(info) && keepsAudit(info) },
 ];
 
 /** The navigation item that a page belongs to, where its address starts with something else. */
@@ -35,6 +39,7 @@ function sectionOf(path: string): string {
   if (/^\/clusters\/[^/]+\/bootstrap-token$/.test(path) || path === '/new-cluster') return '/clusters';
   if (/^\/clusters\/./.test(path)) return '/tailorings';
   if (path === '/new-policy' || path === '/overrides') return '/policies';
+  if (path === '/new-access-rule') return '/access';
   return path;
 }
 
@@ -50,11 +55,12 @@ function SartorMark({ className }: { className?: string }) {
 
 export default function Layout({ children }: LayoutProps) {
   const location = useLocation();
-  const { info, showClusters } = useServer();
+  const server = useServer();
+  const { info } = server;
   const [selected] = useSelectedClusters();
   const section = sectionOf(location.pathname);
   const isActive = (path: string) => (path === '/' ? section === '/' : section.startsWith(path));
-  const items = navItems.filter((item) => item.path !== '/clusters' || (info && (showClusters || (acceptsAgents(info) && !info.caller.clusters))));
+  const items = navItems.filter((item) => !item.shown || item.shown(server));
 
   return (
     <div className="min-h-screen bg-background text-foreground">

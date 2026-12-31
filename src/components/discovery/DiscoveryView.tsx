@@ -3,6 +3,7 @@ import { Loader2, Radar, XCircle } from 'lucide-react';
 import { useMemo } from 'react';
 import { discoveryRows, reportWarnings } from '@/lib/discovery';
 import { Banner } from '../Banner';
+import { CoverageNote } from '../CoverageNote';
 import { GPUSummary } from '../gpu/GPUSummary';
 import { GPUTables } from '../gpu/GPUTables';
 import { EmptyState, Eyebrow, PageBody, PageHeader } from '../ops';
@@ -157,6 +158,7 @@ export function DiscoveryView({
               </Banner>
             ))}
             <DiscoverySummary report={report} />
+            <CoverageNote coverage={report.coverage} />
             {report.gpu && (
               <>
                 <GPUSummary report={report.gpu} cluster={report.cluster} comparable={report.totals.cost !== undefined} />

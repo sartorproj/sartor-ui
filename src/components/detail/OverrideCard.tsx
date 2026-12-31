@@ -242,7 +242,7 @@ export function OverrideCard({ workload, hasTailoring, analyzed }: Omit<FormProp
   const [mode, setMode] = useState<'show' | 'edit' | 'delete'>('show');
   const database = keepsPolicies(info);
   const { data: override, error, refetch } = useQuery({ ...overrideQuery(workload), enabled: database });
-  const mayWrite = mayOverride(info, workload.cluster);
+  const mayWrite = mayOverride(info, workload);
   if (!database || (override === undefined && (!error || isUnavailable(error)))) return null;
   const path = pathOf(workload);
   const close = () => setMode('show');

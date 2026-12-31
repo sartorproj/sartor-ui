@@ -24,6 +24,9 @@ import Policies from './pages/Policies';
 import PolicyDetail from './pages/PolicyDetail';
 import { EditPolicy, NewPolicy } from './pages/PolicyEdit';
 import Overrides from './pages/Overrides';
+import AccessRules from './pages/AccessRules';
+import { AccessRulePage, NewAccessRule } from './pages/AccessRuleEdit';
+import AuditLog from './pages/AuditLog';
 import { NewBootstrapToken, NewCluster } from './pages/ClusterRegistration';
 
 const queryClient = new QueryClient({
@@ -68,6 +71,10 @@ function App() {
                   <Route path="/overrides" element={<Overrides />} />
                   <Route path="/new-cluster" element={<NewCluster />} />
                   <Route path="/clusters/:cluster/bootstrap-token" element={<NewBootstrapToken />} />
+                  <Route path="/access" element={<AccessRules />} />
+                  <Route path="/new-access-rule" element={<NewAccessRule />} />
+                  <Route path="/access/:rule" element={<AccessRulePage />} />
+                  <Route path="/audit" element={<AuditLog />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </ServerGate>

@@ -7,7 +7,7 @@ import { DataTable, type TableColumn } from '@/components/DataTable';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { PolicyTabs } from '@/components/policies/PolicyTabs';
 import { Button } from '@/components/ui/button';
-import { keepsPolicies, mayWritePolicies } from '@/lib/access';
+import { keepsPolicies, limitText, mayWritePolicies } from '@/lib/access';
 import type { ApiRequest } from '@/lib/apiCall';
 import { actorText } from '@/lib/changePhase';
 import { DASH, formatCount } from '@/lib/format';
@@ -124,6 +124,7 @@ export default function Policies() {
   const noDatabase = !!info && !keepsPolicies(info);
   const { data, error, refetch } = useQuery({ ...policiesQuery(), enabled: !noDatabase });
   const { data: presets } = useQuery({ ...policyPresetsQuery(), enabled: !noDatabase });
+  const limit = limitText(info);
   const mayWrite = mayWritePolicies(info);
 
   let body;
@@ -136,7 +137,7 @@ export default function Policies() {
     });
     body = (
       <>
-        {info?.caller.clusters && <p className="text-xs text-subtle">The API key is limited to {info.caller.clusters.join(', ')}, so only policies that can apply there are listed.</p>}
+        {limit && <p className="text-xs text-subtle [overflow-wrap:anywhere]">The API key is limited to {limit}, so only policies that can apply there are listed.</p>}
         <Conflicts conflicts={guardrailConflicts(data.items, presets?.items ?? [])} />
         {rows.length === 0 ? (
           <EmptyState icon={<ShieldCheck />} title="No policies yet">

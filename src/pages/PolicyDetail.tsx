@@ -129,6 +129,7 @@ export default function PolicyDetail() {
   }
 
   const values = policyValues(policy, presets?.items ?? []);
+  const hidden = [policy.scope.otherClusters && 'clusters', policy.scope.otherNamespaces && 'namespaces'].filter(Boolean).join(' and ');
   const mayChange = mayChangePolicy(info, policy);
   const path = `/policies/${encodeURIComponent(policy.name)}`;
   const setDeleting = (deleting: boolean) => navigate(location.pathname, { replace: true, state: { deleting } });
@@ -179,9 +180,9 @@ export default function PolicyDetail() {
           <div className="space-y-3">
             <Rows title="Applies to" rows={policy.scope.include?.map(selectorText) ?? ['Every workload']} />
             {policy.scope.exclude && <Rows title="Except" rows={policy.scope.exclude.map(selectorText)} />}
-            {(policy.scope.otherClusters || (mayWritePolicies(info) && !mayChange)) && (
+            {(hidden || (mayWritePolicies(info) && !mayChange)) && (
               <p className="text-xs text-muted-foreground">
-                The policy {policy.scope.otherClusters ? 'also names' : 'can also apply to'} clusters that the API key isn&apos;t for.{mayWritePolicies(info) && ' Only a key for all of its clusters can change it.'}
+                The policy {hidden ? `also names ${hidden}` : 'can also apply to clusters'} that the API key isn&apos;t for.{mayWritePolicies(info) && ' Only a key for all of its clusters can change it.'}
               </p>
             )}
           </div>
@@ -194,7 +195,7 @@ export default function PolicyDetail() {
             <Values rows={values.settings} none="This policy sets nothing." />
           </Section>
         </div>
-        {!mayWritePolicies(info) && !policy.scope.otherClusters && (
+        {!mayWritePolicies(info) && !hidden && (
           <ApiCalls
             title="Change or delete this policy"
             role="admin"

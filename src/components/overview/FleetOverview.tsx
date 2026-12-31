@@ -1,6 +1,7 @@
 import { BadRequestError } from '@/lib/api';
 import { FLEET_WINDOW_OPTIONS, openSavingsPerMonth, scopeLabel } from '@/lib/fleet';
 import { Segmented } from '../detail/primitives';
+import { CoverageNote } from '../CoverageNote';
 import { PricingNote } from '../PricingNote';
 import { Button } from '../ui/button';
 import { FleetHeadline } from './FleetHeadline';
@@ -43,6 +44,7 @@ export function FleetOverview() {
         </div>
       </div>
       {headline && <FleetHeadline report={report} pricing={pricing} openPerMonth={scan.data && openSavingsPerMonth(scan.data.rows, view)} />}
+      <CoverageNote coverage={report?.coverage} />
       <PricingNote pricing={pricing} />
       <FleetSection
         report={report}

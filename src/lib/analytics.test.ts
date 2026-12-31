@@ -211,7 +211,7 @@ describe('OpenCost health', () => {
   test.each([
     ['healthy', CURRENT, undefined, undefined],
     ['not enabled', undefined, new ProblemError('no OpenCost', 404, 'opencost_not_found'), 'OpenCost integration is not enabled. Configure it in your Atelier resource.'],
-    ['limited key', undefined, new ProblemError('forbidden', 403, 'forbidden'), "This key can't read the costs of OpenCost, which can be of any cluster. They need a key for all clusters."],
+    ['limited key', undefined, new ProblemError('forbidden', 403, 'forbidden'), "This key can't read the costs of OpenCost, which can be of any cluster. They need a key for all clusters and namespaces."],
     ['request failed', undefined, new Error('Request failed with status code 502'), 'Unable to check OpenCost status: Request failed with status code 502'],
   ])('%s', (_, current, error, expected) => {
     expect(openCostProblem(current, error)).toBe(expected);

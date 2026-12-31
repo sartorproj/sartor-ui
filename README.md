@@ -9,6 +9,8 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 - ✂️ **Workloads** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
 - 🔀 **Changes** - Every pull request that Sartor opened and what became of it, and the changes that wait for one with the reason
 - 🛡️ **Policies** - Settings, limits and whether there are pull requests, for many workloads at once, and the overrides of single workloads. Before a policy or an override is saved or deleted, the UI shows what changes for which workloads
+- 🔑 **Access rules** - Which API key has which role in which clusters and namespaces
+- 📜 **Audit log** - Who did what, from where and with which result, with filters and a download as CSV or JSON Lines
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
 - 📈 **Analytics** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
 - 📡 **Discovery** - What right-sizing every workload of the cluster would save, with or without a Tailoring, and which GPU nodes could be removed or replaced by a smaller type
@@ -64,11 +66,14 @@ The UI needs a Sartor server with the API v2, of the same release or newer. Part
 
 - **Clusters**: the state, version and last contact are shown for clusters with an agent. The numbers of a cluster whose agent is away stay in all totals as the server last knew them, with a note that says how old they are. With one cluster, the switch and the cluster columns are left out, and so is the page unless the server accepts agents.
 - **Without a database** the server knows only the last 10 changes of each Tailoring. With one, the change history has all of them.
-- **Keys that are limited to some clusters** show only these. The costs need a key for all clusters and say so; the GPU part of Discovery is left out for such a key. The workloads, Tailorings, Fit Profiles and settings of its clusters are shown as usual.
+- **Keys that are limited to some clusters or namespaces** show only these, and a note under the totals says how many namespaces they are about. The costs need a key for all clusters and namespaces and say so; the GPU part of Discovery is left out for such a key. What the key may see is shown as usual.
 - **Pull requests of a workload**: the page of a workload says whether Sartor opens pull requests for it and names everything that stops them, for example an annotation, an override, a policy or a missing file. While the controller of a cluster writes the changes itself, policies and overrides don't count there, and the page says so. *Settings* shows where each value comes from and what it replaced. For settings, the first that has one wins: the Tailoring, the override, the policies from the highest priority down, then the Atelier. Of the guardrails of all matching policies, the strictest applies. Whether there are pull requests is decided by the matching policy with the highest priority, so one that only recommends protects nothing from a higher one that opens them.
 - **Scaling targets**: when an HPA or KEDA scales a workload on a percentage of its CPU or memory request, a lower request makes it add pods earlier. The page of the workload shows which fixed value stands for the same usage, how low the requests could then go, or why a target can't be converted. The possible saving replaces that of the recommendation and isn't added to it. *Analytics* and *Workloads* can be filtered by the workloads whose target can be converted, and *Analytics* then shows the possible total. Policies and overrides can turn converting on. The pull request then changes the target together with the requests, and the change shows both. The page of the workload warns when only the requests of a merged change are live. A Tailoring or an override can say where Git has the HPA or ScaledObject; for Helm values that is needed.
-- **Changing things** is only possible when the key and `SARTOR_MAX_ROLE` allow it: overrides need `operator`, policies and clusters `admin`. Otherwise the UI shows the API call instead of a button. Policies, overrides and new clusters need a server with a database.
-- **When two people edit the same policy or override**, the second one is told what the other changed, and nothing is overwritten without asking. A key that is limited to some clusters can't change a policy that also names other clusters.
+- **Changing things** is only possible when the key and `SARTOR_MAX_ROLE` allow it: overrides need `operator`, policies, clusters and access rules `admin`. Otherwise the UI shows the API call instead of a button. Policies, overrides, access rules, the audit log and new clusters need a server with a database.
+- **When two people edit the same policy, override or access rule**, the second one is told what the other changed, and nothing is overwritten without asking. A key that is limited to some clusters can't change a policy that also names other clusters.
+- **Access rules** are only shown to an admin of all clusters. Rules add up: none takes anything away, and an API key also keeps the role that it was created with. The UI warns when a rule is for its own key. The server refuses a change after which nobody would be admin of all clusters.
+- **The audit log** needs the role `admin`. An admin of some clusters sees only the events in these. *Started* means that the event was written before something was changed outside of the database; the result follows as another event of the same operation. The last row of a download says that it is complete. When it is missing, the UI says that the download broke off, and names the file accordingly if you save it anyway.
+- **An older server** has neither access rules nor this audit log, so both pages are left out of the menu.
 - **The token of a new cluster** is shown only once. When it is lost or has expired, create another one from the Clusters page.
 - **When the server has a problem**, for example because its analyses are late, a note above every page says so.
 - **A policy for many workloads**: the server adds them step by step. Until all are there, *Overview* and *Workloads* say how many are missing at least, and the page of such a workload says that its recommendations are still coming.
@@ -96,7 +101,7 @@ Container runtime (nginx image), read when the container starts:
 - `SARTOR_API_URL` - Upstream for `/api/`, as `scheme://host[:port]` with no path, for example `http://sartor-server.sartor-system.svc.cluster.local:8080`. There is no default. If it is unset, invalid, or the host does not resolve, nginx still starts and serves the UI, and `/api/` returns 502.
   Use a fully qualified host name: nginx resolves it per request through the DNS servers in the container's `/etc/resolv.conf`, and those lookups skip DNS search domains, so a short name such as `sartor-server` only works where the DNS server itself answers it (for example Docker's embedded DNS on a user-defined network).
 - `SARTOR_API_KEY` - Optional API key that nginx adds as `X-API-Key` on proxied requests; mount it from a Secret. Allowed characters: letters, digits and `._~+/=-`. When unset, no key is sent, and a key supplied by the browser is never forwarded.
-- `SARTOR_MAX_ROLE` - The most that visitors may do with that key: `viewer` (default), `operator` or `admin`. nginx sends it as `X-Sartor-Max-Role`, and the server lowers the rights of the key to it. A value from the browser is replaced. With anything but `viewer`, everyone who can reach the UI can use the API to change things: with `operator` the overrides of workloads, with `admin` also the policies for all workloads and new clusters, whose tokens let an agent connect. The server records these changes under the name of the key, not of the visitor. Keep `viewer` unless a proxy before the UI lets in only those who may do this.
+- `SARTOR_MAX_ROLE` - The most that visitors may do with that key: `viewer` (default), `operator` or `admin`. nginx sends it as `X-Sartor-Max-Role`, and the server lowers the rights of the key to it. A value from the browser is replaced. With anything but `viewer`, everyone who can reach the UI can use the API to change things: with `operator` the overrides of workloads, with `admin` also the policies for all workloads, the access rules, which give any API key any role, and new clusters, whose tokens let an agent connect. `admin` also shows them the audit log. The server records these changes under the name of the key, not of the visitor. Keep `viewer` unless a proxy before the UI lets in only those who may do this.
 
 Deploy the UI on a private network or behind an authenticating proxy; the server-side key proxy gives the API to anyone who can reach the UI. Never expose it publicly.
 
@@ -143,6 +148,8 @@ src/
 │   ├── Tailorings.tsx
 │   ├── Changes.tsx
 │   ├── Policies.tsx
+│   ├── AccessRules.tsx
+│   ├── AuditLog.tsx
 │   ├── FitProfiles.tsx
 │   └── Atelier.tsx
 ├── lib/            # Utilities and API clients
@@ -171,6 +178,9 @@ API v2 endpoints used (`/api/v2/...`, `GET` where nothing else is said):
 - `changes` and `changes/{change}` - What Sartor wrote or is about to write to Git, and what happened to one change
 - `policies`, `policies/{policy}` (also `PUT` and `DELETE`), `policy-presets` and `POST policies:preview` - The policies, and which workloads a change of one affects
 - `overrides`, and below a workload `/override` (also `PUT` and `DELETE`), `POST …/override:preview` and `/effective-settings` - The settings of single workloads, and where each value comes from
+- `access-rules` and `access-rules/{rule}` (also `PUT` and `DELETE`) - Which role an API key has, and where
+- `api-keys` - The API keys that a rule can be for
+- `audit-events` and `audit-events:export` - Who did what, page by page or as a download
 - `POST clusters` and `POST clusters/{cluster}/bootstrap-tokens` - Adds a cluster, and creates a token for its agent
 - `analytics/fleet` - Total requests, limits, usage and recommendations over time, and merged changes
 - `analytics/verified-savings` - Savings of merged changes and what happened after each
