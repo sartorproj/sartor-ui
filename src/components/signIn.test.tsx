@@ -98,6 +98,17 @@ describe('the gate', () => {
     expect(t).not.toContain('secret page');
   });
 
+  test('missing group rights after a restore are said above every page, with a link to the groups only for admins', () => {
+    const syncNeeded = { syncNeeded: true } as Partial<Schemas['Caller']>;
+    const gate = <ServerGate>{page}</ServerGate>;
+    const viewer = text(gate, { caller: person(syncNeeded, { role: 'viewer' }) });
+    expect(viewer).toContain('Rights from groups may be missing until Example ID sends them again after a restore of the database.');
+    expect(viewer).toContain('secret page');
+    expect(viewer).not.toContain('Show the groups');
+    expect(text(gate, { caller: person(syncNeeded, { role: 'admin' }) })).toContain('after a restore of the database. Show the groups');
+    expect(text(gate)).not.toContain('Rights from groups may be missing');
+  });
+
   test('the recovery key is always noticed', () => {
     const recovery = { ...ADMIN, credential: 'recovery', subject: { type: 'recovery', name: 'Recovery key' } };
     expect(text(<ServerGate>{page}</ServerGate>, { caller: recovery })).toContain('You use the recovery key');
@@ -210,6 +221,10 @@ describe('groups that an identity provider sends', () => {
     expect(text(gate, { caller })).not.toContain('full sync');
     const noRule = { ...caller, noAccess: { code: 'no_matching_rule', message: 'No rule.' } };
     expect(text(gate, { caller: noRule, session: scimSession(noRule) })).not.toContain('full sync');
+    const syncNeeded = { ...caller, noAccess: { code: 'sync_needed', message: 'The database was restored, so all groups are empty.' } };
+    const syncText = text(gate, { caller: syncNeeded, session: scimSession(syncNeeded) });
+    expect(syncText).toContain('The database was restored, so all groups are empty.');
+    expect(syncText).not.toContain('may have been restored');
   });
 });
 

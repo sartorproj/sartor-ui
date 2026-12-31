@@ -97,6 +97,11 @@ const valuesIn = (description: string): string[] => (/such as|\bname\b|^As in|^T
 const NEWER = new Set([
   // sartor#142
   '/auth/session 200.signIn.providers[].problem: not in the specification',
+  // sartor#133 (5552d48)
+  '/server-info 200.caller.syncNeeded: not in the specification',
+  '/auth/session 200.caller.syncNeeded: not in the specification',
+  '/server-info 200.caller.noAccess.code: "sync_needed" is not one of no_matching_rule, no_groups, too_many_groups, as the description says',
+  '/auth/session 200.caller.noAccess.code: "sync_needed" is not one of no_matching_rule, no_groups, too_many_groups, as the description says',
 ]);
 
 const ask = (path: string, scenario: ScenarioName) => handle({ method: 'GET', url: `/api/v2${path}` }, scenario, NOW);

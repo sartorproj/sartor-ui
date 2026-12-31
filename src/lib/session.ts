@@ -55,6 +55,9 @@ export const providerName = (providers: Providers | undefined, id: string | unde
 /** Whether the provider sends people and groups by itself. Older servers don't know that. */
 export const usesScim = (providers: Providers | undefined, id: string | undefined): boolean => !!providers?.find((p) => p.id === id)?.scim;
 
+/** Whether the database was restored and this caller's provider hasn't sent any group members since. Not in api/v2.yaml before sartor 5552d48. */
+export const callerSyncNeeded = (caller: Caller): boolean => !!(caller as Caller & { syncNeeded?: boolean }).syncNeeded;
+
 /** Names of groups when the server knows them, otherwise their ids. */
 export const groupLabels = (groups?: string[], details?: Schemas['GroupDetail'][]): string[] =>
   details ? details.map((g) => g.name || g.id) : (groups ?? []);

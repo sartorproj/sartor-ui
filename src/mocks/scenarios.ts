@@ -83,12 +83,15 @@ export const SCENARIOS = {
   person,
   approver: { ...person, description: 'Someone who can approve changes in one of the clusters', caller: session([{ role: 'viewer' }, { role: 'approver', clusters: ['prod-east'] }], [SHOP]) },
   norights: { ...person, description: 'Someone who signed in, but whom no access rule is about', caller: session([], [SHOP], { noAccess: { code: 'no_matching_rule', message: 'No access rule is about you or one of your groups.' } }) },
-  restored: { ...person, description: 'An admin with a rule of their own after the database was restored from a backup', restored: true, problems: [{ code: 'adminGroupMissing', message: noAdmins }], caller: session([{ role: 'admin' }], []) },
+  restored: { ...person, description: 'An admin with a rule of their own after the database was restored from a backup', restored: true, problems: [{ code: 'adminGroupMissing', message: noAdmins }], caller: session([{ role: 'admin' }], [], { syncNeeded: true } as Partial<Info['caller']>) },
   nogroups: {
     ...person,
     description: 'Someone who had rights only from groups, after the database was restored from a backup',
     restored: true,
-    caller: session([], [], { noAccess: { code: 'no_groups', message: 'You are signed in, but the identity provider sent no groups, and no access rule is about you. An admin has to change that.' } }),
+    caller: session([], [], {
+      syncNeeded: true,
+      noAccess: { code: 'sync_needed', message: 'The database was restored from a backup, so all groups of Example ID are empty until it sends them again. An admin has to start a full sync there.' },
+    } as Partial<Info['caller']>),
   },
   expired: {
     ...person,

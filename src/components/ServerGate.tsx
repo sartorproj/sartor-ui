@@ -5,6 +5,7 @@ import { Banner } from '@/components/Banner';
 import { EndpointUnavailableError } from '@/lib/api';
 import { mayManageAccess, seesNothing } from '@/lib/access';
 import { useServer } from '@/lib/server';
+import { callerSyncNeeded, providerName } from '@/lib/session';
 import { isSignedOut } from '@/lib/session';
 import { isProblem, ProblemError } from '@/lib/v2/client';
 import { serverInfoQuery } from '@/lib/v2/queries';
@@ -112,6 +113,19 @@ export function ServerGate({ children }: { children: ReactNode }) {
             {agentsUnavailable && ' So are the state of the agents and clusters without a Tailoring.'}
           </Banner>
         )
+      )}
+      {callerSyncNeeded(info.caller) && (
+        <Banner tone="warn">
+          Rights from groups may be missing until {providerName(signIn?.providers, info.caller.subject?.provider) ?? 'the identity provider'} sends them again after a restore of the database.
+          {mayManageAccess(info) && (
+            <>
+              {' '}
+              <Link to="/groups" className="whitespace-nowrap underline underline-offset-2">
+                Show the groups
+              </Link>
+            </>
+          )}
+        </Banner>
       )}
       {info.caller.credential === 'recovery' && (
         <Banner tone="warn">
