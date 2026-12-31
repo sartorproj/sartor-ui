@@ -17,6 +17,8 @@ const PAGES: Record<string, string> = {
   'fit-profiles': '/fitprofiles',
   savings: '/savings',
   discovery: '/discovery',
+  'node-blockers': '/node-blockers',
+  nodes: '/node-blockers/nodes',
   costs: '/savings/costs',
   generator: '/generator',
   settings: '/settings',
