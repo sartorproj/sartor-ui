@@ -1577,6 +1577,7 @@ export interface components {
             groups?: string[];
             groupDetails?: components["schemas"]["GroupDetails"];
             noAccess?: components["schemas"]["NoAccess"];
+            limited?: components["schemas"]["Limited"];
         };
         /** @description The same groups as in `groups`, in the same order, with their names. */
         GroupDetails: components["schemas"]["GroupDetail"][];
@@ -1591,6 +1592,16 @@ export interface components {
              * @description `no_matching_rule`: no access rule is about them or one of their groups. `no_groups`: neither,
              *     and the identity provider sent no groups. `too_many_groups`: it left them out because there are too
              *     many. There can be others.
+             */
+            code: string;
+            message: string;
+        };
+        /** @description Why the rights of the caller are reduced at the moment. */
+        Limited: {
+            /**
+             * @description `scim_sync_unconfirmed`: a right from a SCIM group is reduced to viewer after a database
+             *     restore until somebody confirms that the identity provider has sent everything again.
+             *     There can be others.
              */
             code: string;
             message: string;

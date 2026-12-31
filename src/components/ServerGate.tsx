@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { CloudOff, KeyRound, ServerCog } from 'lucide-react';
 import { Banner } from '@/components/Banner';
 import { EndpointUnavailableError } from '@/lib/api';
-import { seesNothing } from '@/lib/access';
+import { mayManageAccess, seesNothing } from '@/lib/access';
 import { useServer } from '@/lib/server';
 import { isSignedOut } from '@/lib/session';
 import { isProblem, ProblemError } from '@/lib/v2/client';
@@ -110,6 +110,19 @@ export function ServerGate({ children }: { children: ReactNode }) {
             {agentsUnavailable && ' So are the state of the agents and clusters without a Tailoring.'}
           </Banner>
         )
+      )}
+      {info.caller.limited && (
+        <Banner tone="warn">
+          {info.caller.limited.message}
+          {mayManageAccess(info) && (
+            <>
+              {' '}
+              <Link to="/groups" className="whitespace-nowrap underline underline-offset-2">
+                Show the groups
+              </Link>
+            </>
+          )}
+        </Banner>
       )}
       {info.caller.credential === 'recovery' && (
         <Banner tone="warn">
