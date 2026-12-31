@@ -190,3 +190,16 @@ export function InlineNote({ children, className }: { children: ReactNode; class
     </div>
   );
 }
+
+export function LegendItem({ color, label, kind = 'line' }: { color: string; label: string; kind?: 'line' | 'dash' | 'band' }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {kind === 'band' ? (
+        <span aria-hidden className="h-2.5 w-3.5 rounded-sm" style={{ background: color, opacity: 0.25 }} />
+      ) : (
+        <span aria-hidden className="w-4" style={{ borderTop: `2px ${kind === 'dash' ? 'dashed' : 'solid'} ${color}` }} />
+      )}
+      {label}
+    </span>
+  );
+}

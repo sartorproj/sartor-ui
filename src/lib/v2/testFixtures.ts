@@ -84,6 +84,21 @@ export const autoscaling = (over: Partial<Schemas['Autoscaling']> = {}): Schemas
   ...over,
 });
 
+export const scalingForecast = (over: Partial<Schemas['ScalingForecast']> = {}): Schemas['ScalingForecast'] => ({
+  mode: 'show',
+  state: 'ready',
+  reasons: [],
+  method: 'sameTime',
+  errorPercent: 12.4,
+  limits: { maxErrorPercent: 20, maxExtraPodHoursPercent: 15 },
+  lead: { minutes: 6, source: 'measured', pods: 41, waitedForNode: 3 },
+  replay: { from: '2026-01-01T00:00:00Z', to: '2026-01-08T00:00:00Z', badMinutesBefore: 212, badMinutesAfter: 31, podHoursBefore: 1200, podHoursAfter: 1304, extraPodHoursPercent: 8.7 },
+  pods: 7,
+  checkedAt: '2026-01-08T03:00:00Z',
+  forecastAt: '2026-01-08T10:00:00Z',
+  ...over,
+});
+
 /** Puts a workload in the cache as the API v2 answers for this Tailoring, and returns the page of it. */
 export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'example-east'): string {
   const { target } = t.spec;

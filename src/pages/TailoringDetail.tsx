@@ -14,6 +14,7 @@ import { InlineNote, WarningList } from '@/components/detail/primitives';
 import { WorkloadSettings } from '@/components/detail/WorkloadSettings';
 import { scalingTargetsView } from '@/lib/scalingTargets';
 import { ScalingTargetsCard } from '@/components/detail/ScalingTargetsCard';
+import { ScalingForecastCard } from '@/components/detail/ScalingForecastCard';
 import { AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
 import { ChangeHistoryCard } from '@/components/detail/ChangeHistoryCard';
 import { ConfidenceCard } from '@/components/detail/ConfidenceCard';
@@ -307,6 +308,8 @@ export default function TailoringDetail() {
       : undefined;
 
   const targets = workload && scalingTargetsView(workload, containers);
+  const forecast = workload?.autoscaling?.forecast;
+  const forecastCard = forecast && <ScalingForecastCard target={target} forecast={forecast} />;
   const profile = profileRecommendation(tailoring, fitProfile);
   const policyStrategy = ref ? undefined : (workload?.strategy ?? recommendation?.strategy);
   const strategy = !ref ? policyStrategy : profile?.applied ? `sized with the recommended ${profile.recommended?.strategy} strategy` : (fitProfile?.spec?.strategy ?? recommendation?.strategy)?.trim();
@@ -354,6 +357,7 @@ export default function TailoringDetail() {
             <EmptyState icon={ref ? <Scissors /> : <Hourglass />} title={ref ? 'No Analysis Available' : 'Recommendations are still coming'}>
               {ref ? 'Recommendations will appear here once this workload is analyzed.' : 'A policy selects this workload, and its first analysis is due. It can take a while when there are many. This page updates by itself.'}
             </EmptyState>
+            {forecastCard}
             <TailoringGPUs tailoring={tailoring} />
           </>
         ) : (
@@ -374,6 +378,7 @@ export default function TailoringDetail() {
               note={(explanation.containers.length === 0 && explanation.reason) || NO_SUGGESTION_NOTE}
             />
             {targets && <ScalingTargetsCard view={targets} />}
+            {forecastCard}
             {profile && <ProfileRecommendationCard view={profile} />}
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
               <RecommendationCard

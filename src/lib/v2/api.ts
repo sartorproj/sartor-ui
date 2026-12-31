@@ -149,6 +149,9 @@ export const apiV2 = {
     );
   },
 
+  getScalingForecast: (w: WorkloadRef) =>
+    unwrap(v2.GET('/clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}/scaling-forecast', { params: workloadParams(w) })),
+
   /** One page of the changes of a workload, newest first. */
   listChanges: (w: WorkloadRef, pageToken?: string): Promise<Schemas['ChangeList']> =>
     unwrap(

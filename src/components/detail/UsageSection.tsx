@@ -43,7 +43,7 @@ import {
 } from '@/lib/usageSeries';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
-import { CompactSelect, InlineNote, Section, Segmented } from './primitives';
+import { CompactSelect, InlineNote, LegendItem, Section, Segmented } from './primitives';
 import { DEFAULT_USAGE_WINDOW, USAGE_WINDOWS, errorMessage, usageQueryOptions } from './usageQueries';
 
 const CHART_HEIGHT = 300;
@@ -131,19 +131,6 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
         {value}
       </div>
     </div>
-  );
-}
-
-function LegendItem({ color, label, kind = 'line' }: { color: string; label: string; kind?: 'line' | 'dash' | 'band' }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      {kind === 'band' ? (
-        <span aria-hidden className="h-2.5 w-3.5 rounded-sm" style={{ background: color, opacity: 0.25 }} />
-      ) : (
-        <span aria-hidden className="w-4" style={{ borderTop: `2px ${kind === 'dash' ? 'dashed' : 'solid'} ${color}` }} />
-      )}
-      {label}
-    </span>
   );
 }
 
