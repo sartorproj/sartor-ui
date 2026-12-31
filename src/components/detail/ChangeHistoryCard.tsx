@@ -16,10 +16,10 @@ const day = (d: Date) => d.toLocaleString(undefined, { dateStyle: 'medium', time
 function BeforeAfter({ label, before, after, children }: { label: string; before: string; after: string; children?: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-subtle">{label}</dt>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="font-mono text-13 tabular-nums">
-        <span className="text-subtle">{before}</span>
-        <span aria-hidden className="text-subtle"> → </span>
+        <span className="text-muted-foreground">{before}</span>
+        <span aria-hidden className="text-muted-foreground"> → </span>
         <span className="sr-only"> to </span>
         <span className="text-foreground">{after}</span>
         {children}
@@ -38,7 +38,7 @@ function Verification({ verification: v }: { verification: ChangeVerificationVie
       </p>
       {v.evidence.map((e) => (
         <div key={e.container} className="mt-2">
-          {multi && <div className="mb-1 font-mono text-xs text-subtle">{e.container || '(unnamed)'}</div>}
+          {multi && <div className="mb-1 font-mono text-xs text-muted-foreground">{e.container || '(unnamed)'}</div>}
           <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
             {e.signals.map((s) => (
               <BeforeAfter key={s.label} {...s} />
@@ -47,7 +47,7 @@ function Verification({ verification: v }: { verification: ChangeVerificationVie
         </div>
       ))}
       {v.evidence.length > 0 && (
-        <p className="mt-1.5 text-xs text-subtle">
+        <p className="mt-1.5 text-xs text-muted-foreground">
           {v.baselinePeriod ? `In the ${v.baselinePeriod} before the merge` : 'Before the merge'} → since the rollout.
         </p>
       )}
@@ -58,7 +58,7 @@ function Verification({ verification: v }: { verification: ChangeVerificationVie
 function Targets({ scaling: { path, targets, liveAt } }: { scaling: ChangedTargets }) {
   return (
     <div className="mt-3">
-      <p className="mb-1 text-xs text-subtle [overflow-wrap:anywhere]">
+      <p className="mb-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
         Scaling targets{path && <> in <span className="font-mono">{path}</span></>}
         {liveAt && ` · in the cluster since ${day(liveAt)}`}
       </p>
@@ -82,11 +82,11 @@ export function ChangeValues({ change }: { change: ChangeView }) {
   return (
     <>
       {change.containers.length === 0 ? (
-        <p className="mt-1.5 text-xs text-subtle">The values were not recorded for this change.</p>
+        <p className="mt-1.5 text-xs text-muted-foreground">The values were not recorded for this change.</p>
       ) : (
         change.containers.map((c) => (
           <div key={c.name} className="mt-2">
-            {multi && <div className="mb-1 font-mono text-xs text-subtle">{c.name || '(unnamed)'}</div>}
+            {multi && <div className="mb-1 font-mono text-xs text-muted-foreground">{c.name || '(unnamed)'}</div>}
             <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
               {c.values.map((v) => (
                 <BeforeAfter key={v.field} label={v.label} before={v.before} after={v.written}>
@@ -120,7 +120,7 @@ function Change({ change }: { change: ChangeView }) {
           {change.state}
         </Pill>
         {change.otherTarget && <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">for {change.otherTarget}, the target at that time</span>}
-        <span className="text-subtle">
+        <span className="text-muted-foreground">
           {[
             change.createdAt && `opened ${day(change.createdAt)}`,
             change.mergedAt && `merged ${day(change.mergedAt)}`,
@@ -175,7 +175,7 @@ export function ChangeHistoryCard({ changes, kept, onMore, loadingMore, error }:
         </div>
       )}
       {changes.some((c) => c.state === 'open') && (
-        <p className="border-t border-border px-4 py-2.5 text-xs text-subtle">Without --track-pull-requests the controller does not notice a merge, and the change stays listed as open.</p>
+        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">Without --track-pull-requests the controller does not notice a merge, and the change stays listed as open.</p>
       )}
     </Panel>
   );

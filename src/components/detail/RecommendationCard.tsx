@@ -11,7 +11,7 @@ import { BasisTag, Section } from './primitives';
 
 export const COLLAPSED_CONTAINERS = 6;
 
-const th = 'px-3 pb-2 text-left text-[10.5px] font-semibold uppercase tracking-wider text-subtle whitespace-nowrap';
+const th = 'px-3 pb-2 text-left text-xs font-semibold text-muted-foreground whitespace-nowrap';
 const td = 'px-3 py-2.5 align-top';
 
 function vpaValues(v: { cpu?: string; memory?: string } | undefined): string {
@@ -23,16 +23,16 @@ function VpaBounds({ vpa }: { vpa: VPARecommendationView[] }) {
   return (
     <div className="mt-4 space-y-2 border-t border-border pt-3">
       {vpa.map((v, i) => (
-        <div key={v.name ?? i} className="text-[12px]">
+        <div key={v.name ?? i} className="text-xs">
           <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
             <span className="font-semibold text-foreground">VPA bounds</span>
             {v.name && <span className="font-mono text-vpa">{v.name}</span>}
-            <span className="text-subtle">
+            <span className="text-muted-foreground">
               {v.writeBack ? 'applied by write-back' : v.updateMode === 'Off' ? 'recommendation only (updateMode Off)' : 'recommendation only, not written back'}
             </span>
           </div>
           {v.containers.length > 0 ? (
-            <ul className="mt-1 space-y-0.5 font-mono text-[11.5px] text-muted-foreground">
+            <ul className="mt-1 space-y-0.5 font-mono text-xs text-muted-foreground">
               {v.containers.map((c, j) => (
                 <li key={c.name || j} className="[overflow-wrap:anywhere]">
                   {c.name || '(unnamed)'}: min {vpaValues(c.minAllowed)} · max {vpaValues(c.maxAllowed)}
@@ -40,9 +40,9 @@ function VpaBounds({ vpa }: { vpa: VPARecommendationView[] }) {
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-subtle">No container bounds recommended.</p>
+            <p className="mt-1 text-muted-foreground">No container bounds recommended.</p>
           )}
-          {v.reason && <p className="mt-1 text-subtle">{v.reason}</p>}
+          {v.reason && <p className="mt-1 text-muted-foreground">{v.reason}</p>}
         </div>
       ))}
     </div>
@@ -71,10 +71,10 @@ export function RecommendationCard({
   return (
     <Section id="recommendation" title="Recommendation" description="Per container, per pod. Change is recommended vs current." bodyClassName="p-0 pb-4">
       {groups.length === 0 ? (
-        <p className="px-5 pt-4 text-[13px] text-subtle">The last analysis has no containers.</p>
+        <p className="px-5 pt-4 text-13 text-muted-foreground">The last analysis has no containers.</p>
       ) : (
         <Scroller className="px-2 pt-3">
-          <table className="w-full min-w-[34rem] text-[13px]">
+          <table className="w-full min-w-[34rem] text-13">
             <thead>
               <tr>
                 <th className={th}>Resource</th>
@@ -88,7 +88,7 @@ export function RecommendationCard({
               <tbody key={g.container}>
                 {(multi || g.container) && (
                   <tr>
-                    <td colSpan={5} className="px-3 pb-1.5 pt-2 text-[11px] text-subtle">
+                    <td colSpan={5} className="px-3 pb-1.5 pt-2 text-xs text-muted-foreground">
                       container <span className="font-mono text-foreground [overflow-wrap:anywhere]">{g.container || '(unnamed)'}</span>
                     </td>
                   </tr>
@@ -98,7 +98,7 @@ export function RecommendationCard({
                   return (
                     <tr key={row.field} className="border-t border-border">
                       <td className={cn(td, 'whitespace-nowrap text-muted-foreground')}>{row.label}</td>
-                      <td className={cn(td, 'whitespace-nowrap font-mono tabular-nums text-subtle')}>{row.currentText}</td>
+                      <td className={cn(td, 'whitespace-nowrap font-mono tabular-nums text-muted-foreground')}>{row.currentText}</td>
                       <td className={cn(td, 'whitespace-nowrap font-mono tabular-nums text-foreground')}>
                         {row.recommendedText}
                         {warn && (
@@ -106,7 +106,7 @@ export function RecommendationCard({
                         )}
                       </td>
                       <td className={cn(td, 'font-mono tabular-nums', TONE_TEXT[row.changeTone])}>{row.changeText}</td>
-                      <td className={cn(td, 'text-[12px] text-subtle')}>
+                      <td className={cn(td, 'text-xs text-muted-foreground')}>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {row.basedOn.basis && <BasisTag basis={row.basedOn.basis} />}
                           <span className="[overflow-wrap:anywhere]">{row.basedOn.text}</span>
@@ -120,10 +120,10 @@ export function RecommendationCard({
             {totals && (
               <tfoot>
                 <tr className="border-t-2 border-border">
-                  <td colSpan={2} className="px-3 py-2.5 text-[12px] text-muted-foreground">
+                  <td colSpan={2} className="px-3 py-2.5 text-xs text-muted-foreground">
                     Whole workload {totalsAt}
                   </td>
-                  <td colSpan={3} className="px-3 py-2.5 font-mono text-[12.5px] text-foreground">
+                  <td colSpan={3} className="px-3 py-2.5 font-mono text-13 text-foreground">
                     {totals}
                   </td>
                 </tr>
@@ -139,7 +139,7 @@ export function RecommendationCard({
           </Button>
         </div>
       )}
-      <p className="px-5 pt-3 text-[11.5px] text-subtle">m = millicores (1000m = 1 core). Mi and Gi = mebibytes and gibibytes. “none set” means the pod spec has no value today.</p>
+      <p className="px-5 pt-3 text-xs text-muted-foreground">m = millicores (1000m = 1 core). Mi and Gi = mebibytes and gibibytes. “none set” means the pod spec has no value today.</p>
       {vpa.length > 0 && (
         <div className="px-5">
           <VpaBounds vpa={vpa} />

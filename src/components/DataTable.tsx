@@ -213,7 +213,7 @@ export function DataTable<T extends Record<string, any>>({
       <div className="flex flex-wrap items-center gap-2">
         {searchable && (
           <div className="relative min-w-[200px] flex-1">
-            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle" />
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="text"
               placeholder={searchPlaceholder}
@@ -231,7 +231,7 @@ export function DataTable<T extends Record<string, any>>({
             onValueChange={(value) => setFilters(prev => ({ ...prev, [col.key]: value }))}
           >
             <SelectTrigger aria-label={col.label} className="w-[170px]">
-              <Filter className="mr-1.5 h-3.5 w-3.5 text-subtle" />
+              <Filter className="mr-1.5 h-3.5 w-3.5 text-muted-foreground" />
               <SelectValue placeholder={`Filter ${col.label}`} />
             </SelectTrigger>
             <SelectContent>
@@ -248,7 +248,7 @@ export function DataTable<T extends Record<string, any>>({
 
       {activeFilters.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-subtle">Active filters:</span>
+          <span className="text-xs text-muted-foreground">Active filters:</span>
           {activeFilters.map(([key, value]) => {
             const col = columns.find(c => c.key === key)
             return (
@@ -289,7 +289,7 @@ export function DataTable<T extends Record<string, any>>({
           <TableBody>
             {filteredAndSortedData.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={columns.length} className="py-8 text-center text-subtle">
+                <TableCell colSpan={columns.length} className="py-8 text-center text-muted-foreground">
                   No data found
                 </TableCell>
               </TableRow>
@@ -317,7 +317,7 @@ export function DataTable<T extends Record<string, any>>({
             </Button>
           </div>
         )}
-        <div className="border-t border-border bg-panel px-3 py-2 font-mono text-[11.5px] text-subtle">
+        <div className="border-t border-border bg-panel px-3 py-2 font-mono text-xs text-muted-foreground">
           {filteredAndSortedData.length} of {data.length} rows
           {sortConfig && ` · sorted by ${columns.find(c => c.key === sortConfig.key)?.label.toLowerCase() ?? sortConfig.key} ${sortConfig.direction === 'asc' ? '↑' : '↓'}`}
         </div>

@@ -111,7 +111,7 @@ export function FleetMarkers({ markers, from, to, onActive }: FleetMarkersProps)
                 <span
                   aria-hidden
                   className={cn(
-                    'grid h-[18px] min-w-[18px] place-items-center rounded-full border px-0.5 font-mono text-[10px] font-semibold leading-none ring-offset-1 ring-offset-card group-hover:ring-1 group-hover:ring-foreground/50 group-focus-visible:ring-2 group-focus-visible:ring-ring group-data-[state=open]:ring-2 group-data-[state=open]:ring-foreground/60',
+                    'grid h-[18px] min-w-[18px] place-items-center rounded-full border px-0.5 font-mono text-xs font-semibold leading-none ring-offset-1 ring-offset-card group-hover:ring-1 group-hover:ring-foreground/50 group-focus-visible:ring-2 group-focus-visible:ring-ring group-data-[state=open]:ring-2 group-data-[state=open]:ring-foreground/60',
                     DOT[tone],
                   )}
                 >

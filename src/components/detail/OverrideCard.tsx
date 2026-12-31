@@ -56,7 +56,7 @@ function useRefresh(w: WorkloadRef) {
 
 function OverridePreview({ changes }: { changes: Schemas['SettingChange'][] }) {
   return (
-    <div role="status" aria-label="Preview" className="rounded-md border border-border bg-panel px-4 py-3 text-[12.5px]">
+    <div role="status" aria-label="Preview" className="rounded-md border border-border bg-panel px-4 py-3 text-13">
       <b className="font-semibold">{changes.length === 0 ? 'Nothing changes for this workload: neither its settings nor whether it gets pull requests.' : 'This workload would get:'}</b>
       {changes.length > 0 && <SettingChanges changes={changes} />}
     </div>
@@ -116,13 +116,13 @@ function OverrideForm({ workload, override, hasTailoring, analyzed, onClose }: F
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
       {!analyzed && (
-        <p className="text-[13px] text-warn">
+        <p className="text-13 text-warn">
           Sartor doesn&apos;t analyze this workload, because it has no Tailoring and no policy applies to it. The override is saved, but nothing is written until then.
         </p>
       )}
       <div className="flex items-center gap-2.5">
         <Switch id="override-paused" checked={draft.paused} onCheckedChange={(paused) => set({ paused })} />
-        <Label htmlFor="override-paused" className="text-[13px]">
+        <Label htmlFor="override-paused" className="text-13">
           Paused: no pull requests for this workload
         </Label>
       </div>
@@ -134,7 +134,7 @@ function OverrideForm({ workload, override, hasTailoring, analyzed, onClose }: F
         <div className="space-y-4">
           <div className="flex items-center gap-2.5">
             <Switch id="override-file" checked={draft.hasFile} onCheckedChange={(hasFile) => set({ hasFile })} />
-            <Label htmlFor="override-file" className="text-[13px]">
+            <Label htmlFor="override-file" className="text-13">
               Name the file in Git that has the resources
             </Label>
           </div>
@@ -151,12 +151,12 @@ function OverrideForm({ workload, override, hasTailoring, analyzed, onClose }: F
       )}
       {current?.data && <OverridePreview changes={current.data.changes} />}
       {(current?.error ?? saveError) && (
-        <p role="alert" className="text-[13px] text-bad [overflow-wrap:anywhere]">
+        <p role="alert" className="text-13 text-bad [overflow-wrap:anywhere]">
           {current?.error ? 'Could not load the preview, so nothing can be saved' : 'Could not save the override'}: {errorMessage(current?.error ?? saveError)}
         </p>
       )}
       {checked && !parsed.valid && (
-        <p role="alert" className="text-[13px] text-bad">
+        <p role="alert" className="text-13 text-bad">
           {parsed.fileMissing ? 'Fill in the fields of the file that are marked with *.' : 'Correct the fields marked in red.'}
         </p>
       )}
@@ -167,7 +167,7 @@ function OverrideForm({ workload, override, hasTailoring, analyzed, onClose }: F
         <Button type="button" variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <span className="text-xs text-subtle">It only changes this workload.{analyzed && ' The new recommendation follows with the next analysis.'}</span>
+        <span className="text-xs text-muted-foreground">It only changes this workload.{analyzed && ' The new recommendation follows with the next analysis.'}</span>
       </div>
     </form>
   );
@@ -188,7 +188,7 @@ function DeleteOverride({ workload, override, onClose }: { workload: WorkloadRef
     },
   });
   return (
-    <div role="group" aria-label="Delete the override" className="mt-4 rounded-md border border-border bg-panel px-4 py-3 text-[13px]">
+    <div role="group" aria-label="Delete the override" className="mt-4 rounded-md border border-border bg-panel px-4 py-3 text-13">
       <p className="mb-3">Delete this override? The policies and the Atelier then decide what it sets now.</p>
       {preview.data ? <OverridePreview changes={preview.data.changes} /> : !preview.error && <p role="status" className="text-muted-foreground">Loading what changes…</p>}
       {preview.error && (
@@ -216,20 +216,20 @@ function DeleteOverride({ workload, override, onClose }: { workload: WorkloadRef
 function OverrideValues({ override: o }: { override: Override }) {
   const rows = [...Object.entries(flatten(o.settings)).map(([name, value]) => [settingLabel(name), settingValue(name, value)]), ...(o.writeBack ? [['File in Git', `${o.writeBack.path} in ${o.writeBack.repository}`]] : []), ...(o.writeBack?.autoscaler ? [['Scaling targets in Git', [o.writeBack.autoscaler.path ?? o.writeBack.path, o.writeBack.autoscaler.helmValuePath].filter(Boolean).join(' at ')]] : [])];
   return (
-    <div className="space-y-2 text-[13px]">
+    <div className="space-y-2 text-13">
       {o.paused && <Pill tone="warn">Paused</Pill>}
-      <p className="whitespace-pre-line [overflow-wrap:anywhere]">{o.reason ?? <span className="text-subtle">No reason given</span>}</p>
+      <p className="whitespace-pre-line [overflow-wrap:anywhere]">{o.reason ?? <span className="text-muted-foreground">No reason given</span>}</p>
       {rows.length > 0 && (
         <dl className="divide-y divide-border/60">
           {rows.map(([label, value]) => (
             <div key={label} className="flex flex-wrap justify-between gap-x-4 py-1.5">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 font-mono text-[12.5px] [overflow-wrap:anywhere]">{value}</dd>
+              <dd className="min-w-0 font-mono text-13 [overflow-wrap:anywhere]">{value}</dd>
             </div>
           ))}
         </dl>
       )}
-      <p className="text-xs text-subtle [overflow-wrap:anywhere]">
+      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
         Changed by {actorText(o.updatedBy)} on {new Date(o.updatedAt).toLocaleString()}
       </p>
     </div>
@@ -270,7 +270,7 @@ export function OverrideCard({ workload, hasTailoring, analyzed }: Omit<FormProp
         }
       >
         {override === undefined ? (
-          <p role="alert" className="flex flex-wrap items-center gap-3 text-[13px] text-warn [overflow-wrap:anywhere]">
+          <p role="alert" className="flex flex-wrap items-center gap-3 text-13 text-warn [overflow-wrap:anywhere]">
             Could not load the override: {errorMessage(error)}
             <Button variant="outline" size="sm" onClick={() => refetch()}>
               Retry
@@ -284,7 +284,7 @@ export function OverrideCard({ workload, hasTailoring, analyzed }: Omit<FormProp
             {mode === 'delete' && mayWrite && <DeleteOverride workload={workload} override={override} onClose={close} />}
           </>
         ) : (
-          <p className="text-[13px] text-muted-foreground">This workload has no override.</p>
+          <p className="text-13 text-muted-foreground">This workload has no override.</p>
         )}
       </Section>
       {!mayWrite && override !== undefined && (

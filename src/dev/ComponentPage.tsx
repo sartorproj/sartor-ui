@@ -34,6 +34,7 @@ const CHART: TimelineChart = {
     { time: at(0), value: 1.6 },
     { time: at(271), value: 1.2 },
   ],
+  request: [{ time: at(0), value: 1 }],
   format: (value) => `${value} GiB`,
 };
 

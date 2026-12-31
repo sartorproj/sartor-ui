@@ -5,7 +5,7 @@ import { formatGPUHours, gpuEfficiency, gpuLowConfidence, gpuSavings, gpuWarning
 import { Section, WarningList } from '../detail/primitives';
 import { StatStrip, StatTile } from '../ops';
 
-const Unit = ({ children }: { children: ReactNode }) => <span className="ml-1 font-sans text-xs text-subtle">{children}</span>;
+const Unit = ({ children }: { children: ReactNode }) => <span className="ml-1 font-sans text-xs text-muted-foreground">{children}</span>;
 const Wrapped = ({ children }: { children: ReactNode }) => <span className="whitespace-normal font-sans">{children}</span>;
 
 const NO_AMOUNT: Record<Exclude<GPUSavingsView['state'], 'amount'>, ReactNode> = {
@@ -81,7 +81,7 @@ export function GPUSummary({ report, cluster, comparable }: { report: GPUReport;
           <StatTile label="GPU workloads" value={formatCount(workloads.length)} detail={several ? `in ${pluralCount(clusters.length, 'cluster')}` : undefined} />
         </StatStrip>
       )}
-      <div className="space-y-2 px-5 py-3 text-xs text-subtle empty:hidden">
+      <div className="space-y-2 px-5 py-3 text-xs text-muted-foreground empty:hidden">
         {hasMoney && (
           <p className="max-w-[70rem]">
             The amounts are list or configured prices of whole nodes, with their CPU and memory{comparable && ", so don't add them to the net savings above"}. Before you remove a node, check the

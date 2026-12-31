@@ -23,7 +23,7 @@ const STATES: Record<Schemas['AgentState'], StateView> = {
   connected: { label: 'Connected', tone: 'good', rank: 3, hint: 'The agent is connected.' },
 };
 
-const NEEDS_TOKEN: readonly string[] = ['waiting', 'certificateRevoked', 'certificateExpired'] satisfies Agent['state'][];
+export const NEEDS_TOKEN: readonly string[] = ['waiting', 'certificateRevoked', 'certificateExpired'] satisfies Agent['state'][];
 
 /** What is known about a bootstrap token, for an agent that needs one. */
 export function tokenNote(agent: Agent, now: number): string | undefined {

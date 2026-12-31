@@ -7,7 +7,7 @@ import { Eyebrow, Pill } from './ops';
 export function GitOpsCell({ view }: { view: GitOpsView | undefined }) {
   if (!view) {
     return (
-      <span className="whitespace-nowrap text-xs text-subtle" title="Sartor did not check which GitOps tool deploys this workload">
+      <span className="whitespace-nowrap text-xs text-muted-foreground" title="Sartor did not check which GitOps tool deploys this workload">
         Not checked
       </span>
     );
@@ -57,13 +57,13 @@ function Owner({ owner: o }: { owner: GitOpsOwnerView }) {
 /** Which GitOps tool deploys the workload and why a merge may not reach it, for the page of a Tailoring. */
 export function DeployedBy({ view }: { view: GitOpsView | undefined }) {
   return (
-    <section aria-label="Deployed by" className="space-y-2 rounded-lg border border-border bg-card px-5 py-3 text-[12.5px] text-muted-foreground">
+    <section aria-label="Deployed by" className="space-y-2 rounded-lg border border-border bg-card px-5 py-3 text-13 text-muted-foreground">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         <Eyebrow>Deployed by</Eyebrow>
         {!view ? (
           <span>
             Not checked
-            <span className="text-subtle"> · Sartor looks for Flux and Argo CD at each analysis, but not in metrics-only mode or in older versions.</span>
+            <span className="text-muted-foreground"> · Sartor looks for Flux and Argo CD at each analysis, but not in metrics-only mode or in older versions.</span>
           </span>
         ) : view.owners.length === 0 ? (
           <span>None found</span>
@@ -76,7 +76,7 @@ export function DeployedBy({ view }: { view: GitOpsView | undefined }) {
           warnings={view.warnings.map((w, i) => ({ key: `${w.reason}-${i}`, title: w.title, detail: w.message ? `: ${w.message}` : '', severe: false }))}
         />
       )}
-      {view?.note && <p className="text-[12px] text-subtle [overflow-wrap:anywhere]">{view.note}</p>}
+      {view?.note && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{view.note}</p>}
     </section>
   );
 }

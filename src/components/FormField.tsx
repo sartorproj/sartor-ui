@@ -16,7 +16,7 @@ export function FormField({ label, hint, error, children }: FieldProps) {
   const note = error ?? hint;
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={id} className="text-[13px]">
+      <Label htmlFor={id} className="text-13">
         {label}
       </Label>
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': note ? `${id}-note` : undefined })}
