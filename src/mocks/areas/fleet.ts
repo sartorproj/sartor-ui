@@ -58,7 +58,9 @@ function workloadList(context: MockContext): Schemas['WorkloadList'] {
   const inCluster = picked(context);
   const search = query.get('search')?.toLowerCase() ?? '';
   const directions = query.getAll('direction');
-  const items = fleet.workloads.filter((w) => inCluster(w.cluster) && w.name.includes(search) && (directions.length === 0 || directions.includes(w.savings.direction ?? '')));
+  const autoscalers = query.getAll('autoscaler');
+  const scaled = (w: Schemas['Workload']) => autoscalers.length === 0 || (w.autoscalers.length === 0 ? autoscalers.includes('none') : w.autoscalers.some((kind) => autoscalers.includes(kind)));
+  const items = fleet.workloads.filter((w) => inCluster(w.cluster) && scaled(w) && w.name.includes(search) && (directions.length === 0 || directions.includes(w.savings.direction ?? '')));
   return { items: items.map(withWarning), total: items.length, totals: amountsOf(items), pricing: PRICING };
 }
 

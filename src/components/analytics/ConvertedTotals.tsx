@@ -11,7 +11,7 @@ export function ConvertedTotals({ totals, normal, currency }: { totals?: Savings
   const extraCost = cost && normal?.cost && savesLess(cost.netPerMonth, normal.cost.netPerMonth) ? normal.cost.netPerMonth - cost.netPerMonth : undefined;
   const value = 'font-mono tabular-nums text-foreground';
   return (
-    <p className="shrink-0 border-b border-border px-5 py-2 text-xs text-muted-foreground">
+    <p className="border-b border-border px-4 py-2.5 text-13 text-muted-foreground">
       With every convertible scaling target of these workloads converted, the net change would be{' '}
       <span className={value}>{formatSignedCompactAmount(-cpu.netCores)} cores</span> and <span className={value}>{formatSignedCompactAmount(-memory.netGiB)} GiB</span>
       {cost &&
