@@ -144,7 +144,7 @@ src/
 │   └── Atelier.tsx
 ├── lib/            # Utilities and API clients
 │   ├── v2/         # API v2: generated types, client and queries
-│   └── api.ts      # API v1 client and types
+│   └── api.ts      # The types of the pages, and what makes them from answers
 ├── App.tsx         # Main app component
 └── main.tsx        # Entry point
 ```
@@ -153,7 +153,7 @@ src/
 
 The UI connects to the Sartor API server. Make sure the API server is running and accessible at the configured URL.
 
-Most pages use the API v2. `api/v2.yaml` is a copy of the server's specification, and the types in `src/lib/v2/schema.d.ts` are generated from it. To update both:
+All pages use the API v2. `api/v2.yaml` is a copy of the server's specification, and the types in `src/lib/v2/schema.d.ts` are generated from it. To update both:
 
 ```bash
 scripts/update-api.sh          # from the main branch of sartorproj/sartor
@@ -179,9 +179,6 @@ API v2 endpoints used (`/api/v2/...`, `GET` where nothing else is said):
 - `settings` - The configuration of the server: metrics source, Git provider, Argo CD, Flux and OpenCost
 - `costs` - What the pods cost in a window, by namespace or controller, highest first
 - `costs/current` - The hourly prices, capacity, use, nodes and top consumers of OpenCost
-
-API v1 endpoints still used (`GET /api/v1/...`), which only cover the server's own cluster:
-- `tailorings/{namespace}/{name}` - Measured percentiles, the signals before a merge and the write-back settings. The Tailoring page also works without it, with the values the API v2 has
 
 ## License
 

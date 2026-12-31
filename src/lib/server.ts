@@ -11,17 +11,15 @@ export interface ServerState {
   agentsUnavailable: boolean;
   /** With a single cluster its name only takes space. */
   showClusters: boolean;
-  /** Whether the API v1 answers this caller. It doesn't know clusters, so keys limited to some can't use it. */
-  v1: boolean;
 }
 
-export const ServerContext = createContext<ServerState>({ clusters: [], agentsUnavailable: false, showClusters: true, v1: true });
+export const ServerContext = createContext<ServerState>({ clusters: [], agentsUnavailable: false, showClusters: true });
 
 export const useServer = () => useContext(ServerContext);
 
 export function serverState(info: Schemas['ServerInfo'] | undefined, list?: Schemas['ClusterList']): ServerState {
   const clusters = list?.items ?? [];
-  return { info, clusters, agentsUnavailable: list?.agentsUnavailable === true, showClusters: clusters.length > 1, v1: !!info && !info.caller.clusters };
+  return { info, clusters, agentsUnavailable: list?.agentsUnavailable === true, showClusters: clusters.length > 1 };
 }
 
 /** The clusters picked with the cluster switch; none means all. */
