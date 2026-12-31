@@ -57,6 +57,15 @@ describe('the policy form', () => {
     expect(parsePolicy(policyDraft(newer), newer, []).input.settings).toEqual(newer.settings);
   });
 
+  test('limits without a field in the form stay, also next to those of an approval', () => {
+    const guardrails: Policy['guardrails'] = { maxForecastErrorPercent: 12, maxForecastExtraPodHoursPercent: 7, approval: { required: true, allowSelf: false, expiresAfter: '24h' } };
+    const base = policy('a', { guardrails });
+    const draft = policyDraft(base);
+    const { input, valid } = parsePolicy({ ...draft, description: 'Edited', guardrails: { ...draft.guardrails, maxCPU: '2' } }, base, [base]);
+    expect(valid).toBe(true);
+    expect(input.guardrails).toEqual({ ...guardrails, maxCPU: '2' });
+  });
+
   test('what is emptied is removed, with the objects around it', () => {
     const draft = policyDraft(full);
     const { input } = parsePolicy({ ...draft, mode: '', preset: '', description: ' ', include: [], exclude: [], settings: { analysisWindow: '7d' }, guardrails: {} }, full, []);

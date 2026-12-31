@@ -3270,6 +3270,20 @@ export interface components {
              * @description How far one change can move a request or limit, up or down, in percent of its value now.
              */
             maxChangePercent?: number;
+            /**
+             * Format: int32
+             * @description How far the forecast of the cpu load can be off on average. 20 when no
+             *     policy sets it. A forecast that is `ready` becomes `paused` when it is more
+             *     than 10 percentage points above this, so above 30 without a policy.
+             */
+            maxForecastErrorPercent?: number;
+            /**
+             * Format: int32
+             * @description How many more pod hours a forecast can cost. 15 when no policy sets it. A
+             *     forecast that is `ready` becomes `paused` when it is more than 10
+             *     percentage points above this, so above 25 without a policy.
+             */
+            maxForecastExtraPodHoursPercent?: number;
             approval?: components["schemas"]["ApprovalRule"];
         };
         /**
@@ -3292,20 +3306,6 @@ export interface components {
              * @default 24h
              */
             expiresAfter: string;
-            /**
-             * Format: int32
-             * @description How far the forecast of the cpu load can be off on average. 20 when no
-             *     policy sets it. A forecast that is `ready` becomes `paused` when it is more
-             *     than 10 percentage points above this, so above 30 without a policy.
-             */
-            maxForecastErrorPercent?: number;
-            /**
-             * Format: int32
-             * @description How many more pod hours a forecast can cost. 15 when no policy sets it. A
-             *     forecast that is `ready` becomes `paused` when it is more than 10
-             *     percentage points above this, so above 25 without a policy.
-             */
-            maxForecastExtraPodHoursPercent?: number;
         };
         PolicyInput: {
             description?: string;

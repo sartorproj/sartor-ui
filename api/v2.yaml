@@ -4145,6 +4145,24 @@ components:
           minimum: 1
           maximum: 99
           description: How far one change can move a request or limit, up or down, in percent of its value now.
+        maxForecastErrorPercent:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 50
+          description: |
+            How far the forecast of the cpu load can be off on average. 20 when no
+            policy sets it. A forecast that is `ready` becomes `paused` when it is more
+            than 10 percentage points above this, so above 30 without a policy.
+        maxForecastExtraPodHoursPercent:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          description: |
+            How many more pod hours a forecast can cost. 15 when no policy sets it. A
+            forecast that is `ready` becomes `paused` when it is more than 10
+            percentage points above this, so above 25 without a policy.
         approval: {$ref: "#/components/schemas/ApprovalRule"}
     ApprovalRule:
       x-go-type: policies.ApprovalRule
@@ -4170,24 +4188,6 @@ components:
           description: |
             How long an approval can be used, such as `24h` or `3d`, from 1 hour to 7 days. Only
             with `required`. A request without a decision ends after 7 days.
-        maxForecastErrorPercent:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 50
-          description: |
-            How far the forecast of the cpu load can be off on average. 20 when no
-            policy sets it. A forecast that is `ready` becomes `paused` when it is more
-            than 10 percentage points above this, so above 30 without a policy.
-        maxForecastExtraPodHoursPercent:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 100
-          description: |
-            How many more pod hours a forecast can cost. 15 when no policy sets it. A
-            forecast that is `ready` becomes `paused` when it is more than 10
-            percentage points above this, so above 25 without a policy.
     PolicyInput:
       x-go-type: policies.Content
       x-go-type-import: *policies
