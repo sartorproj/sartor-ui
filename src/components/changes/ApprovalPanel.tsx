@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, Check, X } from 'lucide-react';
 import { Link } from 'react-router';
-import { approvalState, decisionProblem, exactTarget, exactValues, isPullRequest, type Approval } from '@/lib/approval';
+import { APPROVAL_DOCS, approvalState, decisionProblem, exactValues, isPullRequest, lateDecision, ownReason, requestersText, when, type Approval } from '@/lib/approval';
+import { places, resourceName, scalingTargets, targetLabel, unknownFields, type Difference } from '@/lib/approvalContent';
 import { webUrl } from '@/lib/changeHistory';
 import { actorText } from '@/lib/changePhase';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
-import type { Schemas } from '@/lib/v2/client';
+import { isProblem, type Schemas } from '@/lib/v2/client';
 import { changeQuery } from '@/lib/v2/queries';
 import { FormField } from '../FormField';
 import { Pill } from '../ops';
@@ -17,15 +18,15 @@ import { Textarea } from '../ui/textarea';
 
 type Change = Schemas['Change'];
 
-const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const MAX_COMMENT = 1000;
 
 /** The values as the server sent them. Nothing is rounded or left out, because this is what is approved. */
 function ExactValues({ change }: { change: Change }) {
-  const { autoscaling } = change;
+  const { verticalPodAutoscalers: bounds = [], alignedResources: aligned = [] }: Partial<Approval> = change.approval ?? {};
+  const targets = scalingTargets(change);
   return (
     <div className="space-y-4">
-      {change.written.length === 0 && !autoscaling && <p className="text-13 text-warn">The server doesn&apos;t say which values this change has.</p>}
+      {change.written.length === 0 && targets.length === 0 && bounds.length === 0 && <p className="text-13 text-warn">The server doesn&apos;t say which values this change has.</p>}
       {exactValues(change).map(({ container, values }) => (
         <div key={container}>
           <p className="mb-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
@@ -51,65 +52,75 @@ function ExactValues({ change }: { change: Change }) {
           </dl>
         </div>
       ))}
-      {autoscaling && (
-        <div>
-          <p className="mb-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-            Scaling targets in <span className="font-mono text-foreground">{autoscaling.path}</span>
-          </p>
-          <ul className="space-y-1.5 text-13">
-            {autoscaling.targets.map((t, i) => (
-              <li key={i} className="[overflow-wrap:anywhere]">
-                {t.autoscaler.kind} {t.autoscaler.name}, {t.resource === 'cpu' ? 'CPU' : 'memory'}
-                {t.container && ` of the container ${t.container}`}:{' '}
-                <span className="font-mono">
-                  <span className="text-muted-foreground">{exactTarget(t.before)}</span> <ArrowRight aria-label="to" className="inline h-3 w-3 text-muted-foreground" /> <span className="font-semibold">{exactTarget(t.after)}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {targets.length > 0 && (
+        <Group title="Scaling targets">
+          {targets.map((t, i) => (
+            <li key={i}>
+              {targetLabel(t)}: <FromTo from={t.from} to={t.to} />
+            </li>
+          ))}
+        </Group>
+      )}
+      {bounds.length > 0 && (
+        <Group title="Bounds of VerticalPodAutoscalers" hint="A maximum that is higher already stays.">
+          {bounds.map((b) => (
+            <li key={`${b.name}/${b.container}`}>
+              {b.name}, container {b.container}: {bound('at least', b.minAllowed)}
+              {b.minAllowed && b.maxAllowed && ', '}
+              {bound('at most', b.maxAllowed)}
+              {!b.minAllowed && !b.maxAllowed && 'the server doesn\'t say which'}
+            </li>
+          ))}
+        </Group>
+      )}
+      {aligned.length > 0 && (
+        <p className="text-13 text-muted-foreground">
+          The {aligned.map((r) => (r === 'memory' ? 'memory' : resourceName(r))).join(' and ')} request{aligned.length > 1 ? 's are' : ' is'} calculated for a scaling target in percent, so that the autoscaler adds pods at the right usage.
+        </p>
       )}
     </div>
   );
 }
 
+function FromTo({ from, to }: { from: string; to: string }) {
+  return (
+    <span className="font-mono">
+      <span className="text-muted-foreground">{from}</span> <ArrowRight aria-label="to" className="inline h-3 w-3 text-muted-foreground" /> <span className="font-semibold">{to}</span>
+    </span>
+  );
+}
+
+function Group({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-xs text-muted-foreground">{title}</p>
+      <ul className="space-y-1.5 text-13 [overflow-wrap:anywhere]">{children}</ul>
+      {hint && <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+const bound = (words: string, values: Record<string, string> | undefined) =>
+  values && (
+    <>
+      {words}{' '}
+      {Object.entries(values).map(([resource, value], i) => (
+        <span key={resource}>
+          {i > 0 && ' and '}
+          <span className="font-mono font-semibold">{value}</span> {resource === 'memory' ? 'memory' : resourceName(resource)}
+        </span>
+      ))}
+    </>
+  );
+
 type Row = [string, React.ReactNode];
 
-function Facts({ approval: a }: { approval: Approval }) {
-  const url = webUrl(a.pullRequest?.url);
-  const byPullRequest = isPullRequest(a);
-  const rows: Row[] = [
-    ['Applied with', byPullRequest ? 'A pull request' : <span className="font-mono">{a.applyWith}</span>],
-    ...(a.repository ? [['Repository', <span className="font-mono">{a.repository}</span>] as Row] : []),
-    ...(a.branch || byPullRequest ? [['Branch', a.branch ? <span className="font-mono">{a.branch}</span> : 'The default branch'] as Row] : []),
-    ...(a.path ? [['File', <span className="font-mono">{a.path}</span>] as Row] : []),
-    ...(byPullRequest ? [['Pull request', a.pullRequest ? <>Updates {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">#{a.pullRequest.number}</a> : `#${a.pullRequest.number}`}, which is open</> : 'A new one'] as Row] : []),
-    ['Asked for by', a.requesters.length > 0 ? `${a.requesters.map(actorText).join(', ')}${a.allowSelf ? ', who can also approve it' : ''}` : a.requesterUnknown ? "An API key whose person isn't known" : 'Sartor itself'],
-    [
-      'Required by',
-      <ul>
-        {a.policies.map((p) => (
-          <li key={p.name}>
-            <Link to={`/policies/${encodeURIComponent(p.name)}`} className="text-primary underline underline-offset-2">
-              {p.name}
-            </Link>
-            <span className="text-muted-foreground">, changed by {actorText(p.updatedBy)} on {when(p.updatedAt)}</span>
-          </li>
-        ))}
-      </ul>,
-    ],
-    ['Asked on', when(a.requestedAt)],
-  ];
-  if (a.expiresAt) rows.push([a.state === 'approved' ? 'Can be used until' : 'Decide until', when(a.expiresAt)]);
-  if (a.decision) rows.push([a.state === 'rejected' ? 'Rejected by' : 'Approved by', `${actorText(a.decision.by)} on ${when(a.decision.at)}`]);
-  if (a.decision?.comment) rows.push(['Comment', <span className="whitespace-pre-line">{a.decision.comment}</span>]);
-  if (a.endedAt) rows.push(['Ended on', when(a.endedAt)]);
-  if (a.message) rows.push(['Why it ended', a.message]);
+function Rows({ rows }: { rows: Row[] }) {
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-13">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1.5 text-13">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
-          <dt className="text-muted-foreground">{label}</dt>
+          <dt className="max-w-40 text-muted-foreground [overflow-wrap:anywhere]">{label}</dt>
           <dd className="[overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
@@ -117,39 +128,142 @@ function Facts({ approval: a }: { approval: Approval }) {
   );
 }
 
+const PolicyLink = ({ name }: { name: string }) => (
+  <Link to={`/policies/${encodeURIComponent(name)}`} className="text-primary underline underline-offset-2">
+    {name}
+  </Link>
+);
+
+/** Who asked, which rules are behind it, and what was decided. */
+function Who({ change, approval: a }: { change: Change; approval: Approval }) {
+  const rows: Row[] = [['Asked for by', `${requestersText(change) ?? 'Sartor itself'}${a.allowSelf && a.requesters.length > 0 ? ` (${a.requesters.length > 1 ? 'they' : 'who'} can also approve it)` : ''}`]];
+  if (a.ruleChanges?.length) {
+    rows.push([
+      'Rules that changed',
+      <ul>
+        {a.ruleChanges.map((r, i) => (
+          <li key={i}>
+            {r.policy === undefined ? 'The override of the workload' : r.deleted ? `The policy ${r.policy}` : <PolicyLink name={r.policy} />}
+            <span className="text-muted-foreground">
+              , {r.deleted ? 'deleted' : 'changed'} by {actorText(r.by)} on {when(r.at)}
+            </span>
+          </li>
+        ))}
+      </ul>,
+    ]);
+  }
+  rows.push(
+    [
+      'Required by',
+      <ul>
+        {a.policies.map((p) => (
+          <li key={p.name}>
+            <PolicyLink name={p.name} />
+            <span className="text-muted-foreground">, changed by {actorText(p.updatedBy)} on {when(p.updatedAt)}</span>
+          </li>
+        ))}
+      </ul>,
+    ],
+    ['Asked on', when(a.requestedAt)],
+  );
+  if (a.expiresAt) rows.push([a.state === 'approved' ? 'Can be used until' : 'Decide until', when(a.expiresAt)]);
+  if (a.decision) rows.push([a.state === 'rejected' ? 'Rejected by' : 'Approved by', `${actorText(a.decision.by)} on ${when(a.decision.at)}`]);
+  if (a.decision?.comment) rows.push(['Comment', <span className="whitespace-pre-line">{a.decision.comment}</span>]);
+  if (a.endedAt) rows.push(['Ended on', when(a.endedAt)]);
+  if (a.message) rows.push(['Why it ended', a.message]);
+  return <Rows rows={rows} />;
+}
+
+/** Where the values are written, and how. */
+function Where({ change, approval: a }: { change: Change; approval: Approval }) {
+  const url = webUrl(a.pullRequest?.url);
+  const byPullRequest = isPullRequest(a);
+  const rows: Row[] = [
+    ['Applied with', byPullRequest ? 'A pull request' : <span className="font-mono">{a.applyWith}</span>],
+    ...(byPullRequest ? [['Pull request', a.pullRequest ? <>Updates {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">#{a.pullRequest.number}</a> : `#${a.pullRequest.number}`}, which is open</> : 'A new one'] as Row] : []),
+    ...places(change).map((p): Row => [p.label, p.code ? <span className="font-mono">{p.value}</span> : p.value]),
+  ];
+  const half = Math.ceil(rows.length / 2);
+  return (
+    <div className="border-t border-border pt-4">
+      <p className="mb-2 text-xs text-muted-foreground">Where the values are written</p>
+      <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 lg:grid-cols-2">
+        <Rows rows={rows.slice(0, half)} />
+        <Rows rows={rows.slice(half)} />
+      </div>
+    </div>
+  );
+}
+
+const WARNING = 'rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-13 text-warn';
+
+/** A newer server can write something that this page has no place for. Whoever approves has to know that. */
+function Unknown({ change }: { change: Change }) {
+  const fields = unknownFields(change);
+  if (fields.length === 0) return null;
+  return (
+    <div role="status" className={`space-y-1 ${WARNING}`}>
+      <p>The server also sends this, and this version of the UI doesn&apos;t know what it means. Update the UI, or look at it closely before you approve.</p>
+      <ul className="[overflow-wrap:anywhere]">
+        {fields.map((f, i) => (
+          <li key={i} className="font-mono">
+            {f.field}: {f.value}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 const WHY_NOT: Record<string, string> = {
   session_required: 'Only somebody who signed in with a browser can approve this.',
   forbidden: 'To approve this, you need the role approver or admin for this workload.',
-  own_request: 'You asked for this change, so somebody else has to approve it.',
 };
 
 /** Decides about exactly the change it is given: its digest goes along, and the server refuses any other. */
-function Decide({ change, approval, onDecided, onStale }: { change: Change; approval: Approval; onDecided: () => void; onStale: () => void }) {
+type Doing = 'approve' | 'reject';
+
+function Decide({ change, approval, me, outdated, onDecided, onFailed }: { change: Change; approval: Approval; me?: string; outdated: boolean; onDecided: () => void; /** Until the page has what the server has now. */ onFailed: (error: Error, doing: Doing) => Promise<unknown> }) {
   const client = useQueryClient();
   const [comment, setComment] = useState('');
   const [missing, setMissing] = useState(false);
   const { approve = false, reject = false, code, message } = approval.mayDecide ?? {};
   const text = comment.trim();
   const decide = useMutation({
-    mutationFn: ({ doing, digest, comment }: { doing: 'approve' | 'reject'; digest: string; comment: string }) =>
+    mutationFn: ({ doing, digest, comment }: { doing: Doing; digest: string; comment: string }) =>
       doing === 'approve' ? apiV2.approveChange(change.id, { digest, ...(comment && { comment }) }) : apiV2.rejectChange(change.id, { digest, comment }),
     onSuccess: (decided) => {
       client.setQueryData(changeQuery(change.id).queryKey, (now) => now && { ...now, ...decided });
       onDecided();
     },
-    onError: onStale,
+    onError: (error, { doing }) => onFailed(error, doing),
   });
-  const start = (doing: 'approve' | 'reject') => {
+  const start = (doing: Doing) => {
     if (decide.isPending) return;
     if (doing === 'reject' && !text) return setMissing(true);
     setMissing(false);
     decide.mutate({ doing, digest: approval.digest, comment: text });
   };
-  const why = !approve ? ((code && Object.hasOwn(WHY_NOT, code) ? WHY_NOT[code] : message) ?? 'You may not approve this change.') : undefined;
+  const own = !approve && code === 'own_request';
+  const why = own ? ownReason(change, me) : !approve ? ((code && Object.hasOwn(WHY_NOT, code) ? WHY_NOT[code] : message) ?? 'You may not approve this change.') : undefined;
   const tooLong = text.length > MAX_COMMENT ? `At most ${MAX_COMMENT} characters` : undefined;
   return (
     <div className="space-y-3">
-      {why && <p className="text-13 text-muted-foreground [overflow-wrap:anywhere]">{why}</p>}
+      {why && (
+        <p className="text-13 [overflow-wrap:anywhere]">
+          {why}
+          {own && (
+            <>
+              {' '}
+              <span className="text-muted-foreground">Can nobody else approve here?</span>{' '}
+              <a href={APPROVAL_DOCS} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
+                Who can approve, and how to change that
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </>
+          )}
+        </p>
+      )}
       {(approve || reject) && (
         <>
           <FormField label="Comment" error={tooLong ?? (missing && !text ? 'Say why you reject it' : undefined)} hint={approve ? 'Needed to reject. Everybody who can see the change can read it.' : 'Everybody who can see the change can read it.'}>
@@ -173,6 +287,7 @@ function Decide({ change, approval, onDecided, onStale }: { change: Change; appr
       {decide.error && (
         <p role="alert" className="text-13 text-bad [overflow-wrap:anywhere]">
           {decisionProblem(decide.error, decide.variables.doing)}
+          {isProblem(decide.error, 'change_differs') && !outdated && ' The server hasn\'t sent it yet. This page shows it as soon as it has it.'}
         </p>
       )}
     </div>
@@ -180,11 +295,14 @@ function Decide({ change, approval, onDecided, onStale }: { change: Change; appr
 }
 
 /** What is approved, where it goes, who asked, and the decision or the buttons for it. */
-export function ApprovalPanel({ change, approval, total, outdated, checking, onNewest, onStale }: { change: Change; approval: Approval; /** What it changes for all pods. */ total?: string; /** The server has something else by now, or nothing. */ outdated: boolean; /** Not compared with the server yet. */ checking?: boolean; onNewest: () => void; onStale: () => void }) {
+export function ApprovalPanel({ change, approval, total, outdated, differences = [], checking, onNewest, onStale }: { change: Change; approval: Approval; /** What it changes for all pods. */ total?: string; /** The server has something else by now, or nothing. */ outdated: boolean; /** What it has instead; empty when that isn't known. */ differences?: Difference[]; /** Not compared with the server yet. */ checking?: boolean; onNewest: () => void; /** Loads the change again. */ onStale: () => unknown }) {
   const client = useQueryClient();
-  const { signIn } = useServer();
+  const { signIn, info } = useServer();
+  const me = info?.caller.subject?.id;
+  const [failed, setFailed] = useState<{ error: Error; doing: Doing }>();
   const { label, tone, hint } = approvalState(approval.state);
   const pending = approval.state === 'pending';
+  const late = !pending && failed && lateDecision(approval, failed.error, failed.doing, me);
   const refreshLists = () => {
     for (const key of ['change', 'changes-all', 'pending-approvals', 'changes-waiting', 'changes', 'audit-events']) client.invalidateQueries({ queryKey: ['v2', key] });
     client.invalidateQueries({ queryKey: ['v2', 'nav-count', 'changes'] });
@@ -193,26 +311,42 @@ export function ApprovalPanel({ change, approval, total, outdated, checking, onN
   return (
     <Panel id="approval" title="Approval" note={<Pill tone={tone}>{label}</Pill>}>
       <div className="space-y-5">
+        {late && (
+          <p role="alert" className={WARNING}>
+            {late}
+          </p>
+        )}
         {hint && <p className="text-muted-foreground">{hint}</p>}
         {total && <p className="text-13 text-muted-foreground">In total, rounded: {total}</p>}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <ExactValues change={change} />
-          <Facts approval={approval} />
+          <Who change={change} approval={approval} />
         </div>
+        <Where change={change} approval={approval} />
+        <Unknown change={change} />
         {pending && (
           <div className="border-t border-border pt-4">
             {outdated && (
-              <div role="alert" className="mb-3 space-y-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-13 text-warn">
-                <p>This changed after the page loaded it. The values here are the old ones and can&apos;t be approved any more.</p>
+              <div role="alert" className={`mb-3 space-y-2 ${WARNING}`}>
+                <p>This changed after the page loaded it. What is shown here is old and can&apos;t be approved any more.{differences.length > 0 && ' This is different now:'}</p>
+                {differences.length > 0 && (
+                  <ul className="space-y-1 [overflow-wrap:anywhere]">
+                    {differences.map((d) => (
+                      <li key={d.what}>
+                        {d.what}: {d.before} <ArrowRight aria-label="is now" className="inline h-3 w-3" /> <span className="font-semibold">{d.after}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <Button variant="outline" size="sm" onClick={onNewest}>
                   Show it as it is now
                 </Button>
               </div>
             )}
             {approval.requesterUnknown && (
-              <p role="status" className="mb-3 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-13 text-warn">
+              <p role="status" className={`mb-3 flex items-start gap-2 ${WARNING}`}>
                 <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-                Somebody asked for this change with an API key or another credential whose person Sartor doesn&apos;t know. It could be you, and nothing keeps you from approving it.
+                Somebody asked for this change{approval.ruleChanges?.length ? ', or changed a rule behind it,' : ''} with an API key or another credential whose person Sartor doesn&apos;t know. It could be you, and nothing keeps you from approving it.
               </p>
             )}
             {!signIn && <p className="text-13 text-muted-foreground">Nobody can sign in to this server, so nobody can decide.</p>}
@@ -220,10 +354,13 @@ export function ApprovalPanel({ change, approval, total, outdated, checking, onN
               <Decide
                 change={change}
                 approval={approval}
+                me={me}
+                outdated={outdated}
                 onDecided={refreshLists}
-                onStale={() => {
-                  onStale();
+                onFailed={async (error, doing) => {
+                  setFailed({ error, doing });
                   refreshLists();
+                  await onStale();
                 }}
               />
             </fieldset>

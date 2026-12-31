@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { exactValues, isApprover, isOther, keepsApprovals, requestedByText } from '@/lib/approval';
+import { exactValues, isApprover, isOther, keepsApprovals, lateDecision, ownReason, requestedByText, type Approval } from '@/lib/approval';
+import { differences, unknownFields } from '@/lib/approvalContent';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { accessRule, cluster, granted, serverInfo } from '@/lib/v2/testFixtures';
 import { NewAccessRule } from '@/pages/access/AccessRuleEdit';
@@ -218,7 +219,7 @@ describe('groups that an identity provider sends', () => {
 });
 
 describe('approvals', () => {
-  const approval = (over: Partial<Schemas['ChangeApproval']> = {}): Schemas['ChangeApproval'] => ({
+  const approval = (over: Partial<Approval> = {}): Approval => ({
     state: 'pending',
     digest: 'd1',
     applyWith: 'pullRequest',
@@ -282,6 +283,105 @@ describe('approvals', () => {
     expect(isOther(change({ approval: approval({ state: 'expired' }) }), change({ approval: approval({ digest: 'd2' }) }))).toBe(false);
     expect(isOther(undefined, shown)).toBe(false);
     expect(panel(shown, true)).toContain('changed after the page loaded it');
+  });
+
+  const alex: Schemas['AuditActor'] = { kind: 'person', id: 'usr_1', name: 'Alex' };
+  const kim: Schemas['AuditActor'] = { kind: 'person', id: 'usr_2', name: 'Kim' };
+  const at = '2026-01-01T00:00:00Z';
+
+  test('all that is written is shown, with its place in Git', () => {
+    const t = panel(
+      change({
+        approval: approval({
+          scalingTargets: [{ kind: 'HorizontalPodAutoscaler', name: 'api', resource: 'cpu', container: 'app', from: [{ averageUtilization: 70 }, { averageUtilization: 75 }], to: { averageValue: '700m' } }],
+          verticalPodAutoscalers: [{ name: 'api-vpa', container: 'app', minAllowed: { cpu: '101m', memory: '257Mi' }, maxAllowed: { cpu: '2' } }],
+          alignedResources: ['cpu', 'memory'],
+          provider: 'gitlab',
+          headBranch: 'sartor/api',
+          writeBackType: 'flux-helmrelease',
+          helmValuePath: 'api.resources',
+          containerPaths: { app: 'api.app.resources' },
+          flux: { name: 'release', namespace: 'gitops', valuesConfigMap: { name: 'api-values', key: 'v.yaml' } },
+          autoscalerFile: { path: 'apps/hpa.yaml', helmValuePath: 'autoscaling.metrics' },
+        }),
+      }),
+    );
+    for (const part of [
+      'HorizontalPodAutoscaler api, CPU of the container app: 70% of the request or 75% of the request 700m per pod',
+      'api-vpa, container app: at least 101m CPU and 257Mi memory , at most 2 CPU',
+      'The CPU and memory requests are calculated for a scaling target in percent',
+      'Provider GitLab',
+      'Written to the branch sartor/api',
+      'Kind of file Flux HelmRelease',
+      'api.resources',
+      'Path for app api.app.resources',
+      'gitops/release',
+      'api-values, v.yaml',
+      'apps/hpa.yaml',
+      'autoscaling.metrics',
+    ])
+      expect(t).toContain(part);
+    expect(t).not.toContain("doesn't know what it means");
+  });
+
+  test('names what it does not know', () => {
+    const target = { kind: 'ScaledObject', name: 'api', resource: 'cpu', from: [{ averageUtilization: 70 }], to: { value: '9' }, window: '5m' };
+    const c = change({ approval: approval({ scalingTargets: [target], replicas: { min: 3 } } as unknown as Partial<Approval>) });
+    expect(unknownFields(c)).toEqual([
+      { field: 'scalingTargets.to.value', value: '"9"' },
+      { field: 'scalingTargets.window', value: '"5m"' },
+      { field: 'replicas', value: '{"min":3}' },
+    ]);
+    const t = panel(c);
+    for (const part of ["doesn't know what it means", 'replicas: {"min":3}', 'scalingTargets.window: "5m"']) expect(t).toContain(part);
+    expect(unknownFields(change({ written: [{ name: 'app', claims: ['gpu'] } as unknown as Schemas['NamedResources']] }))).toEqual([{ field: 'written.claims', value: '["gpu"]' }]);
+    expect(panel(change({ approval: approval({ writeBackType: 'jsonnet', provider: 'forge' }) }))).toMatch(/Provider forge.*jsonnet/);
+  });
+
+  test('whoever changed a rule behind it is named with it, and is told why they can not approve', () => {
+    const mayDecide = { approve: false, reject: true, code: 'own_request' };
+    const changed = change({ approval: approval({ requesters: [alex], ruleChanges: [{ policy: 'careful', at, by: alex }], mayDecide }) });
+    expect(requestedByText(changed)).toBe('Alex, who changed the policy careful');
+    expect(ownReason(changed, 'usr_1')).toBe('You changed the policy careful, which can be the reason for this change, so somebody else has to approve it.');
+    const t = panel(changed);
+    for (const part of ['You changed the policy careful', 'Can nobody else approve here?', 'Rules that changed careful , changed by Alex', 'Asked for by Alex, who changed the policy careful']) expect(t).toContain(part);
+    expect(html(<ApprovalPanel change={changed} approval={changed.approval!} outdated={false} onNewest={() => {}} onStale={() => {}} />)).toContain('docs/policies.md#approvals');
+
+    const several = change({ requestedBy: alex, approval: approval({ requesters: [alex, kim], ruleChanges: [{ at, by: alex }, { policy: 'old', deleted: true, at, by: kim }] }) });
+    expect(requestedByText(several)).toBe('Alex; Kim, who deleted the policy old');
+    expect(ownReason(several, 'usr_1')).toBe('You asked for this change and changed the override, so somebody else has to approve it.');
+    expect(ownReason(several, 'usr_2')).toContain('You deleted the policy old,');
+    expect(ownReason(change({ approval: approval({ ruleChanges: [{ at, by: { kind: 'apiKey', name: 'ci' } }] }) }), 'usr_1')).toContain('an API key that you created');
+    expect(ownReason(change(), 'usr_1')).toBe('You asked for this change, so somebody else has to approve it.');
+  });
+
+  test('says what is different by now', () => {
+    const shown = change({ approval: approval({ alignedResources: ['cpu'] }) });
+    expect(differences(shown, shown)).toEqual([]);
+    const unknown = change({ approval: approval({ alignedResources: ['cpu'], requesterUnknown: true }) });
+    expect(isOther(shown, unknown)).toBe(true);
+    expect(differences(shown, unknown).map((d) => [d.what, d.after])).toEqual([
+      ['Asked for by', "An API key whose person isn't known"],
+      ['Asked for with a credential whose person isn\u2019t known', 'yes'],
+    ]);
+    const values = change({ written: [{ name: 'app', requests: { cpu: '300m', memory: '1000000001' }, limits: { memory: '1500Mi' } }], approval: approval({ digest: 'd2', headBranch: 'other' }) });
+    expect(differences(shown, values)).toEqual([
+      { what: 'CPU request of app', before: 'from 1 to 253m', after: 'from 1 to 300m' },
+      { what: 'Calculated for a target in percent', before: 'CPU', after: 'none' },
+      { what: 'Written to the branch', before: 'none', after: 'other' },
+    ]);
+    expect(differences(shown, change({ approval: undefined }))).toEqual([{ what: 'State', before: 'Waits for an approval', after: 'No approval is needed' }]);
+    const t = text(<ApprovalPanel change={shown} approval={shown.approval!} outdated differences={differences(shown, values)} onNewest={() => {}} onStale={() => {}} />);
+    expect(t).toContain('This is different now: CPU request of app: from 1 to 253m from 1 to 300m');
+  });
+
+  test('a decision that came too late is told as that', () => {
+    const decided = approval({ state: 'approved', decision: { by: kim, at } });
+    const late = new ProblemError('decided', 409, 'already_decided');
+    expect(lateDecision(decided, late, 'approve', 'usr_1')).toBe("Your approval didn't count: Kim approved the change before you.");
+    expect(lateDecision({ ...decided, state: 'rejected' }, late, 'reject', 'usr_1')).toBe("Your rejection didn't count: Kim rejected the change before you.");
+    expect(lateDecision(decided, new Error('no answer'), 'approve', 'usr_2')).toBeUndefined();
+    expect(lateDecision(approval({ state: 'ended' }), new ProblemError('ended', 409, 'approval_ended'), 'approve', 'usr_1')).toContain('Nothing was approved');
   });
 
   test('buttons follow what the server says', () => {

@@ -3,7 +3,49 @@ import { actorText } from './changePhase';
 import type { Tone } from './format';
 import { isMissing, isProblem, type Schemas } from './v2/client';
 
-export type Approval = Schemas['ChangeApproval'];
+export type TargetValue = Schemas['AutoscalingTargetValue'];
+
+export interface ApprovedTarget {
+  kind: string;
+  name: string;
+  resource: string;
+  container?: string;
+  from: TargetValue[];
+  to: TargetValue;
+}
+
+export interface RuleChange {
+  /** Without it, the override of the workload. */
+  policy?: string;
+  deleted?: boolean;
+  at: string;
+  by: Schemas['AuditActor'];
+}
+
+/** From sartor#130. Until `api/v2.yaml` has them, and absent with a server before that. */
+interface NewerApproval {
+  /** Who changed which rule that can be the reason for the change. They are in `requesters` too. */
+  ruleChanges?: RuleChange[];
+  scalingTargets?: ApprovedTarget[];
+  verticalPodAutoscalers?: Array<{ name: string; container: string; minAllowed?: Record<string, string>; maxAllowed?: Record<string, string> }>;
+  /** The requests that are calculated for a scaling target in percent. */
+  alignedResources?: string[];
+  provider?: string;
+  headBranch?: string;
+  writeBackType?: string;
+  helmValuePath?: string;
+  /** By container, in the Helm values. */
+  containerPaths?: Record<string, string>;
+  flux?: Schemas['WriteBack']['flux'];
+  autoscalerFile?: Schemas['WriteBack']['autoscaler'];
+}
+
+export type Approval = Schemas['ChangeApproval'] & NewerApproval;
+
+/** What to do when nobody else can approve. */
+export const APPROVAL_DOCS = 'https://github.com/sartorproj/sartor/blob/main/docs/policies.md#approvals';
+
+export const when = (time: string): string => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 type Change = Schemas['Change'];
 type Info = Schemas['ServerInfo'] | undefined;
 
@@ -33,8 +75,15 @@ export const isApprover = (info: Info): boolean => isPerson(info) && info?.calle
  * Whether what the server has now is something else than what somebody may be about to approve. Then the
  * page keeps what it shows until they ask for the new values.
  */
-export const isOther = (shown: Change | undefined, latest: Change): boolean =>
-  shown?.approval?.state === 'pending' && (latest.id !== shown.id || latest.approval?.digest !== shown.approval.digest);
+export function isOther(shown: Change | undefined, latest: Change): boolean {
+  if (shown?.approval?.state !== 'pending') return false;
+  if (latest.id !== shown.id || latest.approval?.digest !== shown.approval.digest) return true;
+  // Who asked isn't a part of the digest.
+  return latest.approval.state === 'pending' && whoAsked(latest.approval) !== whoAsked(shown.approval);
+}
+
+const whoAsked = ({ requesterUnknown, requesters, allowSelf, ruleChanges = [] }: Approval): string =>
+  JSON.stringify([requesterUnknown, allowSelf, requesters.map((r) => [r.kind, r.id, r.name]), ruleChanges.map((r) => [r.policy, !!r.deleted, r.at, r.by.kind, r.by.id, r.by.name])]);
 
 export interface ExactValue {
   what: string;
@@ -43,7 +92,7 @@ export interface ExactValue {
   after?: string;
 }
 
-const RESOURCES = { cpu: 'CPU', memory: 'Memory' } as const;
+export const RESOURCES = { cpu: 'CPU', memory: 'Memory' } as const;
 
 /** The values of a change as they are applied, without rounding or other units. */
 export function exactValues({ before, written }: Pick<Change, 'before' | 'written'>): Array<{ container: string; values: ExactValue[] }> {
@@ -67,22 +116,53 @@ export const exactTarget = (value: Schemas['AutoscalingTargetValue'] | undefined
 export function decisionProblem(error: unknown, doing: 'approve' | 'reject'): string {
   const nothing = `Nothing was ${doing === 'approve' ? 'approved' : 'rejected'}`;
   const message = error instanceof Error ? error.message : String(error);
-  if (isProblem(error, 'change_differs')) return `${nothing}: the change is another one by now. Look at the new values first.`;
+  if (isProblem(error, 'change_differs')) return `${nothing}: the change is another one by now. Look at what is different first.`;
   if (isProblem(error, 'already_decided')) return `${nothing}: somebody else has decided already.`;
   if (isProblem(error, 'approval_ended')) return `${nothing}: the change doesn't wait for a decision any more.`;
   if (isProblem(error, 'approvals_unavailable')) return `${nothing}: this server has no approvals at the moment, because nobody can sign in.`;
-  if (isProblem(error, 'own_request')) return `${nothing}: you asked for this change, so somebody else has to approve it.`;
+  if (isProblem(error, 'own_request')) return `${nothing}: you count as somebody who asked for this change, so somebody else has to approve it.`;
   if (isProblem(error, 'session_required')) return `${nothing}: only somebody who signed in with a browser can decide.`;
   if (isMissing(error)) return `${nothing}: the change isn't there any more, or you may not see it.`;
   return `Could not ${doing} the change: ${message}`;
 }
 
+const isSame = (a: Schemas['AuditActor'], b: Schemas['AuditActor']): boolean => a.kind === b.kind && (a.id || b.id ? a.id === b.id : a.name === b.name);
+
+const did = ({ policy, deleted }: RuleChange): string => `${deleted ? 'deleted' : 'changed'} ${policy === undefined ? 'the override' : `the policy ${policy}`}`;
+
+const joined = (parts: string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join());
+
+/** The people who can't approve the change because of what they did, and what that was if it wasn't asking for it. */
+export function requestersText({ approval, requestedBy }: Pick<Change, 'approval' | 'requestedBy'>): string | undefined {
+  if (!approval) return undefined;
+  const { requesters, requesterUnknown, ruleChanges = [] }: Approval = approval;
+  const names = requesters.map((actor) => {
+    const rules = requestedBy && isSame(requestedBy, actor) ? [] : ruleChanges.filter((r) => isSame(r.by, actor));
+    return `${actorText(actor)}${rules.length > 0 ? `, who ${joined([...new Set(rules.map(did))])}` : ''}`;
+  });
+  if (requesterUnknown) names.push(names.length > 0 ? "an API key whose person isn't known" : "An API key whose person isn't known");
+  return names.join(names.some((n) => n.includes(', ')) ? '; ' : ', ') || undefined;
+}
+
 /** Who asked for the change: the people from the approval, or an unknown API key, before Sartor itself. */
-export function requestedByText({ approval, requestedBy }: Pick<Change, 'approval' | 'requestedBy'>): string | undefined {
-  if (approval) {
-    const names = approval.requesters.map(actorText);
-    if (approval.requesterUnknown) names.push("an API key whose person isn't known");
-    if (names.length > 0) return names.length === 1 && approval.requesterUnknown ? "An API key whose person isn't known" : names.join(', ');
-  }
-  return requestedBy ? actorText(requestedBy) : undefined;
+export const requestedByText = (change: Pick<Change, 'approval' | 'requestedBy'>): string | undefined => requestersText(change) ?? (change.requestedBy && actorText(change.requestedBy));
+
+/** Why somebody can't approve it who has the role for that. */
+export function ownReason({ approval, requestedBy }: Pick<Change, 'approval' | 'requestedBy'>, me: string | undefined): string {
+  const isMe = (actor: Schemas['AuditActor'] | undefined) => !!me && actor?.kind === 'person' && actor.id === me;
+  const { ruleChanges = [] }: Partial<Approval> = approval ?? {};
+  const rules = [...new Set(ruleChanges.filter((r) => isMe(r.by)).map(did))];
+  const so = 'so somebody else has to approve it.';
+  if (rules.length > 0) return `You ${isMe(requestedBy) ? 'asked for this change and ' : ''}${joined(rules)}${isMe(requestedBy) ? ',' : ', which can be the reason for this change,'} ${so}`;
+  if (ruleChanges.some((r) => r.by.kind === 'apiKey')) return `You, or an API key that you created, asked for this change or changed a rule behind it, ${so}`;
+  return `You asked for this change, ${so}`;
+}
+
+/** Shown to somebody whose decision came too late, when the page has the other one already. */
+export function lateDecision(approval: Approval, error: unknown, doing: 'approve' | 'reject', me: string | undefined): string | undefined {
+  const { decision, state } = approval;
+  // An answer can get lost although the decision counted.
+  if (decision && me && decision.by.id === me) return undefined;
+  if (!decision || !isProblem(error, 'already_decided')) return decisionProblem(error, doing);
+  return `Your ${doing === 'approve' ? 'approval' : 'rejection'} didn't count: ${actorText(decision.by)} ${state === 'rejected' ? 'rejected' : 'approved'} the change before you.`;
 }

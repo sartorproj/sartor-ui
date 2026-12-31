@@ -141,23 +141,50 @@ function mayDecide({ grants, credential }: Scenario['caller'], cluster: string, 
   return own ? { approve: false, reject: true, code: 'own_request' } : { approve: true, reject: true };
 }
 
+/** What newer servers say about the content of an approval, in the parts that this page has to show. */
+function written(w: Schemas['Workload'], i: number, own: boolean, ago: (hours: number) => string) {
+  const workload = { provider: 'github', headBranch: `sartor/${w.namespace}-${w.name}`, containerPaths: { app: 'resources' } };
+  if (own) {
+    return {
+      ...workload,
+      ruleChanges: [{ policy: 'production-guardrails', at: ago(50), by: byAlex }],
+      writeBackType: 'flux-helmrelease',
+      flux: { name: w.name, namespace: 'gitops', valuesConfigMap: { name: `${w.name}-values`, key: 'values.yaml' } },
+    };
+  }
+  if (i !== 26) return { ...workload, ruleChanges: [], writeBackType: 'helm', helmValuePath: 'resources' };
+  return {
+    ...workload,
+    ruleChanges: [
+      { at: ago(28), by: ACTOR },
+      { policy: 'night-batch', deleted: true, at: ago(30), by: { kind: 'person', id: 'usr_kim', name: 'Kim Example', origin: 'ui' } },
+    ],
+    writeBackType: 'helm',
+    helmValuePath: 'resources',
+    scalingTargets: [{ kind: 'HorizontalPodAutoscaler', name: w.name, resource: 'cpu', from: [{ averageUtilization: 70 }], to: { averageUtilization: 85 } }],
+    verticalPodAutoscalers: [{ name: w.name, container: 'app', minAllowed: { cpu: '100m', memory: '256Mi' }, maxAllowed: { cpu: '2' } }],
+    alignedResources: ['cpu'],
+    autoscalerFile: { path: `apps/${w.name}/autoscaling.yaml`, helmValuePath: 'autoscaling.metrics' },
+  };
+}
+
 /** The changes without a pull request: people have to approve them where people can sign in. */
 function waiting({ caller, signIn }: Scenario, w: Schemas['Workload'], i: number, ago: (hours: number) => string): Partial<Schemas['Change']> {
   if (!signIn) return { waitingFor: { code: 'cooldown', message: 'The last change of this workload was less than 24 hours ago.', until: ago(-9) } };
   const own = i % 20 === 16;
   return {
     waitingFor: { code: 'approval', message: 'Somebody has to approve these values.' },
-    ...(own && { requestedBy: byAlex }),
     approval: {
+      ...written(w, i, own, ago),
       state: 'pending',
       digest: `digest-${i}`,
       applyWith: 'pullRequest',
       repository: REPOSITORY,
       path: `apps/${w.name}/values.yaml`,
-      requesters: own ? [byAlex] : [],
-      requesterUnknown: false,
+      requesters: own ? [byAlex] : i === 26 ? [{ kind: 'person', id: 'usr_kim', name: 'Kim Example', origin: 'ui' }] : [],
+      requesterUnknown: i === 26,
       allowSelf: false,
-      policies: [{ name: 'production-guardrails', updatedAt: ago(50), updatedBy: ACTOR }],
+      policies: [{ name: 'production-guardrails', updatedAt: ago(50), updatedBy: own ? byAlex : ACTOR }],
       requestedAt: ago(3 + i * 6),
       // Within 7 days.
       expiresAt: ago(3 + i * 6 - 168),

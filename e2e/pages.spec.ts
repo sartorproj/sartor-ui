@@ -40,11 +40,11 @@ const PAGES: Record<string, string> = {
   settings: '/settings',
   'sign-in': '/sign-in',
   approvals: '/changes?phase=approval',
-  approval: '/changes/chg_6',
+  approval: '/changes/chg_26',
 };
 
 /** Pages that have something to show only where people sign in. */
-const SCENARIOS: Partial<Record<string, ScenarioName>> = { people: 'person', groups: 'person', 'personal-tokens': 'person', 'sign-in': 'signedout', approvals: 'person', approval: 'approver' };
+const SCENARIOS: Partial<Record<string, ScenarioName>> = { people: 'person', groups: 'person', 'personal-tokens': 'person', 'sign-in': 'signedout', approvals: 'person', approval: 'person' };
 
 const VIEWS = (['light', 'dark'] as Theme[]).flatMap((theme) => (Object.keys(SIZES) as Array<keyof typeof SIZES>).map((size) => ({ theme, size })));
 

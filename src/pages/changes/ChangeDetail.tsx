@@ -10,7 +10,8 @@ import { Facts, Page, Panel, type Fact } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import type { Tailoring } from '@/lib/api';
-import { isOther, isPullRequest, requestedByText } from '@/lib/approval';
+import { isOther, isPullRequest, requestedByText, when } from '@/lib/approval';
+import { differences } from '@/lib/approvalContent';
 import { changeHistory } from '@/lib/changeHistory';
 import { actorText, changePhase, waitText } from '@/lib/changePhase';
 import { changeRequestLabel } from '@/lib/fleet';
@@ -19,8 +20,6 @@ import { useSelectedClusters, useServer } from '@/lib/server';
 import { changeRecord } from '@/lib/v2/adapters';
 import { isFinal, isMissing, isUnavailable, type Schemas } from '@/lib/v2/client';
 import { changeQuery } from '@/lib/v2/queries';
-
-const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Somebody else does this at the Git provider, so its time is when Sartor noticed it. */
 const NOTICED: ReadonlySet<string> = new Set(['closed', 'ignored']);
@@ -65,6 +64,7 @@ function ChangePage({ id }: { id: string }) {
   const { data: latest, error, refetch, isFetchedAfterMount } = useQuery(changeQuery(id));
   // While somebody can be about to approve it, nothing on the page changes by itself.
   const [shown, setShown] = useState(latest);
+  const [version, setVersion] = useState(0);
   const [compared, setCompared] = useState(false);
   const other = !!latest && isOther(shown, latest);
   if (latest && latest !== shown && !other) setShown(latest);
@@ -163,14 +163,16 @@ function ChangePage({ id }: { id: string }) {
       {change.approval && (
         <ApprovalPanel
           // Another request starts without the comment and the problems of the one before.
-          key={change.approval.digest}
+          key={`${change.approval.digest} ${version}`}
           change={change}
           approval={change.approval}
           total={view.total}
           outdated={other || isMissing(error)}
+          differences={other && !isMissing(error) ? differences(change, latest) : undefined}
           checking={!compared}
           onNewest={() => {
             setShown(latest);
+            setVersion((v) => v + 1);
             if (isMissing(error)) client.resetQueries({ queryKey: changeQuery(id).queryKey });
           }}
           onStale={refetch}
