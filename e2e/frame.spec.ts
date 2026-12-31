@@ -150,7 +150,7 @@ test('a key for one cluster has no clusters and no costs in the navigation, and 
   await expect(navigation(page).getByRole('link', { name: 'Clusters' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Costs' })).toHaveCount(0);
   await page.goto('/savings/costs');
-  await expect(page.locator('main')).toContainText('limited to clusters');
+  await expect(page.locator('main')).toContainText('They need a key for all clusters');
 });
 
 test('the navigation stays when a page can not be loaded', async ({ page }) => {
