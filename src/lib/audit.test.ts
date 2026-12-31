@@ -48,6 +48,8 @@ describe('events', () => {
     expect(objectText(workload)).toBe('x/api (Deployment)');
     expect(objectPath(workload)).toBe('/clusters/a/namespaces/x/workloads/Deployment/api');
     expect(objectPath({ type: 'accessRule', name: 'a/b' })).toBe('/access/a%2Fb');
+    expect([objectText({ ...workload, type: 'alert', id: 'alt/1' }), objectPath({ ...workload, type: 'alert', id: 'alt/1' })]).toEqual(['x/api (Deployment)', '/alerts/alt%2F1']);
+    expect([objectPath({ type: 'alertRoute', id: 'on-call' }), objectPath({ type: 'integration', id: 'slack' })]).toEqual(['/integrations/routes/on-call', '/integrations/slack']);
     expect(objectPath({ type: 'apiKey', id: 'key_1', name: 'ci' })).toBeUndefined();
     expect([objectText({ type: 'settings' }), objectText({ type: 'apiKey', id: 'key_1' })]).toEqual(['', 'key_1']);
   });
