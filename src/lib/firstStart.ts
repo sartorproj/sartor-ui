@@ -3,6 +3,7 @@ import { acceptsAgents, keepsPolicies, mayAddClusters, mayWritePolicies } from '
 import { gitConnection, metricsConnection } from './connections';
 import { formatCount, pluralCount } from './format';
 import type { Schemas } from './v2/client';
+import type { Settings } from './v2/settings';
 
 export interface StartStep {
   id: 'metrics' | 'workloads' | 'git' | 'clusters';
@@ -19,7 +20,7 @@ export interface StartFacts {
   clusters: Schemas['Cluster'][];
   scans?: Schemas['ClusterDiscovery'][];
   /** `null` when there is no Atelier. */
-  settings: Schemas['Settings'] | null;
+  settings: Settings | null;
   counts?: Schemas['SavingsCounts'];
 }
 
@@ -36,10 +37,10 @@ function metricsStep({ settings, clusters, scans }: StartFacts): Omit<StartStep,
       text: 'Sartor needs the address of Prometheus, VictoriaMetrics or ClickHouse. There is no Atelier yet, which holds it.',
       run: { label: 'Set the address with Helm', commands: [upgrade('metrics.url=http://prometheus.monitoring.svc:9090')], note: 'Use the address of your metrics.' },
     };
-  const { label, state, text } = metricsConnection(settings, { clusters, scans });
-  if (state === 'works') return { state: 'done', text };
+  const { label, state, text, warning } = metricsConnection(settings, { clusters, scans });
+  if (state === 'works') return { state: 'done', text: warning ?? text, link: warning ? { to: '/clusters', label: 'Look at the clusters' } : undefined };
   if (state === 'failed') return { state: 'problem', text: `Sartor can't read from ${label}: ${text}`, link: { to: '/settings', label: 'Look at the settings' } };
-  return { state: 'running', text: `Sartor has the address of ${label} and reads from it with the first scan.` };
+  return { state: 'running', text: `Sartor has the address of ${label} and checks it in the first minutes.` };
 }
 
 function workloadsStep({ info, clusters, scans, counts }: StartFacts, metrics: StepState): Omit<StartStep, 'id' | 'title'> {

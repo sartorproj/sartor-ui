@@ -6,7 +6,7 @@ export function AddCluster() {
   return (
     <>
       <ApiCalls
-        title="Add a cluster"
+        title="Add a cluster with the API"
         role="admin"
         calls={[
           { title: 'Adds the cluster. The answer has the token and the commands for the agent, and is shown only once:', request: { method: 'POST', path: '/clusters', body: { name: 'NAME' } } },

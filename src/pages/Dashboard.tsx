@@ -16,11 +16,13 @@ import { fitProfilesQuery, savingsQuery, settingsQuery, workloadsQuery } from '@
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { metricsSource } from '@/lib/metricsSource';
 
-function ConnectionRow({ label, connected }: { label: string; connected: boolean }) {
+function ConnectionRow({ label, connected }: { label: string; connected?: boolean }) {
   return (
     <div className="flex items-center justify-between border-b border-border/60 px-4 py-2.5 last:border-0">
       <span className="text-[13px] font-medium">{label}</span>
-      {connected ? (
+      {connected === undefined ? (
+        <Pill>Not checked yet</Pill>
+      ) : connected ? (
         <Pill tone="good">
           <CheckCircle /> Connected
         </Pill>

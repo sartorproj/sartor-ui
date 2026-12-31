@@ -9,8 +9,8 @@ import { SettingRow } from '@/components/SettingRow';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { Urgent } from '@/components/Urgent';
-import { gitConnection, metricsConnection, toolConnection, type Connection, type ConnectionState } from '@/lib/connections';
-import { displayText } from '@/lib/format';
+import { checkedText, gitConnection, metricsConnection, toolConnection, type Connection, type ConnectionState } from '@/lib/connections';
+import { displayText, formatCount, pluralCount } from '@/lib/format';
 import { metricsSource } from '@/lib/metricsSource';
 import { useServer } from '@/lib/server';
 import { settingValue } from '@/lib/sizing';
@@ -29,6 +29,8 @@ interface Row extends Connection {
   name: string;
   /** Where it is, or what is read. */
   detail?: string;
+  /** In how many clusters it works. */
+  clusters?: { working: number; all: number };
 }
 
 /** The server hides credentials in URLs, and sends an empty one when it cannot tell what to hide. */
@@ -36,9 +38,10 @@ const address = (url: unknown) => displayText(url, '') || 'The address is not se
 
 function connectionsOf(settings: Schemas['Settings'], info: Schemas['ServerInfo'] | undefined, clusters: Schemas['Cluster'][] | undefined, scans: Schemas['ClusterDiscovery'][] | undefined): Row[] {
   const source = metricsSource(atelierSummary(settings));
+  const each = source.clusters ?? [];
   const { argoCD, flux, openCost } = settings;
   return [
-    { name: 'Metrics', ...metricsConnection(settings, { clusters, scans }), detail: [address(source.url), source.preset].filter(Boolean).join(', ') },
+    { name: 'Metrics', ...metricsConnection(settings, { clusters, scans }), detail: [address(source.url), source.preset].filter(Boolean).join(', '), clusters: each.length > 1 ? { working: each.filter((c) => c.connected).length, all: each.length } : undefined },
     { name: 'Git', ...gitConnection(settings, info) },
     ...(argoCD.enabled ? [{ name: 'Argo CD', ...toolConnection('Argo CD', argoCD.connected) }] : []),
     ...(flux.enabled ? [{ name: 'Flux', label: 'Flux', state: 'works' as const, text: 'Sartor may read the resources of Flux, and warns when a merge may not reach a workload.' }] : []),
@@ -46,13 +49,22 @@ function connectionsOf(settings: Schemas['Settings'], info: Schemas['ServerInfo'
   ];
 }
 
-function Connections({ rows }: { rows: Row[] }) {
+function Connections({ rows, now }: { rows: Row[]; now: number }) {
   return (
     <Panel title="Connections" flush>
       <ul>
-        {rows.map(({ name, label, state, text, warning, detail }) => (
+        {rows.map(({ name, label, state, text, warning, detail, checked, clusters }) => (
           <SettingRow key={name} name={name === label ? name : `${name}: ${label}`} value={<Pill tone={warning ? 'warn' : STATES[state].tone}>{warning ? 'Look at it' : STATES[state].word}</Pill>}>
             <p className="max-h-40 overflow-y-auto whitespace-pre-wrap">{warning ?? text}</p>
+            {clusters && state === 'works' && (
+              <p>
+                It works in {formatCount(clusters.working)} of {pluralCount(clusters.all, 'cluster')}.{' '}
+                <Link to="/clusters" className="text-primary underline underline-offset-2">
+                  See the clusters
+                </Link>
+              </p>
+            )}
+            {checked && <p>{checkedText(checked, now)}</p>}
             {detail && <p className="font-mono text-xs">{detail}</p>}
           </SettingRow>
         ))}
@@ -168,7 +180,7 @@ const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.
 function sentenceOf(rows: Row[]): string {
   const failed = rows.filter((r) => r.state === 'failed');
   if (failed.length > 0) return `${list(failed.map((r) => r.label))} ${failed.length === 1 ? "doesn't" : "don't"} work. ${failed.length === rows.length ? '' : 'The rest is fine.'}`;
-  if (rows.some((r) => r.warning)) return 'Everything works, but something needs a look soon.';
+  if (rows.some((r) => r.warning)) return 'Sartor can work, but something needs a look.';
   const unknown = rows.filter((r) => r.state === 'unchecked');
   if (unknown.length > 0) return `Nothing is known to be wrong. ${list(unknown.map((r) => r.label))} ${unknown.length === 1 ? 'was' : 'were'} not checked.`;
   return rows.some((r) => r.state === 'off') ? 'Everything works. Sartor only recommends and opens no pull requests.' : 'All connections work.';
@@ -176,7 +188,11 @@ function sentenceOf(rows: Row[]): string {
 
 export default function Settings() {
   const { info } = useServer();
-  const { data: settings, error, refetch } = useQuery(settingsQuery());
+  const { data: settings, error, refetch, dataUpdatedAt } = useQuery({
+    ...settingsQuery(),
+    // The first check comes soon after the start.
+    refetchInterval: ({ state }) => (state.data && metricsSource(atelierSummary(state.data)).connected === undefined ? 10_000 : false),
+  });
   const { data: clusters } = useQuery(clustersQuery());
   const looks = !!info && !info.missing.some((m) => m.feature === 'discovery');
   const { data: scans } = useQuery({ ...discoveryQuery(), enabled: looks });
@@ -205,7 +221,7 @@ export default function Settings() {
             <p className="line-clamp-4">{urgent.warning ?? urgent.text}</p>
           </Urgent>
         )}
-        <Connections rows={rows} />
+        <Connections rows={rows} now={dataUpdatedAt} />
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           <Sizing settings={settings} />
           <PullRequests rules={settings.pullRequests} />

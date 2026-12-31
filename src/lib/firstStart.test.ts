@@ -56,11 +56,21 @@ describe('the first start', () => {
     const message = 'no such host';
     const said = start({ settings: settings({ metricsSource: { type: 'prometheus', url: 'x', connected: false, message } }) });
     const seen = start({ clusters: [local({ agent: agent('connected', { metrics: { source: 'central', configured: 'auto', label: 'local', error: message } }) })] });
-    for (const { next, states } of [said, seen]) {
+    const scanned = start({ scans: [{ cluster: 'local', state: 'failed', failedAt: '2026-12-31T15:22:24Z', message: `metrics source of the Atelier: ${message}` }] });
+    const before = start({ scans: [ready(14, 13, { failedAt: '2026-12-31T15:22:24Z', message: `metrics source of the Atelier: ${message}` })] });
+    for (const { next, states } of [said, seen, scanned, before]) {
       expect(next).toMatchObject({ id: 'metrics', state: 'problem' });
       expect(next?.text).toContain(message);
       expect(states.workloads).toBe('waiting');
     }
+  });
+
+  test('one cluster that the metrics know nothing about does not stop the others', () => {
+    const south = cluster('south', { workloads: 0, agent: agent('connected', { metrics: { source: 'central', configured: 'auto', label: 'south', error: 'no such cluster' } }) });
+    const { states, steps, next } = start({ clusters: [south, local()], scans: [ready(14, 13), { cluster: 'south', state: 'failed', message: 'no such cluster' }] });
+    expect(states).toMatchObject({ metrics: 'done', workloads: 'next' });
+    expect(steps[0]).toMatchObject({ text: "The metrics of south can't be read: no such cluster", link: { to: '/clusters' } });
+    expect(next?.text).toContain('Sartor found 14');
   });
 
   test('a scan of a cluster with its own metrics says nothing about those of the Atelier', () => {

@@ -74,7 +74,7 @@ export default function FitProfiles() {
                     <div className="truncate font-medium" title={displayText(p.displayName || p.name)}>
                       {displayText(p.displayName || p.name)}
                     </div>
-                    <div className="truncate font-mono text-xs text-muted-foreground">{p.name}</div>
+                    {p.displayName && p.displayName !== p.name && <div className="truncate font-mono text-xs text-muted-foreground">{p.name}</div>}
                   </div>
                 ),
               },

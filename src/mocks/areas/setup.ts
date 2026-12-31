@@ -1,4 +1,5 @@
 import { ACTOR } from '../fleet.ts';
+import type { Settings } from '../../lib/v2/settings.ts';
 import { problem, type MockContext, type MockRoute, type Schemas } from '../types.ts';
 
 function policies({ scenario, fleet, ago }: MockContext): Schemas['Policy'][] {
@@ -63,12 +64,16 @@ const PRESETS: Schemas['PolicyPreset'][] = [
   { name: 'savings', description: 'Large steps with little room, for what may slow down for a moment', settings: { analysisWindow: '168h', minChangePercent: 5 }, guardrails: { maxChangePercent: 80 } },
 ];
 
-function settings({ scenario }: MockContext): Schemas['Settings'] | ReturnType<typeof problem> {
+function settings({ scenario, ago }: MockContext): Settings | ReturnType<typeof problem> {
   if (scenario.atelier === 'none') return problem(404, 'atelier_not_found', 'There is no Atelier');
-  if (!scenario.atelier) return checked;
+  if (!scenario.atelier) {
+    const seen = scenario.clusters.map((cluster) => ({ cluster, source: 'central', type: 'prometheus', connected: true, checkedAt: ago(0.1) }));
+    return { ...checked, metricsSource: { ...checked.metricsSource, checkedBy: 'server', checkedAt: ago(0.05), clusters: seen } };
+  }
+  const found = { unknown: {}, working: { connected: true, checkedAt: ago(0.05) }, failing: { connected: false, checkedAt: ago(0.05), message: 'dial tcp: lookup prometheus.monitoring.svc: no such host' } };
   return {
     name: 'default',
-    metricsSource: { type: 'prometheus', url: 'http://prometheus.monitoring.svc:9090', connected: false, ...(scenario.atelier === 'failing' && { message: 'dial tcp: lookup prometheus.monitoring.svc: no such host' }) },
+    metricsSource: { type: 'prometheus', url: 'http://prometheus.monitoring.svc:9090', checkedBy: 'server', ...found[scenario.atelier] },
     gitProvider: { type: 'github', connected: false },
     argoCD: { enabled: false },
     flux: { enabled: false },
@@ -77,7 +82,7 @@ function settings({ scenario }: MockContext): Schemas['Settings'] | ReturnType<t
   };
 }
 
-const checked: Schemas['Settings'] = {
+const checked: Settings = {
   name: 'default',
   metricsSource: { type: 'prometheus', url: 'http://prometheus.monitoring:9090', connected: true },
   gitProvider: { type: 'github', connected: false, reason: 'ConnectionFailed', message: 'The token is expired or revoked.' },

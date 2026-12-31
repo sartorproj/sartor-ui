@@ -15,6 +15,10 @@ describe('metricsSource', () => {
     expect(view).toEqual({ label: 'ClickHouse', url: 'http://clickhouse:8123', connected: false, preset: 'OpenTelemetry metric names' });
   });
 
+  test('what nobody knows is not "not connected"', () => {
+    expect(metricsSource({ ...base, metricsSource: { type: 'prometheus', url: 'x', checkedBy: 'server' } })).toMatchObject({ connected: undefined, checkedBy: 'server' });
+  });
+
   test('tells why the connection check failed', () => {
     const source = { type: 'clickhouse', url: 'http://clickhouse:8123', connected: false, message: ' Failed to connect to ClickHouse ' };
     expect(metricsSource({ ...base, metricsSource: source }).problem).toBe('Failed to connect to ClickHouse');

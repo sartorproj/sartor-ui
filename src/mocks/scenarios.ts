@@ -10,10 +10,10 @@ export interface Scenario {
   /** The server has nothing to show yet. */
   empty?: boolean;
   /**
-   * What the connections of the Atelier are: `unknown` as right after an installation with Helm, where only a
-   * controller would check them, `failing` when the metrics don't answer, and `none` without an Atelier.
+   * What is known about the metrics: nothing yet right after the start (`unknown`), or that they don't answer
+   * (`failing`). `none` is without an Atelier.
    */
-  atelier?: 'unknown' | 'failing' | 'none';
+  atelier?: 'unknown' | 'working' | 'failing' | 'none';
   /** The server looked for workloads and found some. */
   found?: { workloads: number; analyzed: number };
   /** The server opens no pull requests. */
@@ -37,8 +37,8 @@ export const SCENARIOS = {
   full,
   one: { ...full, description: 'One cluster', clusters: ['prod-east'] },
   empty: { ...full, description: 'Just installed: one cluster, its agent is expected, and nothing was looked at yet', clusters: ['prod-east'], empty: true, atelier: 'unknown', recommends: true },
-  fresh: { ...full, description: 'A few minutes after the installation with Helm, seen with the key of the UI', clusters: ['local'], empty: true, atelier: 'unknown', found: { workloads: 15, analyzed: 4 }, recommends: true, caller: caller('viewer') },
-  'fresh-admin': { ...full, description: 'The same, for an admin', clusters: ['local'], empty: true, atelier: 'unknown', found: { workloads: 15, analyzed: 4 }, recommends: true },
+  fresh: { ...full, description: 'A few minutes after the installation with Helm, seen with the key of the UI', clusters: ['local'], empty: true, atelier: 'working', found: { workloads: 15, analyzed: 4 }, recommends: true, caller: caller('viewer') },
+  'fresh-admin': { ...full, description: 'The same, for an admin', clusters: ['local'], empty: true, atelier: 'working', found: { workloads: 15, analyzed: 4 }, recommends: true },
   'fresh-nometrics': { ...full, description: "Just installed, and the metrics don't answer", clusters: ['local'], empty: true, atelier: 'failing', recommends: true },
   'fresh-noatelier': { ...full, description: 'Just installed without the address of the metrics', clusters: ['local'], empty: true, atelier: 'none', recommends: true },
   nodb: { ...full, description: 'A server without a database', clusters: ['prod-east'], database: 'none' },

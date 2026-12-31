@@ -4,6 +4,7 @@ import type { WorkloadRef } from '../paths';
 import { sumSavings } from '../workloadReport';
 import { workloadRow } from './adapters';
 import type { Schemas } from './client';
+import type { Settings } from './settings';
 
 /** Answers of the API v2 for tests. */
 
@@ -118,7 +119,7 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
 export const WORKLOAD_ROUTE = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name';
 
 /** The settings of a server whose Atelier summary reads as the given one. */
-export function settingsOf(summary: AtelierSummary): Schemas['Settings'] {
+export function settingsOf(summary: AtelierSummary): Settings {
   return {
     name: summary.name || 'default',
     metricsSource: summary.metricsSource ?? { type: 'prometheus', url: summary.prometheusUrl ?? '', connected: summary.prometheusConnected === true },
