@@ -14,8 +14,8 @@ type Role = Schemas['AccessRole'];
 
 const ROLES: Record<Role, { does: string; may: string }> = {
   viewer: { does: 'reads', may: 'read' },
-  operator: { does: 'also changes how workloads are sized, and writes to Git', may: 'change how workloads are sized and write to Git' },
-  approver: { does: 'also decides about changes that wait for an approval', may: 'decide about changes that wait for an approval' },
+  operator: { does: 'also changes how workloads are sized, writes to Git and reads logs', may: 'change how workloads are sized, write to Git and read logs' },
+  approver: { does: 'also reads logs and decides about changes that wait for an approval', may: 'read logs and decide about changes that wait for an approval' },
   admin: { does: 'does everything, also policies, clusters and access rules', may: 'do everything' },
 };
 
@@ -87,8 +87,10 @@ export function parseRule(draft: AccessRuleDraft): { input: AccessRuleInput; err
   if (!draft.subject.id.trim()) errors.subject = draft.subject.type === 'group' ? 'Name the group' : 'Choose who gets the role';
   else if (draft.subject.type === 'group' && !draft.subject.provider) errors.subject = 'Choose the identity provider of the group';
   if (!draft.role) errors.role = 'Choose a role';
-  if (clusters.length > MAX_NAMES) errors.clusters = `At most ${MAX_NAMES} names`;
-  if (namespaces.length > MAX_NAMES) errors.namespaces = `At most ${MAX_NAMES} names`;
+  if (!everywhere && draft.clusters.trim() && clusters.length === 0) errors.clusters = 'Name a cluster, or leave this empty for all';
+  else if (clusters.length > MAX_NAMES) errors.clusters = `At most ${MAX_NAMES} names`;
+  if (!everywhere && draft.namespaces.trim() && namespaces.length === 0) errors.namespaces = 'Name a namespace, or leave this empty for all';
+  else if (namespaces.length > MAX_NAMES) errors.namespaces = `At most ${MAX_NAMES} names`;
   return {
     input: {
       description: draft.description.trim() || undefined,
