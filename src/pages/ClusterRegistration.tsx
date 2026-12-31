@@ -63,7 +63,9 @@ export function RegistrationResult({ registration: r, onAnother }: { registratio
       {!expired && (
         <Section title={`Connect ${r.cluster}`} description="Run this in the new cluster, in this order.">
           {r.servers.length === 0 && (
-            <p className="mb-4 text-[13px] text-warn">The server doesn&apos;t know its own address, so put it into the commands: the agent needs one that it can reach.</p>
+            <p className="mb-4 text-[13px] text-warn">
+              The server doesn&apos;t know its own address, so the last command has example addresses. Replace them with one that the agent can reach.
+            </p>
           )}
           <ol className="space-y-5">
             {r.commands.map((c, i) => (

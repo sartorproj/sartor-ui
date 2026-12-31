@@ -92,7 +92,7 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
   } as Schemas['Recommendation'];
   client.setQueryData(['v2', 'workload', ref], detail);
   client.setQueryData(['v2', 'recommendation', ref], recommendation);
-  client.setQueryData<InfiniteData<Schemas['ChangeList']>>(['v2', 'changes', ref], { pages: [{ items: [] }], pageParams: [undefined] });
+  client.setQueryData<InfiniteData<Schemas['ChangeList']>>(['v2', 'changes', ref], { pages: [{ total: 0, phases: {}, items: [] }], pageParams: [undefined] });
   return `/clusters/${ref.cluster}/namespaces/${ref.namespace}/workloads/${ref.kind}/${ref.name}`;
 }
 

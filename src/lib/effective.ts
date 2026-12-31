@@ -10,6 +10,7 @@ const SOURCES: Record<string, string> = {
   override: 'Override',
   policy: 'Policy',
   atelier: 'Atelier',
+  namespace: 'Namespace',
   default: 'Built in',
   workload: 'Annotation of the workload',
 };

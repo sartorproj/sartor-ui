@@ -429,7 +429,8 @@ export interface paths {
          *     Tailoring.
          *
          *     Changes without a pull request are only in the list when `phase` asks for
-         *     them.
+         *     them. A change keeps its id when its pull request is opened. One that
+         *     only updates an open pull request is gone once that is done.
          */
         get: operations["listChanges"];
         put?: never;
@@ -970,8 +971,7 @@ export interface components {
              *     `internal_error`, `database_required`, `encryption_key_required`,
              *     `request_too_large`, `revision_mismatch`, `webhook_disabled`,
              *     `too_many_webhooks`, `revision_required`, `priority_taken`, `too_many_policies`,
-             *     `agents_required`, `cluster_exists` or `cluster_revoked`. There can
-             *     be others.
+             *     `agents_required` or `cluster_exists`. There can be others.
              */
             code: string;
             detail: string;
@@ -995,7 +995,7 @@ export interface components {
          */
         DatabaseState: "none" | "ready" | "unavailable";
         MissingFeature: {
-            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents` or `webhooks`. */
+            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents`, `webhooks`, `policies` or `gitWriteback`. */
             feature: string;
             reason: string;
         };
@@ -1622,8 +1622,9 @@ export interface components {
         /** @description What the change waits for, if Sartor can't go on at the moment. */
         ChangeWait: {
             /**
-             * @description `gitRateLimit`, `gitUnavailable`, `gitRefused` or `clusterUnavailable`.
-             *     There can be others.
+             * @description `gitRateLimit`, `gitUnavailable`, `gitRefused`, `clusterUnavailable`, or
+             *     `controllerPullRequest` while one that a controller opened is still
+             *     open. There can be others.
              */
             code: string;
             message: string;
@@ -1697,6 +1698,12 @@ export interface components {
             limits?: components["schemas"]["ResourceValues"];
         };
         ChangeList: {
+            /** @description How many changes match on all pages. */
+            total: number;
+            /** @description How many of them are in each phase. Phases without any are left out. */
+            phases: {
+                [key: string]: number;
+            };
             items: components["schemas"]["Change"][];
             /** @description Absent on the last page. */
             nextPageToken?: string;
@@ -1947,7 +1954,8 @@ export interface components {
         };
         /**
          * @description The file in Git that has the resources of the workload, as `spec.writeBack`
-         *     of a Tailoring. Only for workloads without a Tailoring, which has its own.
+         *     of a Tailoring. An override can only have it for a workload without a
+         *     Tailoring. The repository is without credentials.
          */
         WriteBack: {
             /** @description Such as `github.com/org/repo`. */
@@ -1978,8 +1986,8 @@ export interface components {
         SettingSource: {
             /**
              * @description `tailoring`, `fitProfile`, `override`, `policy`, `atelier`, `default` for
-             *     what is built into Sartor, or `workload` for an annotation. There can be
-             *     others.
+             *     what is built into Sartor, or `workload` and `namespace` for an
+             *     annotation. There can be others.
              */
             type: string;
             /** @description Of the Tailoring, Fit Profile, policy or Atelier. */
@@ -2031,8 +2039,8 @@ export interface components {
                      *     policy, `guardrailConflict` when no value fits all guardrails,
                      *     `noFile` when Sartor doesn't know the file in Git,
                      *     `writesDisabled` for this server, `ignored` by the label
-                     *     of the last pull request, `clusterUnavailable`, or
-                     *     `controllerRunning` while a controller in a cluster does the
+                     *     of the last pull request, `clusterUnavailable`,
+                     *     or `controllerRunning` while a controller in a cluster does the
                      *     analysis, which knows neither policies nor overrides. There
                      *     can be others.
                      */
@@ -3450,6 +3458,10 @@ export interface operations {
                 state?: components["schemas"]["ChangeState"];
                 /** @description How far the change is. Can be repeated. `all` is for every phase. */
                 phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn")[];
+                /** @description Only changes created at this time or later. */
+                since?: string;
+                /** @description Only changes created before this time. */
+                before?: string;
                 pageSize?: components["parameters"]["PageSize"];
                 /**
                  * @description `nextPageToken` of the page before. All other parameters except `pageSize`
