@@ -9,6 +9,22 @@ import { atelierSummary } from '@/lib/v2/adapters';
 import { sentence } from '@/lib/words';
 
 const TO = '/settings';
+
+/** Its item comes before all others on Home when it is serious: without Git there are no pull requests at all. */
+export const GIT = 'git';
+
+type Source = Schemas['Settings']['metricsSource'];
+/**
+ * As newer servers send it: `connected` is absent as long as nobody knows, and `checkedBy` is there when no
+ * controller checks. Use the types of the API once `api/v2.yaml` has them.
+ */
+export type Settings = Omit<Schemas['Settings'], 'metricsSource' | 'gitProvider'> & {
+  metricsSource: Omit<Source, 'connected'> & { connected?: boolean; checkedBy?: string; clusters?: Array<{ cluster: string; connected?: boolean }> };
+  gitProvider: Omit<Schemas['Settings']['gitProvider'], 'connected'> & { connected?: boolean };
+};
+
+/** Whether the answer needs the usage to be believed: only servers without `checkedBy` say `false` without knowing. */
+const isDoubtful = ({ connected, checkedBy }: Settings['metricsSource']) => connected === false && !checkedBy;
 const TOKEN_REASONS = new Set(['TokenExpired', 'TokenExpiresSoon']);
 const GIT_WAITS = new Set(['gitRefused', 'gitUnavailable']);
 
@@ -47,27 +63,30 @@ async function usageOfOwnCluster(): Promise<Usage> {
   }
 }
 
-export function connectionItems(settings: Schemas['Settings'], waiting = '', usage: Usage = 'unknown'): AttentionItem[] {
+export function connectionItems(settings: Settings, waiting = '', usage: Usage = 'unknown'): AttentionItem[] {
   const items: AttentionItem[] = [];
-  const atelier = atelierSummary(settings);
+  const atelier = atelierSummary(settings as Schemas['Settings']);
 
   const { type, connected, reason } = settings.gitProvider;
-  const notice = gitConnectionNotice(atelier);
-  if (type && (notice || !connected)) {
+  const notice = connected === undefined ? undefined : gitConnectionNotice(atelier);
+  // A check that failed has a reason. Without one nobody has checked, unless changes already wait for it.
+  if (type && (notice || (!connected && waiting))) {
     const name = gitProviderLabel(type)!;
     items.push({
-      id: 'git',
+      id: GIT,
       tone: connected ? 'warn' : 'bad',
       title: connected ? (reason === 'TokenExpiresSoon' ? `The token for ${name} expires soon` : `${name} needs a look`) : `Sartor can't write to ${name}`,
-      text: `${sentence(notice?.message ?? notice?.title ?? 'It is not connected, and the server gives no reason')}${waiting}`,
+      text: `${sentence(notice?.message ?? notice?.title ?? 'The server gives no reason')}${waiting}`,
       action: { label: reason && TOKEN_REASONS.has(reason) ? 'Renew the token' : 'See the connection', to: TO },
     });
   }
 
   const source = metricsSource(atelier);
-  // A server can say that the source isn't connected although it reads from it, so its usage decides.
-  if (!source.connected && usage !== 'current') {
-    const certain = usage === 'none' || source.problem !== undefined;
+  const doubtful = isDoubtful(settings.metricsSource);
+  // Clusters whose own metrics fail are named by the source of the clusters.
+  const named = settings.metricsSource.checkedBy === 'agents' && settings.metricsSource.clusters?.some((c) => c.connected === false);
+  if (settings.metricsSource.connected === false && !named && !(doubtful && usage === 'current')) {
+    const certain = !doubtful || usage === 'none' || source.problem !== undefined;
     items.push({
       id: 'metrics',
       tone: certain ? 'bad' : 'warn',
@@ -94,7 +113,7 @@ export const connectionAttention: AttentionSource = {
   id: 'connections',
   what: 'the connections',
   load: async (clusters) => {
-    let settings: Schemas['Settings'];
+    let settings: Settings;
     try {
       settings = await apiV2.getSettings();
     } catch (error) {
@@ -102,7 +121,7 @@ export const connectionAttention: AttentionSource = {
       return [{ id: 'none', tone: 'warn', title: 'Sartor has no settings yet', text: 'There is no Atelier, which says where the metrics and the repository are. Nothing is analyzed without it.', action: { label: 'Write the settings', to: '/generator' } }];
     }
     const { type, connected } = settings.gitProvider;
-    const [waiting, usage] = await Promise.all([type && !connected ? waitingForGit(clusters) : '', settings.metricsSource.connected ? undefined : usageOfOwnCluster()]);
+    const [waiting, usage] = await Promise.all([type && !connected ? waitingForGit(clusters) : '', isDoubtful(settings.metricsSource) ? usageOfOwnCluster() : undefined]);
     return connectionItems(settings, waiting, usage);
   },
 };

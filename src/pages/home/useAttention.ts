@@ -3,6 +3,7 @@ import { AREAS } from '@/areas';
 import type { Area, AttentionItem, AttentionSource } from '@/areas/types';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { retryUnlessFinal } from '@/lib/v2/client';
+import { GIT } from '../settings/attention';
 
 const REFRESH_MS = 60_000;
 /** A source that takes long, for example with thousands of workloads, is asked less often. */
@@ -10,9 +11,11 @@ const REST = 60;
 
 const ORDER: Record<AttentionItem['tone'], number> = { bad: 0, warn: 1 };
 
-/** The serious ones first, and among those of a tone what has no beginning and then the newest. */
+const isFirst = ({ id, tone }: AttentionItem) => id === GIT && tone === 'bad';
+
+/** Git that doesn't work, then the serious ones, and among those of a tone what has no beginning and then the newest. */
 export function sortAttention<T extends AttentionItem>(items: T[]): T[] {
-  return [...items].sort((a, b) => ORDER[a.tone] - ORDER[b.tone] || (b.since ?? Infinity) - (a.since ?? Infinity) || 0);
+  return [...items].sort((a, b) => Number(isFirst(b)) - Number(isFirst(a)) || ORDER[a.tone] - ORDER[b.tone] || (b.since ?? Infinity) - (a.since ?? Infinity) || 0);
 }
 
 export interface Attention {

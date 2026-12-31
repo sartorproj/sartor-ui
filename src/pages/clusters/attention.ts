@@ -20,6 +20,9 @@ const TITLES: Partial<Record<Schemas['AgentState'], (names: string, one: boolean
 /** More clusters than this with the same problem are one line. */
 const SINGLE = 3;
 
+/** The problem of an agent whose cluster has no usable metrics. */
+const METRICS = 'metricsUnavailable';
+
 const ago = (time: string | undefined, now: number) => {
   const ms = Date.parse(time ?? '');
   return Number.isNaN(ms) ? undefined : { ms, text: formatDistanceStrict(Math.min(ms, now), now) };
@@ -60,7 +63,21 @@ export function clusterItems(clusters: Schemas['Cluster'][], now: number): Atten
     action: { label: 'See what to do', to },
   }));
 
-  const reported = all.filter(({ agent }) => !isAway(agent) && agent.problems.length > 0);
+  const unusable = all.flatMap(({ name, agent }) => (isAway(agent) ? [] : agent.problems.filter((p) => p.code === METRICS).map((problem) => ({ name, problem }))));
+  const metrics = groups(unusable, () => '').map((group): AttentionItem => {
+    const [{ name, problem }] = group;
+    const one = group.length === 1;
+    return {
+      id: `metrics/${group.map((c) => c.name).join(',')}`,
+      tone: 'bad',
+      title: `Sartor can't read the usage in ${one ? name : `${formatCount(group.length)} clusters`}`,
+      text: one ? sentence(problem.message) : `${listed(group.map((c) => c.name))}. There are no new recommendations for their workloads.`,
+      action: { label: 'See what to do', to },
+    };
+  });
+
+  const others = all.map((c) => ({ ...c, agent: { ...c.agent, problems: c.agent.problems.filter((p) => p.code !== METRICS) } }));
+  const reported = others.filter(({ agent }) => !isAway(agent) && agent.problems.length > 0);
   const problems = groups(reported, ({ agent }) => agent.problems[0].code).map((group): AttentionItem => {
     const [{ name, agent }] = group;
     const [problem, ...more] = agent.problems;
@@ -85,7 +102,7 @@ export function clusterItems(clusters: Schemas['Cluster'][], now: number): Atten
     action: { label: 'See what is missing', to },
   }];
 
-  return [...away, ...waiting, ...problems, ...unread];
+  return [...away, ...metrics, ...waiting, ...problems, ...unread];
 }
 
 export const clusterAttention: AttentionSource = {

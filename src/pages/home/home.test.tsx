@@ -4,7 +4,7 @@ import type { Schemas } from '@/lib/v2/client';
 import { agent, change, cluster, settingsOf } from '@/lib/v2/testFixtures';
 import type { AtelierSummary } from '@/lib/api';
 import { clusterItems } from '../clusters/attention';
-import { connectionItems, usageState } from '../settings/attention';
+import { connectionItems, usageState, type Settings } from '../settings/attention';
 import { missingAtStart } from './firstStart';
 import { headline } from './headline';
 import { regressionItems } from './regressions';
@@ -38,6 +38,12 @@ test('the serious ones are first, then what has no beginning, then the newest', 
   expect(sortAttention(items).map((i) => i.id)).toEqual(['timeless', 'new', 'old', 'other', 'warn']);
 });
 
+test('Git that does not work is before everything, and a token that expires soon is not', () => {
+  const others = [item('new', 'bad', 5), item('timeless', 'bad')];
+  expect(sortAttention([...others, item('git', 'bad')]).map((i) => i.id)).toEqual(['git', 'timeless', 'new']);
+  expect(sortAttention([item('git', 'warn'), ...others]).map((i) => i.id)).toEqual(['timeless', 'new', 'git']);
+});
+
 describe('the connections', () => {
   const of = (over: Partial<AtelierSummary>, waiting = '') => connectionItems(settingsOf({ prometheusConnected: true, gitProviderType: 'gitlab', gitProviderConnected: true, ...over } as AtelierSummary), waiting);
 
@@ -65,6 +71,26 @@ describe('the connections', () => {
     expect(metrics('current')).toEqual([]);
     expect(metrics('none')).toEqual(['bad']);
     expect(metrics('unknown')).toEqual(['warn']);
+  });
+
+  test('newer servers say who checked, and leave out what nobody knows', () => {
+    const base = settingsOf({ prometheusConnected: true } as AtelierSummary);
+    const of = (over: Partial<Settings['metricsSource']>, usage?: 'current' | 'none') => connectionItems({ ...base, metricsSource: { type: 'prometheus', url: '', ...over } }, '', usage);
+    expect(of({ checkedBy: 'server' })).toEqual([]);
+    expect(of({})).toEqual([]);
+    // It asked the backend itself, so old usage doesn't outweigh it.
+    expect(of({ checkedBy: 'server', connected: false, message: 'refused' }, 'current')).toMatchObject([{ tone: 'bad', title: "Sartor can't read the usage from Prometheus" }]);
+    expect(of({ checkedBy: 'agents', connected: false, clusters: [{ cluster: 'west', connected: false }] })).toEqual([]);
+    expect(of({ checkedBy: 'agents', connected: false, message: "The metrics can't be read in: west" })).toHaveLength(1);
+  });
+
+  test('Git without a reason was never checked, unless changes wait for it', () => {
+    const base = settingsOf({ prometheusConnected: true } as AtelierSummary);
+    for (const connected of [undefined, false]) {
+      const settings = { ...base, gitProvider: { type: 'github', connected } };
+      expect(connectionItems(settings)).toEqual([]);
+      expect(connectionItems(settings, ' 2 changes wait for it.')).toMatchObject([{ id: 'git', tone: 'bad', text: 'The server gives no reason. 2 changes wait for it.' }]);
+    }
   });
 
   test('usage is current when one of the last hours has some', () => {
@@ -97,6 +123,16 @@ describe('the clusters', () => {
     const items = clusterItems(Array.from({ length: 80 }, (_, i) => away(`c-${i}`)), NOW);
     expect(items.map((i) => i.title)).toEqual(['80 clusters lost their agents']);
     expect(items[0].text).toContain('c-0, c-1, c-2, and 77 more.');
+  });
+
+  test('one whose metrics fail is named, also when it has another problem', () => {
+    const problem = (code: string, message: string) => ({ code, message, count: 1, firstAt: '2026-01-05T10:00:00Z', lastAt: '2026-01-05T11:00:00Z' });
+    const broken = (name: string) => cluster(name, { agent: agent('connected', { problems: [problem('other', 'The disk is full'), problem('metricsUnavailable', "The usage can't be read: refused")] }) });
+    expect(clusterItems([broken('west'), cluster('east')], NOW)).toMatchObject([
+      { tone: 'bad', title: "Sartor can't read the usage in west", text: "The usage can't be read: refused." },
+      { tone: 'warn', title: 'west reports a problem', text: 'The disk is full.' },
+    ]);
+    expect(clusterItems(Array.from({ length: 5 }, (_, i) => broken(`c-${i}`)), NOW)[0].title).toBe("Sartor can't read the usage in 5 clusters");
   });
 
   test('without agents there is nothing to check', () => expect(clusterItems([cluster('east'), cluster('west')], NOW)).toEqual([]));
