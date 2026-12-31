@@ -13,6 +13,7 @@ import {
 import { workloadPath, type WorkloadRef } from '../paths';
 import { isConvertible } from '../scalingTargets';
 import type { Schemas } from './client';
+import type { Settings } from './settings';
 
 // Workloads without a Tailoring go by their own name.
 const tailoringRef = (w: Schemas['Workload']) => w.tailoring ?? { namespace: w.namespace, name: w.name };
@@ -222,13 +223,13 @@ export function strategy(s: Schemas['Strategy']): Strategy {
 }
 
 /** The settings as the Atelier page reads them; the count comes from the workloads, which the settings do not name. */
-export function atelierSummary(s: Schemas['Settings'], managedTailorings = 0): AtelierSummary {
+export function atelierSummary(s: Settings, managedTailorings = 0): AtelierSummary {
   const prometheus = s.metricsSource.type === 'prometheus';
   return {
     name: s.name,
-    metricsSource: { type: s.metricsSource.type, url: s.metricsSource.url, connected: s.metricsSource.connected, message: s.metricsSource.message, preset: s.metricsSource.preset },
+    metricsSource: s.metricsSource,
     prometheusUrl: prometheus ? s.metricsSource.url : '',
-    prometheusConnected: prometheus && s.metricsSource.connected,
+    prometheusConnected: prometheus ? s.metricsSource.connected : false,
     gitProviderType: s.gitProvider.type,
     gitProviderConnected: s.gitProvider.connected,
     gitProviderReason: s.gitProvider.reason,

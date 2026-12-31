@@ -164,6 +164,12 @@ export const overruling = (policy: Pick<PolicyInput, 'priority' | 'mode' | 'enab
     ? others.filter((p) => p.enabled && p.mode === 'write' && p.priority > policy.priority && mayMeet(policy, p)).sort((a, b) => b.priority - a.priority)
     : [];
 
+/** The enabled policies that can match the same workloads, the highest priority first. */
+export function placeOf(policy: PolicyInput, others: Policy[]): { above: Policy[]; below: Policy[] } {
+  const rivals = others.filter((p) => p.enabled && mayMeet({ scope: policy.scope ?? {} }, p)).sort((a, b) => b.priority - a.priority);
+  return { above: rivals.filter((p) => p.priority > policy.priority), below: rivals.filter((p) => p.priority < policy.priority) };
+}
+
 export interface GuardrailConflict {
   low: Policy;
   high: Policy;

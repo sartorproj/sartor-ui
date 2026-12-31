@@ -10,7 +10,7 @@ export function SizingCell({ tailoring }: { tailoring: TailoringSummary }) {
 }
 
 export function Sizing({ summary: s }: { summary: SizingSummary | undefined }) {
-  if (!s) return <span className="text-subtle">-</span>;
+  if (!s) return <span className="text-muted-foreground">-</span>;
   return (
     <div className="space-y-1">
       <Pill tone={s.badge.tone}>{s.badge.label}</Pill>
@@ -23,8 +23,8 @@ export function Sizing({ summary: s }: { summary: SizingSummary | undefined }) {
           ))}
         </div>
       )}
-      {s.throttling && <div className="whitespace-nowrap text-[11px] text-subtle">{s.throttling}</div>}
-      {s.unknown && <div className="whitespace-nowrap text-[11px] text-warn">{s.unknown}</div>}
+      {s.throttling && <div className="whitespace-nowrap text-xs text-muted-foreground">{s.throttling}</div>}
+      {s.unknown && <div className="whitespace-nowrap text-xs text-warn">{s.unknown}</div>}
     </div>
   );
 }
@@ -32,13 +32,13 @@ export function Sizing({ summary: s }: { summary: SizingSummary | undefined }) {
 /** How far the recommendation can be trusted; a low score also stops automatic decreases. */
 export function ConfidenceCell({ tailoring }: { tailoring: TailoringSummary }) {
   const c = listConfidence(tailoring);
-  if (!c) return <span className="text-subtle">-</span>;
+  if (!c) return <span className="text-muted-foreground">-</span>;
   return (
     <div className="whitespace-nowrap" title={c.held ? 'Sartor does not lower requests or limits automatically while the confidence is low' : undefined}>
       <Pill tone={c.tone}>
         {c.label} <span className="font-mono tabular-nums">{c.score}</span>
       </Pill>
-      {c.held && <div className="mt-1 text-[11px] text-subtle">decreases on hold</div>}
+      {c.held && <div className="mt-1 text-xs text-muted-foreground">decreases on hold</div>}
     </div>
   );
 }

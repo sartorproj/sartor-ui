@@ -9,9 +9,9 @@ function Table({ caption, rows, overrode }: { caption: string; rows: Schemas['Ef
   if (rows.length === 0) return null;
   return (
     <Scroller>
-      <table className="w-full min-w-[34rem] text-left text-[12.5px]">
-        <caption className="px-5 pb-1 pt-3 text-left text-[11px] font-semibold uppercase tracking-wider text-subtle">{caption}</caption>
-        <thead className="text-[11px] text-subtle">
+      <table className="w-full min-w-[34rem] text-left text-13">
+        <caption className="px-5 pb-1 pt-3 text-left text-xs font-semibold text-muted-foreground">{caption}</caption>
+        <thead className="text-xs text-muted-foreground">
           <tr>
             <th scope="col" className="w-[30%] px-5 py-1.5 font-medium">Setting</th>
             <th scope="col" className="w-[20%] px-2 py-1.5 font-medium">Value</th>
@@ -25,7 +25,7 @@ function Table({ caption, rows, overrode }: { caption: string; rows: Schemas['Ef
               <th scope="row" className="px-5 py-1.5 font-normal text-muted-foreground [overflow-wrap:anywhere]">{settingLabel(s.name)}</th>
               <td className="px-2 py-1.5 font-mono [overflow-wrap:anywhere]">{settingValue(s.name, s.value)}</td>
               <td className="px-2 py-1.5"><Source source={s.source} /></td>
-              <td className="px-5 py-1.5 text-subtle">
+              <td className="px-5 py-1.5 text-muted-foreground">
                 {s.overrode.length === 0
                   ? 'Nothing'
                   : s.overrode.map((o, i) => (
@@ -51,7 +51,7 @@ export function EffectiveSettingsCard({ settings }: { settings: Schemas['Effecti
       description="The first that sets something wins: the Tailoring, the override, the policies from the highest priority down, then the Atelier. What none of them sets has a built-in default."
       bodyClassName="p-0 pb-2"
     >
-      <div className="px-5 pt-3 text-[13px] text-muted-foreground">
+      <div className="px-5 pt-3 text-13 text-muted-foreground">
         {settings.policies.length === 0 ? (
           'No policy applies to this workload.'
         ) : (
@@ -63,7 +63,7 @@ export function EffectiveSettingsCard({ settings }: { settings: Schemas['Effecti
                 <Link to={`/policies/${encodeURIComponent(p.name)}`} className="text-primary underline underline-offset-2">
                   {p.name}
                 </Link>{' '}
-                <span className="text-subtle">({p.priority})</span>
+                <span className="text-muted-foreground">({p.priority})</span>
               </span>
             ))}
           </>

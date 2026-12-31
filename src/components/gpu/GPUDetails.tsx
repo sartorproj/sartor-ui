@@ -49,7 +49,7 @@ function Usage({ usage, gpusPerPod }: { usage: GPUUsage; gpusPerPod?: number }) 
           ([label, value]) =>
             value !== undefined && (
               <Fragment key={label}>
-                <dt className="text-subtle">{label}</dt>
+                <dt className="text-muted-foreground">{label}</dt>
                 <dd className="font-mono tabular-nums">{value}</dd>
               </Fragment>
             ),
@@ -71,7 +71,7 @@ function Alternative({ alternative, known }: { alternative: GPURecommendation; k
   return (
     <li>
       <span className="font-medium text-foreground">{gpuRecommendationLabel(alternative)}</span>
-      {confidence && <span className={confidence.held ? 'text-warn' : 'text-subtle'}> · {confidence.label.toLowerCase()} confidence</span>}
+      {confidence && <span className={confidence.held ? 'text-warn' : 'text-muted-foreground'}> · {confidence.label.toLowerCase()} confidence</span>}
       <Lines lines={[alternative.message, ...alternative.notes.filter((n) => !known.includes(n))].filter(Boolean)} />
     </li>
   );
@@ -83,7 +83,7 @@ export function GPUDetails({ row, report, className }: { row: GPURow; report: GP
   const { recommendation: r } = w;
   const effect = gpuEffect(row, report);
   return (
-    <div className={cn('grid gap-x-8 gap-y-4 text-[12.5px] lg:grid-cols-2', className)}>
+    <div className={cn('grid gap-x-8 gap-y-4 text-13 lg:grid-cols-2', className)}>
       <div className="min-w-0 space-y-4">
         <Block title="Recommendation">
           <p className="text-foreground [overflow-wrap:anywhere]">{r.message || gpuRecommendationLabel(r)}</p>
@@ -115,13 +115,13 @@ export function GPUDetails({ row, report, className }: { row: GPURow; report: GP
         {confidence && (
           <Block title={`Confidence ${confidence.score} of 100`}>
             {confidence.reasons.length === 0 ? (
-              <p className="text-subtle">Nothing lowered the score.</p>
+              <p className="text-muted-foreground">Nothing lowered the score.</p>
             ) : (
               <ul className="space-y-1 text-muted-foreground">
                 {confidence.reasons.map((reason, i) => (
                   <li key={i} className="[overflow-wrap:anywhere]">
                     {reason.title && <span className="font-medium text-foreground">{reason.title}</span>}
-                    {reason.impact !== undefined && <span className="font-mono text-subtle"> −{reason.impact}</span>}
+                    {reason.impact !== undefined && <span className="font-mono text-muted-foreground"> −{reason.impact}</span>}
                     {reason.message && ` ${reason.message}`}
                   </li>
                 ))}

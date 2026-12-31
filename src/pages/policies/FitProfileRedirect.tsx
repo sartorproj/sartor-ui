@@ -1,5 +1,6 @@
 import { Navigate, useParams } from 'react-router';
-import { PageHeader, PageLoading } from '@/components/ops';
+import { Page } from '@/components/Page';
+import { Loading } from '@/components/State';
 import { withClusters } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 
@@ -10,10 +11,9 @@ export default function FitProfileRedirect() {
   const [selected] = useSelectedClusters();
   if (!info) {
     return (
-      <>
-        <PageHeader crumbs={[{ label: 'Fit Profiles', to: '/fitprofiles' }, { label: name }]} />
-        <PageLoading label="Loading Fit Profile" />
-      </>
+      <Page title={name} crumbs={[{ label: 'Fit Profiles', to: '/fitprofiles' }]}>
+        <Loading what="the Fit Profile" />
+      </Page>
     );
   }
   const path = `/clusters/${encodeURIComponent(info.cluster)}/namespaces/${encodeURIComponent(namespace)}/fit-profiles/${encodeURIComponent(name)}`;

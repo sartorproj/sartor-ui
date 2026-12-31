@@ -16,8 +16,8 @@ export const settings: Area = {
     ],
   },
   routes: {
-    '/settings': () => import('../Atelier'),
-    '/generator': () => import('../YAMLGenerator'),
+    '/settings': () => import('./Settings'),
+    '/generator': () => import('./YAMLGenerator'),
   },
   redirects: { '/atelier': '/settings' },
   attention: [connectionAttention],
