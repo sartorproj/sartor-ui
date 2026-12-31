@@ -84,4 +84,15 @@ describe('fallback', () => {
     expect(v.reason).toContain('KEDA before 2.17');
     expect(v.reason).toContain('2.17 or newer');
   });
+
+  test('explains ReadByAnother with 1 pod and shows SharedFile reason on read', () => {
+    const v = view({
+      state: 'read',
+      answer: { pods: 1, reason: 'ReadByAnother' },
+      reason: { code: 'SharedFile', message: 'Cluster west shares the file and has no agent' },
+    });
+    expect(v.label).toBe('Read, adds no pods');
+    expect(v.facts[0]).toEqual({ label: 'The agent answers', value: '1 pod', note: 'the trigger of another ScaledObject reads this forecast, so the other triggers decide' });
+    expect(v.reason).toBe('Cluster west shares the file and has no agent.');
+  });
 });

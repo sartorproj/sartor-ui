@@ -948,6 +948,205 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether somebody has to sign in, how, and who is signed in
+         * @description It needs no credentials, and never answers with `401`: `caller` is absent when nobody is
+         *     signed in, also when the session ended.
+         */
+        get: operations["getSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Go to the identity provider to sign in
+         * @description A browser opens this as a page. What fails here or at the provider leads to the page
+         *     `/sign-in?error=…&provider=…` of the UI, with one of these as `error`. There can be others.
+         *
+         *     - `denied`: the identity provider refused, or the person cancelled.
+         *     - `expired`: it took longer than 10 minutes, or began in another browser.
+         *     - `provider_unavailable`: the identity provider doesn't answer.
+         *     - `failed`: anything else. The log of the server has the reason.
+         */
+        get: operations["startLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/callback/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the identity provider sends people back to
+         * @description Only for identity providers, which add parameters of their own. Its address is
+         *     what they need as the redirect URI.
+         */
+        get: operations["finishLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End the session of this browser
+         * @description Works without a session too. Personal tokens stay valid.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with the recovery key
+         * @description For when nobody can sign in as admin. The session has the role `admin` for an hour, and
+         *     can't create personal tokens or approve. The answer is `404` when the server has
+         *     no recovery key, `403` and `recovery_key_invalid` for a wrong one, and `429` and
+         *     `too_many_attempts` for a wrong one after 5 others within a minute, whoever sent
+         *     them. The right key always works.
+         */
+        post: operations["recover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your personal tokens
+         * @description For programs that act for you, such as MCP clients. This and the other operations on
+         *     them need the session of a person. Anything else is refused with `403` and
+         *     `session_required`.
+         */
+        get: operations["listPersonalTokens"];
+        put?: never;
+        /**
+         * Create a personal token
+         * @description The token is only in this answer. It can do what you can do at the time of each
+         *     request, or less, but never create tokens or approve. More than 20 at once are refused
+         *     with `409` and `too_many_personal_tokens`.
+         */
+        post: operations["createPersonalToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/tokens/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke one of your personal tokens */
+        delete: operations["revokePersonalToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people who have signed in
+         * @description For choosing the subject of an access rule, and for ending somebody's access. It needs
+         *     the role `admin` for all clusters.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End all sessions and personal tokens of somebody
+         * @description It counts from the next request on. They can sign in again as long as the identity
+         *     provider lets them. It needs the role `admin` for all clusters.
+         */
+        delete: operations["endUserSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api-keys": {
         parameters: {
             query?: never;
@@ -1640,7 +1839,9 @@ export interface components {
              *     `too_many_webhooks`, `revision_required`, `priority_taken`, `too_many_policies`,
              *     `agents_required`, `cluster_exists`, `last_admin`, `too_many_access_rules`,
              *     `too_many_exports`, `integration_not_testable`, `fix_changed`,
-             *     `fix_not_possible`, `position_taken` or `too_many_routes`. There can be others.
+             *     `fix_not_possible`, `position_taken`, `too_many_routes`,
+             *     `sign_in_required`, `sign_in_not_configured`, `session_required`, `several_credentials`, `cross_origin`, `personal_token_invalid`,
+             *     `too_many_personal_tokens`, `recovery_key_invalid` or `too_many_attempts`. There can be others.
              */
             code: string;
             detail: string;
@@ -1690,7 +1891,7 @@ export interface components {
         MissingFeature: {
             /**
              * @description `apiKeys`, `longHistory`, `agents`, `discovery`, `consolidation`,
-             *     `auditEvents`, `accessRules`, `webhooks`, `policies`, `gitWriteback`,
+             *     `auditEvents`, `accessRules`, `signIn`, `webhooks`, `policies`, `gitWriteback`,
              *     `integrations`, `alerts`, `messages`, `alertEvidence`, `alertLogs`,
              *     `alertFixes`, `alertRoutes`, `clusterChanges` or `promotions`. There can
              *     be others.
@@ -1701,7 +1902,9 @@ export interface components {
         Caller: {
             /**
              * @description `viewer`, `operator`, `approver` or `admin`. The strongest one of `grants`, which can
-             *     hold only in some places.
+             *     hold only in some places. `none` for somebody who signed in and has no rights yet:
+             *     `noAccess` says why, and everything but the operations of the tag `sign-in`
+             *     and `/server-info` is refused with `403`.
              */
             role: string;
             /**
@@ -1714,21 +1917,147 @@ export interface components {
              *     held anywhere.
              */
             grants: components["schemas"]["Grant"][];
-            /** @description False when the server has no API keys, so that everybody can do everything. */
+            /** @description False when the server has no API keys and no sign-in, so that everybody can do everything. */
             authenticated: boolean;
             subject?: components["schemas"]["CallerSubject"];
+            /**
+             * @description How the caller showed who they are: `apiKey`, `session`, `personalToken` or
+             *     `recovery`. Absent without any. There can be others. Only somebody with the `subject.type`
+             *     `person` and the `credential` `session` can decide about changes that wait for an approval.
+             */
+            credential?: string;
+            /**
+             * Format: date-time
+             * @description When the session or the personal token ends.
+             */
+            expiresAt?: string;
+            /**
+             * @description The ids of the groups of a person that count at the moment. A rule is also about
+             *     the caller when its `subject` has the type `group`, the same `provider`, and one of these as `id`.
+             */
+            groups?: string[];
+            noAccess?: components["schemas"]["NoAccess"];
+        };
+        /** @description Why somebody who signed in has no rights. */
+        NoAccess: {
+            /**
+             * @description `no_matching_rule`: no access rule is about them or one of their groups. `no_groups`: neither,
+             *     and the identity provider sent no groups. `too_many_groups`: it left them out because there are too
+             *     many. There can be others.
+             */
+            code: string;
+            message: string;
         };
         /**
-         * @description Who the caller is. Absent for a request without an API key. A rule is about the
+         * @description Who the caller is. Absent for a request without credentials. A rule is about the
          *     caller when its `subject` has the same `type` and `id`.
          */
         CallerSubject: {
-            /** @description `apiKey`. There can be others later, for example for people who signed in. */
+            /**
+             * @description `apiKey`, `person` for somebody who signed in, also with a personal token, or
+             *     `recovery` for who used the recovery key. There can be others.
+             */
             type: string;
-            /** @description Absent for a key in the Kubernetes Secret, which no rule can be for. */
+            /**
+             * @description It never changes, and nobody else ever gets it. Absent for a key in the Kubernetes
+             *     Secret and for `recovery`, which no rule can be for.
+             */
             id?: string;
-            /** @description What it is called now. */
+            /** @description What it is called now. Two people can have the same. */
             name: string;
+            /** @description Only for a person whose identity provider sends it. */
+            email?: string;
+            /** @description The `id` of the identity provider of a person. */
+            provider?: string;
+        };
+        Session: {
+            signIn: components["schemas"]["SignIn"];
+            caller?: components["schemas"]["Caller"];
+        };
+        SignIn: {
+            /** @description Whether people can sign in. Then nothing can be read without credentials. */
+            enabled: boolean;
+            providers: components["schemas"]["IdentityProvider"][];
+            /** @description Whether the server has a recovery key. That should only be for a short time. */
+            recovery: boolean;
+        };
+        IdentityProvider: {
+            id: string;
+            /** @description For the button. */
+            name: string;
+        };
+        LogoutResult: {
+            /**
+             * @description Where to go to end the session at the identity provider too. Absent when it
+             *     doesn't offer that or doesn't answer. It can contain an ID token with personal data, so only
+             *     open it, and never log it.
+             */
+            redirectTo?: string;
+        };
+        RecoveryInput: {
+            key: string;
+        };
+        PersonalTokenInput: {
+            /** @description What it is for. */
+            name: string;
+            /**
+             * @description `read` only reads, whatever your role is. `write` can do all that your role can, except for what needs a session.
+             * @default read
+             * @enum {string}
+             */
+            access: "read" | "write";
+            /** @default 30 */
+            expiresInDays: number;
+        };
+        PersonalToken: {
+            id: string;
+            name: string;
+            /** @description `read` or `write`. */
+            access: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description It also stops when you haven't signed in for some time, 7 days unless
+             *     the server is set differently, and works again after you have.
+             */
+            expiresAt: string;
+            /**
+             * Format: date-time
+             * @description To within 5 minutes. Absent when it wasn't used yet.
+             */
+            lastUsedAt?: string;
+        };
+        PersonalTokenList: {
+            items: components["schemas"]["PersonalToken"][];
+        };
+        NewPersonalToken: {
+            /** @description The token itself, beginning with `sartor_pat_`. */
+            token: string;
+            personalToken: components["schemas"]["PersonalToken"];
+        };
+        User: {
+            /** @description The `id` in the subject of an access rule for a person. */
+            id: string;
+            provider: string;
+            name: string;
+            userName?: string;
+            email?: string;
+            /** @description The ids of their groups at the last sign-in. */
+            groups: string[];
+            /** @description How many haven't ended. */
+            sessions: number;
+            /** @description How many haven't expired. */
+            personalTokens: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastSignInAt: string;
+        };
+        UserList: {
+            items: components["schemas"]["User"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
         };
         ApiKey: {
             /** @description The `id` in the subject of an access rule. */
@@ -1777,14 +2106,23 @@ export interface components {
         };
         AccessSubject: {
             /**
-             * @description Only `apiKey` for now. A rule for anything else, such as a group or a person, is
-             *     refused with `400` and `invalid_parameter`, because this server has no sign-in yet.
-             *     There can be others later.
+             * @description `apiKey`, `person` or `group`. The last two are refused with `400` and
+             *     `invalid_parameter` when this server has no sign-in. There can be others later.
              */
             type: string;
-            /** @description The id of the API key, from `GET /api-keys` or the command `server keys list`. */
+            /**
+             * @description The `id` of the identity provider of a group, which it needs. Not for an API key. For a
+             *     person it can be left out.
+             */
+            provider?: string;
+            /**
+             * @description The id of the API key, from `GET /api-keys` or the command `server keys list`, or of the
+             *     person, from `GET /users`. For a group it is exactly what the identity provider
+             *     sends, as in `caller.groups`. Prefer providers that send ids: whoever can rename groups
+             *     there could otherwise get the role.
+             */
             id: string;
-            /** @description What it is called now. Absent when it isn't there any more. */
+            /** @description What it is called now. Absent for a group, and when it isn't there any more. */
             readonly name?: string;
         };
         AccessRuleInput: {
@@ -2387,7 +2725,7 @@ export interface components {
              *     - `notRead`: the ScaledObject has it, but KEDA doesn't read it. `reason` says what to check.
              *     - `removed`: somebody has removed it from Git, so Sartor doesn't add it again until
              *       the setting was changed to `show` or `off` in between.
-             *     - `leftOver`: the setting isn't `write` any more. The agent answers 0, and a pull
+             *     - `leftOver`: the setting isn't `write` any more. The agent answers 1, and a pull
              *       request removes the trigger.
              * @enum {string}
              */
@@ -2404,12 +2742,13 @@ export interface components {
             answer?: {
                 /**
                  * Format: int32
-                 * @description 0 leaves the decision to the other triggers.
+                 * @description At least 1, which leaves the decision to the other triggers.
                  */
                 pods: number;
                 /**
-                 * @description `Forecast`, or why it is 0: `NotReceived`, `Expired`, `Off`, `NotAccurate`,
-                 *     `TargetChanged` or `ClockWrong`. There can be new ones.
+                 * @description `Forecast`, or why it is 1: `NotReceived`, `Expired`, `Off`, `NotAccurate`,
+                 *     `TargetChanged`, `ClockWrong` or `ReadByAnother`, when the trigger of another
+                 *     ScaledObject reads the forecast of this one. There can be new ones.
                  */
                 reason: string;
                 /**
@@ -4344,13 +4683,13 @@ export interface components {
         };
         /** @description Who did it, as they were called at that time. */
         AuditActor: {
-            /** @description `apiKey` for who used an API key, `agent` for the agent of a cluster, or `system` for Sartor itself, the commands of the server and requests without a key. There can be others. */
+            /** @description `apiKey` for who used an API key, `person` for who signed in, also with a personal token, `recovery` for who used the recovery key, `agent` for the agent of a cluster, or `system` for Sartor itself, the commands of the server and requests without a key. There can be others. */
             kind: string;
             id?: string;
             name: string;
-            /** @description The id of the API key or bootstrap token. Keys in the Secret have none. */
+            /** @description The id of the API key, session, personal token or bootstrap token. Keys in the Secret have none. */
             credentialId?: string;
-            /** @description `api`, `mcp`, `command`, `controller` or `agent`. */
+            /** @description `ui` for a session, `api`, `mcp`, `command`, `controller` or `agent`. */
             origin?: string;
             /**
              * @description What an MCP client calls itself, with its version, or else its user agent. Anybody can
@@ -4360,7 +4699,7 @@ export interface components {
         };
         /** @description What it was done with, as it was called at that time. */
         AuditObject: {
-            /** @description `accessRule`, `alert`, `alertRoute`, `apiKey`, `argocdApplication`, `auditLog`, `change`, `cluster`, `integration`, `operation`, `policy`, `settings`, `webhook` or `workload`. There can be others. */
+            /** @description `accessRule`, `alert`, `alertRoute`, `apiKey`, `argocdApplication`, `auditLog`, `change`, `cluster`, `integration`, `operation`, `personalToken`, `policy`, `session`, `settings`, `user`, `webhook` or `workload`. There can be others. */
             type: string;
             id?: string;
             /** @description Absent for what isn't in a single cluster. */
@@ -4383,7 +4722,16 @@ export interface components {
              *
              *     - `api_key.create` and `api_key.revoke`
              *     - `access_rule.create`, `access_rule.update` and `access_rule.delete`
-             *     - `access.refused`: Somebody with an API key tried to change something without the
+             *     - `session.create`, `session.end` and `session.refused`: Somebody signed in or out, or
+             *       tried to. `reason` says why it was refused. Only the first one from an
+             *       address in a minute is recorded, and `details.attempts` counts the others.
+             *     - `session.recover`: Somebody signed in with the recovery key.
+             *     - `session.end_all`: All sessions and personal tokens were ended, with
+             *       `server sessions end-all` or after the database was restored. `details.noticedBy`
+             *       is then the cluster whose agent proved it.
+             *     - `personal_token.create` and `personal_token.revoke`
+             *     - `user.end_sessions`: The sessions and personal tokens of a person were ended.
+             *     - `access.refused`: Somebody tried to change something without the
              *       right to. `object.name` is the operation. The same one is
              *       recorded once a minute, and `details.attempts` counts the others.
              *     - `audit_log.export`, and `audit_log.prune` for old events that were deleted.
@@ -5235,6 +5583,8 @@ export interface components {
         /** @description Only what is about this autoscaler. Can be repeated. */
         ConsolidationAutoscalerFilter: components["schemas"]["ConsolidationAutoscaler"][];
         PageSize: number;
+        /** @description The `id` of the identity provider, from `GET /auth/session`. */
+        ProviderPath: string;
         /**
          * @description `nextPageToken` of the page before. All other parameters except `pageSize`
          *     have to be the same as there.
@@ -6675,6 +7025,243 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CurrentCosts"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session of this browser */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    startLogin: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The path to go to afterwards, with its query, such as `/workloads?cluster=a`. One that
+                 *     isn't a path on this address is refused with `400`.
+                 */
+                return?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To the identity provider, or to `/sign-in` of the UI */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    finishLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To `return` with a new session, or to `/sign-in` of the UI */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session has ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    recover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryInput"];
+            };
+        };
+        responses: {
+            /** @description The session has begun */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPersonalTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Those that can still be used, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalTokenList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPersonalToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalTokenInput"];
+            };
+        };
+        responses: {
+            /** @description The token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewPersonalToken"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokePersonalToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Its `id`. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It can't be used any more */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description Only those with this in the name, user name or email. Upper and lower case are the same. */
+                search?: string;
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of them, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    endUserSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Their `id`. */
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All have ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

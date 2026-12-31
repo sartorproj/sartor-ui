@@ -46,7 +46,7 @@ const REASONS: Record<string, string> = {
   NotReadAnyMore: 'KEDA hasn’t read the trigger for more than 10 minutes. Check its address, the service of the agent, and the network rules between KEDA and the agent.',
 };
 
-/** Why the agent answers 0. */
+/** Why the agent answers 1, leaving the decision to the other triggers. */
 const NO_PODS: Record<string, string> = {
   NotReceived: 'the agent has no forecast from the server yet',
   Expired: 'the last forecast is too old',
@@ -54,6 +54,7 @@ const NO_PODS: Record<string, string> = {
   NotAccurate: 'the forecast isn’t good enough at the moment',
   TargetChanged: 'the target or the request changed since the forecast was made',
   ClockWrong: 'the clocks of the server and the agent are more than 15 minutes apart',
+  ReadByAnother: 'the trigger of another ScaledObject reads this forecast',
 };
 
 /** The states in which the ScaledObject in the cluster has the trigger. */
@@ -108,7 +109,7 @@ export function forecastTriggerView(trigger: Trigger): ForecastTriggerView {
   return {
     label: idle ? 'Read, adds no pods' : label,
     tone: idle ? 'warn' : tone,
-    text: idle ? 'KEDA reads the forecast, but gets no pods from it now. The other triggers go on as before.' : text,
+    text: idle ? 'KEDA reads the forecast, but it adds no pods now. The other triggers go on as before.' : text,
     reason: reason && ((reason.message && ended(reason.message)) || known(REASONS, reason.code) || reasonText(reason)),
     facts,
     warning: fallbackWarning(trigger),
