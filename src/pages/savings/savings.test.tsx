@@ -100,6 +100,12 @@ describe('how the numbers belong together', () => {
     expect(text(render(<Relation />, { data: { ...all, [KEYS.possible]: amounts(-30) } }))).toContain('Still needed');
   });
 
+  test('leads to what the nodes could save, where the server knows it', () => {
+    expect(text(render(<Relation />, { data: all }))).toContain('is under Nodes . It can be about the same money');
+    const missing = [{ feature: 'consolidation', reason: 'x' }];
+    expect(text(render(<Relation />, { data: all, info: serverInfo({ missing }) }))).not.toContain('Nodes');
+  });
+
   test('nothing is verified yet', () => {
     expect(text(render(<Relation />, { data: { ...all, [KEYS.verified]: normalizeVerifiedSavings({ totals: {}, changes: [] }) } }))).toContain('No merged change is verified yet');
   });

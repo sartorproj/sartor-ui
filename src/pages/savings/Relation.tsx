@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Panel } from '@/components/Page';
 import { Skeleton } from '@/components/ops';
 import { EndpointUnavailableError } from '@/lib/api';
+import { nodeBlockersMissing } from '@/lib/access';
 import { pluralCount } from '@/lib/format';
 import { withClusters } from '@/lib/paths';
 import { formatMoney } from '@/lib/pricing';
@@ -99,6 +100,12 @@ export function Relation() {
       </div>
       <p className="mt-4 max-w-[95ch] border-t border-border pt-3 text-muted-foreground">
         Savings are {priced ? 'the price of the requests that go away' : 'requests that go away, and this server has no prices for them'}. {readsCosts ? 'The costs' : 'What you pay'} only {readsCosts ? 'go' : 'goes'} down when nodes go away too, so {readsCosts ? 'don’t subtract the savings from them' : 'the bill can stay the same at first'}. What is verified is already in place and not part of what is still possible.
+        {info && nodeBlockersMissing(info) === undefined && (
+          <>
+            {' '}
+            What could go if nothing kept the nodes is under <Link to={withClusters('/node-blockers', selected)} className={link}>Nodes</Link>. It can be about the same money, so don’t add it to these numbers.
+          </>
+        )}
       </p>
     </Panel>
   );
