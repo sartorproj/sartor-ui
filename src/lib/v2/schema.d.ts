@@ -420,6 +420,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}/scaling-forecast": {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The forecast of the cpu load of all pods, and the pods it needs
+         * @description For workloads whose setting `autoscaling.forecast` isn't `off`. It is only
+         *     shown: nothing scales on it. `/forecast` is about one container instead.
+         */
+        get: operations["getScalingForecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/changes": {
         parameters: {
             query?: never;
@@ -1653,6 +1690,12 @@ export interface components {
             url?: string;
             state?: string;
             branch?: string;
+            /**
+             * @description What to check before merging it. Set while it is open and has a value that is or
+             *     may be too low, and Sartor doesn't raise it: because somebody else changed it, or
+             *     because the scaling target can't be compared with Git.
+             */
+            warning?: string;
         };
         /** @description The tools that deploy the workload, and why a change in Git may not reach it. Absent when that wasn't checked. */
         GitOps: {
@@ -1753,13 +1796,15 @@ export interface components {
         /**
          * @description What replacing the percentage targets for cpu and memory with fixed values
          *     would allow, whether that is turned on or not. Absent when no HPA or
-         *     ScaledObject scales the workload on cpu or memory, and before the first analysis.
+         *     ScaledObject scales the workload on cpu or memory, and before the first
+         *     analysis, unless there is a `forecast`. `targets` is empty then.
          */
         Autoscaling: {
             utilizationTargets: components["schemas"]["UtilizationTargetMode"];
             cpuRequestFloor: components["schemas"]["CPURequestFloor"];
             /** @description Why nothing is converted although it is turned on, such as when write-back to Git is off. */
             message?: string;
+            forecast?: components["schemas"]["ScalingForecast"];
             targets: components["schemas"]["AutoscalingTarget"][];
             /**
              * @description The values that the containers would get with the conversion, only for the
@@ -1808,6 +1853,207 @@ export interface components {
                  */
                 cost?: components["schemas"]["Cost"];
             };
+        };
+        /**
+         * @description `show` forecasts the cpu load of a workload that KEDA scales, and tests on
+         *     past load whether pods would have been ready earlier. Nothing scales on it.
+         * @enum {string}
+         */
+        ForecastMode: "off" | "show";
+        /**
+         * @description Whether a forecast of the cpu load could start pods early enough. Absent while
+         *     the setting `autoscaling.forecast` is `off`. Nothing scales on it.
+         */
+        ScalingForecast: {
+            mode: components["schemas"]["ForecastMode"];
+            state: components["schemas"]["ForecastState"];
+            /** @description Why the state isn't `ready`. Empty when it is, and for `checking`. */
+            reasons: components["schemas"]["ForecastReason"][];
+            method?: components["schemas"]["ForecastMethod"];
+            /**
+             * Format: double
+             * @description How far the forecast of the highest load within the lead time was off on
+             *     average in `replay`, in percent of the load.
+             */
+            errorPercent?: number;
+            limits: components["schemas"]["ForecastLimits"];
+            /** @description How far ahead pods have to be started to be ready in time. */
+            lead?: {
+                /** Format: int32 */
+                minutes: number;
+                /**
+                 * @description `default` while too few starts were measured, or none can be.
+                 * @enum {string}
+                 */
+                source: "measured" | "default";
+                /**
+                 * Format: int32
+                 * @description How many starts were measured in the last 30 days.
+                 */
+                pods: number;
+                /**
+                 * Format: int32
+                 * @description How many of them had to wait for a node.
+                 */
+                waitedForNode: number;
+            };
+            replay?: components["schemas"]["ForecastReplay"];
+            /**
+             * Format: int32
+             * @description The pods that the forecast needs within the lead time from now, at most the
+             *     maximum of the ScaledObject. Absent without a forecast for now.
+             */
+            pods?: number;
+            /**
+             * Format: date-time
+             * @description When the forecast was last tested on past load. That happens once a day.
+             */
+            checkedAt?: string;
+            /**
+             * Format: date-time
+             * @description When the last forecast was made. That happens once an hour.
+             */
+            forecastAt?: string;
+        };
+        /**
+         * @description What the forecast has to keep to become `ready`. They come from the guardrails
+         *     of policies, or else are 20 and 15. A forecast that is `ready` becomes `paused`
+         *     when it is more than 10 percentage points above one of them, so above 30 or 25
+         *     without a policy.
+         */
+        ForecastLimits: {
+            /** Format: int32 */
+            maxErrorPercent: number;
+            /** Format: int32 */
+            maxExtraPodHoursPercent: number;
+        };
+        /**
+         * @description `checking` before the first check, `notCovered` when something about the
+         *     workload or its cluster has to change first, `waiting` when something is
+         *     missing that can come by itself, such as enough history, `notGoodEnough` when
+         *     the last check failed, and `ready` when all checks passed. It stays `ready` until
+         *     it is more than 10 percentage points above one of the `limits`. Then it is
+         *     `paused`, until all checks pass again.
+         * @enum {string}
+         */
+        ForecastState: "checking" | "notCovered" | "waiting" | "notGoodEnough" | "ready" | "paused";
+        /**
+         * @description How the load is forecast: `sameTime` from the same time in the last two weeks,
+         *     or with `sarima`. The daily check picks the one that was closer.
+         * @enum {string}
+         */
+        ForecastMethod: "sameTime" | "sarima";
+        ForecastReason: {
+            /**
+             * @description Such as `NoAgent`, `AgentTooOld`, `NoKeda`, `KedaTooOld`, `PlainHPA`,
+             *     `ScalesToZero`, `HasFormula`, `Paused`, `SeveralAutoscalers`,
+             *     `FixedReplicas`, `NoCPUTrigger`, `Constrained`, `NotEnoughHistory`,
+             *     `NoRepeatingPattern`, `NotAccurate`, `NoGain`, `TooManyExtraPods`,
+             *     `StartsTooSlowly`, `RequestNotConfirmed` or `MetricsUnavailable`. There can
+             *     be new ones.
+             */
+            code: string;
+            message: string;
+        };
+        /**
+         * @description What the last week would have been like with the forecast, calculated from the
+         *     measured load. "Before" is with live load alone, and "after" with both.
+         */
+        ForecastReplay: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /**
+             * Format: int32
+             * @description Minutes with too few ready pods.
+             */
+            badMinutesBefore: number;
+            /** Format: int32 */
+            badMinutesAfter: number;
+            /** Format: double */
+            podHoursBefore: number;
+            /** Format: double */
+            podHoursAfter: number;
+            /** Format: double */
+            extraPodHoursPercent: number;
+            /**
+             * @description What the extra pod hours cost for the requests that the containers have now,
+             *     with the prices of `pricing`. Negative when the forecast needs fewer. Absent
+             *     without prices, when the requests aren't known, and in `checks`.
+             */
+            extraCost?: {
+                /**
+                 * Format: double
+                 * @description A month has 730 hours.
+                 */
+                perMonth: number;
+                /** @description Absent when the prices don't say it. */
+                currency?: string;
+            };
+        };
+        ScalingForecastSeries: {
+            /**
+             * Format: double
+             * @description The cpu usage of a pod in cores at which the autoscaler has as many pods as it wants.
+             */
+            cpuPerPod?: number;
+            /** Format: int32 */
+            minReplicas?: number;
+            /** Format: int32 */
+            maxReplicas?: number;
+            /** @description The load of the day before the forecast. Times without data are left out. */
+            measured: {
+                /** Format: date-time */
+                time: string;
+                /**
+                 * Format: double
+                 * @description Of all pods together.
+                 */
+                cpuCores: number;
+                /**
+                 * Format: int32
+                 * @description What the load needs, within the minimum and the maximum.
+                 */
+                pods: number;
+                /**
+                 * Format: double
+                 * @description What was forecast for this time at least one lead time before it, by the
+                 *     newest forecast that was early enough. Absent when there was none, such
+                 *     as on the first day.
+                 */
+                forecastCpuCores?: number;
+            }[];
+            /** @description The next 24 hours in steps of 5 minutes. */
+            forecast: {
+                /** Format: date-time */
+                time: string;
+                /** Format: double */
+                cpuCores: number;
+                /** Format: int32 */
+                pods: number;
+                /**
+                 * Format: int32
+                 * @description What the highest load from this time until the end of the lead time needs.
+                 */
+                podsAhead: number;
+            }[];
+            /** @description The checks of the last 90 days, the newest first. */
+            checks: {
+                /** @description Those of that day. */
+                limits: components["schemas"]["ForecastLimits"];
+                /**
+                 * Format: date
+                 * @description In UTC.
+                 */
+                day: string;
+                state: components["schemas"]["ForecastState"];
+                reasons: components["schemas"]["ForecastReason"][];
+                method?: components["schemas"]["ForecastMethod"];
+                /** Format: double */
+                errorPercent?: number;
+                replay?: components["schemas"]["ForecastReplay"];
+            }[];
         };
         /** @description A cpu or memory target of an HPA or ScaledObject. */
         AutoscalingTarget: {
@@ -2288,6 +2534,7 @@ export interface components {
         AutoscalingSettings: {
             utilizationTargets?: components["schemas"]["UtilizationTargetMode"];
             cpuRequestFloor?: components["schemas"]["CPURequestFloor"];
+            forecast?: components["schemas"]["ForecastMode"];
         };
         /** @description As `spec.recommendationPolicy` of a Tailoring. Each value is decided on its own. */
         RecommendationPolicy: {
@@ -2326,6 +2573,20 @@ export interface components {
              * @description How far one change can move a request or limit, up or down, in percent of its value now.
              */
             maxChangePercent?: number;
+            /**
+             * Format: int32
+             * @description How far the forecast of the cpu load can be off on average. 20 when no
+             *     policy sets it. A forecast that is `ready` becomes `paused` when it is more
+             *     than 10 percentage points above this, so above 30 without a policy.
+             */
+            maxForecastErrorPercent?: number;
+            /**
+             * Format: int32
+             * @description How many more pod hours a forecast can cost. 15 when no policy sets it. A
+             *     forecast that is `ready` becomes `paused` when it is more than 10
+             *     percentage points above this, so above 25 without a policy.
+             */
+            maxForecastExtraPodHoursPercent?: number;
         };
         PolicyInput: {
             description?: string;
@@ -4337,6 +4598,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Forecast"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getScalingForecast: {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description The last forecast. The lists are empty when there is none, and
+             *     `autoscaling.forecast` of the workload says why.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScalingForecastSeries"];
                 };
             };
             default: components["responses"]["Problem"];
