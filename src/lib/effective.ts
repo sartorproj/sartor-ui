@@ -11,7 +11,7 @@ const SOURCES: Record<string, string> = {
   policy: 'Policy',
   atelier: 'Atelier',
   namespace: 'Namespace',
-  default: 'Built in',
+  default: 'Built-in default',
   workload: 'Annotation of the workload',
 };
 
@@ -78,14 +78,15 @@ export const isComing = ({ tailoring, policies, writes }: Schemas['EffectiveSett
 export const isAnalyzed = (blocks: Block[]) => !blocks.some((b) => b.code === 'noTailoring');
 
 /** When the next pull request comes, if nothing stops it. */
-export function nextText(settings: Schemas['EffectiveSetting'][]): string {
+export function nextText({ settings, guardrails }: Pick<Schemas['EffectiveSettings'], 'settings' | 'guardrails'>): string {
   const value = (name: string) => {
-    const found = settings.find((s) => s.name === name);
+    const found = [...settings, ...guardrails].find((s) => s.name === name);
     return found && settingValue(name, found.value);
   };
-  const [change, cooldown] = [value('minChangePercent'), value('cooldownPeriod')];
+  const [change, cooldown, limit] = [value('minChangePercent'), value('cooldownPeriod'), value('maxChangePercent')];
   return [
     change ? `There is one when a recommendation differs by at least ${change} from the values now` : 'There is one when a recommendation differs enough from the values now',
     cooldown ? `, and not sooner than ${cooldown} after the last one.` : '.',
+    limit ? ` Each moves a value by at most ${limit}, so a bigger change takes several.` : '',
   ].join('');
 }

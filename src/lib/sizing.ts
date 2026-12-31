@@ -90,7 +90,7 @@ export const GUARDRAIL_FIELDS: readonly SizingField[] = [
   { path: 'maxCPU', label: 'Highest CPU request', kind: 'quantity', example: '4' },
   { path: 'minMemory', label: 'Lowest memory request', kind: 'quantity', example: '64Mi' },
   { path: 'maxMemory', label: 'Highest memory request', kind: 'quantity', example: '8Gi' },
-  { path: 'maxChangePercent', label: 'Largest change per pull request', kind: 'integer', min: 1, max: 99, unit: '%' },
+  { path: 'maxChangePercent', label: 'Largest change per pull request', kind: 'integer', min: 1, max: 99, unit: '%', hint: 'By default 50%, unless the parameters of the strategy have another limit' },
 ];
 
 const FIELDS = new Map([...SETTING_FIELDS, ...GUARDRAIL_FIELDS].map((f) => [f.path, f]));

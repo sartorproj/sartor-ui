@@ -250,13 +250,23 @@ describe('a workload', () => {
     expect(strip(card('writes', effectiveSettings({ writes: { enabled: false, blockedBy: [{ code: 'recommendOnly', message: 'The policy team only allows recommendations', source: { type: 'policy', name: 'team' } }] } }), { data: [[['changes-waiting', ref], [waiting]]] }))).toMatch(/^(?!.*A change is ready)(?!.*recommendations.*allows recommendations).*The policy team only allows recommendations\./);
   });
 
+  test('says how far one pull request moves a value, also when that is the default', () => {
+    const limited = effectiveSettings({ guardrails: [{ name: 'maxChangePercent', value: 50, source: { type: 'default' }, overrode: [] }] });
+    expect(strip(card('writes', limited))).toContain('Each moves a value by at most 50%, so a bigger change takes several.');
+    expect(strip(card('writes', effectiveSettings()))).not.toContain('at most');
+  });
+
   test('each value with its source and what it overrode', () => {
     const settings = effectiveSettings({
       policies: [{ name: 'team', priority: 50 }],
       settings: [{ name: 'minChangePercent', value: 25, source: { type: 'override' }, overrode: [{ value: 10, source: { type: 'atelier', name: 'default' } }] }],
-      guardrails: [{ name: 'minCPU', value: '50m', source: { type: 'policy', name: 'team', preset: 'careful' }, overrode: [] }],
+      guardrails: [
+        { name: 'maxChangePercent', value: 50, source: { type: 'default' }, overrode: [] },
+        { name: 'minCPU', value: '50m', source: { type: 'policy', name: 'team', preset: 'careful' }, overrode: [] },
+      ],
     });
     const t = strip(card('settings', settings));
+    expect(t).toContain('Largest change per pull request 50% Built-in default Nothing');
     expect(t).toContain('Smallest change 25% Override 10% from Atelier default');
     expect(t).toContain('Lowest CPU request 50m Policy team (preset careful) Nothing');
   });

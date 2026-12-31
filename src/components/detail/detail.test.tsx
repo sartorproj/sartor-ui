@@ -359,6 +359,12 @@ describe('TailoringDetail page', () => {
     expect(never).toContain(shown);
   });
 
+  test('says when only the requests of a change are live', () => {
+    const waiting = (status: string) => [...OK, condition('AutoscalerNotUpdated', status, 'RequestsOnly', 'The requests of !7 are live, but not the scaling target.')];
+    expect(page(tailoring({ conditions: waiting('True') }))).toContain('Only the requests of the last change are live : The requests of !7 are live, but not the scaling target.');
+    expect(page(tailoring({ conditions: waiting('False') }))).not.toContain('Only the requests of the last change');
+  });
+
   test('a missing target is named once when Ready repeats it', () => {
     const missing = (type: string, message = 'Deployment not found') => condition(type, 'False', 'TargetNotFound', message);
     const same = page(tailoring({ conditions: [missing('Ready'), OK[1], missing('TargetFound')] }));

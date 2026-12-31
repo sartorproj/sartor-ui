@@ -1381,8 +1381,8 @@ export interface components {
             /** @description The savings on all pages. */
             totals: components["schemas"]["Amounts"];
             /**
-             * @description What `totals` would be with every `convertible` target converted. Only with
-             *     the filter `convertible=true`.
+             * @description What `totals` would be with every `convertible` target converted, which can
+             *     be less. Only with the filter `convertible=true`.
              */
             convertedTotals?: components["schemas"]["Amounts"];
             pricing?: components["schemas"]["Pricing"];
@@ -1439,7 +1439,11 @@ export interface components {
             /**
              * @description The values that the containers would get with the conversion, only for the
              *     resources whose targets are `convertible`. The recommendation has those
-             *     without it.
+             *     without it. These can be higher, because the cpu request then doesn't go
+             *     below the usage at which pods are added. They are also at most
+             *     `maxChangePercent` away from the current values where they are sized from
+             *     usage. The recommendation for a percentage target isn't limited like that,
+             *     only what is written to Git.
              */
             containers?: {
                 name: string;
@@ -1447,7 +1451,8 @@ export interface components {
             }[];
             /**
              * @description What the workload would save with the conversion, for all replicas
-             *     together. It replaces `savings` of the workload and isn't added to it.
+             *     together. It replaces `savings` of the workload and isn't added to it. It
+             *     can be less than that: the conversion is for not scaling earlier.
              *     All containers that count there count here: those in `containers` with
              *     the values from there, the others with their recommendation. Negative
              *     when the requests go up in total. Absent when nothing is `convertible`,
@@ -1497,7 +1502,8 @@ export interface components {
             /** @description The request that the percentage refers to, of a whole running pod with its sidecars or of `container`. */
             requestBase?: string;
             /**
-             * @description `convertible` when converting would allow a lower request, `notConvertible`
+             * @description `convertible` when converting would allow a lower request than the current
+             *     one, which can still be higher than the recommendation, `notConvertible`
              *     or `waiting` with a `reason`, `fixed` when it is a fixed value already, and
              *     `converted` when the recommendation includes the conversion, which a pull
              *     request then writes together with the requests.
@@ -1535,8 +1541,10 @@ export interface components {
         /**
          * @description `keep` leaves percentage targets of HPAs and ScaledObjects as they are.
          *     `convert` replaces them with the amount they stand for, so that lower requests
-         *     don't change when the workload scales. That happens in Git, in the same commit as
-         *     the requests. When it isn't possible, the workload is sized as with `keep`, and
+         *     don't make the workload scale earlier. The cpu request then doesn't go below
+         *     that amount, so `convert` can also recommend more than `keep`, mostly for
+         *     nearly idle workloads. The change happens in Git, in the same commit as the
+         *     requests. When it isn't possible, the workload is sized as with `keep`, and
          *     `autoscaling` of the workload says why.
          * @enum {string}
          */

@@ -20,7 +20,11 @@ const CALCULATED = 'Recommendations calculated';
  */
 export function statusWarnings(tailoring: Pick<Tailoring, 'status'>): SummaryWarning[] {
   const conditions = normalizeConditions(tailoring.status.conditions);
-  return Object.keys(FAILURES).flatMap((type) => {
+  const targets = conditions.find((c) => c.type === 'AutoscalerNotUpdated' && c.status === 'True');
+  const notLive: SummaryWarning[] = targets
+    ? [{ key: 'condition-AutoscalerNotUpdated', title: 'Only the requests of the last change are live', detail: targets.message ? `: ${targets.message}` : '', severe: false }]
+    : [];
+  const failures = Object.keys(FAILURES).flatMap((type) => {
     const c = conditions.find((x) => x.type === type);
     if (!c) return [];
     const reason = c.reason ?? '';
@@ -39,4 +43,5 @@ export function statusWarnings(tailoring: Pick<Tailoring, 'status'>): SummaryWar
     const notWritten = reason === 'Ignored' || reason === 'WriteBackSkipped' || (reason === 'Ready' && c.message?.startsWith(CALCULATED) && c.message !== CALCULATED);
     return type === 'Ready' && notWritten ? [warning('Git write-back', false)] : [];
   });
+  return [...failures, ...notLive];
 }
