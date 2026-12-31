@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import { forecastTriggerView, type OpenPullRequest } from '@/lib/forecastTrigger';
+import { forecastTriggerView, triggerPullRequest, type OpenPullRequest } from '@/lib/forecastTrigger';
 import type { Schemas } from '@/lib/v2/client';
 import { cn } from '@/lib/utils';
 import { Pill } from '../ops';
@@ -8,17 +8,15 @@ import { WarningList } from './primitives';
 /** Whether KEDA scales on the forecast, and what is missing for that. */
 export function ForecastTrigger({ trigger, pullRequest }: { trigger: Schemas['ForecastTrigger']; pullRequest?: OpenPullRequest }) {
   const { label, tone, text, reason, facts, warning } = forecastTriggerView(trigger, pullRequest);
-  const showPr =
-    !!pullRequest?.url &&
-    (trigger.state === 'proposed' || ((trigger.state === 'leftOver' || trigger.reason?.code === 'KedaTooOld') && (!pullRequest.state || pullRequest.state === 'open')));
+  const link = triggerPullRequest(trigger, pullRequest);
   return (
     <section aria-label="Scaling on the forecast" className="mb-4 rounded-md border border-border px-3.5 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-13 font-semibold">Scaling on the forecast</h3>
         <Pill tone={tone}>{label}</Pill>
-        {showPr && (
-          <a href={pullRequest.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-13 text-primary hover:underline">
-            {pullRequest.label}
+        {link?.url && (
+          <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-13 text-primary hover:underline">
+            {link.label}
             <ExternalLink aria-hidden className="size-3.5" />
             <span className="sr-only"> (opens in a new tab)</span>
           </a>

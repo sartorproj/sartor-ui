@@ -3,7 +3,8 @@ import { isFiniteNumber, pluralCount, type Tone } from './format';
 import { known, reasonText } from './scalingForecast';
 import type { Schemas } from './v2/client';
 
-type Trigger = Schemas['ForecastTrigger'];
+/** `fallbackSupported` says whether KEDA is 2.17 or newer; absent when that isn't known. */
+type Trigger = Schemas['ForecastTrigger'] & { fallbackSupported?: boolean };
 type State = Trigger['state'];
 
 /** The pull request of the workload. The API has no link of its own for the trigger. */
@@ -18,13 +19,20 @@ const STATES: Record<State, { label: string; tone: Tone; text: string }> = {
   proposed: { label: 'Waits for the merge', tone: 'info', text: 'KEDA doesn’t scale on the forecast before the open pull request is merged.' },
   starting: { label: 'Starting', tone: 'info', text: 'The ScaledObject has the trigger since a moment ago. KEDA should read it within 10 minutes.' },
   read: { label: 'In use', tone: 'good', text: 'KEDA also scales on the forecast. It can only add pods to what the other triggers ask for.' },
-  notRead: { label: 'Not read', tone: 'warn', text: 'The ScaledObject has the trigger, but KEDA doesn’t read it. The other triggers go on as before.' },
+  notRead: { label: 'Not read', tone: 'warn', text: 'The ScaledObject has the trigger, but KEDA doesn’t read it.' },
   removed: { label: 'Removed', tone: 'warn', text: 'KEDA doesn’t scale on the forecast. To get the trigger back, choose “Only show it”, wait for the next analysis, and then choose “Let KEDA scale on it” again.' },
-  leftOver: { label: 'To be removed', tone: 'warn', text: 'The setting doesn’t let KEDA scale on the forecast any more, so the trigger adds no pods. It stays until it is taken out of Git. Sartor proposes that in a pull request, if it may write to Git.' },
+  leftOver: { label: 'To be removed', tone: 'warn', text: 'The setting doesn’t let KEDA scale on the forecast any more, so the trigger adds no pods. It stays until it is taken out of Git.' },
 };
 
 /** `starting` before the cluster has what was merged. */
 const NOT_DEPLOYED = { label: 'Merged, not applied in the cluster yet', tone: 'info' as const, text: 'KEDA scales on the forecast once the ScaledObject in the cluster has the trigger.' };
+
+/** What `leftOver` means for the reasons that say how the trigger goes away. */
+const LEAVING: Record<string, { label: string; text: string }> = {
+  RemovalProposed: { label: 'Removal waits for the merge', text: 'The setting doesn’t let KEDA scale on the forecast any more, so the trigger adds no pods. It goes away once the open pull request is merged and deployed.' },
+  NotDeployed: { label: 'Removed from Git, not from the cluster yet', text: 'The trigger adds no pods. It goes away once the change is deployed.' },
+  PullRequestClosed: { label: 'Removal closed', text: 'The setting doesn’t let KEDA scale on the forecast any more, so the trigger adds no pods. The pull request that takes it out was closed without merging it. Sartor proposes it again after the cooldown.' },
+};
 
 /** For a reason without a message. */
 const REASONS: Record<string, string> = {
@@ -38,7 +46,11 @@ const REASONS: Record<string, string> = {
   SharedFile: 'Other workloads use the same file.',
   PullRequestClosed: 'The pull request with the trigger was closed without merging it.',
   OpenPullRequest: 'Another pull request of the workload has to be merged or closed first.',
-  NotAnalyzed: 'The next analysis proposes the trigger.',
+  NotAnalyzed: 'The next analysis takes care of the trigger.',
+  Paused: 'The Tailoring is paused, so the trigger stays as it is.',
+  Ignored: 'The last pull request has the label sartor-ignore, so Sartor opens no other one.',
+  RecommendOnly: 'Sartor only recommends for this workload and opens no pull requests.',
+  OptedOut: 'The workload is opted out of pull requests.',
   ModeOff: 'The setting doesn’t let KEDA scale on the forecast.',
   RemovedByHand: 'The ScaledObject doesn’t have the trigger any more.',
   NotDeployed: 'The tool that deploys the workload hasn’t applied the merged file yet.',
@@ -74,26 +86,41 @@ function answerText({ pods, reason, validUntil }: NonNullable<Trigger['answer']>
   return { value: pluralCount(pods, 'pod'), note: `${known(NO_PODS, reason) ?? reason}, so the other triggers decide` };
 }
 
-/** Without a fallback, KEDA keeps all pods while one of its triggers can't be read. */
-function fallbackWarning(trigger: Trigger, pullRequest?: OpenPullRequest): SummaryWarning | undefined {
-  const { state, fallback } = trigger;
-  // The merged file can have a fallback that the cluster doesn't have yet.
-  if (fallback !== false || notDeployed(trigger)) return undefined;
-  if (IN_CLUSTER.has(state)) {
-    return {
-      key: 'fallback',
-      title: 'The ScaledObject has no fallback',
-      detail: ': while the agent is down, KEDA removes no pods. With KEDA 2.17 or newer, a fallback prevents that. Don’t add one with an older KEDA: it would scale to the fallback after a single failed read.',
-      severe: false,
-    };
+const RECENT_READ_MS = 10 * 60 * 1000;
+
+/** Taken out of Git, while the cluster still has it. */
+const stillRead = ({ state, lastReadAt }: Trigger, now: number) => state === 'removed' && !!lastReadAt && now - Date.parse(lastReadAt) < RECENT_READ_MS;
+
+const closedBefore = ({ state, reason }: Trigger, pullRequest?: OpenPullRequest) => state === 'proposed' && (pullRequest?.state === 'closed' || reason?.code === 'PullRequestClosed');
+
+/** KEDA before 2.17 scales to the fallback after one failed read. */
+const losesPods = ({ fallback, fallbackSupported, reason }: Trigger) => fallback === true && (fallbackSupported === false || (fallbackSupported === undefined && reason?.code === 'KedaTooOld'));
+
+const OLD_KEDA = 'KEDA before 2.17 scales to the fallback after a single failed read, however much load there is';
+
+function fallbackWarning(trigger: Trigger, live: boolean, pullRequest?: OpenPullRequest): SummaryWarning | undefined {
+  const { state, fallback, fallbackSupported } = trigger;
+  const coming = notDeployed(trigger) || (state === 'proposed' && (pullRequest?.state ?? 'open') === 'open' && !closedBefore(trigger, pullRequest));
+  if (fallback === undefined || !(live || coming)) return undefined;
+  const warning = (title: string, detail: string, severe = false): SummaryWarning => ({ key: 'fallback', title, detail: `: ${detail}`, severe });
+  if (losesPods(trigger)) {
+    return live
+      ? warning('Pods that are needed can be lost', `${OLD_KEDA}. Update KEDA to 2.17 or newer, or take the trigger out of the ScaledObject.`, true)
+      : warning('Update KEDA before the ScaledObject gets the trigger', `it has a fallback, and ${OLD_KEDA}. Pods that are needed can then be lost.`, true);
   }
-  if (state !== 'proposed' || (pullRequest?.state && pullRequest.state !== 'open') || trigger.reason?.code === 'PullRequestClosed') return undefined;
-  return {
-    key: 'fallback',
-    title: 'The ScaledObject has no fallback now',
-    detail: ': without one, KEDA removes no pods while the agent is down. With KEDA 2.17 or newer, Sartor adds one unless the file is Helm values; don’t add one with an older KEDA, because it would scale to the fallback after a single failed read.',
-    severe: false,
-  };
+  if (fallback) {
+    return fallbackSupported === undefined ? warning('Check the version of KEDA', `the ScaledObject has a fallback, and ${OLD_KEDA}. Pods that are needed can then be lost.`) : undefined;
+  }
+  // The merged file can have a fallback that the cluster doesn't have yet.
+  if (notDeployed(trigger)) return undefined;
+  const without = 'while the agent is down, KEDA removes no pods.';
+  if (state === 'leftOver' || state === 'removed') return warning('The ScaledObject has no fallback', 'until the trigger is gone, KEDA removes no pods while the agent is down.');
+  if (fallbackSupported) {
+    return state === 'proposed'
+      ? warning('Check the pull request for a fallback', `the ScaledObject has none now. Without one, ${without} Sartor doesn’t add one to Helm values.`)
+      : warning('The ScaledObject has no fallback', `${without} A fallback in the ScaledObject prevents that.`);
+  }
+  return warning('The ScaledObject has no fallback', `${without} ${fallbackSupported === false ? 'Update KEDA to 2.17 or newer before you add one' : 'Don’t add one unless KEDA is 2.17 or newer'}: ${OLD_KEDA}.`);
 }
 
 export interface ForecastTriggerView {
@@ -105,41 +132,47 @@ export interface ForecastTriggerView {
   warning?: SummaryWarning;
 }
 
-const RECENT_READ_MS = 10 * 60 * 1000;
+function headOf(trigger: Trigger, pullRequest: OpenPullRequest | undefined, now: number): { label: string; tone: Tone; text: string } {
+  const { state, reason, answer } = trigger;
+  if (notDeployed(trigger)) return NOT_DEPLOYED;
+  if (closedBefore(trigger, pullRequest)) {
+    return { label: 'Pull request closed', tone: 'neutral', text: `KEDA doesn’t scale on the forecast.${reason ? '' : ' The pull request with the trigger was closed without merging it.'}` };
+  }
+  if (state === 'proposed' && pullRequest?.state === 'merged') return { label: 'Merged', tone: 'info', text: 'The next analysis checks whether the ScaledObject in the cluster has the trigger.' };
+  if (stillRead(trigger, now)) return { label: 'Removed from Git, not from the cluster yet', tone: 'warn', text: 'The trigger was taken out of Git, but the cluster still has it. KEDA goes on reading it until the change is deployed.' };
+  // KEDA can read the trigger and still get nothing from it.
+  if (state === 'read' && answer && answer.reason !== 'Forecast') return { label: 'Read, adds no pods', tone: 'warn', text: 'KEDA reads the forecast, but it adds no pods now. The other triggers go on as before.' };
+  if (state === 'read' && (losesPods(trigger) || reason?.code === 'KedaTooOld')) return { ...STATES.read, label: 'In use, but not safe', tone: 'warn' };
+  const leaving = state === 'leftOver' && reason ? known(LEAVING, reason.code) : undefined;
+  return { ...(known(STATES, state) ?? { label: state, tone: 'neutral', text: '' }), ...leaving };
+}
+
+function reasonOf({ state, reason }: Trigger): string | undefined {
+  if (!reason) return undefined;
+  if (reason.message) return ended(reason.message);
+  if (state === 'leftOver' && known(LEAVING, reason.code)) return undefined;
+  return known(REASONS, reason.code) ?? reasonText(reason);
+}
+
+/** The pull request of the workload, when it is the one about the trigger. */
+export function triggerPullRequest(trigger: Trigger, pullRequest?: OpenPullRequest): OpenPullRequest | undefined {
+  const { state, reason } = trigger;
+  const open = (pullRequest?.state ?? 'open') === 'open';
+  // A newer one that is open doesn't have to be the one that was closed.
+  if (state === 'proposed') return open && closedBefore(trigger, pullRequest) ? undefined : pullRequest;
+  if (!open) return undefined;
+  if (state === 'leftOver') return !reason || reason.code === 'RemovalProposed' || reason.code === 'OpenPullRequest' ? pullRequest : undefined;
+  return IN_CLUSTER.has(state) && reason?.code === 'KedaTooOld' ? pullRequest : undefined;
+}
 
 export function forecastTriggerView(trigger: Trigger, pullRequest?: OpenPullRequest, now = Date.now()): ForecastTriggerView {
-  const { state, reason, url, lastReadAt, answer } = trigger;
-  const stillRead = state === 'removed' && !!lastReadAt && now - Date.parse(lastReadAt) < RECENT_READ_MS;
-  let head = (notDeployed(trigger) ? NOT_DEPLOYED : known(STATES, state)) ?? { label: state, tone: 'neutral' as const, text: '' };
-  if (state === 'proposed') {
-    if (pullRequest?.state === 'closed' || reason?.code === 'PullRequestClosed') {
-      head = { label: 'Pull request closed', tone: 'neutral', text: 'The pull request with the trigger was closed without merging it. Sartor proposes it again after the cooldown.' };
-    } else if (pullRequest?.state === 'merged') {
-      head = { label: 'Merged', tone: 'info', text: 'The pull request was merged. The next analysis checks whether the ScaledObject in the cluster has the trigger.' };
-    }
-  } else if (stillRead) {
-    head = { label: 'Removed from Git', tone: 'warn', text: 'Taken out of Git, but the cluster still has it: KEDA goes on scaling on the forecast until the change is deployed.' };
-  }
-  const inCluster = (IN_CLUSTER.has(state) && !notDeployed(trigger)) || stillRead;
-  // KEDA can read the trigger and still get nothing from it, or KEDA before 2.17 can have a dangerous fallback.
-  const kedaTooOldLive = state === 'read' && reason?.code === 'KedaTooOld';
-  const idle = state === 'read' && !!answer && answer.reason !== 'Forecast';
+  const { state, url, lastReadAt, answer } = trigger;
+  const live = (IN_CLUSTER.has(state) && !notDeployed(trigger)) || stillRead(trigger, now);
   const facts: ForecastTriggerView['facts'] = [];
-  if (inCluster) {
+  if (live) {
     if (answer && isFiniteNumber(answer.pods)) facts.push({ label: 'The agent answers', ...answerText(answer) });
     facts.push({ label: 'Last read by KEDA', value: lastReadAt ? at(lastReadAt) : 'Never', note: lastReadAt && 'up to 5 minutes late' });
     if (url) facts.push({ label: 'Address in the cluster', value: url, mono: true });
   }
-  return {
-    label: kedaTooOldLive ? 'Update KEDA' : idle ? 'Read, adds no pods' : head.label,
-    tone: kedaTooOldLive || idle ? 'warn' : head.tone,
-    text: kedaTooOldLive
-      ? 'KEDA reads the forecast, but with a fallback on KEDA before 2.17 a single failed read scales to the fallback. Sartor proposes taking the trigger out.'
-      : idle
-        ? 'KEDA reads the forecast, but it adds no pods now. The other triggers go on as before.'
-        : head.text,
-    reason: reason && ((reason.message && ended(reason.message)) || known(REASONS, reason.code) || reasonText(reason)),
-    facts,
-    warning: fallbackWarning(trigger, pullRequest),
-  };
+  return { ...headOf(trigger, pullRequest, now), reason: reasonOf(trigger), facts, warning: fallbackWarning(trigger, live, pullRequest) };
 }

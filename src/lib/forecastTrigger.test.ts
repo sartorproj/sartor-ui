@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { forecastTriggerView } from './forecastTrigger';
+import { forecastTriggerView, triggerPullRequest } from './forecastTrigger';
 import type { Schemas } from './v2/client';
 
-type Trigger = Schemas['ForecastTrigger'];
+type Trigger = Parameters<typeof forecastTriggerView>[0];
 
 const view = (trigger: Trigger) => forecastTriggerView(trigger);
-const live = { url: 'http://sartor-forecast.example.svc/v1/apps/example-api', lastReadAt: '2026-01-08T10:00:00Z', fallback: true };
+const live = { url: 'http://sartor-forecast.example.svc/v1/apps/example-api', lastReadAt: '2026-01-08T10:00:00Z', fallback: true, fallbackSupported: true };
 const forecast = { pods: 7, reason: 'Forecast', validUntil: '2026-01-09T10:00:00Z' };
 const fact = (trigger: Trigger, label: string) => view(trigger).facts.find((f) => f.label === label);
 
@@ -62,62 +62,110 @@ describe('answer', () => {
   });
 });
 
-describe('fallback', () => {
-  const title = (state: Trigger['state'], fallback?: boolean) => view({ state, fallback }).warning?.title;
+const because = (code: string, message = '') => ({ code, message }) as Schemas['ForecastReason'];
+const LIVE = ['starting', 'read', 'notRead', 'leftOver'] as const;
 
-  test('a warning only when it is known to be missing', () => {
-    for (const state of ['starting', 'read', 'notRead', 'leftOver'] as const) {
-      expect(title(state, false)).toBe('The ScaledObject has no fallback');
-      expect(title(state, true)).toBeUndefined();
-      expect(title(state)).toBeUndefined();
+describe('fallback', () => {
+  const warning = (trigger: Trigger) => view(trigger).warning;
+
+  test('suggests one only when KEDA is known to be new enough', () => {
+    for (const state of ['starting', 'read', 'notRead'] as const) {
+      expect(warning({ state, fallback: false, fallbackSupported: true })?.detail).toContain('A fallback in the ScaledObject prevents that');
+      expect(warning({ state, fallback: false, fallbackSupported: false })?.detail).toContain('Update KEDA to 2.17 or newer before you add one');
+      expect(warning({ state, fallback: false })?.detail).toContain('Don’t add one unless KEDA is 2.17 or newer');
+    }
+    expect(warning({ state: 'leftOver', fallback: false, fallbackSupported: true })?.detail).not.toContain('prevents');
+  });
+
+  test('one with an old KEDA can lose pods in every live state', () => {
+    for (const state of LIVE) {
+      expect(warning({ state, fallback: true, fallbackSupported: false })).toMatchObject({ title: 'Pods that are needed can be lost', severe: true });
+      expect(warning({ state, fallback: true, fallbackSupported: true })).toBeUndefined();
+      expect(warning({ state, fallbackSupported: false })).toBeUndefined();
     }
   });
 
-  test('before the merge it is about the pull request, and without one there is nothing to say', () => {
-    expect(title('proposed', false)).toBe('The ScaledObject has no fallback now');
-    expect(view({ state: 'proposed', fallback: false }).warning?.detail).toContain('KEDA 2.17 or newer');
-    expect(view({ state: 'read', fallback: false }).warning?.detail).toContain('older KEDA');
-    expect(title('notAdded', false)).toBeUndefined();
-    expect(title('removed', false)).toBeUndefined();
+  test('one with an unknown KEDA asks for the version, unless the reason says it is too old', () => {
+    expect(warning({ state: 'read', fallback: true })).toMatchObject({ title: 'Check the version of KEDA', severe: false });
+    expect(warning({ state: 'read', fallback: true, reason: because('KedaTooOld') })?.severe).toBe(true);
   });
 
-  test('closed or merged pull requests are not waiting for the merge', () => {
-    expect(forecastTriggerView({ state: 'proposed', fallback: false }, { label: 'PR #3', state: 'closed' })).toMatchObject({ label: 'Pull request closed', warning: undefined });
-    expect(forecastTriggerView({ state: 'proposed', fallback: false }, { label: 'PR #3', state: 'merged' })).toMatchObject({ label: 'Merged', warning: undefined });
+  test('before the trigger is live', () => {
+    expect(warning({ state: 'proposed', fallback: false, fallbackSupported: true })?.title).toBe('Check the pull request for a fallback');
+    expect(warning({ state: 'proposed', fallback: false })?.detail).not.toContain('Check the pull request');
+    for (const trigger of [{ state: 'proposed' }, { state: 'starting', reason: because('NotDeployed') }] as const) {
+      expect(warning({ ...trigger, fallback: true, fallbackSupported: false })?.title).toBe('Update KEDA before the ScaledObject gets the trigger');
+    }
+    for (const state of ['notAdded', 'removed'] as const) expect(warning({ state, fallback: false, fallbackSupported: false })).toBeUndefined();
+  });
+});
+
+describe('KEDA too old', () => {
+  test('is never green', () => {
+    const read = { state: 'read', answer: forecast } as const;
+    for (const more of [{ reason: because('KedaTooOld') }, { fallback: true, fallbackSupported: false }]) {
+      expect(view({ ...read, ...more })).toMatchObject({ label: 'In use, but not safe', tone: 'warn' });
+    }
+    expect(view({ ...read, fallback: false, fallbackSupported: false }).tone).toBe('good');
   });
 
-  test('removed from Git still shows facts while KEDA recently read it', () => {
-    const now = Date.parse('2026-12-31T12:05:00Z');
-    const v = forecastTriggerView(
-      { state: 'removed', lastReadAt: '2026-12-31T12:04:00Z', answer: { pods: 3, reason: 'Forecast' }, url: 'http://a/v1/ns/web' },
-      undefined,
-      now,
-    );
-    expect(v.label).toBe('Removed from Git');
-    expect(v.text).toContain('cluster still has it');
-    expect(v.facts.length).toBe(3);
+  test('is explained without a message', () => {
+    expect(view({ state: 'notAdded', reason: because('KedaTooOld') }).reason).toContain('2.17 or newer');
+    expect(view({ state: 'starting', reason: because('KedaTooOld', 'KEDA is 2.16 here') }).reason).toBe('KEDA is 2.16 here.');
+  });
+});
+
+describe('left over', () => {
+  const left = (code: string, message = '') => view({ state: 'leftOver', reason: because(code, message) });
+
+  test('promises a pull request only when there is or will be one', () => {
+    expect(left('RemovalProposed')).toMatchObject({ label: 'Removal waits for the merge', reason: undefined });
+    expect(left('PullRequestClosed').text).toContain('proposes it again after the cooldown');
+    expect(left('NotDeployed')).toMatchObject({ label: 'Removed from Git, not from the cluster yet' });
+    for (const code of ['SharedFile', 'NotAnalyzed', 'OpenPullRequest', 'WriteBackOff', 'Paused', 'Ignored', 'RecommendOnly', 'OptedOut']) {
+      const { label, text, reason } = left(code);
+      expect(label).toBe('To be removed');
+      expect(text).not.toContain('pull request');
+      expect(reason).not.toBe(code);
+    }
   });
 
-  test('live trigger with KedaTooOld is warned, not green In use', () => {
-    const v = view({ state: 'read', reason: { code: 'KedaTooOld', message: '' }, answer: { pods: 3, reason: 'Forecast' } });
-    expect(v.label).toBe('Update KEDA');
-    expect(v.tone).toBe('warn');
+  test('a code of a newer server shows its message', () => {
+    expect(left('Frozen', 'Changes are frozen').reason).toBe('Changes are frozen.');
+  });
+});
+
+describe('pull request', () => {
+  const pr = (state?: string) => ({ label: 'PR #3', url: 'https://git.example.com/3', state });
+
+  test('closed or merged ones are not waiting for the merge', () => {
+    const proposed: Trigger = { state: 'proposed', fallback: false };
+    expect(forecastTriggerView(proposed, pr('closed'))).toMatchObject({ label: 'Pull request closed', warning: undefined });
+    expect(forecastTriggerView(proposed, pr('merged'))).toMatchObject({ label: 'Merged', warning: undefined });
+    expect(view({ ...proposed, reason: because('PullRequestClosed', 'PR #3 was closed') })).toMatchObject({ label: 'Pull request closed', reason: 'PR #3 was closed.', warning: undefined });
   });
 
-  test('explains KedaTooOld when the server sends no message', () => {
-    const v = view({ state: 'notAdded', reason: { code: 'KedaTooOld', message: '' } });
-    expect(v.reason).toContain('KEDA before 2.17');
-    expect(v.reason).toContain('2.17 or newer');
+  test('is linked only where it is about the trigger', () => {
+    const linked = (trigger: Trigger, state?: string) => !!triggerPullRequest(trigger, pr(state));
+    expect(linked({ state: 'proposed' }, 'closed')).toBe(true);
+    expect(linked({ state: 'proposed', reason: because('PullRequestClosed') }, 'open')).toBe(false);
+    expect(linked({ state: 'leftOver', reason: because('RemovalProposed') }, 'open')).toBe(true);
+    expect(linked({ state: 'leftOver', reason: because('RemovalProposed') }, 'merged')).toBe(false);
+    expect(linked({ state: 'leftOver', reason: because('Paused') }, 'open')).toBe(false);
+    expect(linked({ state: 'read', reason: because('KedaTooOld') }, 'open')).toBe(true);
+    expect(linked({ state: 'read' }, 'open')).toBe(false);
   });
+});
 
-  test('explains ReadByAnother with 1 pod and shows SharedFile reason on read', () => {
-    const v = view({
-      state: 'read',
-      answer: { pods: 1, reason: 'ReadByAnother' },
-      reason: { code: 'SharedFile', message: 'Cluster west shares the file and has no agent' },
-    });
-    expect(v.label).toBe('Read, adds no pods');
-    expect(v.facts[0]).toEqual({ label: 'The agent answers', value: '1 pod', note: 'the trigger of another ScaledObject reads this forecast, so the other triggers decide' });
-    expect(v.reason).toBe('Cluster west shares the file and has no agent.');
-  });
+test('removed from Git still shows facts while KEDA recently read it', () => {
+  const now = Date.parse('2026-12-31T12:05:00Z');
+  const v = forecastTriggerView({ state: 'removed', lastReadAt: '2026-12-31T12:04:00Z', answer: { pods: 3, reason: 'Forecast' }, url: 'http://a/v1/ns/web' }, undefined, now);
+  expect(v).toMatchObject({ label: 'Removed from Git, not from the cluster yet', tone: 'warn' });
+  expect(v.facts.length).toBe(3);
+});
+
+test('a shared file and another reader', () => {
+  const v = view({ state: 'read', answer: { pods: 1, reason: 'ReadByAnother' }, reason: because('SharedFile', 'Cluster west shares the file and has no agent') });
+  expect(v).toMatchObject({ label: 'Read, adds no pods', reason: 'Cluster west shares the file and has no agent.' });
+  expect(v.facts[0]).toEqual({ label: 'The agent answers', value: '1 pod', note: 'the trigger of another ScaledObject reads this forecast, so the other triggers decide' });
 });
