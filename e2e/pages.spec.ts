@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { ScenarioName } from '../src/mocks/scenarios';
 import { besideNavigation, open, problems, SIZES, type Theme, type View } from './open';
 
 const WORKLOAD = '/clusters/prod-east/namespaces/shop/workloads/Deployment/checkout-api';
@@ -28,7 +29,13 @@ const PAGES: Record<string, string> = {
   'personal-tokens': '/personal-tokens',
   audit: '/audit',
   settings: '/settings',
+  'sign-in': '/sign-in',
+  approvals: '/changes?phase=approval',
+  approval: '/changes/chg_6',
 };
+
+/** Pages that have something to show only where people sign in. */
+const SCENARIOS: Partial<Record<string, ScenarioName>> = { people: 'person', groups: 'person', 'personal-tokens': 'person', 'sign-in': 'signedout', approvals: 'person', approval: 'approver' };
 
 const VIEWS = (['light', 'dark'] as Theme[]).flatMap((theme) => (Object.keys(SIZES) as Array<keyof typeof SIZES>).map((size) => ({ theme, size })));
 
@@ -37,7 +44,7 @@ for (const [name, path] of Object.entries(PAGES)) {
     test(`${name}, ${view.size}, ${view.theme}`, async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      await open(page, path, view);
+      await open(page, path, { ...view, scenario: SCENARIOS[name] });
       // The dark phone has nothing that the other three don't show, and pictures make the repository large.
       if (view.size === 'wide' || view.theme === 'light') await expect.soft(page).toHaveScreenshot(`${name}-${view.size}-${view.theme}.png`, await besideNavigation(page));
       expect.soft(await problems(page)).toEqual([]);
@@ -55,6 +62,11 @@ const STATES: Array<[name: string, path: string, view: View]> = [
   ['viewer-policies', '/policies', { scenario: 'viewer' }],
   ['viewer-access', '/access', { scenario: 'viewer' }],
   ['nodb-audit', '/audit', { scenario: 'nodb' }],
+  ['norights-home', '/', { scenario: 'norights' }],
+  ['sign-in-refused', '/sign-in?error=denied&provider=main', { scenario: 'signedout' }],
+  ['own-approval', '/changes/chg_16', { scenario: 'person' }],
+  ['restored-groups', '/groups', { scenario: 'restored' }],
+  ['reduced-workloads', '/workloads', { scenario: 'reduced' }],
   ['limited-costs', '/savings/costs', { scenario: 'limited' }],
   ['down-home', '/', { scenario: 'down' }],
   ['old-home', '/', { scenario: 'old' }],

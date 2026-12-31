@@ -1,4 +1,4 @@
-import type { Scenario } from './scenarios.ts';
+import { PERSON, type Scenario } from './scenarios.ts';
 import type { Schemas } from './types.ts';
 
 /*
@@ -132,7 +132,41 @@ function makeWorkloads(clusters: string[], ago: (hours: number) => string): Sche
 
 const PHASES: Schemas['ChangePhase'][] = ['opened', 'merged', 'rolledOut', 'verified', 'regressed', 'closed', 'proposed', 'opened', 'verified', 'inconclusive'];
 
-function makeChanges(workloads: Schemas['Workload'][], ago: (hours: number) => string): Schemas['Change'][] {
+const byAlex: Schemas['AuditActor'] = { kind: 'person', id: PERSON.id, name: PERSON.name, origin: 'ui' };
+
+/** What the caller can do about a change that waits for an approval, as the server would answer. */
+function mayDecide({ grants, credential }: Scenario['caller'], cluster: string, own: boolean): Schemas['MayDecide'] {
+  const role = credential === 'session' && grants.some((g) => ['approver', 'admin'].includes(g.role) && (!g.clusters || g.clusters.includes(cluster)));
+  if (!role) return { approve: false, reject: false, code: 'forbidden' };
+  return own ? { approve: false, reject: true, code: 'own_request' } : { approve: true, reject: true };
+}
+
+/** The changes without a pull request: people have to approve them where people can sign in. */
+function waiting({ caller, signIn }: Scenario, w: Schemas['Workload'], i: number, ago: (hours: number) => string): Partial<Schemas['Change']> {
+  if (!signIn) return { waitingFor: { code: 'cooldown', message: 'The last change of this workload was less than 24 hours ago.', until: ago(-9) } };
+  const own = i % 20 === 16;
+  return {
+    waitingFor: { code: 'approval', message: 'Somebody has to approve these values.' },
+    ...(own && { requestedBy: byAlex }),
+    approval: {
+      state: 'pending',
+      digest: `digest-${i}`,
+      applyWith: 'pullRequest',
+      repository: REPOSITORY,
+      path: `apps/${w.name}/values.yaml`,
+      requesters: own ? [byAlex] : [],
+      requesterUnknown: false,
+      allowSelf: false,
+      policies: [{ name: 'production-guardrails', updatedAt: ago(50), updatedBy: ACTOR }],
+      requestedAt: ago(3 + i * 6),
+      // Within 7 days.
+      expiresAt: ago(3 + i * 6 - 168),
+      mayDecide: mayDecide(caller, w.cluster, own),
+    },
+  };
+}
+
+function makeChanges(scenario: Scenario, workloads: Schemas['Workload'][], ago: (hours: number) => string): Schemas['Change'][] {
   return workloads
     .filter((w) => w.savings.included)
     .slice(0, 34)
@@ -147,7 +181,7 @@ function makeChanges(workloads: Schemas['Workload'][], ago: (hours: number) => s
         tailoring: w.tailoring,
         phase,
         ...(phase === 'proposed'
-          ? { waitingFor: { code: 'cooldown', message: 'The last change of this workload was less than 24 hours ago.', until: ago(-9) } }
+          ? waiting(scenario, w, i, ago)
           : { provider: 'github', number, url: `https://github.com/${REPOSITORY}/pull/${number}`, state: merged ? 'merged' : phase === 'closed' ? 'closed' : 'open' }),
         createdAt: ago(3 + i * 7),
         ...(merged && { mergedAt: ago(1 + i * 7) }),
@@ -188,5 +222,5 @@ function makeCluster(name: string, workloads: Schemas['Workload'][], ago: (hours
 
 export function makeFleet(scenario: Scenario, now: number, ago: (hours: number) => string): MockFleet {
   const workloads = scenario.empty ? [] : makeWorkloads(scenario.clusters, ago);
-  return { now, workloads, changes: makeChanges(workloads, ago), clusters: scenario.clusters.map((name) => makeCluster(name, workloads, ago)) };
+  return { now, workloads, changes: makeChanges(scenario, workloads, ago), clusters: scenario.clusters.map((name) => makeCluster(name, workloads, ago)) };
 }

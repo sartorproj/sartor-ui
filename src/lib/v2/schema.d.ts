@@ -509,8 +509,9 @@ export interface paths {
         put?: never;
         /**
          * Reject a change that waits for an approval
-         * @description The change is over then, and an open pull request stays as it is. The same values
-         *     aren't proposed again until the cooldown is over. The rest is as for `approve`, but
+         * @description The change is over then. An open pull request stays as it is, unless its values are too
+         *     low by now, because Sartor has closed it then. The same values aren't proposed again
+         *     until the cooldown is over. The rest is as for `approve`, but
          *     everybody who can approve there can also reject their own request.
          */
         post: operations["rejectChange"];
@@ -1501,8 +1502,9 @@ export interface components {
              *     `too_many_webhooks`, `revision_required`, `priority_taken`, `too_many_policies`,
              *     `agents_required`, `cluster_exists`, `last_admin`, `too_many_access_rules`, `too_many_exports`,
              *     `sign_in_required`, `sign_in_not_configured`, `session_required`, `several_credentials`, `cross_origin`, `personal_token_invalid`,
-             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `scim_not_configured`, `idp_token_invalid`, `identity_provider_unavailable`,
-             *     `change_differs`, `already_decided`, `approval_ended`, `own_request` or `approvals_unavailable`. There can be others.
+             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `change_differs`,
+             *     `already_decided`, `approval_ended`, `own_request`, `approvals_unavailable`,
+             *     `scim_not_configured`, `idp_token_invalid` or `identity_provider_unavailable`. There can be others.
              */
             code: string;
             detail: string;
@@ -1576,8 +1578,12 @@ export interface components {
              */
             groups?: string[];
             groupDetails?: components["schemas"]["GroupDetails"];
-            noAccess?: components["schemas"]["NoAccess"];
+            /**
+             * @description Why this caller's rights are reduced. Absent when they have all of them. The UI says
+             *     `message` and offers what it names to whoever can confirm the sync.
+             */
             limited?: components["schemas"]["Limited"];
+            noAccess?: components["schemas"]["NoAccess"];
         };
         /** @description The same groups as in `groups`, in the same order, with their names. */
         GroupDetails: components["schemas"]["GroupDetail"][];
@@ -1586,22 +1592,23 @@ export interface components {
             /** @description What it is called now. Absent for a group from the sign-in, of which only the id is known. */
             name?: string;
         };
+        /** @description Why a caller's rights are reduced, and who can give them back. */
+        Limited: {
+            /**
+             * @description `scim_sync_unconfirmed`: the database was restored, and nobody has confirmed since that
+             *     the identity provider has sent everybody again. Rights from its SCIM groups are viewer
+             *     until then.
+             * @enum {string}
+             */
+            code: "scim_sync_unconfirmed";
+            message: string;
+        };
         /** @description Why somebody who signed in has no rights. */
         NoAccess: {
             /**
              * @description `no_matching_rule`: no access rule is about them or one of their groups. `no_groups`: neither,
              *     and the identity provider sent no groups. `too_many_groups`: it left them out because there are too
              *     many. There can be others.
-             */
-            code: string;
-            message: string;
-        };
-        /** @description Why the rights of the caller are reduced at the moment. */
-        Limited: {
-            /**
-             * @description `scim_sync_unconfirmed`: a right from a SCIM group is reduced to viewer after a database
-             *     restore until somebody confirms that the identity provider has sent everything again.
-             *     There can be others.
              */
             code: string;
             message: string;
@@ -1652,7 +1659,8 @@ export interface components {
         LogoutResult: {
             /**
              * @description Where to go to end the session at the identity provider too. Absent when it
-             *     doesn't offer that.
+             *     doesn't offer that or doesn't answer. It can contain an ID token with personal data, so only
+             *     open it, and never log it.
              */
             redirectTo?: string;
         };
@@ -4187,7 +4195,7 @@ export interface components {
             name: string;
             /** @description The id of the API key, session, personal token or bootstrap token. Keys in the Secret have none. */
             credentialId?: string;
-            /** @description `ui` for a session, `api`, `mcp`, `command`, `controller` or `agent`. */
+            /** @description `ui` for a session, `api`, `mcp`, `scim`, `command`, `controller` or `agent`. */
             origin?: string;
             /**
              * @description What an MCP client calls itself, with its version, or else its user agent. Anybody can
@@ -4225,7 +4233,8 @@ export interface components {
              *       address in a minute is recorded, and `details.attempts` counts the others.
              *     - `session.recover`: Somebody signed in with the recovery key.
              *     - `session.end_all`: All sessions and personal tokens were ended, with
-             *       `server sessions end-all` or after the database was restored.
+             *       `server sessions end-all` or after the database was restored. `details.noticedBy`
+             *       is then the cluster whose agent proved it.
              *     - `personal_token.create` and `personal_token.revoke`
              *     - `user.end_sessions`: The sessions and personal tokens of a person were ended.
              *     - `user.create`, `user.update`, `user.disable`, `user.enable` and `user.delete`: An

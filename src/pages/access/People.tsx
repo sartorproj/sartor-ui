@@ -84,7 +84,7 @@ function Person({ user: u }: { user: User }) {
         </div>
       ) : (
         active && (
-          <Button variant="outline" size="sm" aria-label={`End the sessions of ${u.name}`} onClick={() => setAsking(true)}>
+          <Button variant="outline" size="sm" aria-label={`End sessions of ${u.name}`} onClick={() => setAsking(true)}>
             End sessions
           </Button>
         )

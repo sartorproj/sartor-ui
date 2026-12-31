@@ -91,7 +91,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
       {noAdmins.map(({ message }, i) => (
         <Banner key={`admins-${i}`} tone="bad">
           <span className="font-medium">Nobody is admin through the admin group.</span> {message.replace(/\.?$/, '.')}
-          {signIn?.providers.some((p) => p.scim) && (
+          {mayManageAccess(info) && signIn?.providers.some((p) => p.scim) && (
             <>
               {' '}
               <Link to="/groups" className="whitespace-nowrap underline underline-offset-2">

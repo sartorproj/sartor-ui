@@ -90,7 +90,7 @@ function Facts({ approval: a }: { approval: Approval }) {
       <ul>
         {a.policies.map((p) => (
           <li key={p.name}>
-            <Link to={`/policies/${encodeURIComponent(p.name)}`} className="text-primary hover:underline">
+            <Link to={`/policies/${encodeURIComponent(p.name)}`} className="text-primary underline underline-offset-2">
               {p.name}
             </Link>
             <span className="text-subtle">, changed by {actorText(p.updatedBy)} on {when(p.updatedAt)}</span>

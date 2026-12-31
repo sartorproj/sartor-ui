@@ -85,6 +85,17 @@ describe('the gate', () => {
     expect(t).not.toContain('secret page');
   });
 
+  test('reduced rights are said above every page, with a way to the groups only for who can confirm them', () => {
+    const limited: Schemas['Limited'] = { code: 'scim_sync_unconfirmed', message: 'Your groups give you less for now.' };
+    const gate = <ServerGate>{page}</ServerGate>;
+    const viewer = text(gate, { caller: person({ limited }, { role: 'viewer' }) });
+    expect(viewer).toContain('Your groups give you less for now.');
+    expect(viewer).toContain('secret page');
+    expect(viewer).not.toContain('Show the groups');
+    expect(text(gate, { caller: person({ limited }, { role: 'admin' }) })).toContain('Your groups give you less for now. Show the groups');
+    expect(text(gate)).not.toContain('for now');
+  });
+
   test('the recovery key is always noticed', () => {
     const recovery = { ...ADMIN, credential: 'recovery', subject: { type: 'recovery', name: 'Recovery key' } };
     expect(text(<ServerGate>{page}</ServerGate>, { caller: recovery })).toContain('You use the recovery key');
@@ -273,7 +284,7 @@ describe('approvals', () => {
     expect(panel(change({ approval: approval({ state: 'approved', mayDecide: undefined }) }))).not.toContain('Comment');
   });
 
-  test('are shown on Home for those who can give them', () => {
+  test('are for people who signed in and have the role', () => {
     expect(isApprover(serverInfo({ caller: person({}, { role: 'approver', namespaces: ['shop'] }) }))).toBe(true);
     expect(isApprover(serverInfo({ caller: person({}, { role: 'operator' }) }))).toBe(false);
     expect(isApprover(serverInfo({ caller: { ...ADMIN, credential: 'personalToken' } }))).toBe(false);

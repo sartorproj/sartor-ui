@@ -28,7 +28,10 @@ export async function open(page: Page, path: string, { theme = 'light', size = '
 /** The part of the screen beside the navigation, which has its own picture: a new entry there would change all others. */
 export async function besideNavigation(page: Page) {
   const { width, height } = page.viewportSize()!;
-  const nav = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
+  const navigation = page.getByRole('navigation', { name: 'Main' });
+  // The page for signing in has none.
+  if ((await navigation.count()) === 0) return {};
+  const nav = (await navigation.boundingBox())!;
   const below = nav.y > 0;
   const x = below ? 0 : nav.width;
   return { clip: { x, y: 0, width: width - x, height: below ? nav.y : height } };

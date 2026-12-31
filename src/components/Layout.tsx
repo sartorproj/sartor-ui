@@ -58,11 +58,11 @@ function NavList({ areas, current, onPick }: { areas: NavArea[]; current?: strin
 }
 
 /** What the key allows, the version of the server and the theme. */
-function NavFoot() {
+function NavFoot({ onPick }: { onPick?: () => void }) {
   const { info } = useServer();
   return (
     <div className="space-y-2">
-      <UserMenu />
+      <UserMenu onPick={onPick} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         {info && (
           <div className="min-w-0 text-xs text-muted-foreground">
@@ -102,7 +102,7 @@ function PhoneBar({ areas, current }: { areas: NavArea[]; current?: string }) {
           <nav aria-label="All pages">
             <NavList areas={areas} current={current} onPick={() => setOpen(false)} />
           </nav>
-          <NavFoot />
+          <NavFoot onPick={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
     </nav>

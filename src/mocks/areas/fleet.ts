@@ -36,7 +36,7 @@ export function serverInfo({ scenario }: MockContext): Schemas['ServerInfo'] {
     cluster: scenario.clusters[0],
     database: scenario.database,
     missing: scenario.database === 'none' ? ['policies', 'agents', 'auditEvents', 'consolidation'].map((feature) => ({ feature, reason })) : [],
-    problems: [],
+    problems: scenario.problems ?? [],
     caller: scenario.caller,
   };
 }
@@ -121,11 +121,16 @@ function changeList(context: MockContext): Schemas['ChangeList'] {
   const { fleet, query } = context;
   const inCluster = picked(context);
   const phases = query.getAll('phase');
+  const approvals = query.getAll('approval');
   const name = query.get('name');
   const mine = fleet.changes.filter((c) => inCluster(c.workload.cluster) && (!name || c.workload.name === name));
-  const items = mine.filter((c) => (phases.length === 0 ? c.phase !== 'proposed' : phases.includes('all') || phases.includes(c.phase)));
+  const wanted = (c: Schemas['Change']) => {
+    if (approvals.length > 0) return c.phase === 'proposed' && approvals.includes(c.approval?.state ?? '') && (phases.length === 0 || phases.includes(c.phase));
+    return phases.length === 0 ? c.phase !== 'proposed' : phases.includes('all') || phases.includes(c.phase);
+  };
+  const items = mine.filter(wanted);
   const counts: Record<string, number> = {};
-  for (const { phase } of mine) counts[phase] = (counts[phase] ?? 0) + 1;
+  for (const { phase } of approvals.length > 0 ? items : mine) counts[phase] = (counts[phase] ?? 0) + 1;
   return { items, total: items.length, phases: counts };
 }
 
@@ -133,7 +138,7 @@ function changeDetail({ fleet, params }: MockContext): object {
   const change = fleet.changes.find((c) => c.id === params.change);
   if (!change) return problem(404, 'not_found', 'There is no such change');
   const sartor: Schemas['AuditActor'] = { kind: 'system', name: 'Sartor' };
-  const events: Schemas['ChangeEvent'][] = [{ time: change.createdAt, phase: 'opened', actor: sartor }];
+  const events: Schemas['ChangeEvent'][] = [{ time: change.createdAt, phase: change.approval ? 'proposed' : 'opened', actor: sartor }];
   if (change.mergedAt) events.push({ time: change.mergedAt, phase: 'merged', actor: sartor });
   if (change.rolledOutAt) events.push({ time: change.rolledOutAt, phase: 'rolledOut', actor: sartor });
   return { ...change, events } satisfies Schemas['ChangeDetail'];

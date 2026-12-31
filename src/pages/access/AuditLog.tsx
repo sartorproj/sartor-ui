@@ -112,7 +112,7 @@ export default function AuditLog() {
     >
       <AccessGate page="audit">
         <AuditFilterBar filters={filters} range={range} set={set} />
-        {limit && <p className="text-xs text-subtle [overflow-wrap:anywhere]">Only events in {limit.join(', ')} are here, because the API key administers only these clusters. Events outside a single cluster, such as those about API keys, are missing.</p>}
+        {limit && <p className="text-xs text-subtle [overflow-wrap:anywhere]">Only events in {limit.join(', ')} are here, because you administer only these clusters. Events outside a single cluster, such as those about API keys, are missing.</p>}
         <ExportStatus {...download} />
         {list}
       </AccessGate>

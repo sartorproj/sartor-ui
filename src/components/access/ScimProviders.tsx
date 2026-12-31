@@ -52,7 +52,7 @@ function Limited({ provider: p }: { provider: Provider }) {
             </div>
           </>
         ) : (
-          <Button variant="outline" size="sm" onClick={() => setAsking(true)} aria-label={`Give the groups of ${p.name} their full rights again`}>
+          <Button variant="outline" size="sm" onClick={() => setAsking(true)} aria-label={`Give full rights again… to the groups of ${p.name}`}>
             Give full rights again…
           </Button>
         )}
