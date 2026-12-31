@@ -541,6 +541,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who did what
+         * @description Needs a database and the role `admin`. API keys that are limited to some
+         *     clusters see only the events in these, and not those that aren't in a
+         *     single cluster, such as the ones about API keys.
+         *
+         *     What happens to pull requests is found by looking at them, so such an
+         *     event can appear some minutes after its `time`.
+         */
+        get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where events are sent to
+         * @description Webhooks need a database and the role `admin`. API keys that are limited to
+         *     some clusters see and change only the webhooks for no other clusters.
+         */
+        get: operations["listWebhooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{webhook}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        /** One webhook */
+        get: operations["getWebhook"];
+        /**
+         * Create or change a webhook
+         * @description What is left out gets its default, except `url` and `secret`: these stay as
+         *     they are, and only a new webhook needs them. Sending the same again changes
+         *     nothing.
+         */
+        put: operations["putWebhook"];
+        post?: never;
+        /** Delete a webhook, and what still waits to be sent to it */
+        delete: operations["deleteWebhook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{webhook}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test event
+         * @description Sends an event with the action `webhook.test`, whatever actions the webhook
+         *     has. The deliveries tell how it went.
+         */
+        post: operations["testWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{webhook}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What was and will be sent to a webhook
+         * @description Finished deliveries are removed after 14 days.
+         */
+        get: operations["listWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -552,8 +672,10 @@ export interface components {
              * @description What went wrong: `invalid_parameter`, `invalid_page_token`,
              *     `ambiguous_workload`, `api_key_required`, `api_key_invalid`,
              *     `forbidden`, `not_found`, `atelier_not_found`, `opencost_not_found`, `not_analyzed`,
-             *     `method_not_allowed`, `database_unavailable`, `timeout` or
-             *     `internal_error`. There can be others.
+             *     `method_not_allowed`, `database_unavailable`, `timeout`,
+             *     `internal_error`, `database_required`, `encryption_key_required`,
+             *     `request_too_large`, `revision_mismatch`, `webhook_disabled` or
+             *     `too_many_webhooks`. There can be others.
              */
             code: string;
             detail: string;
@@ -575,7 +697,7 @@ export interface components {
          */
         DatabaseState: "none" | "ready" | "unavailable";
         MissingFeature: {
-            /** @description `apiKeys`, `longHistory`, `agents` or `discovery`. */
+            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents` or `webhooks`. */
             feature: string;
             reason: string;
         };
@@ -651,7 +773,7 @@ export interface components {
          */
         AgentState: "waiting" | "connected" | "disconnected" | "unreachable" | "tooOld" | "certificateRevoked" | "certificateExpired";
         AgentProblem: {
-            /** @description `tokenReused`, `otherCluster`, `clusterRegistered`, `duplicateAgents` or `agentTooOld`. */
+            /** @description `tokenReused`, `otherCluster`, `clusterRegistered`, `duplicateAgents`, `agentTooOld`, `controllerRunning` when a controller in the cluster keeps the server from analyzing it, or `controllerUnknown` when the agent can't tell whether there is one. */
             code: string;
             message: string;
             /** Format: int64 */
@@ -1671,6 +1793,153 @@ export interface components {
              */
             percent: number;
         };
+        /** @description Who did it, as they were called at that time. */
+        AuditActor: {
+            /** @description `apiKey` for who used an API key, `agent` for the agent of a cluster, or `system` for Sartor itself, the commands of the server and requests without a key. There can be others. */
+            kind: string;
+            id?: string;
+            name: string;
+            /** @description The id of the API key or bootstrap token. Keys in the Secret have none. */
+            credentialId?: string;
+            /** @description `api`, `mcp`, `command`, `controller` or `agent`. */
+            origin?: string;
+        };
+        /** @description What it was done with, as it was called at that time. */
+        AuditObject: {
+            /** @description `apiKey`, `argocdApplication`, `change`, `cluster`, `webhook` or `workload`. There can be others. */
+            type: string;
+            id?: string;
+            /** @description Absent for what isn't in a single cluster. */
+            cluster?: string;
+            namespace?: string;
+            group?: string;
+            kind?: string;
+            name?: string;
+            component?: string;
+        };
+        AuditEvent: {
+            id: string;
+            /** Format: date-time */
+            time: string;
+            actor: components["schemas"]["AuditActor"];
+            /**
+             * @description What was done. What stands before the dot is its group.
+             *
+             *     - `api_key.create` and `api_key.revoke`
+             *     - `cluster.create`, `cluster.update`, `cluster.revoke`, `cluster.remove` and
+             *       `cluster_token.create`: what the command `server clusters` does.
+             *     - `cluster.register`: An agent registered its cluster, or was refused,
+             *       for example because its bootstrap token was used already.
+             *     - `argocd.sync` and `argocd.refresh`: Argo CD was asked to do this.
+             *     - `recommendation.apply`: A recommendation was written to Git with MCP.
+             *     - `webhook.create`, `webhook.update`, `webhook.delete` and `webhook.test`
+             *     - `change.opened`, `change.reopened`, `change.merged`, `change.closed`,
+             *       `change.verified`, `change.regressed` and `change.inconclusive`:
+             *       This happened to a pull or merge request that Sartor opened, or
+             *       was seen after it was merged.
+             *
+             *     There can be others.
+             */
+            action: string;
+            object: components["schemas"]["AuditObject"];
+            /**
+             * @description `succeeded`, `failed`, or `started` before something is changed outside
+             *     of the database. The result then follows with the same `operationId`.
+             *     If it doesn't, the server stopped in between, and nobody knows it.
+             */
+            result: string;
+            /** @description Why it failed. */
+            reason?: string;
+            operationId?: string;
+            /** @description More about it, depending on the action. */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        AuditEventList: {
+            items: components["schemas"]["AuditEvent"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        Webhook: {
+            name: string;
+            /**
+             * @description The URL up to the host. The rest can be secret, so it is never shown.
+             * @example https://hooks.example.com
+             */
+            endpoint: string;
+            /** @description The only actions, or groups of them, that are sent. Absent when all are. */
+            actions?: string[];
+            /** @description The only clusters whose events are sent. Absent when all events are, also those that aren't in a cluster. */
+            clusters?: string[];
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description The number in the `ETag`.
+             */
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            createdBy: components["schemas"]["AuditActor"];
+        };
+        WebhookList: {
+            items: components["schemas"]["Webhook"][];
+        };
+        WebhookSettings: {
+            /**
+             * @description Where to send events, with `https://`. Addresses that aren't on the
+             *     public internet are refused, unless the server allows them.
+             */
+            url?: string;
+            /**
+             * @description What the events are signed with: `whsec_` and 24 to 64 random bytes in
+             *     base64.
+             */
+            secret?: string;
+            /** @description The only actions to send, or groups of them such as `change.*`. All by default. */
+            actions?: string[];
+            /** @description The only clusters whose events to send. By default all events are sent, also those that aren't in a cluster. */
+            clusters?: string[];
+            /**
+             * @description Disabling a webhook also gives up on what still waits to be sent to it.
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /**
+         * @description `failed` means that Sartor has given up.
+         * @enum {string}
+         */
+        WebhookDeliveryState: "pending" | "delivered" | "failed";
+        WebhookDelivery: {
+            /** Format: int64 */
+            id: number;
+            /** @description The id of the event, which the receiver gets in the header `webhook-id`. */
+            eventId: string;
+            action: string;
+            state: components["schemas"]["WebhookDeliveryState"];
+            /** @description How often it was tried. */
+            attempts: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            nextAttemptAt?: string;
+            /** Format: date-time */
+            lastAttemptAt?: string;
+            /** @description The HTTP status of the last answer, if there was one. */
+            lastStatus?: number;
+            /** @description What went wrong the last time. What the receiver answered is not kept. */
+            lastError?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        WebhookDeliveryList: {
+            items: components["schemas"]["WebhookDelivery"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
     };
     responses: {
         /** @description The request failed */
@@ -1684,6 +1953,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+        WebhookPath: string;
         /** @description The name of the cluster. */
         ClusterPath: string;
         /** @description The namespace of the workload. */
@@ -1714,7 +1985,10 @@ export interface components {
         PageToken: string;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Changes with every change of the webhook. */
+        ETag: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -2476,6 +2750,204 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentCosts"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description Only events in this cluster. Can be repeated. */
+                cluster?: string[];
+                /** @description An action, or a group of them such as `change.*`. */
+                action?: string;
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the events, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All webhooks, sorted by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhook, without its URL and secret */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    putWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of the webhook to change. If it is another one by now, nothing is changed. */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookSettings"];
+            };
+        };
+        responses: {
+            /** @description The webhook was changed, or was like this already */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            /** @description The webhook was created */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhook is gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    testWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event waits to be sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDelivery"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWebhookDeliveries: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["WebhookDeliveryState"];
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the deliveries, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryList"];
                 };
             };
             default: components["responses"]["Problem"];
