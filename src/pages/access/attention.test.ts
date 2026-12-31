@@ -23,10 +23,11 @@ async function itemsOf(source: AttentionSource, scenario: ScenarioName, clusters
 }
 
 describe('changes that wait for an approval', () => {
-  test('are only those that somebody can decide', async () => {
+  test('are only those that somebody can approve, so not their own', async () => {
     const admin = (await itemsOf(approvals, 'person'))!;
     const approver = (await itemsOf(approvals, 'approver'))!;
-    expect(admin).toHaveLength(3);
+    expect(admin).toHaveLength(2);
+    expect(admin.map((item) => item.action.to)).not.toContain('/changes/chg_16');
     expect(approver.length).toBeGreaterThan(0);
     expect(approver.length).toBeLessThan(admin.length);
     for (const item of approver) {

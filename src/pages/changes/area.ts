@@ -6,10 +6,10 @@ import { apiV2 } from '@/lib/v2/api';
 
 const decides = ({ info, signIn }: ServerState) => keepsApprovals(info, signIn) && isApprover(info);
 
-/** The changes that this person can decide about, not those that only others can. */
+/** Only those that this person can approve. Their own requests, which they can only reject, wait for somebody else. */
 const waitingForMe = async (clusters: string[]) => {
   const { items } = await apiV2.listAllChanges({ clusters: clusters.length > 0 ? clusters : undefined, approval: ['pending'] });
-  return items.filter((c) => c.approval?.mayDecide?.approve || c.approval?.mayDecide?.reject);
+  return items.filter((c) => c.approval?.mayDecide?.approve);
 };
 
 export const changes: Area = {
