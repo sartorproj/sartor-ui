@@ -3,6 +3,7 @@ import { workloadPath, type WorkloadRef } from './paths';
 import type { components } from './v2/schema';
 
 type Schemas = components['schemas'];
+type Coverage = Schemas['Coverage'];
 
 export interface TailoringSummary {
   name: string;
@@ -1036,6 +1037,7 @@ export interface FleetSavings {
 
 /** GET /api/v1/analytics/fleet: totals over all replicas, CPU in cores and memory in GiB. */
 export interface FleetReport {
+  coverage?: Coverage;
   scope: FleetScope;
   /** Workloads with a Tailoring that match the filters, in both scopes. */
   workloads: number;
@@ -1132,6 +1134,13 @@ function normalizeFleetResource(raw: unknown, length: number): FleetResource | u
   return resource;
 }
 
+/** Only sent to callers that don't see everything. */
+function coverageOf(raw: unknown): Coverage | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = asRecord(raw);
+  return { clusters: count(r.clusters), namespaces: count(r.namespaces) };
+}
+
 /** Coerces a fleet response into FleetReport, tolerating missing or malformed fields. */
 export function normalizeFleet(raw: unknown): FleetReport {
   const r = asRecord(raw);
@@ -1139,6 +1148,7 @@ export function normalizeFleet(raw: unknown): FleetReport {
   const excluded = asRecord(r.excluded);
   const hours = /^(\d+)h$/.exec(typeof r.step === 'string' ? r.step : '');
   const report: FleetReport = {
+    coverage: coverageOf(r.coverage),
     scope: r.scope === 'all' ? 'all' : 'managed',
     workloads: count(r.workloads),
     excluded: { notAnalyzed: count(excluded.notAnalyzed), invalidTarget: count(excluded.invalidTarget), targetNotFound: count(excluded.targetNotFound) },
@@ -1198,6 +1208,7 @@ export interface VerifiedChange {
 
 /** GET /api/v1/analytics/verified-savings: decreases are positive. */
 export interface VerifiedSavingsReport {
+  coverage?: Coverage;
   /** Verified changes only. */
   totals: { cpuCores: number; memoryGiB: number; costPerMonth?: number };
   pricing?: SavingsPricing;
@@ -1209,6 +1220,7 @@ export function normalizeVerifiedSavings(raw: unknown): VerifiedSavingsReport {
   const r = asRecord(raw);
   const totals = asRecord(r.totals);
   return {
+    coverage: coverageOf(r.coverage),
     totals: {
       cpuCores: finiteNumber(totals.cpuCores),
       memoryGiB: finiteNumber(totals.memoryGiB),
@@ -1489,6 +1501,7 @@ export function normalizeGPUReport(raw: unknown): GPUReport | undefined {
 
 /** GET /api/v1/discovery/report: all workloads of the cluster, with or without a Tailoring. */
 export interface DiscoveryReport {
+  coverage?: Coverage;
   schemaVersion: number;
   generatedAt?: string;
   cluster: string;
@@ -1537,6 +1550,7 @@ export function normalizeDiscoveryReport(raw: unknown): DiscoveryReport {
     comparisonWindow: nonEmptyString(r.comparisonWindow),
     partial: r.partial === true,
     metricsSource: nonEmptyString(r.metricsSource),
+    coverage: coverageOf(r.coverage),
     totals: {
       ...savings(totals),
       ...requested(totals),

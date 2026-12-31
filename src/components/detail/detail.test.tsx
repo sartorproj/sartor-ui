@@ -23,7 +23,7 @@ import { SummaryCard } from './SummaryCard';
 import { LEGACY_USAGE_NOTE, UsageSection } from './UsageSection';
 import { ServerContext, serverState } from '@/lib/server';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
-import { agent, autoscaling, cluster, scalingTarget, serverInfo, setTailoring, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
+import { agent, autoscaling, cluster, scalingForecast, scalingTarget, serverInfo, setTailoring, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
 import { CompactSelect } from './primitives';
 import { errorMessage, USAGE_WINDOWS, usageQueryOptions } from './usageQueries';
 import { EMBEDDED_EXPLANATION, EXPLANATION_NOT_RECORDED_RESPONSE, USAGE_SERIES_RESPONSE } from '@/lib/serverContract.fixtures';
@@ -273,6 +273,17 @@ describe('Workload page', () => {
   }
 
   const tab = (path: string, t: Tailoring, setup?: (client: QueryClient) => void) => page(t, setup, undefined, `/${path}`);
+
+  test('the forecast is there without fixed targets, and before the first analysis', () => {
+    const w = { cluster: 'example-east', namespace: 'apps', kind: 'Deployment', name: 'example-api', component: undefined };
+    const withForecast = (client: QueryClient) =>
+      client.setQueryData<Schemas['WorkloadDetail']>(['v2', 'workload', w], (d) => d && { ...d, autoscaling: autoscaling({ targets: [], forecast: scalingForecast() }) });
+    const t = tab('scaling', tailoring(HPA_STATUS), withForecast);
+    expect(t).toContain('Scaling forecast');
+    expect(t).not.toContain('Scaling targets');
+    expect(tab('scaling', tailoring({}), withForecast)).toContain('Scaling forecast');
+    expect(tab('scaling', tailoring(HPA_STATUS))).not.toContain('Scaling forecast');
+  });
 
   test('what is on which tab', () => {
     const withExplanation = tailoring(HPA_STATUS);

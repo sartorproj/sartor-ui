@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, queryOptions, skipToken } from '@tanstack/react-query';
 import type { WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
-import { apiV2, type AlertFilters, type BlockerFilters, type ChangeFilters, type IncidentFilters, type NodeFilters, type RecordedFilters } from './api';
+import { apiV2, type AlertFilters, type AuditFilters, type BlockerFilters, type ChangeFilters, type IncidentFilters, type NodeFilters, type RecordedFilters } from './api';
 import { isMissing, retryUnlessFinal, type Schemas } from './client';
 
 const REFRESH_MS = 30_000;
@@ -45,6 +45,12 @@ export const workloadQuery = (w: WorkloadRef | undefined) =>
 export const recommendationQuery = (w: WorkloadRef) =>
   queryOptions({ queryKey: ['v2', 'recommendation', w], queryFn: () => apiV2.getRecommendation(w), retry: retryUnlessFinal });
 
+/** The server makes a new forecast once an hour. */
+const FORECAST_MS = 5 * 60_000;
+
+export const scalingForecastQuery = (w: WorkloadRef) =>
+  queryOptions({ queryKey: ['v2', 'scaling-forecast', w], queryFn: () => apiV2.getScalingForecast(w), refetchInterval: FORECAST_MS, retry: retryUnlessFinal });
+
 export const changesQuery = (w: WorkloadRef) =>
   infiniteQueryOptions({
     queryKey: ['v2', 'changes', w],
@@ -82,6 +88,25 @@ export const policyPresetsQuery = () =>
 
 export const policyQuery = (name: string) =>
   queryOptions({ queryKey: ['v2', 'policy', name], queryFn: () => apiV2.getPolicy(name), retry: retryUnlessFinal });
+
+export const accessRulesQuery = () =>
+  queryOptions({ queryKey: ['v2', 'access-rules'], queryFn: apiV2.listAccessRules, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const accessRuleQuery = (name: string) =>
+  queryOptions({ queryKey: ['v2', 'access-rule', name], queryFn: () => apiV2.getAccessRule(name), retry: retryUnlessFinal });
+
+export const apiKeysQuery = () => queryOptions({ queryKey: ['v2', 'api-keys'], queryFn: apiV2.listApiKeys, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const auditEventsQuery = (filters: AuditFilters) =>
+  infiniteQueryOptions({
+    queryKey: ['v2', 'audit-events', filters],
+    queryFn: ({ pageParam }) => apiV2.listAuditEvents(filters, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextPageToken,
+    // A refresh reads all loaded pages again, so it stops once somebody goes back in time.
+    refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) > 1 ? false : SERVER_MS),
+    retry: retryUnlessFinal,
+  });
 
 export const overridesQuery = (clusters: string[] = []) =>
   infiniteQueryOptions({

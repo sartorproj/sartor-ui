@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router';
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { ClusterProblemAction } from '@/components/ClusterProblemAction';
 import { CodeBlock } from '@/components/CopyButton';
+import { CoverageNote } from '@/components/CoverageNote';
 import { NodesCell } from '@/components/nodes/NodesCell';
 import { Facts, Page, Panel, type Fact } from '@/components/Page';
 import { Pill } from '@/components/ops';
@@ -212,6 +213,7 @@ export default function ClusterDetail() {
           </Panel>
         )}
       </div>
+      <CoverageNote coverage={savings.data?.coverage} />
       {isAway(agent) && <p className="text-13 text-muted-foreground">Sartor keeps the last state of the cluster and goes on when the agent is back.</p>}
     </Page>
   );

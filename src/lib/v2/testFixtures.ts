@@ -88,6 +88,21 @@ export const autoscaling = (over: Partial<Schemas['Autoscaling']> = {}): Schemas
   ...over,
 });
 
+export const scalingForecast = (over: Partial<Schemas['ScalingForecast']> = {}): Schemas['ScalingForecast'] => ({
+  mode: 'show',
+  state: 'ready',
+  reasons: [],
+  method: 'sameTime',
+  errorPercent: 12.4,
+  limits: { maxErrorPercent: 20, maxExtraPodHoursPercent: 15 },
+  lead: { minutes: 6, source: 'measured', pods: 41, waitedForNode: 3 },
+  replay: { from: '2026-01-01T00:00:00Z', to: '2026-01-08T00:00:00Z', badMinutesBefore: 212, badMinutesAfter: 31, podHoursBefore: 1200, podHoursAfter: 1304, extraPodHoursPercent: 8.7 },
+  pods: 7,
+  checkedAt: '2026-01-08T03:00:00Z',
+  forecastAt: '2026-01-08T10:00:00Z',
+  ...over,
+});
+
 /** Puts a workload in the cache as the API v2 answers for this Tailoring, and returns the page of it. */
 export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'example-east'): string {
   const { target } = t.spec;
@@ -100,7 +115,7 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
     fitProfile: t.spec.fitProfileRef.name,
     paused: t.spec.paused,
     gitOps: status.gitOps as Schemas['GitOps'],
-    pullRequest: { provider: asRecord(asList(status.changes)[0]).provider as string, number: t.status.prNumber, url: t.status.prUrl, state: t.status.prState, warning: t.status.prWarning } as Schemas['PullRequest'],
+    pullRequest: { provider: asRecord(asList(status.changes)[0]).provider as string, number: t.status.prNumber, url: t.status.prUrl, state: t.status.prState, warning: t.status.prWarning },
   });
   const detail = { ...base, conditions: t.status.conditions ?? [], autoscalerDetails: status.autoscalers, scaling: status.scaling } as Schemas['WorkloadDetail'];
   const recommendation = {
@@ -185,5 +200,41 @@ export const change = (over: Partial<Schemas['Change']> = {}): Schemas['Change']
   before: [{ name: 'app', requests: { cpu: '1', memory: '2Gi' } }],
   written: [{ name: 'app', requests: { cpu: '500m', memory: '1Gi' } }],
   replicas: 2,
+  ...over,
+});
+
+/** What a server with access rules says about a caller with these grants. */
+export const granted = (...grants: Schemas['Grant'][]): Schemas['ServerInfo'] => {
+  const roles = ['admin', 'operator', 'approver', 'viewer'] as const;
+  return serverInfo({
+    caller: {
+      role: roles.find((role) => grants.some((g) => g.role === role)) ?? 'viewer',
+      clusters: grants.some((g) => !g.clusters) ? undefined : [...new Set(grants.flatMap((g) => g.clusters!))],
+      grants,
+      authenticated: true,
+    },
+  });
+};
+
+export const accessRule = (name: string, over: Partial<Schemas['AccessRule']> = {}): Schemas['AccessRule'] => ({
+  name,
+  subject: { type: 'apiKey', id: 'key_1', name: 'ci' },
+  role: 'operator',
+  source: 'api',
+  revision: 4,
+  createdAt: '2026-01-01T10:00:00Z',
+  updatedAt: '2026-01-02T10:00:00Z',
+  createdBy: ACTOR,
+  updatedBy: ACTOR,
+  ...over,
+});
+
+export const auditEvent = (over: Partial<Schemas['AuditEvent']> = {}): Schemas['AuditEvent'] => ({
+  id: 'evt_1',
+  time: '2026-01-02T10:00:00Z',
+  actor: { kind: 'apiKey', id: 'key_1', name: 'ci', origin: 'api' },
+  action: 'policy.update',
+  object: { type: 'policy', name: 'careful' },
+  result: 'succeeded',
   ...over,
 });

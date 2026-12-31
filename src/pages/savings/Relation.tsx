@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Panel } from '@/components/Page';
 import { Skeleton } from '@/components/ops';
 import { EndpointUnavailableError } from '@/lib/api';
-import { nodeBlockersMissing } from '@/lib/access';
+import { limitText, mayReadNodes, nodeBlockersMissing } from '@/lib/access';
 import { totalsByCurrency } from '@/lib/consolidation';
 import { pluralCount } from '@/lib/format';
 import { withClusters } from '@/lib/paths';
@@ -39,11 +39,11 @@ export function Relation() {
   const [selected] = useSelectedClusters();
   const { info } = useServer();
   // OpenCost knows nothing of the clusters of a key.
-  const readsCosts = info !== undefined && !info.caller.clusters;
+  const readsCosts = info !== undefined && limitText(info) === undefined;
   const possible = useQuery(savingsQuery(selected));
   const verified = useQuery(verifiedSavingsQuery(selected));
   const costs = useQuery({ ...currentCostsQuery(), enabled: readsCosts });
-  const nodes = useQuery({ ...consolidationQuery(selected), enabled: info !== undefined && nodeBlockersMissing(info) === undefined });
+  const nodes = useQuery({ ...consolidationQuery(selected), enabled: info !== undefined && nodeBlockersMissing(info) === undefined && mayReadNodes(info) });
 
   const open = possible.data && possibleSaving(possible.data);
   const done = verified.data && verifiedSaving(verified.data);

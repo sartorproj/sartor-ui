@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { AddCluster } from '@/components/AddCluster';
 import { ClusterProblemAction } from '@/components/ClusterProblemAction';
+import { CoverageNote } from '@/components/CoverageNote';
 import { DataTable, type TableColumn } from '@/components/DataTable';
 import { NodesCell } from '@/components/nodes/NodesCell';
 import { Page } from '@/components/Page';
@@ -176,6 +177,7 @@ export default function Clusters() {
             </p>
           )}
           {canGrow && !mayAdd && <AddCluster />}
+          <CoverageNote coverage={savings.data?.coverage} />
           <PricingNote pricing={pricing} />
         </>
       )}
