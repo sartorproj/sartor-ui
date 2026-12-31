@@ -67,6 +67,19 @@ test('logs are read only on request, and are gone after leaving the page', async
   expect(logs).toHaveLength(1);
 });
 
+test('lines from before the alert are not taken for those from its start', async ({ page }) => {
+  const message = 'Too much in the log to read up to the start of the alert, so all lines are from before it: cart-1/app. Wrote nothing in this time: cart-1/proxy';
+  const log = { pod: 'cart-1', previous: false, source: 'agent', truncated: true, redacted: 0, readAt: '2026-12-31T12:00:00Z' };
+  await reply(page, '/alerts/alr_0/logs', 'GET', 200, { status: 'partial', message, items: [{ ...log, container: 'app', lines: [{ text: 'order stored' }] }, { ...log, container: 'proxy', lines: [] }] });
+  await open(page, '/alerts/alr_0#logs');
+  await page.getByRole('button', { name: 'Show the logs' }).click();
+  const logs = panel(page, 'Logs');
+  await expect(logs.getByRole('status')).toContainText(message);
+  await expect(logs.getByRole('region', { name: 'app in cart-1' })).toContainText('All of these lines are from before the alert.');
+  await expect(logs.getByRole('region', { name: 'proxy in cart-1' })).not.toContainText('before the alert');
+  expect(await problems(page)).toEqual([]);
+});
+
 test('a viewer sees the fix and no way to send it, and no logs', async ({ page }) => {
   await open(page, '/alerts/alr_0', { scenario: 'viewer' });
   await expect(panel(page, 'Proposed fix')).toContainText('needs the role operator');

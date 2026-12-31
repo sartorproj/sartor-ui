@@ -7,7 +7,7 @@ import { Pill } from '@/components/ops';
 import { Panel } from '@/components/Page';
 import { State } from '@/components/State';
 import { Button } from '@/components/ui/button';
-import { duration, evidenceNote, hasEvidence, serviceName } from '@/lib/alerts';
+import { duration, evidenceNote, hasEvidence, logsNote, onlyBefore, serviceName } from '@/lib/alerts';
 import { pluralCount } from '@/lib/format';
 import { mayReadLogs } from '@/lib/rights';
 import { useServer } from '@/lib/server';
@@ -16,7 +16,7 @@ import { alertLogsQuery } from '@/lib/v2/queries';
 
 const lineTime = (time: string) => new Date(time).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-function ContainerLog({ log, now }: { log: Schemas['ContainerLogs']; now: number }) {
+function ContainerLog({ log, early, now }: { log: Schemas['ContainerLogs']; early: ReturnType<typeof onlyBefore>; now: number }) {
   const label = `${log.container} in ${log.pod}${log.previous ? ', before the last restart' : ''}`;
   return (
     <section aria-label={label} className="border-t border-border">
@@ -25,6 +25,7 @@ function ContainerLog({ log, now }: { log: Schemas['ContainerLogs']; now: number
         <span className="text-13 text-muted-foreground [overflow-wrap:anywhere]">{log.pod}</span>
         {log.previous && <Pill>Before the last restart</Pill>}
       </div>
+      {early && log.lines.length > 0 && <p className="bg-warn/10 px-4 py-2 font-medium text-warn">{early === 'certain' ? 'All of these lines are from before the alert.' : 'These lines can all be from before the alert.'}</p>}
       {log.lines.length === 0 ? (
         <p className="px-4 pb-3 text-muted-foreground">This container wrote no lines at that time.</p>
       ) : (
@@ -70,7 +71,7 @@ export function LogsPanel({ alert, evidence, now }: { alert: Schemas['AlertDetai
 
   const allowed = mayReadLogs(info, alert.workload ?? { cluster: alert.cluster });
   const known = evidence && !hasEvidence(evidence) ? evidenceNote(evidence) : undefined;
-  const note = data && evidenceNote(data);
+  const note = data && logsNote(data);
   const open = !!info && !info.caller.authenticated;
   return (
     <div id="logs" ref={panel} tabIndex={-1} className="scroll-mt-4 rounded-lg focus:outline-none focus-visible:outline-2 focus-visible:outline-ring">
@@ -89,7 +90,7 @@ export function LogsPanel({ alert, evidence, now }: { alert: Schemas['AlertDetai
               <p className="border-t border-border px-4 py-2.5 text-13 text-muted-foreground [overflow-wrap:anywhere]">{data.message}</p>
             )}
             {data.items.map((log) => (
-              <ContainerLog key={[log.pod, log.container, log.previous].join('/')} log={log} now={now} />
+              <ContainerLog key={[log.pod, log.container, log.previous].join('/')} log={log} early={onlyBefore(data.message, log)} now={now} />
             ))}
             <p className="border-t border-border px-4 py-2.5 text-13 text-muted-foreground">What looks like a password or personal data was removed, but nothing finds all of it.</p>
           </>

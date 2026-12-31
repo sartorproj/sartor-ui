@@ -132,6 +132,29 @@ export const evidenceNote = ({ status }: Pick<EvidencePart, 'status'>): { kind: 
 /** Whether the part has anything to show. */
 export const hasEvidence = ({ status }: Pick<EvidencePart, 'status'>): boolean => status === 'ready' || status === 'partial';
 
+const EARLY = 'all lines are from before it: ';
+
+/**
+ * Whether all lines of a container are from before the alert, because there were too many to read up to its start.
+ * The API only says so in the message, which names the first few containers and counts the rest. Those are `possible`.
+ */
+export function onlyBefore(message: string | undefined, { pod, container, previous }: Pick<Schemas['ContainerLogs'], 'pod' | 'container' | 'previous'>): 'certain' | 'possible' | undefined {
+  const start = message?.indexOf(EARLY) ?? -1;
+  if (!message || start < 0) return undefined;
+  const [named] = message.slice(start + EARLY.length).split('. ');
+  const names = named.replace(/ and \d+ more$/, '');
+  if (names.split(', ').includes(`${pod}/${container}${previous ? ' before its last restart' : ''}`)) return 'certain';
+  return names === named ? undefined : 'possible';
+}
+
+/** What stands above the lines when some are missing or could be taken for others. */
+export function logsNote({ status, message, items }: Schemas['AlertLogs']): { kind: StateKind; title: string } | undefined {
+  const early = items.filter((log) => onlyBefore(message, log)).length;
+  if (message?.includes(EARLY)) return { kind: 'partial', title: early > 0 && early === items.length ? 'These lines are from before the alert, not from when it started' : 'Some of these lines are only from before the alert' };
+  if (status === 'partial' && items.length === 0) return { kind: 'partial', title: 'There are no lines to show' };
+  return evidenceNote({ status });
+}
+
 const FIX_REASONS: Record<string, string> = {
   OOMKilled: 'The memory limit was too low: containers ran out of memory.',
   CPUThrottled: 'The CPU limit was too low: containers were slowed down.',

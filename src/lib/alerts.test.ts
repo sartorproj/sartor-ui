@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { alertAttention, costText, distance, duration, evidenceNote, fixReason, fixValues, hasEvidence, incidentView, knowsFixes, messageView, placeOf, safeURL, serviceName, severityView, sinceDays, stateView, type Alert } from './alerts';
+import { logsNote, onlyBefore, alertAttention, costText, distance, duration, evidenceNote, fixReason, fixValues, hasEvidence, incidentView, knowsFixes, messageView, placeOf, safeURL, serviceName, severityView, sinceDays, stateView, type Alert } from './alerts';
 
 const NOW = Date.parse('2026-12-30T14:00:00Z');
 const MINUTE = 60_000;
@@ -45,6 +45,31 @@ test('missing evidence is never taken for complete', () => {
   expect(evidenceNote({ status: 'ready' })).toBeUndefined();
   for (const status of ['pending', 'partial', 'off', 'notAllowed', 'notRecorded', 'notSupported', 'agentTooOld', 'gone', 'unavailable', 'noWorkload', 'somethingNew', 'toString']) expect(evidenceNote({ status: status as 'off' })?.title, status).toBeTruthy();
   expect(['ready', 'partial', 'off', 'somethingNew'].map((status) => hasEvidence({ status: status as 'off' }))).toEqual([true, true, false, false]);
+});
+
+describe('logs', () => {
+  const log = (container: string, previous = false) => ({ pod: 'cart-1', container, previous, source: 'agent', lines: [], truncated: true, redacted: 0, readAt: time(0) });
+  const EARLY = 'Too much in the log to read up to the start of the alert, so all lines are from before it: ';
+
+  test('lines from before the alert are only those of the containers in the message', () => {
+    const message = `Not read: cart-2/app. The reason: the container hasn't started, so it has no log. ${EARLY}cart-1/app, cart-1/app before its last restart. Wrote nothing in this time: cart-1/proxy`;
+    expect(onlyBefore(message, log('app'))).toBe('certain');
+    expect(onlyBefore(message, log('app', true))).toBe('certain');
+    expect(onlyBefore(message, log('proxy'))).toBeUndefined();
+    expect(onlyBefore(`${EARLY}cart-1/app`, log('app', true))).toBeUndefined();
+    expect(onlyBefore(`${EARLY}cart-1/app and 2 more`, log('app'))).toBe('certain');
+    expect(onlyBefore(`${EARLY}cart-1/app and 2 more`, log('proxy'))).toBe('possible');
+    expect(onlyBefore(undefined, log('app'))).toBeUndefined();
+  });
+
+  test('the note says which lines they are, and never that all is there', () => {
+    const message = `${EARLY}cart-1/app`;
+    expect(logsNote({ status: 'partial', message, items: [log('app')] })?.title).toBe('These lines are from before the alert, not from when it started');
+    expect(logsNote({ status: 'partial', message, items: [log('app'), log('proxy')] })?.title).toBe('Some of these lines are only from before the alert');
+    expect(logsNote({ status: 'partial', message: 'Not read: cart-1/app', items: [] })?.title).toBe('There are no lines to show');
+    expect(logsNote({ status: 'partial', message: 'Not read: cart-1/app', items: [log('proxy')] })?.title).toBe('Some of it is missing');
+    expect(logsNote({ status: 'ready', items: [log('app')] })).toBeUndefined();
+  });
 });
 
 describe('fixes', () => {
