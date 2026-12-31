@@ -44,8 +44,12 @@ const ENDS: Record<string, { label: string; tone: Tone }> = {
 
 export const endOf = ({ type, reason }: ClusterChange) => (type === 'rollout' && reason && Object.hasOwn(ENDS, reason) ? ENDS[reason] : undefined);
 
+/** The first and the last change of a Deployment, a ConfigMap and the like, which have no values. */
+const LIFE: Record<string, string> = { Created: 'created', Deleted: 'deleted' };
+
 export function changeLabel(c: ClusterChange): string {
   const { label } = typeOf(c.type);
+  const life = (c.type === 'spec' || c.type === 'config') && c.reason && Object.hasOwn(LIFE, c.reason) ? ` ${LIFE[c.reason]}` : '';
   switch (c.type) {
     case 'rollout': {
       const end = endOf(c);
@@ -54,7 +58,9 @@ export function changeLabel(c: ClusterChange): string {
       return versions.length === 1 && versions[0] ? `Version ${versions[0]}` : c.revision ? `Revision ${c.revision}` : label;
     }
     case 'config':
-      return `ConfigMap ${c.object.name}`;
+      return `ConfigMap ${c.object.name}${life}`;
+    case 'spec':
+      return life ? `${c.object.kind}${life}` : label;
     case 'kubernetesEvent':
       return `${c.reason ?? label}${c.count > 1 ? `, ${c.count}×` : ''}`;
     case 'node':
@@ -105,8 +111,8 @@ const GAPS: Record<string, string> = {
 };
 
 /** What nobody recorded, and why. Reasons that a newer server adds keep their name. */
-export function gapText({ reason, types, dropped }: RecorderGap): string {
-  const why = Object.hasOwn(GAPS, reason) ? GAPS[reason] : `Reason: ${reason}`;
+export function gapText({ reason, types, dropped, to }: RecorderGap): string {
+  const why = reason === 'off' && to ? 'Recording was turned off' : Object.hasOwn(GAPS, reason) ? GAPS[reason] : `Reason: ${reason}`;
   const what = types && types.length > 0 && `Only ${types.map((t) => typeOf(t).plural).join(' and ')} can be missing.`;
   return [`${why}.`, what, dropped && `At least ${pluralCount(dropped, 'change')} ${dropped === 1 ? 'is' : 'are'} missing.`].filter(Boolean).join(' ');
 }

@@ -116,7 +116,7 @@ function AlertList() {
           filters={{ ...common, state: ['firing'], ...(state && { since: past.since }) }}
           now={now}
           filtered={filtered || (!!state && !!days)}
-          empty={{ title: 'No alert is firing', text: silent ? 'Sartor receives none, so this says nothing about your workloads.' : 'Of all alerts that Sartor received, none is still going on.' }}
+          empty={{ title: 'No alert is firing', text: silent ? 'Sartor receives none, so this says nothing about your workloads.' : 'None of the alerts that you may see is still going on.' }}
         />
       )}
       {state !== 'firing' && (

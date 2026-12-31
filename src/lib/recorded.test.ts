@@ -28,6 +28,12 @@ describe('changes', () => {
     expect(changeLabel(change({ type: 'toString' as 'node' }))).toBe('toString');
   });
 
+  test('what was created or deleted was not just changed', () => {
+    expect(['Created', 'Deleted', undefined].map((reason) => changeLabel(change({ type: 'spec', reason })))).toEqual(['Deployment created', 'Deployment deleted', 'Settings changed']);
+    expect(changeLabel(change({ type: 'config', reason: 'Deleted', object: { kind: 'ConfigMap', name: 'cart-settings' } }))).toBe('ConfigMap cart-settings deleted');
+    expect(changeLabel(change({ type: 'spec', reason: 'constructor' }))).toBe('Settings changed');
+  });
+
   test('values that the agent keeps back are not made up', () => {
     expect(fieldText({ path: 'a', withheld: true })).toBe('changed, the agent does not send how');
     expect(fieldText({ path: 'a', after: '2' })).toBe('set to 2');
@@ -48,6 +54,7 @@ describe('gaps', () => {
     expect(gapText(gap({ reason: 'forbidden', types: ['node'] }))).toBe('The agent may not read them. Only changes of nodes can be missing.');
     expect(gapText(gap({ reason: 'bufferFull', dropped: 1 }))).toEndWith('At least 1 change is missing.');
     expect(gapText(gap({ reason: 'refused', dropped: 2 }))).toBe('The database could not store them. At least 2 changes are missing.');
+    expect([gapText(gap({ reason: 'off' })), gapText(gap({ reason: 'off', to: at(10) }))]).toEqual(['Recording is turned off.', 'Recording was turned off.']);
     expect(gapText(gap({ reason: 'constructor' }))).toBe('Reason: constructor.');
     expect(gapsBetween([gap({ reason: 'somethingNew' })], ms(8), ms(12))).toMatchObject([{ reason: 'Reason: somethingNew.' }]);
   });
