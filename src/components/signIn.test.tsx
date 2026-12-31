@@ -99,7 +99,7 @@ describe('the gate', () => {
   });
 
   test('missing group rights after a restore are said above every page, with a link to the groups only for admins', () => {
-    const syncNeeded = { syncNeeded: true } as Partial<Schemas['Caller']>;
+    const syncNeeded = { syncNeeded: true };
     const gate = <ServerGate>{page}</ServerGate>;
     const viewer = text(gate, { caller: person(syncNeeded, { role: 'viewer' }) });
     expect(viewer).toContain('Rights from groups may be missing until Example ID sends them again after a restore of the database.');
