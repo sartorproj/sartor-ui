@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { checkRows, forecastFootnote, forecastState, forecastTiles, hourTicks, loadRows, methodText, overLimitText, reasonText } from './scalingForecast';
+import { checkRows, extraText, forecastFootnote, forecastState, forecastTiles, hourTicks, loadRows, methodText, overLimitText, reasonText } from './scalingForecast';
 import type { Schemas } from './v2/client';
 import { draftsOf, GUARDRAIL_FIELDS, parseDrafts, SETTING_FIELDS, settingValue } from './sizing';
 import { scalingForecast } from './v2/testFixtures';
@@ -9,6 +9,11 @@ type Series = Schemas['ScalingForecastSeries'];
 const replay = scalingForecast().replay!;
 const limits = { maxErrorPercent: 20, maxExtraPodHoursPercent: 15 };
 const tile = (over: Partial<Schemas['ScalingForecast']>, label: string) => forecastTiles(scalingForecast(over)).find((t) => t.label === label);
+
+test('fewer pod hours have a real minus sign, and zero has no sign', () => {
+  const extra = (extraPodHoursPercent: number) => extraText({ ...replay, extraPodHoursPercent });
+  expect([-12.4, -2.84, -0.04, 0, 2.84].map(extra)).toEqual(['−12%', '−2.8%', '0%', '0%', '+2.8%']);
+});
 
 describe('names', () => {
   test('the message of the server comes before the own text', () => {

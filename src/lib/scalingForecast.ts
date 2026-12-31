@@ -1,4 +1,4 @@
-import { isFiniteNumber, pluralCount, type Tone } from './format';
+import { isFiniteNumber, MINUS, pluralCount, type Tone } from './format';
 import { formatMoney } from './pricing';
 import type { Schemas } from './v2/client';
 
@@ -65,7 +65,7 @@ export const forecastState = (state: string) => known(STATES, state) ?? { label:
 export const reasonText = ({ code, message }: Schemas['ForecastReason']): string => message || (known(REASONS, code) ?? code);
 export const methodText = (method: string | undefined): string | undefined => method && (known(METHODS, method) ?? method);
 
-export const percent = (value: number): string => `${Math.abs(value) < 10 ? Number(value.toFixed(1)) : Math.round(value)}%`;
+export const percent = (value: number): string => `${Math.abs(value) < 10 ? Number(value.toFixed(1)) : Math.round(value)}%`.replace('-', MINUS);
 const hours = (value: number) => (value < 10 ? value.toFixed(1) : Math.round(value).toLocaleString());
 const day = (time: string) => new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
