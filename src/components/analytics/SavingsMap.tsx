@@ -56,6 +56,9 @@ function groupTitle(g: SavingsGroupView, unit: string): string {
   return parts.join(' · ');
 }
 
+/** A narrow tile has no room for more than the namespace, and those side by side often have the same cluster. */
+const shortLabel = (g: SavingsGroupView) => (g.row ? g.label : g.namespace || g.label);
+
 function tileColor(g: SavingsGroupView, max: number): string {
   const strength = max > 0 ? Math.min(1, Math.abs(g.net) / max) : 0;
   // Not stronger, or the words on it can't be read.
@@ -101,7 +104,7 @@ function Treemap({ groups, unit, onDrill }: { groups: SavingsGroupView[]; unit: 
               className="flex h-full w-full flex-col justify-between overflow-hidden rounded-[3px] px-2 py-1.5 ring-inset ring-foreground/60 group-hover:ring-1 group-focus-visible:ring-2"
               style={{ background: tileColor(g, max) }}
             >
-              {showLabel && <span className="truncate text-xs font-medium text-foreground">{g.label}</span>}
+              {showLabel && <span className="truncate text-xs font-medium text-foreground">{width < 20 ? shortLabel(g) : g.label}</span>}
               {showValue && (
                 <span className="truncate whitespace-nowrap font-mono text-xs tabular-nums text-foreground">
                   {formatSignedAmount(-g.net)} {unit}

@@ -13,9 +13,9 @@ import Costs from './Costs';
 import { Relation } from './Relation';
 import Savings from './Savings';
 
-const amounts = (netPerMonth?: number, netCores = 1.5): Schemas['Savings'] =>
+const amounts = (netPerMonth?: number, netCores = 1.5, netGiB = 3): Schemas['Savings'] =>
   ({
-    totals: { cpu: { netCores }, memory: { netGiB: 3 }, ...(netPerMonth !== undefined && { cost: { netPerMonth } }) },
+    totals: { cpu: { netCores }, memory: { netGiB }, ...(netPerMonth !== undefined && { cost: { netPerMonth } }) },
     byCluster: [],
     byNamespace: [],
     tailorings: { total: 2, included: 2 },
@@ -48,9 +48,16 @@ const KEYS = {
 
 describe('the amounts', () => {
   test('are money where there are prices, or else cores and GiB', () => {
-    expect(possibleSaving(amounts(1200))).toEqual({ value: '€1,200', unit: 'a month', less: true });
-    expect(possibleSaving(amounts(-30))).toEqual({ value: '€30', unit: 'a month', less: false });
-    expect(possibleSaving(amounts())).toEqual({ value: '1.5 cores', unit: 'and 3.0 GiB', less: true });
+    expect(possibleSaving(amounts(1200))).toEqual({ value: '€1,200', unit: 'a month', less: true, none: false });
+    expect(possibleSaving(amounts(-30))).toEqual({ value: '€30', unit: 'a month', less: false, none: false });
+    expect(possibleSaving(amounts())).toEqual({ value: '1.5 cores', unit: 'and 3.0 GiB', less: true, none: false });
+  });
+
+  test('say when CPU and memory go different ways, or nothing changes', () => {
+    expect(possibleSaving(amounts(undefined, 1.5, -3))).toMatchObject({ value: '1.5 cores', less: true, but: 'with 3.0 GiB more memory' });
+    expect(possibleSaving(amounts(undefined, -1.5, 3))).toMatchObject({ value: '1.5 cores', less: false, but: 'with 3.0 GiB less memory' });
+    expect(possibleSaving(amounts(undefined, 0, -3))).toMatchObject({ value: '0 cores', unit: 'and 3.0 GiB', less: false });
+    expect(possibleSaving(amounts(undefined, 0, 0)).none).toBe(true);
   });
 });
 
@@ -64,6 +71,12 @@ describe('how the numbers belong together', () => {
     expect(t).toContain('since 1 merged change that was checked for 3 days');
     expect(t).toContain('18K a month');
     expect(t).toContain('don’t subtract the savings from them');
+  });
+
+  test('says so when nothing would change, and when there are no prices', () => {
+    const t = text(render(<Relation />, { data: { ...all, [KEYS.possible]: amounts(undefined, 0, 0) } }));
+    expect(t).toContain('There is no open recommendation that changes a request.');
+    expect(t).toContain('this server has no prices for them');
   });
 
   test('the costs have no currency, because OpenCost names none', () => {

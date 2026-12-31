@@ -8,13 +8,20 @@ export interface SavingText {
   value: string;
   unit: string;
   less: boolean;
+  /** The memory, when it goes the other way than the CPU. */
+  but?: string;
+  /** Nothing changes. */
+  none: boolean;
 }
 
 /** In money where there are prices, or else in cores and GiB. */
 function savingText(cores: number, gib: number, perMonth: number | undefined, currency: string | undefined): SavingText {
-  const less = (perMonth ?? cores) >= 0;
-  if (perMonth !== undefined) return { value: formatMoney(Math.abs(perMonth), currency), unit: 'a month', less };
-  return { value: `${formatCompactAmount(Math.abs(cores))} cores`, unit: `and ${formatCompactAmount(less ? gib : -gib)} GiB`, less };
+  const none = cores === 0 && gib === 0;
+  if (perMonth !== undefined) return { value: formatMoney(Math.abs(perMonth), currency), unit: 'a month', less: perMonth >= 0, none };
+  const less = (cores || gib) >= 0;
+  const [value, memory] = [`${formatCompactAmount(Math.abs(cores))} cores`, `${formatCompactAmount(Math.abs(gib))} GiB`];
+  if (cores * gib < 0) return { value, unit: '', less, but: `with ${memory} ${less ? 'more' : 'less'} memory`, none };
+  return { value, unit: `and ${memory}`, less, none };
 }
 
 /** What all open recommendations together would save. */

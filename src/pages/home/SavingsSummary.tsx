@@ -12,12 +12,13 @@ import { linePath } from '@/lib/timeline';
 import { savingsQuery, verifiedSavingsQuery } from '@/lib/v2/queries';
 import { possibleSaving, verifiedSaving, type SavingText } from '../savings/amounts';
 
-function Amount({ saving: { value, unit, less }, saved, spent }: { saving: SavingText; /** What it means when less is requested. */ saved: string; /** The same for more. */ spent: string }) {
+function Amount({ saving: { value, unit, less, but }, saved, spent }: { saving: SavingText; /** What it means when less is requested. */ saved: string; /** The same for more. */ spent: string }) {
   return (
     <div className="min-w-0">
       <p className="text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
       <p className="text-13 text-muted-foreground">
         {unit} {less ? saved : spent}
+        {but && `, ${but}`}
       </p>
     </div>
   );

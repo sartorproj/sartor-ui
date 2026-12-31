@@ -18,7 +18,7 @@ function ago(time: string | undefined, now: Date): string | undefined {
   return Number.isNaN(at.getTime()) ? undefined : formatDistance(at, now, { addSuffix: true });
 }
 
-const code = 'whitespace-nowrap rounded bg-muted px-1 font-mono text-foreground';
+const code = '[overflow-wrap:anywhere] rounded bg-muted px-1 font-mono text-foreground';
 
 function DiscoveryOff({ reason, clusters }: { reason?: string; /** Named when it is on for others. */ clusters?: string[] }) {
   return (
@@ -36,12 +36,26 @@ function DiscoveryOff({ reason, clusters }: { reason?: string; /** Named when it
 /** The clusters without a report, each reason once. */
 export function MissingScans({ scans, missing, now }: { scans: Scan[]; /** Why the server has no discovery. */ missing?: string; now: Date }) {
   const names = (state: string) => scans.filter((s) => s.state === state).map((s) => s.cluster);
-  const [off, pending, failed] = [names('off'), names('pending'), scans.filter((s) => s.state === 'failed')];
+  const [pending, failed] = [names('pending'), scans.filter((s) => s.state === 'failed')];
+  const reasons = [...new Set(scans.filter((s) => s.state === 'off').map((s) => s.message))];
   const other = scans.filter((s) => !['ready', 'off', 'pending', 'failed'].includes(s.state));
-  const none = off.length === scans.length;
+  const none = scans.every((s) => s.state === 'off');
   return (
     <>
-      {(off.length > 0 || missing) && <DiscoveryOff reason={missing} clusters={none || missing ? undefined : off} />}
+      {missing ? (
+        <DiscoveryOff reason={missing} />
+      ) : (
+        reasons.map((reason) => {
+          const clusters = none && reasons.length === 1 ? undefined : scans.filter((s) => s.state === 'off' && s.message === reason).map((s) => s.cluster);
+          // Only one of the reasons goes away with the flag; the others are said by the server alone.
+          if (!reason || reason.includes('--auto-discover')) return <DiscoveryOff key="flag" clusters={clusters} />;
+          return (
+            <State key={reason} kind="off" title={clusters ? `Discovery is off for ${listed(clusters)}` : 'Discovery is off'}>
+              {reason}.
+            </State>
+          );
+        })
+      )}
       {pending.length > 0 && (
         <State kind="empty" title={`The first scan of ${listed(pending)} is running`}>
           Its workloads are here as soon as it is done. In a large cluster that can take up to an hour.

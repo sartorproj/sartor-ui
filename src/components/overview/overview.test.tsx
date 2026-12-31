@@ -145,7 +145,7 @@ describe('TrendSection', () => {
 describe('FleetSection', () => {
   test('markers are buttons that name the change', () => {
     const html = inRouter(<FleetSection report={report({ events: events(3, { time: '2026-12-28T12:10:00Z', cpuCores: -4 }) })} />);
-    expect(html).toMatch(/<button[^>]*aria-label="[^"]*: 3 merged, −12\.0 cores"/);
+    expect(html).toMatch(/<button[^>]*><span class="sr-only">[^<]*: 3 merged, −12\.0 cores</);
     expect(html).toContain('Recommended');
     expect(renderToStaticMarkup(<FleetSection report={report({ events: undefined, cpu: { requested: [1, 1, 1] }, memory: undefined })} />)).not.toContain('Recommended');
   });

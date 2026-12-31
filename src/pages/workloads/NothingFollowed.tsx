@@ -27,7 +27,7 @@ export function NothingFollowed() {
         }
       >
         {to
-          ? `${by === 'policy' ? 'A policy says which workloads it follows' : 'A Tailoring names the workload it follows'}. It then measures them and recommends requests, and writes to Git only where you allow it.`
+          ? `${by === 'policy' ? 'A policy says which workloads it follows. It then measures them' : 'A Tailoring names a workload that it follows. It then measures it'} and recommends requests, and writes to Git only where you allow it.`
           : 'Someone with an admin key can choose workloads with a policy.'}
       </State>
     </Panel>

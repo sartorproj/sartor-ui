@@ -57,7 +57,8 @@ function SavingsPage() {
       sentence={
         open && possible.data!.tailorings.included > 0 ? (
           <>
-            {open.value} {open.unit} {open.less ? 'could still be saved' : 'more would be needed'}.{' '}
+            {[open.value, open.unit, open.less ? 'could still be saved' : 'more would be needed'].filter(Boolean).join(' ')}
+            {open.but && `, ${open.but}`}.{' '}
             <Link to={{ search: `?${largest}`, hash: '#workloads' }} className="text-primary underline underline-offset-2">
               Largest savings first
             </Link>

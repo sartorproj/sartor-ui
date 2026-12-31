@@ -59,7 +59,7 @@ function MarkerMenu({ marker }: { marker: FleetMarker }) {
           )}
         </div>
       ))}
-      {rest > 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">{formatCount(rest)} smaller ones are in the list of merged changes below.</p>}
+      {rest > 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">And {formatCount(rest)} smaller ones, which are under All changes.</p>}
     </DropdownMenuContent>
   );
 }
@@ -90,13 +90,14 @@ export function FleetMarkers({ markers, from, to, onActive }: FleetMarkersProps)
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                aria-label={name}
                 title={name}
                 className="group absolute bottom-0 -translate-x-1/2 rounded focus:outline-none"
                 style={{ left: `${share * 100}%` }}
               >
+                <span className="sr-only">{name}</span>
                 {labelled.has(m) && (
                   <span
+                    aria-hidden
                     className={cn(
                       'absolute bottom-full mb-0.5 whitespace-nowrap font-mono text-xs font-semibold leading-4',
                       LABEL_POSITION[labelAlign(share)],
@@ -108,6 +109,7 @@ export function FleetMarkers({ markers, from, to, onActive }: FleetMarkersProps)
                   </span>
                 )}
                 <span
+                  aria-hidden
                   className={cn(
                     'grid h-[18px] min-w-[18px] place-items-center rounded-full border px-0.5 font-mono text-[10px] font-semibold leading-none ring-offset-1 ring-offset-card group-hover:ring-1 group-hover:ring-foreground/50 group-focus-visible:ring-2 group-focus-visible:ring-ring group-data-[state=open]:ring-2 group-data-[state=open]:ring-foreground/60',
                     DOT[tone],

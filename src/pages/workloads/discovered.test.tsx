@@ -120,6 +120,13 @@ describe('without a scan', () => {
   test('names a cluster without a scan next to one with a report, and a state of a newer server', () => {
     const t = missing([scan(), { cluster: 'west', state: 'off' }, { cluster: 'north', state: 'resting' as never }]);
     expect(t).toContain('Discovery is off for west');
+    const agents = missing([scan(), { cluster: 'west', state: 'off', message: 'Only clusters with an agent are scanned' }, { cluster: 'south', state: 'off', message: 'Only clusters with an agent are scanned' }]);
+    expect(agents).toContain('Discovery is off for west and south');
+    expect(agents).toContain('Only clusters with an agent are scanned.');
+    expect(agents).not.toContain('--auto-discover');
+    const chosen = missing([{ cluster: 'west', state: 'off', message: 'Only clusters with an agent are scanned' }]);
+    expect(chosen).toContain('Only clusters with an agent are scanned.');
+    expect(chosen).not.toContain('--auto-discover');
     expect(t).toContain('There is no report for north The server says: resting.');
     expect(missing([scan()])).toBe('');
   });

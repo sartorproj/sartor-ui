@@ -116,6 +116,8 @@ describe('the page', () => {
   test('offers the first step to those who may take it', () => {
     expect(text(page([]))).toContain('Someone with an admin key can choose workloads');
     expect(page([], '/', serverInfo({ caller: { role: 'admin', authenticated: true } }))).toContain('href="/new-policy"');
+    // Nobody can write a policy on a server without API keys.
+    expect(page([], '/', serverInfo({ caller: { role: 'admin', authenticated: false } }))).toContain('href="/generator"');
   });
 
   test('says when the server has more than it listed', () => {

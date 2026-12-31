@@ -44,13 +44,14 @@ export function Relation() {
 
   const open = possible.data && possibleSaving(possible.data);
   const done = verified.data && verifiedSaving(verified.data);
+  const priced = !possible.data || possible.data.totals.cost !== undefined;
   const count = verified.data?.changes.filter((c) => c.phase === 'Verified').length ?? 0;
   const checks = !(verified.error instanceof EndpointUnavailableError);
   const costsPath = withClusters('/savings/costs', selected);
   return (
     <Panel title="How the numbers belong together">
       <div className={readsCosts ? 'grid gap-4 md:grid-cols-3 md:gap-5' : 'grid gap-4 md:grid-cols-2 md:gap-5'}>
-        <Figure title="Saved and verified" value={done?.value} unit={done?.unit} loading={verified.isPending}>
+        <Figure title="Saved and verified" value={done?.value} unit={done?.but ?? done?.unit} loading={verified.isPending}>
           {done && count === 0 ? (
             'No merged change is verified yet. Sartor checks a workload for 3 days after the rollout, and only then counts it.'
           ) : done ? (
@@ -65,10 +66,10 @@ export function Relation() {
             'This server doesn’t check merged changes. A newer version does.'
           )}
         </Figure>
-        <Figure title={open && !open.less ? 'Still needed' : 'Still possible'} value={open?.value} unit={open?.unit} loading={possible.isPending}>
+        <Figure title={open && !open.less ? 'Still needed' : 'Still possible'} value={open?.value} unit={open?.but ?? open?.unit} loading={possible.isPending}>
           {open ? (
             <>
-              {open.less ? 'Less' : 'More'} would be requested if every open recommendation was applied. Workloads that Sartor <Link to={withClusters('/workloads/not-followed', selected)} className={link}>doesn’t follow yet</Link> aren’t part of it.
+              {open.none ? 'There is no open recommendation that changes a request.' : `${open.less ? 'Less' : 'More'} would be requested if every open recommendation was applied.`} Workloads that Sartor <Link to={withClusters('/workloads/not-followed', selected)} className={link}>doesn’t follow yet</Link> aren’t part of it.
             </>
           ) : possible.isPending ? (
             'Reading the recommendations.'
@@ -97,7 +98,7 @@ export function Relation() {
         )}
       </div>
       <p className="mt-4 max-w-[95ch] border-t border-border pt-3 text-muted-foreground">
-        Savings are the price of the requests that go away. {readsCosts ? 'The costs' : 'What you pay'} only {readsCosts ? 'go' : 'goes'} down when nodes go away too, so {readsCosts ? 'don’t subtract the savings from them' : 'the bill can stay the same at first'}. What is verified is already in place and not part of what is still possible.
+        Savings are {priced ? 'the price of the requests that go away' : 'requests that go away, and this server has no prices for them'}. {readsCosts ? 'The costs' : 'What you pay'} only {readsCosts ? 'go' : 'goes'} down when nodes go away too, so {readsCosts ? 'don’t subtract the savings from them' : 'the bill can stay the same at first'}. What is verified is already in place and not part of what is still possible.
       </p>
     </Panel>
   );
