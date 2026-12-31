@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router';
-import { LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3, GitPullRequest, Radar, Server, ShieldCheck } from 'lucide-react';
-import { acceptsAgents } from '@/lib/access';
+import { Anchor, LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3, GitPullRequest, Radar, Server, ShieldCheck } from 'lucide-react';
+import { acceptsAgents, nodeBlockersMissing } from '@/lib/access';
 import { withClusters } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { ThemeToggle } from './ThemeToggle';
@@ -23,6 +23,7 @@ const navItems: NavItem[] = [
   { path: '/changes', label: 'Changes', icon: GitPullRequest, description: 'Pull requests and what became of them' },
   { path: '/policies', label: 'Policies', icon: ShieldCheck, description: 'Settings and limits for many workloads' },
   { path: '/discovery', label: 'Discovery', icon: Radar, description: 'What every workload of the clusters could save' },
+  { path: '/node-blockers', label: 'Node blockers', icon: Anchor, description: 'What keeps nodes from being removed' },
   { path: '/fitprofiles', label: 'Fit Profiles', icon: Sparkles, description: 'Optimization strategies' },
   { path: '/analytics', label: 'Analytics', icon: BarChart3, description: 'Right-sizing savings and resource metrics' },
   { path: '/costs', label: 'Cost Analysis', icon: DollarSign, description: 'OpenCost cost visibility' },
@@ -54,7 +55,11 @@ export default function Layout({ children }: LayoutProps) {
   const [selected] = useSelectedClusters();
   const section = sectionOf(location.pathname);
   const isActive = (path: string) => (path === '/' ? section === '/' : section.startsWith(path));
-  const items = navItems.filter((item) => item.path !== '/clusters' || (info && (showClusters || (acceptsAgents(info) && !info.caller.clusters))));
+  const shown: Record<string, boolean> = {
+    '/clusters': !!info && (showClusters || (acceptsAgents(info) && !info.caller.clusters)),
+    '/node-blockers': !!info && nodeBlockersMissing(info) === undefined,
+  };
+  const items = navItems.filter((item) => shown[item.path] ?? true);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
