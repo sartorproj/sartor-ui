@@ -58,6 +58,9 @@ const NO_PODS: Record<string, string> = {
 /** The states in which the ScaledObject in the cluster has the trigger. */
 const IN_CLUSTER: ReadonlySet<string> = new Set<State>(['starting', 'read', 'notRead', 'leftOver']);
 
+/** The server's messages have no full stop at the end. */
+const ended = (message: string) => (/[.!?]$/.test(message) ? message : `${message}.`);
+
 const notDeployed = ({ state, reason }: Trigger) => state === 'starting' && reason?.code === 'NotDeployed';
 
 const at = (time: string) => new Date(time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -105,7 +108,7 @@ export function forecastTriggerView(trigger: Trigger): ForecastTriggerView {
     label: idle ? 'Read, adds no pods' : label,
     tone: idle ? 'warn' : tone,
     text: idle ? 'KEDA reads the forecast, but gets no pods from it now. The other triggers go on as before.' : text,
-    reason: reason && (reason.message || known(REASONS, reason.code) || reasonText(reason)),
+    reason: reason && ((reason.message && ended(reason.message)) || known(REASONS, reason.code) || reasonText(reason)),
     facts,
     warning: fallbackWarning(trigger),
   };
