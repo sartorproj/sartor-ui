@@ -10,7 +10,7 @@ const MEASURED = 'var(--color-chart-usage)';
 const FORECAST = 'var(--color-chart-4)';
 const EXTRA = 'var(--color-chart-3)';
 const MARGIN = { top: 10, right: 12, bottom: 0, left: 0 };
-const AXIS = { tickLine: false, axisLine: false, tick: { fontSize: 11, fill: 'var(--color-subtle)' } } as const;
+const AXIS = { tickLine: false, axisLine: false, tick: { fontSize: 11, fill: 'var(--color-muted-foreground)' } } as const;
 const LINE = { dot: false, isAnimationActive: false, strokeWidth: 1.75 } as const;
 
 const timeText = (time: number) => new Date(time).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -52,7 +52,7 @@ export function LoadChart({ series, now }: { series: Schemas['ScalingForecastSer
   const highest = Math.max(1, ...pods, max ?? 0);
   const bounds = [...new Set([min, max].filter(isFiniteNumber))];
   const x = { dataKey: 'time', type: 'number', scale: 'time', domain, ticks } as const;
-  const nowLine = now > domain[0] && now < domain[1] && <ReferenceLine x={now} stroke="var(--color-subtle)" label={{ value: 'now', position: 'insideTopRight', fontSize: 10.5, fill: 'var(--color-subtle)' }} />;
+  const nowLine = now > domain[0] && now < domain[1] && <ReferenceLine x={now} stroke="var(--color-muted-foreground)" label={{ value: 'now', position: 'insideTopRight', fontSize: 10.5, fill: 'var(--color-muted-foreground)' }} />;
   const tooltip = ({ active, payload }: { active?: boolean; payload?: ReadonlyArray<{ payload?: LoadRow }> }) => {
     const row = payload?.[0]?.payload;
     if (!active || !row) return null;
@@ -89,8 +89,8 @@ export function LoadChart({ series, now }: { series: Schemas['ScalingForecastSer
       </div>
       <div className="mt-3 text-[11.5px] text-muted-foreground">
         <span className="font-semibold text-foreground">Pods needed</span>
-        {bounds.length > 0 && <span className="text-subtle"> · {[isFiniteNumber(min) && `minimum ${min}`, isFiniteNumber(max) && `maximum ${max}`].filter(Boolean).join(', ')}</span>}
-        <span className="text-subtle"> · the forecast asks for them early, so that they are ready in time</span>
+        {bounds.length > 0 && <span className="text-muted-foreground"> · {[isFiniteNumber(min) && `minimum ${min}`, isFiniteNumber(max) && `maximum ${max}`].filter(Boolean).join(', ')}</span>}
+        <span className="text-muted-foreground"> · the forecast asks for them early, so that they are ready in time</span>
       </div>
       <div className="h-[110px] w-full" role="img" aria-label="Pods needed for the measured load and by the forecast">
         <ResponsiveContainer width="100%" height="100%">
@@ -99,7 +99,7 @@ export function LoadChart({ series, now }: { series: Schemas['ScalingForecastSer
             <YAxis {...AXIS} domain={[0, Math.ceil(highest * 1.1)]} ticks={[...new Set([0, ...bounds])].sort((a, b) => a - b)} allowDecimals={false} width={56} />
             <Tooltip content={tooltip} cursor={{ stroke: 'var(--color-border)' }} />
             {bounds.map((y) => (
-              <ReferenceLine key={y} y={y} stroke="var(--color-subtle)" strokeDasharray="2 3" />
+              <ReferenceLine key={y} y={y} stroke="var(--color-muted-foreground)" strokeDasharray="2 3" />
             ))}
             {nowLine}
             <Line {...LINE} type="stepAfter" dataKey="measuredPods" stroke={MEASURED} />

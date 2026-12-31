@@ -27,9 +27,9 @@ export function ForecastTrigger({ trigger, pullRequest }: { trigger: Schemas['Fo
         <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
           {facts.map((f) => (
             <div key={f.label} className="min-w-0">
-              <dt className="text-xs text-subtle">{f.label}</dt>
+              <dt className="text-xs text-muted-foreground">{f.label}</dt>
               <dd className={cn('text-13 [overflow-wrap:anywhere]', f.mono && 'font-mono')}>
-                {f.value} {f.note && <span className="text-xs text-subtle">{f.note}</span>}
+                {f.value} {f.note && <span className="text-xs text-muted-foreground">{f.note}</span>}
               </dd>
             </div>
           ))}
