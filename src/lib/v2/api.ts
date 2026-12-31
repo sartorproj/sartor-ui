@@ -95,6 +95,23 @@ export interface ChangeFilters {
   since?: string;
 }
 
+export type AlertFilters = Pick<NonNullable<operations['listAlerts']['parameters']['query']>, 'state' | 'severity' | 'namespace' | 'since' | 'before'> & { clusters?: string[] };
+export type IncidentFilters = Pick<NonNullable<operations['listIncidents']['parameters']['query']>, 'state' | 'since'>;
+
+/** What happened between two times, for one workload or for the picked clusters. */
+export interface RecordedFilters {
+  clusters?: string[];
+  workload?: WorkloadRef;
+  since: string;
+  before: string;
+}
+
+const recordedParams = ({ clusters, workload: w, since, before }: RecordedFilters) => ({
+  ...(w ? { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name } : { cluster: clusters }),
+  since,
+  before,
+});
+
 export const apiV2 = {
   getServerInfo: () => unwrap(v2.GET('/server-info')),
 
@@ -270,4 +287,58 @@ export const apiV2 = {
   /** Total requests, limits and usage over time. */
   getFleet: async ({ clusters, namespaces, scope, window }: FleetQuery): Promise<FleetReport> =>
     normalizeFleet(await unwrap(v2.GET('/analytics/fleet', { params: { query: { cluster: clusters, namespace: namespaces, scope, window } } }))),
+
+  /** One page of the alerts, the one that opened last first. */
+  listAlerts: ({ clusters, ...filters }: AlertFilters, pageToken?: string, pageSize = 50) =>
+    unwrap(v2.GET('/alerts', { params: { query: { ...filters, namespace: filters.namespace || undefined, cluster: clusters, pageSize, pageToken } } })),
+
+  /** The alerts about a workload that were firing at some time in between. */
+  listAlertsOf: (w: WorkloadRef, since: string, before: string, pageToken?: string) =>
+    unwrap(v2.GET('/alerts', { params: { query: { ...recordedParams({ workload: w, since, before }), pageSize: PAGE, pageToken } } })),
+
+  getAlert: (alert: string) => unwrap(v2.GET('/alerts/{alert}', { params: { path: { alert } } })),
+
+  getAlertEvidence: (alert: string) => unwrap(v2.GET('/alerts/{alert}/evidence', { params: { path: { alert } } })),
+
+  /** The server writes down who reads them, so only on request. */
+  getAlertLogs: (alert: string) => unwrap(v2.GET('/alerts/{alert}/logs', { params: { path: { alert } } })),
+
+  /** Opens the pull request of the fix, if it is still the one that was read. */
+  proposeAlertFix: (alert: string, version: string) => unwrap(v2.POST('/alerts/{alert}/fix', { params: { path: { alert } }, body: { version } })),
+
+  listIncidents: (filters: IncidentFilters, pageToken?: string) => unwrap(v2.GET('/incidents', { params: { query: { ...filters, pageSize: 50, pageToken } } })),
+
+  listAlertRoutes: () => unwrap(v2.GET('/alert-routes')),
+
+  getAlertRoute: (route: string) => unwrap(v2.GET('/alert-routes/{route}', { params: { path: { route } } })),
+
+  /** Creates the route, or replaces `current` if nobody changed it since. */
+  saveAlertRoute: (route: string, body: Schemas['AlertRouteInput'], current?: { revision: number }) => {
+    const request = unwrap(v2.PUT('/alert-routes/{route}', { params: { path: { route }, ...ifUnchanged(current) }, body }));
+    return current ? request : creating(request, `There is already a route ${route}`);
+  },
+
+  deleteAlertRoute: (route: string, current: { revision: number }) => done(v2.DELETE('/alert-routes/{route}', { params: { path: { route }, ...ifMatch(current) } })),
+
+  /** Sends a message to every destination of the route. */
+  testAlertRoute: (route: string) => unwrap(v2.POST('/alert-routes/{route}/test', { params: { path: { route } } })),
+
+  listIntegrations: () => unwrap(v2.GET('/integrations')),
+
+  getIntegration: (integration: string) => unwrap(v2.GET('/integrations/{integration}', { params: { path: { integration } } })),
+
+  /** Only reads something there, so nobody gets a message. */
+  testIntegration: (integration: string) => unwrap(v2.POST('/integrations/{integration}/test', { params: { path: { integration } } })),
+
+  listClusterChanges: ({ types, ...filters }: RecordedFilters & { types?: Schemas['ClusterChangeType'][] }, pageToken?: string, pageSize = 100) =>
+    unwrap(v2.GET('/cluster-changes', { params: { query: { ...recordedParams(filters), type: types, pageSize, pageToken } } })),
+
+  listPromotions: (filters: RecordedFilters, pageToken?: string, pageSize = 100) => unwrap(v2.GET('/promotions', { params: { query: { ...recordedParams(filters), pageSize, pageToken } } })),
+
+  listPromotionStages: (workload?: WorkloadRef, clusters: string[] = [], pageToken?: string) =>
+    unwrap(
+      v2.GET('/promotion-stages', {
+        params: { query: { ...(workload ? { cluster: [workload.cluster], namespace: workload.namespace, kind: kindSelector(workload), name: workload.name } : { cluster: clusters }), pageSize: 100, pageToken } },
+      }),
+    ),
 };

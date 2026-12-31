@@ -961,6 +961,435 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The services that this version of Sartor can work with, and whether they are set up
+         * @description They are configured with environment variables of the server, or in the
+         *     Atelier. Values are never in the answer, only whether they are set. Git,
+         *     Argo CD, Flux and OpenCost are in `/settings`.
+         */
+        get: operations["listIntegrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{integration}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the integration, such as `slack`. */
+                integration: components["parameters"]["IntegrationPath"];
+            };
+            cookie?: never;
+        };
+        /** One of the services */
+        get: operations["getIntegration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{integration}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the integration, such as `slack`. */
+                integration: components["parameters"]["IntegrationPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check now whether an integration works
+         * @description Needs the role `admin`. It only reads something, so nobody gets a message;
+         *     `/alert-routes/{route}/test` sends one. A service that can't be reached is
+         *     an answer with the state `failed`, and no error of this request.
+         *
+         *     One that isn't set up, or can't be tested from here, is answered with `409`
+         *     and `integration_not_testable`.
+         */
+        post: operations["testIntegration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-receivers/{receiver}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Where services send their alerts
+         * @description For the service with this name in `/integrations`, in its own format, of at
+         *     most 1 MiB. It needs no API key, but what the service signs or sends itself
+         *     with: see the documentation of the integration.
+         *
+         *     Every `2xx` means that it was stored, or that Sartor doesn't use this type
+         *     of event. The same delivery can be sent again. While the database is away,
+         *     the answer is `503`, so that the service tries it again.
+         */
+        post: operations["receiveAlerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The alerts that Sartor received, and what they are about
+         * @description An alert here is what Sartor puts together and sends one message about: the
+         *     `signals` of one service that belong together, are in the same cluster, and
+         *     are about the same workload.
+         *
+         *     Alerts are kept for 90 days after they ended. Those without a cluster are
+         *     only for callers who can see everything.
+         */
+        get: operations["listAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/{alert}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the alert. */
+                alert: components["parameters"]["AlertPath"];
+            };
+            cookie?: never;
+        };
+        /** One alert, with its signals, its messages and what would fix it */
+        get: operations["getAlert"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/{alert}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the alert. */
+                alert: components["parameters"]["AlertPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What happened around the start of an alert
+         * @description It is collected once when the alert fires, and again when it fires again.
+         *     Each part has its own `status`, and only `ready` means that everything is
+         *     there. What is next to an alert in time doesn't have to be its cause.
+         */
+        get: operations["getAlertEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/{alert}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the alert. */
+                alert: components["parameters"]["AlertPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The last lines of the containers around the start of an alert
+         * @description Needs a role above `viewer`, and is recorded in the audit events. What looks
+         *     like a credential or like personal data was removed, but nothing finds all
+         *     of it. Logs are kept for 7 days.
+         */
+        get: operations["getAlertLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/{alert}/fix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the alert. */
+                alert: components["parameters"]["AlertPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a pull request with the fix of an alert
+         * @description Needs the role `operator` for the workload. It does what `proposedFix` of
+         *     the alert says, in a pull or merge request that somebody has to merge.
+         *     Policies count as for every other change.
+         *
+         *     Send the `version` that you have read. If the fix is another one by now, the
+         *     answer is `409` and `fix_changed`. If there is nothing that can be done, it
+         *     is `409` and `fix_not_possible`.
+         */
+        post: operations["proposeAlertFix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The incidents of the services that send them
+         * @description They aren't about a cluster, so only callers who can see everything get
+         *     them. They are kept for 90 days after they ended, or after the last news of
+         *     those whose `state` is `unknown`.
+         */
+        get: operations["listIncidents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incidents/{incident}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One incident */
+        get: operations["getIncident"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where messages about alerts are sent
+         * @description The first route that matches an alert counts, and the ones after it only if
+         *     it has `continue`. An alert without a route goes to the integration that has
+         *     a default destination in its settings, if there is one.
+         *
+         *     Only callers who can see everything see the routes.
+         */
+        get: operations["listAlertRoutes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-routes/{route}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the route, of at most 63 lower case letters, digits and dashes. */
+                route: components["parameters"]["AlertRoutePath"];
+            };
+            cookie?: never;
+        };
+        /** One route */
+        get: operations["getAlertRoute"];
+        /**
+         * Create or replace a route
+         * @description Needs the role `admin`. What is left out isn't set any more. Sending the
+         *     same again changes nothing.
+         *
+         *     To change one that exists, send its `ETag` as `If-Match`. Without it the
+         *     answer is `428` and `revision_required`. A position that another route has is
+         *     answered with `409` and `position_taken`.
+         */
+        put: operations["putAlertRoute"];
+        post?: never;
+        /**
+         * Delete a route
+         * @description Needs the role `admin`.
+         */
+        delete: operations["deleteAlertRoute"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-routes/{route}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the route, of at most 63 lower case letters, digits and dashes. */
+                route: components["parameters"]["AlertRoutePath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test message to the destinations of a route
+         * @description Needs the role `admin`. The messages say that they are a test. `/messages`
+         *     tells how it went.
+         */
+        post: operations["testAlertRoute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The messages that were sent, wait, or failed
+         * @description Needs the role `admin` for everything. Finished ones are kept for 30 days.
+         */
+        get: operations["listMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cluster-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What changed in the clusters, whoever changed it
+         * @description Rollouts, changed settings and warnings that the agents record where that is
+         *     turned on. `/changes` has the pull requests of Sartor. They are kept for 30
+         *     days.
+         *
+         *     An empty list doesn't mean that nothing happened. Look at `gaps`: it has the
+         *     times in which nobody looked. Changes of nodes are only for callers who can
+         *     see the whole cluster.
+         */
+        get: operations["listClusterChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/promotion-stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The stages of Kargo, and what is in them
+         * @description For callers who can see everything, or the namespace of the stage and the workloads.
+         */
+        get: operations["listPromotionStages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The promotions of Kargo
+         * @description As long as Kargo keeps them. The filters for cluster, namespace, kind and
+         *     name are about the workloads that a promotion changes, which can be in
+         *     another cluster than Kargo. A promotion whose workloads aren't known is only
+         *     found without them, by callers who can see everything.
+         */
+        get: operations["listPromotions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -976,7 +1405,9 @@ export interface components {
              *     `internal_error`, `database_required`, `encryption_key_required`,
              *     `request_too_large`, `revision_mismatch`, `webhook_disabled`,
              *     `too_many_webhooks`, `revision_required`, `priority_taken`, `too_many_policies`,
-             *     `agents_required` or `cluster_exists`. There can be others.
+             *     `agents_required`, `cluster_exists`, `integration_not_testable`,
+             *     `fix_changed`, `fix_not_possible`, `position_taken` or `too_many_routes`.
+             *     There can be others.
              */
             code: string;
             detail: string;
@@ -990,7 +1421,24 @@ export interface components {
             /** @description The name of the cluster Sartor runs in. */
             cluster: string;
             database: components["schemas"]["DatabaseState"];
-            /** @description What this server can't do, and why. */
+            /**
+             * @description What this version can do, sorted, whether it is set up or not. What isn't
+             *     in here needs a newer server. Absent in versions that don't say it.
+             *
+             *     In addition to the features of `MissingFeature`, these names are fixed for
+             *     integrations and troubleshooting:
+             *     - `integrations`: `/integrations` and testing them
+             *     - `alerts`: `/alerts`, `/incidents` and `/alert-receivers/{receiver}`
+             *     - `messages`: `/messages` and posting to configured messengers
+             *     - `alertEvidence`: `/alerts/{alert}/evidence`
+             *     - `alertLogs`: `/alerts/{alert}/logs`
+             *     - `alertFixes`: `/alerts/{alert}/fix`
+             *     - `alertRoutes`: `/alert-routes`
+             *     - `clusterChanges`: `/cluster-changes`
+             *     - `promotions`: `/promotions` and `/promotion-stages`
+             */
+            features?: string[];
+            /** @description What of `features` this server can't do because it is turned off or not set up, and why. */
             missing: components["schemas"]["MissingFeature"][];
             /** @description What is wrong with the servers at the moment. Absent when nothing is known to be. */
             problems?: components["schemas"]["ServerProblem"][];
@@ -1007,7 +1455,7 @@ export interface components {
             message: string;
         };
         MissingFeature: {
-            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents`, `webhooks`, `policies` or `gitWriteback`. */
+            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents`, `webhooks`, `policies` or `gitWriteback`. There can be others. */
             feature: string;
             reason: string;
         };
@@ -1810,6 +2258,8 @@ export interface components {
             /** @description Absent when the workload has none. */
             tailoring?: components["schemas"]["TailoringRef"];
             phase: components["schemas"]["ChangePhase"];
+            /** @description Why the change was withdrawn; absent otherwise. */
+            message?: string;
             waitingFor?: components["schemas"]["ChangeWait"];
             requestedBy?: components["schemas"]["AuditActor"];
             /** @description The Git provider, such as `github` or `gitlab`. */
@@ -2868,7 +3318,7 @@ export interface components {
         };
         /** @description What it was done with, as it was called at that time. */
         AuditObject: {
-            /** @description `apiKey`, `argocdApplication`, `change`, `cluster`, `policy`, `webhook` or `workload`. There can be others. */
+            /** @description `alert`, `alertRoute`, `apiKey`, `argocdApplication`, `change`, `cluster`, `integration`, `policy`, `webhook` or `workload`. There can be others. */
             type: string;
             id?: string;
             /** @description Absent for what isn't in a single cluster. */
@@ -2902,6 +3352,11 @@ export interface components {
              *       `change.verified`, `change.regressed` and `change.inconclusive`:
              *       This happened to a pull or merge request that Sartor opened, or
              *       was seen after it was merged.
+             *     - `integration.test`
+             *     - `alert_route.create`, `alert_route.update` and `alert_route.delete`
+             *     - `fix.propose`: Somebody sent the fix of an alert to Git.
+             *     - `alert.fired`, `alert.resolved` and `alert.logs_read`: webhooks get
+             *       these only if their `actions` name them or `alert.*`.
              *
              *     There can be others.
              */
@@ -2933,7 +3388,7 @@ export interface components {
              * @example https://hooks.example.com
              */
             endpoint: string;
-            /** @description The only actions, or groups of them, that are sent. Absent when all are. */
+            /** @description The only actions, or groups of them, that are sent. Absent when all are, except those of `alert.*`. */
             actions?: string[];
             /** @description The only clusters whose events are sent. Absent when all events are, also those that aren't in a cluster. */
             clusters?: string[];
@@ -2963,7 +3418,7 @@ export interface components {
              *     base64.
              */
             secret?: string;
-            /** @description The only actions to send, or groups of them such as `change.*`. All by default. */
+            /** @description The only actions to send, or groups of them such as `change.*`. By default all except those of `alert.*`. */
             actions?: string[];
             /** @description The only clusters whose events to send. By default all events are sent, also those that aren't in a cluster. */
             clusters?: string[];
@@ -3005,6 +3460,628 @@ export interface components {
             /** @description Absent on the last page. */
             nextPageToken?: string;
         };
+        /**
+         * @description What it is for: `messaging` posts messages, `alerts` sends alerts to Sartor,
+         *     `metrics` and `logs` are read, and `promotions` are read by the agents.
+         * @enum {string}
+         */
+        IntegrationKind: "messaging" | "alerts" | "metrics" | "logs" | "promotions";
+        /**
+         * @description `connected` after the last check worked, and `failed` after it didn't or
+         *     when the settings are wrong. `notChecked` is set up, but nobody knows yet.
+         * @enum {string}
+         */
+        IntegrationState: "notConfigured" | "notChecked" | "connected" | "failed";
+        /** @description One setting. Its value is never shown. */
+        IntegrationSetting: {
+            /**
+             * @description The environment variable of the server, or the field of the Atelier.
+             * @example SARTOR_SLACK_BOT_TOKEN
+             */
+            name: string;
+            secret: boolean;
+            required: boolean;
+            /** @description Whether it has a value, also when that is wrong. */
+            set: boolean;
+            default?: string;
+            help?: string;
+        };
+        /** @description What the agent of a cluster says about it. */
+        IntegrationCluster: {
+            cluster: string;
+            state: components["schemas"]["IntegrationState"];
+            message?: string;
+            /** Format: date-time */
+            lastContactAt?: string;
+        };
+        IntegrationStatus: {
+            id: string;
+            name: string;
+            kinds: components["schemas"]["IntegrationKind"][];
+            docsURL: string;
+            /** @description `environment` for variables of the server, `atelier` for the Atelier, or `agent` for what agents find in their clusters. There can be others. */
+            configuredBy: string;
+            state: components["schemas"]["IntegrationState"];
+            /** @description Why it failed, or what is missing. */
+            message?: string;
+            /** @description Whether `/test` can check it. */
+            testable: boolean;
+            /**
+             * Format: date-time
+             * @description When it was checked last, or when Sartor last sent something to it if that is newer. When it has several checks, the oldest of them.
+             */
+            checkedAt?: string;
+            /**
+             * Format: date-time
+             * @description When something was received from it last. Only for alerts.
+             */
+            lastSignalAt?: string;
+            settings: components["schemas"]["IntegrationSetting"][];
+            /** @description What its credential has to be allowed, in the words of the service. */
+            rights?: string[];
+            /** @description The clusters that the caller can see. Only for what agents read. */
+            clusters?: components["schemas"]["IntegrationCluster"][];
+        };
+        IntegrationList: {
+            items: components["schemas"]["IntegrationStatus"][];
+        };
+        /**
+         * @description `lost` means that the service doesn't report it any more, without having said that it is resolved.
+         * @enum {string}
+         */
+        AlertState: "firing" | "resolved" | "lost";
+        /**
+         * @description `unknown` is only for incidents that are `restricted`, when the service doesn't say whether they are over. They don't count as open.
+         * @enum {string}
+         */
+        IncidentState: "firing" | "resolved" | "unknown";
+        /**
+         * @description `unknown` when the service doesn't say it in a way that Sartor knows.
+         * @enum {string}
+         */
+        AlertSeverity: "critical" | "warning" | "info" | "unknown";
+        Alert: {
+            /**
+             * @description Never changes, so `/alerts/{id}` in the UI is a permanent address for as
+             *     long as the alert is kept. It stays the same when the alert fires again
+             *     within 30 minutes.
+             */
+            id: string;
+            /** @description The `id` of the integration that it came from. */
+            receiver: string;
+            state: components["schemas"]["AlertState"];
+            severity: components["schemas"]["AlertSeverity"];
+            title: string;
+            /** @description Absent when it isn't known. */
+            cluster?: string;
+            /** @description Absent when it isn't about exactly one workload that Sartor knows. */
+            workload?: components["schemas"]["WorkloadIdentity"];
+            /** @description Why there is no workload or no cluster. */
+            unmatched?: string;
+            /**
+             * Format: int32
+             * @description Starts with 1, and grows when it fires again.
+             */
+            generation: number;
+            /** Format: date-time */
+            openedAt: string;
+            /**
+             * Format: date-time
+             * @description Absent while it is firing.
+             */
+            endedAt?: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            /** @description How many alerts of the service are in it. */
+            signalCount: number;
+            /** @description Where the service shows it. */
+            sourceURL?: string;
+        };
+        AlertList: {
+            /** @description How many alerts match on all pages. */
+            total: number;
+            items: components["schemas"]["Alert"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        /** @description One alert of the service. Its texts and labels come from there. What looks like a credential was removed. */
+        AlertSignal: {
+            fingerprint: string;
+            state: components["schemas"]["AlertState"];
+            severity: components["schemas"]["AlertSeverity"];
+            title: string;
+            description?: string;
+            labels: {
+                [key: string]: string;
+            };
+            sourceURL?: string;
+            /** Format: date-time */
+            startsAt?: string;
+            /** Format: date-time */
+            endsAt?: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            /** Format: int64 */
+            seenCount: number;
+        };
+        /**
+         * @description `failed` means that Sartor has given up.
+         * @enum {string}
+         */
+        MessageState: "pending" | "sent" | "failed";
+        /** @description Where a message about the alert went. */
+        AlertMessage: {
+            integration: string;
+            /** @description Such as a channel. Absent for the one in the settings of the integration. */
+            destination?: string;
+            state: components["schemas"]["MessageState"];
+            /**
+             * Format: date-time
+             * @description When it was sent, when Sartor gave up, or since when it waits.
+             */
+            at: string;
+            /** @description Why it isn't sent. Only for the role `admin`. */
+            error?: string;
+        };
+        AlertDetail: components["schemas"]["Alert"] & {
+            description?: string;
+            /** @description At most 100 of them, those that fire first. */
+            signals: components["schemas"]["AlertSignal"][];
+            /** @description One for each destination, with its last message. */
+            messages: components["schemas"]["AlertMessage"][];
+            proposedFix: components["schemas"]["AlertFix"];
+        };
+        /**
+         * @description - `pending`: it isn't worked out yet.
+         *     - `ready`: `POST /alerts/{alert}/fix` opens a pull request with it.
+         *     - `alreadyOpen`: there is a pull request with these values. `change` names it.
+         *     - `blocked`: Sartor knows what to change, but can't, for example because a
+         *       policy forbids it or nobody said where the values are in Git.
+         *     - `notPossible`: Sartor knows no change of requests or limits that helps.
+         * @enum {string}
+         */
+        AlertFixState: "pending" | "ready" | "alreadyOpen" | "blocked" | "notPossible";
+        /** @description What Sartor would change in Git, to read before it is sent. */
+        AlertFix: {
+            state: components["schemas"]["AlertFixState"];
+            /** @description Changes with everything else in here except `change`. Absent when there is nothing to send. */
+            version?: string;
+            /**
+             * @description A word for programs, such as `OOMKilled` or `CPUThrottled`, or why it is
+             *     `blocked` or `notPossible`. There can be new ones.
+             */
+            reason?: string;
+            /** @description The same for people. */
+            message?: string;
+            /** @description The resources of the containers that would change. */
+            before?: components["schemas"]["NamedResources"][];
+            after?: components["schemas"]["NamedResources"][];
+            /** @description What the higher requests cost with the current replicas. Absent without prices. */
+            costPerMonth?: {
+                /** @description Positive when it costs more. */
+                difference: number;
+                currency?: string;
+            };
+            /** @description The file in Git. The repository is without credentials. */
+            target?: {
+                repository: string;
+                branch?: string;
+                path: string;
+            };
+            /** @description The `id` of the change with its pull request. */
+            change?: string;
+            /** Format: date-time */
+            computedAt?: string;
+        };
+        AlertFixRequest: {
+            /** @description `proposedFix.version` of the alert. */
+            version: string;
+        };
+        /**
+         * @description - `pending`: it isn't there yet.
+         *     - `ready`: it is complete, also when it is empty.
+         *     - `partial`: something is missing, and `message` says what.
+         *     - `off`: it is turned off or not set up.
+         *     - `notAllowed`: the agent or the credential of the service lacks a permission.
+         *     - `notRecorded`: nobody looked at that time.
+         *     - `notSupported`: the source can't tell it.
+         *     - `agentTooOld`: the agent of the cluster needs a newer version.
+         *     - `gone`: it isn't there any more, such as the logs of a deleted pod.
+         *     - `unavailable`: the source didn't answer.
+         *     - `noWorkload`: the alert isn't about a known workload.
+         * @enum {string}
+         */
+        EvidenceStatus: "pending" | "ready" | "partial" | "off" | "notAllowed" | "notRecorded" | "notSupported" | "agentTooOld" | "gone" | "unavailable" | "noWorkload";
+        EvidencePart: {
+            status: components["schemas"]["EvidenceStatus"];
+            message?: string;
+            /** Format: date-time */
+            collectedAt?: string;
+        };
+        AlertEvidence: {
+            /**
+             * Format: int32
+             * @description Which `generation` of the alert it is about.
+             */
+            generation: number;
+            /** @description Whether nothing is `pending` any more. */
+            complete: boolean;
+            changes: components["schemas"]["ChangeEvidence"];
+            usage: components["schemas"]["UsageEvidence"];
+            sizing: components["schemas"]["SizingEvidence"];
+            sartorChanges: components["schemas"]["SartorChangeEvidence"];
+            promotions: components["schemas"]["PromotionEvidence"];
+            logs: components["schemas"]["LogEvidence"];
+        };
+        ChangeEvidence: components["schemas"]["EvidencePart"] & {
+            /** @description What changed in the 2 hours before the alert, the nearest first. At most 50. */
+            items: components["schemas"]["ClusterChange"][];
+            gaps?: components["schemas"]["RecorderGap"][];
+        };
+        UsageEvidence: components["schemas"]["EvidencePart"] & {
+            /** @description From 1 hour before the start until 1 hour after it. */
+            containers: components["schemas"]["EvidenceUsage"][];
+        };
+        SizingEvidence: components["schemas"]["EvidencePart"] & {
+            containers: components["schemas"]["EvidenceSizing"][];
+        };
+        SartorChangeEvidence: components["schemas"]["EvidencePart"] & {
+            /** @description The changes of Sartor that went live before the alert, the last first. At most 5. */
+            items: components["schemas"]["Change"][];
+        };
+        PromotionEvidence: components["schemas"]["EvidencePart"] & {
+            items: components["schemas"]["Promotion"][];
+        };
+        LogEvidence: components["schemas"]["EvidencePart"] & {
+            /** @description How many lines there are. */
+            lines?: number;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        EvidenceUsage: {
+            container: string;
+            /** @description In cores, of the pod that uses most. */
+            cpu?: components["schemas"]["EvidencePoint"][];
+            /** @description In GiB, of the pod that uses most. */
+            memory?: components["schemas"]["EvidencePoint"][];
+            throttledPercent?: components["schemas"]["EvidencePoint"][];
+            /** @description How many there were since the point before, in all pods. */
+            restarts?: components["schemas"]["EvidencePoint"][];
+        };
+        EvidencePoint: {
+            /** Format: date-time */
+            at: string;
+            /** @description Absent when there is no sample. */
+            value?: number;
+        };
+        EvidenceSizing: {
+            container: string;
+            current?: components["schemas"]["ContainerResources"];
+            recommended?: components["schemas"]["ContainerResources"];
+            signals?: components["schemas"]["ContainerSignals"];
+        };
+        AlertLogs: {
+            status: components["schemas"]["EvidenceStatus"];
+            message?: string;
+            items: components["schemas"]["ContainerLogs"][];
+        };
+        ContainerLogs: {
+            pod: string;
+            container: string;
+            /** @description Whether it is the container before the last restart. */
+            previous: boolean;
+            /** @description `agent`, or the `id` of an integration. */
+            source: string;
+            /** @description The last ones, oldest first. */
+            lines: {
+                /** Format: date-time */
+                time?: string;
+                text: string;
+            }[];
+            /** @description Whether there were more in this time. */
+            truncated: boolean;
+            /** @description How many values were removed. */
+            redacted: number;
+            /** Format: date-time */
+            readAt: string;
+            /**
+             * Format: date-time
+             * @description When they are deleted. Absent when they aren't stored.
+             */
+            expiresAt?: string;
+        };
+        Incident: {
+            id: string;
+            receiver: string;
+            /** @description What the service calls it. */
+            externalId?: string;
+            state: components["schemas"]["IncidentState"];
+            severity: components["schemas"]["AlertSeverity"];
+            title: string;
+            /** @description Whether the service hides it from some people. Sartor then knows only its id, and `title` says that. */
+            restricted: boolean;
+            sourceURL?: string;
+            /**
+             * Format: date-time
+             * @description When it began, or when Sartor first heard of it if the service doesn't say that.
+             */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt?: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+        };
+        IncidentList: {
+            /** @description How many incidents match on all pages. */
+            total: number;
+            items: components["schemas"]["Incident"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        /**
+         * @description Which alerts a route is for. All fields that are set must match, and of each
+         *     one value is enough. Without any it is for all alerts.
+         */
+        AlertMatch: {
+            receivers?: string[];
+            clusters?: string[];
+            namespaces?: string[];
+            severities?: components["schemas"]["AlertSeverity"][];
+            /** @description Labels that at least one of the signals has, with exactly these values. */
+            labels?: {
+                [key: string]: string;
+            };
+        };
+        MessageDestination: {
+            /** @description The `id` of an integration for `messaging`. */
+            integration: string;
+            /** @description The id of a channel. Absent for the one in the settings of the integration. */
+            channel?: string;
+        };
+        AlertRouteInput: {
+            description?: string;
+            /**
+             * Format: int32
+             * @description The lowest one comes first. Each route has another one.
+             */
+            position: number;
+            /** @default true */
+            enabled: boolean;
+            match?: components["schemas"]["AlertMatch"];
+            /** @description Where to send messages. None means that there are none about these alerts. */
+            destinations: components["schemas"]["MessageDestination"][];
+            /** @description Where a message goes that couldn't be sent for 5 minutes. */
+            fallback?: components["schemas"]["MessageDestination"];
+            /**
+             * @description Whether the routes after this one count too.
+             * @default false
+             */
+            continue: boolean;
+        };
+        AlertRoute: {
+            name: string;
+            description?: string;
+            /**
+             * Format: int32
+             * @description The lowest one comes first. Each route has another one.
+             */
+            position: number;
+            /** @default true */
+            enabled: boolean;
+            match: components["schemas"]["AlertMatch"];
+            /** @description Where to send messages. None means that there are none about these alerts. */
+            destinations: components["schemas"]["MessageDestination"][];
+            /** @description Where a message goes that couldn't be sent for 5 minutes. */
+            fallback?: components["schemas"]["MessageDestination"];
+            /**
+             * @description Whether the routes after this one count too.
+             * @default false
+             */
+            continue: boolean;
+            /**
+             * Format: int64
+             * @description The number in the `ETag`.
+             */
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            createdBy: components["schemas"]["AuditActor"];
+        };
+        AlertRouteList: {
+            items: components["schemas"]["AlertRoute"][];
+        };
+        Message: {
+            id: string;
+            integration: string;
+            /** @description Absent for the one in the settings of the integration. */
+            destination?: string;
+            /** @description The `id` of the alert it is about. */
+            alert?: string;
+            title: string;
+            state: components["schemas"]["MessageState"];
+            attempts: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            nextAttemptAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** @description What went wrong with the last attempt. */
+            error?: string;
+        };
+        MessageList: {
+            items: components["schemas"]["Message"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        /**
+         * @description - `rollout`: a new revision of a workload.
+         *     - `spec`: another field of a workload or its autoscaler.
+         *     - `config`: a ConfigMap.
+         *     - `kubernetesEvent`: a warning that Kubernetes wrote.
+         *     - `oomPatch`: the agent of Sartor raised the memory after an OOM kill.
+         *     - `node`: a node came, went or has a problem.
+         * @enum {string}
+         */
+        ClusterChangeType: "rollout" | "spec" | "config" | "kubernetesEvent" | "oomPatch" | "node";
+        ChangedField: {
+            /** @example spec.template.spec.containers[name=app].image */
+            path: string;
+            /** @description Absent when it wasn't there. */
+            before?: string;
+            /** @description Absent when it isn't there any more. */
+            after?: string;
+            /** @description True when it changed, but the agent doesn't send how. */
+            withheld?: boolean;
+        };
+        ChangedObject: {
+            group?: string;
+            kind: string;
+            /** @description Absent for what isn't in one. */
+            namespace?: string;
+            name: string;
+        };
+        ClusterChange: {
+            id: string;
+            cluster: string;
+            /** Format: date-time */
+            at: string;
+            type: components["schemas"]["ClusterChangeType"];
+            object: components["schemas"]["ChangedObject"];
+            /** @description What the object belongs to. Absent when there is nothing or it isn't known. */
+            workload?: components["schemas"]["WorkloadIdentity"];
+            fields?: components["schemas"]["ChangedField"][];
+            /** @description A word for programs, such as `BackOff`. */
+            reason?: string;
+            message?: string;
+            /**
+             * Format: int32
+             * @description How often it happened.
+             */
+            count: number;
+            /** @description The program that changed it, such as `argocd-controller`. Never a person. */
+            manager?: string;
+            /** @description That of a rollout. */
+            revision?: string;
+            /** @description True when nobody watched at that time and only the object is known that it made. */
+            backfilled?: boolean;
+        };
+        /** @description A time in which changes could happen that nobody recorded. */
+        RecorderGap: {
+            cluster: string;
+            /**
+             * Format: date-time
+             * @description Absent when it began before the time that was asked for.
+             */
+            from?: string;
+            /**
+             * Format: date-time
+             * @description Absent when it goes on.
+             */
+            to?: string;
+            /**
+             * @description `off` when recording is turned off, `noAgent`, `agentTooOld`, `agentAway`
+             *     when the agent didn't run, `bufferFull` when it had to drop some,
+             *     `watchFailed` when the agent ran but got no changes from Kubernetes,
+             *     `forbidden` when it lacks the permission, or `expired` for what is older
+             *     than what is kept. There can be new ones.
+             */
+            reason: string;
+            /** @description The types of changes that can be missing. Absent for all. */
+            types?: components["schemas"]["ClusterChangeType"][];
+            /**
+             * Format: int64
+             * @description How many changes are known to be missing.
+             */
+            dropped?: number;
+        };
+        ClusterChangeList: {
+            items: components["schemas"]["ClusterChange"][];
+            /**
+             * @description For all clusters that were asked for, from `since` to `before` and not
+             *     only for this page. Empty when everything was recorded.
+             */
+            gaps: components["schemas"]["RecorderGap"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        /** @description What a stage of Kargo gets. */
+        Freight: {
+            name: string;
+            alias?: string;
+            images?: {
+                repository: string;
+                tag?: string;
+                digest?: string;
+            }[];
+            commits?: {
+                /** @description Without credentials. */
+                repository: string;
+                id: string;
+                tag?: string;
+                branch?: string;
+            }[];
+            charts?: {
+                repository: string;
+                name?: string;
+                version: string;
+            }[];
+        };
+        Promotion: {
+            id: string;
+            /** @description The cluster that Kargo runs in. */
+            cluster: string;
+            project: string;
+            stage: string;
+            name?: string;
+            /** @description `Pending`, `Running`, `Succeeded`, `Failed`, `Errored` or `Aborted`, as Kargo says it. There can be new ones. */
+            phase: string;
+            message?: string;
+            freight?: components["schemas"]["Freight"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** @description Those that the caller can see. Empty when Sartor can't tell which ones it changes. */
+            workloads: components["schemas"]["WorkloadIdentity"][];
+        };
+        PromotionList: {
+            items: components["schemas"]["Promotion"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        PromotionStage: {
+            /** @description The cluster that Kargo runs in. */
+            cluster: string;
+            project: string;
+            name: string;
+            /** @description As Kargo says it, such as `Healthy`. */
+            health?: string;
+            freight?: components["schemas"]["Freight"];
+            lastPromotion?: components["schemas"]["Promotion"];
+            currentPromotion?: components["schemas"]["Promotion"];
+            /**
+             * @description The files or folders in Git that the stage writes to, as far as Sartor
+             *     can tell. A change of Sartor in there can be overwritten by the next promotion.
+             */
+            writesTo?: {
+                /** @description Without credentials. */
+                repository: string;
+                branch?: string;
+                path?: string;
+            }[];
+            /** @description Those that the caller can see. Empty when Sartor can't tell which ones are in it. */
+            workloads: components["schemas"]["WorkloadIdentity"][];
+        };
+        PromotionStageList: {
+            items: components["schemas"]["PromotionStage"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
     };
     responses: {
         /** @description The request failed */
@@ -3026,6 +4103,18 @@ export interface components {
         PolicyPath: string;
         /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
         WebhookPath: string;
+        /** @description The namespace of the workload. */
+        WorkloadNamespace: string;
+        /** @description The kind of the workload, as `Kind` or `Kind.group`. */
+        WorkloadKind: string;
+        /** @description The name of the workload. */
+        WorkloadName: string;
+        /** @description The `id` of the integration, such as `slack`. */
+        IntegrationPath: string;
+        /** @description The `id` of the alert. */
+        AlertPath: string;
+        /** @description The name of the route, of at most 63 lower case letters, digits and dashes. */
+        AlertRoutePath: string;
         /** @description The name of the cluster. */
         ClusterPath: string;
         /** @description The namespace of the workload. */
@@ -4510,6 +5599,595 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookDeliveryList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIntegrations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All of them, sorted by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIntegration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the integration, such as `slack`. */
+                integration: components["parameters"]["IntegrationPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The integration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationStatus"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    testIntegration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the integration, such as `slack`. */
+                integration: components["parameters"]["IntegrationPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The integration after the check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationStatus"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    receiveAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of an integration for alerts. */
+                receiver: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description It was stored */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAlerts: {
+        parameters: {
+            query?: {
+                /** @description Only workloads in this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+                /** @description The namespace of the workload. */
+                namespace?: components["parameters"]["WorkloadNamespace"];
+                /** @description The kind of the workload, as `Kind` or `Kind.group`. */
+                kind?: components["parameters"]["WorkloadKind"];
+                /** @description The name of the workload. */
+                name?: components["parameters"]["WorkloadName"];
+                /** @description Can be repeated. */
+                state?: components["schemas"]["AlertState"][];
+                /** @description Can be repeated. */
+                severity?: components["schemas"]["AlertSeverity"][];
+                /** @description Only alerts that were still firing at this time, or opened later. */
+                since?: string;
+                /** @description Only alerts that opened before this time. */
+                before?: string;
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the alerts, the one that opened last first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the alert. */
+                alert: components["parameters"]["AlertPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAlertEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the alert. */
+                alert: components["parameters"]["AlertPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is known so far */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertEvidence"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAlertLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the alert. */
+                alert: components["parameters"]["AlertPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertLogs"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    proposeAlertFix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the alert. */
+                alert: components["parameters"]["AlertPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertFixRequest"];
+            };
+        };
+        responses: {
+            /** @description The change, which can still wait for its pull request */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIncidents: {
+        parameters: {
+            query?: {
+                /** @description Can be repeated. */
+                state?: components["schemas"]["IncidentState"][];
+                /** @description Only incidents that were still going on at this time, or began later. */
+                since?: string;
+                /** @description Only incidents that began before this time. */
+                before?: string;
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the incidents, the last one first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the incident. */
+                incident: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The incident */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Incident"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAlertRoutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All routes, in their order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRouteList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAlertRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the route, of at most 63 lower case letters, digits and dashes. */
+                route: components["parameters"]["AlertRoutePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRoute"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    putAlertRoute: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description Only `*`, which creates something new, and is answered with `412` if it exists. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                /** @description The name of the route, of at most 63 lower case letters, digits and dashes. */
+                route: components["parameters"]["AlertRoutePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRouteInput"];
+            };
+        };
+        responses: {
+            /** @description The route was changed, or was like this already */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRoute"];
+                };
+            };
+            /** @description The route was created */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRoute"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAlertRoute: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description The name of the route, of at most 63 lower case letters, digits and dashes. */
+                route: components["parameters"]["AlertRoutePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route is gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    testAlertRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the route, of at most 63 lower case letters, digits and dashes. */
+                route: components["parameters"]["AlertRoutePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The messages wait to be sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMessages: {
+        parameters: {
+            query?: {
+                /** @description Only messages of this integration. */
+                integration?: string;
+                /** @description Only messages about the alert with this `id`. */
+                alert?: string;
+                state?: components["schemas"]["MessageState"];
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the messages, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listClusterChanges: {
+        parameters: {
+            query?: {
+                /** @description Only workloads in this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+                /** @description The namespace of the workload. */
+                namespace?: components["parameters"]["WorkloadNamespace"];
+                /** @description The kind of the workload, as `Kind` or `Kind.group`. */
+                kind?: components["parameters"]["WorkloadKind"];
+                /** @description The name of the workload. */
+                name?: components["parameters"]["WorkloadName"];
+                /** @description Can be repeated. */
+                type?: components["schemas"]["ClusterChangeType"][];
+                /** @description Only changes at this time or later. By default 24 hours before `before`. */
+                since?: string;
+                /** @description Only changes before this time. By default now. */
+                before?: string;
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the changes, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterChangeList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPromotionStages: {
+        parameters: {
+            query?: {
+                /** @description Only workloads in this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+                /** @description The namespace of the workload. */
+                namespace?: components["parameters"]["WorkloadNamespace"];
+                /** @description The kind of the workload, as `Kind` or `Kind.group`. */
+                kind?: components["parameters"]["WorkloadKind"];
+                /** @description The name of the workload. */
+                name?: components["parameters"]["WorkloadName"];
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the stages, sorted by cluster, project and name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionStageList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPromotions: {
+        parameters: {
+            query?: {
+                /** @description Only workloads in this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+                /** @description The namespace of the workload. */
+                namespace?: components["parameters"]["WorkloadNamespace"];
+                /** @description The kind of the workload, as `Kind` or `Kind.group`. */
+                kind?: components["parameters"]["WorkloadKind"];
+                /** @description The name of the workload. */
+                name?: components["parameters"]["WorkloadName"];
+                /** @description Only promotions created at this time or later. */
+                since?: string;
+                /** @description Only promotions created before this time. */
+                before?: string;
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the promotions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionList"];
                 };
             };
             default: components["responses"]["Problem"];

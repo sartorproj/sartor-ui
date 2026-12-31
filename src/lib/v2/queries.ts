@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, queryOptions, skipToken } from '@tanstack/react-query';
 import type { WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
-import { apiV2, type ChangeFilters } from './api';
+import { apiV2, type AlertFilters, type ChangeFilters, type IncidentFilters, type RecordedFilters } from './api';
 import { isMissing, retryUnlessFinal, type Schemas } from './client';
 
 const REFRESH_MS = 30_000;
@@ -176,3 +176,63 @@ export const currentCostsQuery = () =>
 
 export const settingsQuery = () =>
   queryOptions({ queryKey: ['v2', 'settings'], queryFn: apiV2.getSettings, refetchInterval: REFRESH_30S_MS, retry: retryUnlessFinal });
+
+const paged = {
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (last: { nextPageToken?: string }) => last.nextPageToken,
+  retry: retryUnlessFinal,
+};
+
+export const alertsQuery = (filters: AlertFilters) =>
+  infiniteQueryOptions({
+    ...paged,
+    queryKey: ['v2', 'alerts', filters],
+    queryFn: ({ pageParam }) => apiV2.listAlerts(filters, pageParam),
+    // Every loaded page is read again, so whoever scrolled far gets news when the page is opened again.
+    refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) > 3 ? false : REFRESH_MS),
+  });
+
+export const alertQuery = (id: string) => queryOptions({ queryKey: ['v2', 'alert', id], queryFn: () => apiV2.getAlert(id), refetchInterval: REFRESH_MS, retry: retryUnlessFinal });
+
+const EVIDENCE_PENDING_MS = 5_000;
+
+/** When the alert fires again, there is new evidence. */
+export const alertEvidenceQuery = (id: string, generation: number) =>
+  queryOptions({
+    queryKey: ['v2', 'alert-evidence', id, generation],
+    queryFn: () => apiV2.getAlertEvidence(id),
+    refetchInterval: (query) => (query.state.data?.complete ? false : EVIDENCE_PENDING_MS),
+    retry: retryUnlessFinal,
+  });
+
+/** Read once on request, because each reading is recorded, and forgotten when the page is left. */
+export const alertLogsQuery = (id: string, generation: number) =>
+  queryOptions({
+    queryKey: ['v2', 'alert-logs', id, generation],
+    queryFn: () => apiV2.getAlertLogs(id),
+    enabled: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    refetchOnReconnect: false,
+  });
+
+export const incidentsQuery = (filters: IncidentFilters) =>
+  infiniteQueryOptions({ ...paged, queryKey: ['v2', 'incidents', filters], queryFn: ({ pageParam }) => apiV2.listIncidents(filters, pageParam), refetchInterval: SERVER_MS });
+
+export const alertRoutesQuery = () => queryOptions({ queryKey: ['v2', 'alert-routes'], queryFn: apiV2.listAlertRoutes, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const alertRouteQuery = (name: string) => queryOptions({ queryKey: ['v2', 'alert-route', name], queryFn: () => apiV2.getAlertRoute(name), retry: retryUnlessFinal });
+
+export const integrationsQuery = () => queryOptions({ queryKey: ['v2', 'integrations'], queryFn: apiV2.listIntegrations, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const integrationQuery = (id: string) => queryOptions({ queryKey: ['v2', 'integration', id], queryFn: () => apiV2.getIntegration(id), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const clusterChangesQuery = (filters: RecordedFilters & { types?: Schemas['ClusterChangeType'][] }) =>
+  infiniteQueryOptions({ ...paged, queryKey: ['v2', 'cluster-changes', filters], queryFn: ({ pageParam }) => apiV2.listClusterChanges(filters, pageParam) });
+
+export const promotionsQuery = (filters: RecordedFilters) =>
+  infiniteQueryOptions({ ...paged, queryKey: ['v2', 'promotions', filters], queryFn: ({ pageParam }) => apiV2.listPromotions(filters, pageParam) });
+
+export const promotionStagesQuery = (workload?: WorkloadRef, clusters: string[] = []) =>
+  infiniteQueryOptions({ ...paged, queryKey: ['v2', 'promotion-stages', workload, clusters], queryFn: ({ pageParam }) => apiV2.listPromotionStages(workload, clusters, pageParam), refetchInterval: SERVER_MS });
