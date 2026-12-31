@@ -149,6 +149,36 @@ const FIX_REASONS: Record<string, string> = {
 
 export const fixReason = ({ reason, message }: Schemas['AlertFix']): string | undefined => message ?? (reason && (own(FIX_REASONS, reason) ?? reason));
 
+export type FixNote = { kind: StateKind; title: string };
+
+const NO_FIX: Record<string, FixNote> = {
+  AlertOver: { kind: 'empty', title: 'The alert is over' },
+  AlreadyInGit: { kind: 'empty', title: 'Git has these values already' },
+  ChangesNotRecorded: { kind: 'notRecorded', title: "Sartor can't tell what would help" },
+  GuardrailLimit: { kind: 'empty', title: 'The settings leave no room for a fix' },
+  NoWorkload: { kind: 'empty', title: 'There is no workload to change' },
+  OtherCause: { kind: 'empty', title: 'Something else seems to be the cause' },
+  TooEarly: { kind: 'partial', title: "Sartor can't tell yet" },
+  ...Object.fromEntries(['CauseUnclear', 'CauseUnknown', 'ChangedSince', 'OtherChange', 'TooManyChanges', 'Unavailable', 'UsageUnknown'].map((reason) => [reason, { kind: 'partial', title: "Sartor can't tell what would help" }])),
+};
+
+const OUTCOMES: Record<NonNullable<Schemas['AlertFix']['outcome']>, FixNote> = {
+  waiting: { kind: 'empty', title: 'The fix was merged' },
+  helped: { kind: 'empty', title: 'The fix helped' },
+  didNotHelp: { kind: 'partial', title: 'The fix did not help' },
+  unclear: { kind: 'partial', title: "Sartor can't tell whether the fix helped" },
+};
+
+/** What stands above the reason when there is no fix to send. */
+export function noFixNote({ state, reason = '', outcome }: Schemas['AlertFix']): FixNote | undefined {
+  if (state === 'blocked') return { kind: 'partial', title: reason === 'Rejected' ? 'Somebody decided against this fix' : "Sartor knows what would help, but can't send it" };
+  if (state !== 'notPossible') return undefined;
+  return (outcome && own(OUTCOMES, outcome)) ?? own(NO_FIX, reason) ?? { kind: 'empty', title: 'There is no fix to propose' };
+}
+
+/** Whether somebody asked for the fix and nothing is in Git yet. The message says what it waits for. */
+export const fixWaits = ({ state, reason }: Schemas['AlertFix']): boolean => state === 'alreadyOpen' && (reason === 'Waiting' || reason === 'WaitingForApproval');
+
 /** What the server says when it can't work out fixes at all. */
 export const knowsFixes = ({ state, reason }: Schemas['AlertFix']): boolean => !(state === 'notPossible' && reason === 'NotSupported');
 

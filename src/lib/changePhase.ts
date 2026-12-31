@@ -14,6 +14,7 @@ const PHASES: Record<Phase, { label: string; tone: Tone; hint: string }> = {
   closed: { label: 'Closed', tone: 'neutral', hint: 'The pull request was closed without merging it' },
   ignored: { label: 'Ignored', tone: 'neutral', hint: 'The pull request was closed with the label sartor-ignore, so there is no other one' },
   withdrawn: { label: 'Withdrawn', tone: 'neutral', hint: 'The change was given up before there was a pull request' },
+  rejected: { label: 'Rejected', tone: 'neutral', hint: 'Somebody decided against it' },
 };
 
 /** Phases a newer server may add keep their name. */
@@ -26,6 +27,8 @@ const WAITS: Record<string, string> = {
   gitRefused: "Sartor couldn't write to Git",
   clusterUnavailable: 'The agent of the cluster is away',
   controllerPullRequest: 'A pull request of the controller is still open',
+  approval: 'Somebody has to approve it',
+  signInRequired: 'A policy requires an approval, but nobody can sign in',
 };
 
 /** What a change waits for in a few words; the message of the server has the details. */
@@ -77,6 +80,7 @@ export const CHANGE_FILTERS: readonly ChangeFilter[] = [
   { value: 'inconclusive', label: 'Inconclusive', phases: ['inconclusive'] },
   { value: 'closed', label: 'Closed without a merge', phases: ['closed', 'ignored'] },
   { value: 'withdrawn', label: 'Withdrawn', phases: ['withdrawn'] },
+  { value: 'rejected', label: 'Rejected', phases: ['rejected'] },
 ];
 
 export function actorText({ kind, name }: Schemas['AuditActor']): string {

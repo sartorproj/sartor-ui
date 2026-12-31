@@ -500,6 +500,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/changes/{change}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a change that waits for it
+         * @description Lets Sartor apply exactly these values once, in exactly the way that was shown. Only somebody who
+         *     signed in with a browser and has the role `approver` or `admin` for the workload, and for
+         *     the namespaces of everything else in `fileChanges`, can do it. API keys, personal tokens,
+         *     the recovery key and MCP never can, and get `403` and `session_required`. Whoever asked for the change gets `403` and `own_request`, unless
+         *     `allowSelf` is true.
+         *
+         *     `409` means that nothing was decided:
+         *
+         *     - `change_differs`: The digest is another one by now, because the values, the file, the
+         *       branch, how they are applied or the policies changed. Read the change again and show it.
+         *     - `already_decided`: Somebody else was faster.
+         *     - `approval_ended`: The change doesn't wait for a decision, for example because the
+         *       request expired.
+         *
+         *     Sartor checks everything again when it uses the approval. It ends when something
+         *     changed, when it expires, or when the one who gave it can't approve there any more.
+         */
+        post: operations["approveChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/changes/{change}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a change that waits for an approval
+         * @description The change is over then. An open pull request stays as it is, unless its values are too
+         *     low by now, because Sartor has closed it then. The same values aren't proposed again
+         *     until the cooldown is over. The rest is as for `approve`, but
+         *     everybody who can approve there can also reject their own request.
+         */
+        post: operations["rejectChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/policies": {
         parameters: {
             query?: never;
@@ -1602,9 +1660,9 @@ export interface paths {
         put?: never;
         /**
          * Open a pull request with the fix of an alert
-         * @description Needs the role `operator` for the workload. It does what `proposedFix` of
-         *     the alert says, in a pull or merge request that somebody has to merge.
-         *     Policies count as for every other change.
+         * @description Needs the role `operator` for the workload, and always an API key, also while
+         *     the server has none. It does what `proposedFix` of the alert says, in a pull or merge request that somebody has to merge.
+         *     Policies count as for every other change, also one that requires an approval first.
          *
          *     Send the `version` that you have read. If the fix is another one by now, the
          *     answer is `409` and `fix_changed`. If there is nothing that can be done, it
@@ -1845,7 +1903,8 @@ export interface components {
              *     `too_many_exports`, `integration_not_testable`, `fix_changed`,
              *     `fix_not_possible`, `position_taken`, `too_many_routes`,
              *     `sign_in_required`, `sign_in_not_configured`, `session_required`, `several_credentials`, `cross_origin`, `personal_token_invalid`,
-             *     `too_many_personal_tokens`, `recovery_key_invalid` or `too_many_attempts`. There can be others.
+             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `change_differs`,
+             *     `already_decided`, `approval_ended`, `own_request` or `approvals_unavailable`. There can be others.
              */
             code: string;
             detail: string;
@@ -1895,8 +1954,8 @@ export interface components {
         MissingFeature: {
             /**
              * @description `apiKeys`, `longHistory`, `agents`, `discovery`, `consolidation`,
-             *     `auditEvents`, `accessRules`, `signIn`, `webhooks`, `policies`, `gitWriteback`,
-             *     `integrations`, `alerts`, `messages`, `alertEvidence`, `alertLogs`,
+             *     `auditEvents`, `accessRules`, `signIn`, `webhooks`, `policies`, `approvals`,
+             *     `gitWriteback`, `integrations`, `alerts`, `messages`, `alertEvidence`, `alertLogs`,
              *     `alertFixes`, `alertRoutes`, `clusterChanges` or `promotions`. There can
              *     be others.
              */
@@ -3147,17 +3206,19 @@ export interface components {
          *     - `closed`, `ignored`: The pull request was closed without merging it.
          *       `ignored` when it has the label `sartor-ignore`, so there won't be another.
          *     - `withdrawn`: The change was given up before there was a pull request.
+         *     - `rejected`: Somebody decided against it. `message` has their reason.
          *
          *     There can be others, for example between `proposed` and `opened`.
          * @enum {string}
          */
-        ChangePhase: "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn";
+        ChangePhase: "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn" | "rejected";
         /** @description What the change waits for, if Sartor can't go on at the moment. */
         ChangeWait: {
             /**
-             * @description `gitRateLimit`, `gitUnavailable`, `gitRefused`, `clusterUnavailable`, or
+             * @description `gitRateLimit`, `gitUnavailable`, `gitRefused`, `clusterUnavailable`,
              *     `controllerPullRequest` while one that a controller opened is still
-             *     open. There can be others.
+             *     open, `approval` while somebody has to decide about it, or `signInRequired` when a
+             *     policy requires an approval and nobody can sign in. There can be others.
              */
             code: string;
             message: string;
@@ -3177,9 +3238,10 @@ export interface components {
             /** @description Absent when the workload has none. */
             tailoring?: components["schemas"]["TailoringRef"];
             phase: components["schemas"]["ChangePhase"];
-            /** @description Why the change was withdrawn; absent otherwise. */
+            /** @description Why the change was withdrawn or rejected; absent otherwise. */
             message?: string;
             waitingFor?: components["schemas"]["ChangeWait"];
+            approval?: components["schemas"]["ChangeApproval"];
             requestedBy?: components["schemas"]["AuditActor"];
             /** @description The Git provider, such as `github` or `gitlab`. */
             provider?: string;
@@ -3229,6 +3291,256 @@ export interface components {
             } & {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * @description The approval that a policy requires, or the last one there was. Absent when none was
+         *     ever required. New values make a new request, with another digest.
+         */
+        ChangeApproval: {
+            state: components["schemas"]["ApprovalState"];
+            /**
+             * @description Stands for the workload, all values, `applyWith`, the repository, the branch, the file,
+             *     the policies, who changed them, and everything else below that is written. Send back the
+             *     one of what was shown.
+             */
+            digest: string;
+            applyWith: components["schemas"]["ApplyWith"];
+            /** @description Where the values are written. Always set for `pullRequest`. */
+            repository?: string;
+            /** @description The branch that the pull request is for. Absent for the default branch of the repository. */
+            branch?: string;
+            /** @description The file with the resources. Always set for `pullRequest`. */
+            path?: string;
+            /** @description The open pull request that gets the new values. Absent for a new one. */
+            pullRequest?: {
+                number: number;
+                url: string;
+            };
+            /**
+             * @description Who asked for the change, everybody in `ruleChanges`, and who created the API keys that
+             *     they used. None of them can approve, unless `allowSelf` is true. Sartor itself isn't
+             *     among them.
+             */
+            requesters: components["schemas"]["AuditActor"][];
+            /**
+             * @description Whether somebody asked for the change, or changed its rules, with an API key or another
+             *     credential of which Sartor doesn't know the person. It can be the one who looks at it now, and nothing keeps them from
+             *     approving it. Show this before the decision. It is in the audit log too.
+             */
+            requesterUnknown: boolean;
+            /** @description Whether those in `requesters` can approve. */
+            allowSelf: boolean;
+            /** @description The policies that require it, the highest priority first. */
+            policies: components["schemas"]["ApprovalPolicy"][];
+            /**
+             * @description Who changed what can be the cause of these values: the last change of each policy that
+             *     applies and does more than to require an approval, that of the override, and those of the
+             *     last 30 days that were replaced or removed since.
+             */
+            ruleChanges: components["schemas"]["RuleChange"][];
+            /**
+             * @description Every value that changes in Git, in all files, also those that follow from the others,
+             *     such as the bounds of a VerticalPodAutoscaler that would otherwise be in the way. Sartor
+             *     writes nothing else. When the files change so that it would, it asks again. Comments
+             *     and formatting aren't in it. Nobody is asked when Git has all values already, so this
+             *     is only empty for a request of a version without it, or with `hiddenFileChanges`.
+             */
+            fileChanges: components["schemas"]["FileChange"][];
+            /**
+             * @description True when `fileChanges` leaves out values of something else than the workload, which are
+             *     in a namespace that the caller can't see. The `digest` stands for them too.
+             */
+            hiddenFileChanges: boolean;
+            /** @description `github` or `gitlab`. */
+            provider?: string;
+            /** @description The branch that Sartor writes to. */
+            headBranch?: string;
+            /** @description What the file at `path` is, as `type` of a `WriteBack`. */
+            writeBackType?: string;
+            /** @description Where the Helm values have the resources. */
+            helmValuePath?: string;
+            /** @description Where the Helm values have the resources of single containers, by container. */
+            containerPaths?: {
+                [key: string]: string;
+            };
+            /** @description The HelmRelease or Kustomization of Flux in the file, as `flux` of a `WriteBack`. */
+            flux?: {
+                name?: string;
+                namespace?: string;
+                /** @description The ConfigMap in the file that has the values, if the HelmRelease gets them with `valuesFrom`. */
+                valuesConfigMap?: {
+                    name: string;
+                    /** @default values.yaml */
+                    key: string;
+                };
+            };
+            /** @description Where the HPA or ScaledObject is, as `autoscaler` of a `WriteBack`. */
+            autoscalerFile?: {
+                /** @description The file. By default that of the resources. */
+                path?: string;
+                /**
+                 * @description Where the Helm values have the list of metrics or triggers, such as
+                 *     `autoscaling.metrics`. Without it, the file has the manifest.
+                 */
+                helmValuePath?: string;
+            };
+            /** @description The targets of an HPA or ScaledObject that are replaced together with the requests. */
+            scalingTargets?: components["schemas"]["ScalingTargetEdit"][];
+            /**
+             * @description The bounds that Sartor calculated for VerticalPodAutoscalers. `fileChanges` has those that
+             *     are written, also of other resources.
+             */
+            verticalPodAutoscalers?: components["schemas"]["VerticalPodAutoscalerBounds"][];
+            /**
+             * @description The resources, `cpu` or `memory`, whose requests were calculated for a percentage target of
+             *     an autoscaler. The triggers of a ScaledObject for them stay as they are.
+             */
+            alignedResources?: string[];
+            /** Format: date-time */
+            requestedAt: string;
+            /**
+             * Format: date-time
+             * @description When a `pending` request ends without a decision, or an `approved` one without being
+             *     used. This also goes on while the cluster is away. Absent in the other states.
+             */
+            expiresAt?: string;
+            decision?: components["schemas"]["ApprovalDecision"];
+            /**
+             * Format: date-time
+             * @description When it was used, expired or ended.
+             */
+            endedAt?: string;
+            /** @description Why it is `ended`. */
+            message?: string;
+            mayDecide?: components["schemas"]["MayDecide"];
+        };
+        RuleChange: {
+            /** @description The name of the policy. Absent for the override of the workload. */
+            policy?: string;
+            /** @description Whether it was removed. Absent when it wasn't. */
+            deleted?: boolean;
+            /** Format: date-time */
+            at: string;
+            by: components["schemas"]["AuditActor"];
+        };
+        /** @description One value that changes in Git. */
+        FileChange: {
+            /** @description The file. */
+            path: string;
+            /** @description The manifest in the file. Absent for other files, such as Helm values. */
+            object?: {
+                kind: string;
+                name: string;
+                namespace?: string;
+            };
+            /** @description Which document of the file it is, from 1. Only set when `object` doesn't say it. */
+            document?: number;
+            /**
+             * @description Where the value is, such as `spec.template.spec.containers[name=app].resources.requests.cpu`.
+             *     Items of lists have what identifies them, or their number from 0. A key with other
+             *     characters is in quotes, as in `data["values.yaml"].resources.limits.memory`, which is also
+             *     a value inside of a text.
+             */
+            field: string;
+            /** @description Absent for a new value. */
+            from?: string;
+            /** @description Absent for a value that is removed. */
+            to?: string;
+            /**
+             * @description True for a change that is only made when the open pull request, whose values are too low,
+             *     can't be closed. Then it gets the change, and its branch has the value `from`.
+             */
+            openPullRequest?: boolean;
+            /**
+             * @description Set when the value isn't for the workload of the change or its autoscalers, for example
+             *     because another workload uses the same YAML anchor. Somebody who approves the change
+             *     needs the role for the namespace of this one too.
+             */
+            otherObject?: {
+                kind?: string;
+                name?: string;
+                /** @description Absent when the file doesn't say it. Then the role has to be for the whole cluster. */
+                namespace?: string;
+            };
+        };
+        ScalingTargetEdit: {
+            /** @description `HorizontalPodAutoscaler` or `ScaledObject`. */
+            kind: string;
+            name: string;
+            /** @enum {string} */
+            resource: "cpu" | "memory";
+            /** @description Set when the target is for one container. Otherwise it is for the whole pod. */
+            container?: string;
+            /** @description The values that are replaced. A target with another value stays as it is. */
+            from: components["schemas"]["AutoscalingTargetValue"][];
+            to: components["schemas"]["AutoscalingTargetValue"];
+        };
+        VerticalPodAutoscalerBounds: {
+            /** @description Of the VerticalPodAutoscaler. */
+            name: string;
+            container: string;
+            minAllowed?: components["schemas"]["ResourceValues"];
+            maxAllowed?: components["schemas"]["ResourceValues"];
+        };
+        /**
+         * @description How the values get to the workload. An approval only counts for the way that was shown.
+         *
+         *     - `pullRequest`: Sartor writes them to Git and opens or updates a pull request.
+         *
+         *     There can be others. Show the name of one you don't know, and don't call it a pull request.
+         * @enum {string}
+         */
+        ApplyWith: "pullRequest";
+        /**
+         * @description - `pending`: Somebody has to decide.
+         *     - `approved`: Sartor applies it as soon as it can.
+         *     - `used`: Sartor began to apply it.
+         *     - `rejected`: Somebody decided against it.
+         *     - `expired`: Nobody decided in time, or the approval wasn't used in time.
+         *     - `ended`: Something else was in the way, and `message` says what: for example new
+         *       values, or that the one who approved can't do it there any more.
+         *
+         *     There can be others.
+         * @enum {string}
+         */
+        ApprovalState: "pending" | "approved" | "used" | "rejected" | "expired" | "ended";
+        ApprovalPolicy: {
+            name: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Who changed the policy last. When it does more than to require an approval, it is in `ruleChanges` too. */
+            updatedBy: components["schemas"]["AuditActor"];
+        };
+        ApprovalDecision: {
+            by: components["schemas"]["AuditActor"];
+            /** Format: date-time */
+            at: string;
+            comment?: string;
+        };
+        /**
+         * @description What the caller can do about a `pending` request. Absent in the other states. It is only for
+         *     showing the right buttons, and everything is checked again.
+         */
+        MayDecide: {
+            approve: boolean;
+            reject: boolean;
+            /**
+             * @description Why `approve` is false: `session_required`, `forbidden` without the role, or
+             *     `own_request`. There can be others.
+             */
+            code?: string;
+            message?: string;
+        };
+        ChangeApprovalInput: {
+            /** @description The one of what was shown to the person who approves. */
+            digest: string;
+            comment?: string;
+        };
+        ChangeRejectionInput: {
+            /** @description The one of what was shown to the person who rejects. */
+            digest: string;
+            /** @description Why. */
+            comment: string;
         };
         ChangeDetail: components["schemas"]["Change"] & {
             /**
@@ -3383,6 +3695,28 @@ export interface components {
              *     percentage points above this, so above 25 without a policy.
              */
             maxForecastExtraPodHoursPercent?: number;
+            approval?: components["schemas"]["ApprovalRule"];
+        };
+        /**
+         * @description Whether somebody has to approve a change before Sartor applies it. It is
+         *     required if any matching policy says so, and then the strictest of these policies count
+         *     for the rest. It has no effect on workloads that a controller in their cluster analyzes.
+         *     A server where nobody can sign in refuses `required` with `409` and
+         *     `approvals_unavailable`.
+         */
+        ApprovalRule: {
+            required: boolean;
+            /**
+             * @description Whether somebody can approve what they asked for. Only with `required`.
+             * @default false
+             */
+            allowSelf: boolean;
+            /**
+             * @description How long an approval can be used, such as `24h` or `3d`, from 1 hour to 7 days. Only
+             *     with `required`. A request without a decision ends after 7 days.
+             * @default 24h
+             */
+            expiresAfter: string;
         };
         PolicyInput: {
             description?: string;
@@ -3601,7 +3935,7 @@ export interface components {
         EffectiveSetting: {
             /**
              * @description The name in `SizingSettings` or `Guardrails`, with dots for what is
-             *     nested, as in `recommendationPolicy.limits.cpu`.
+             *     nested, as in `recommendationPolicy.limits.cpu` or `approval.required`.
              */
             name: string;
             /** @description The value that applies. */
@@ -3635,6 +3969,7 @@ export interface components {
                      *     workload isn't analyzed,
                      *     `writesDisabled` for this server, `ignored` by the label
                      *     of the last pull request, `clusterUnavailable`,
+                     *     `signInRequired` when a policy requires an approval and nobody can sign in,
                      *     or `controllerRunning` while a controller in a cluster does the
                      *     analysis, which knows neither policies nor overrides. There
                      *     can be others.
@@ -4646,6 +4981,11 @@ export interface components {
              *     - `policy.create`, `policy.update` and `policy.delete`
              *     - `override.create`, `override.update` and `override.delete`: the
              *       override of a workload.
+             *     - `approval.requested`: A change waits for an approval, and `details` has its values.
+             *     - `approval.approve` and `approval.reject`: Somebody decided about it.
+             *     - `approval.ended`: The request or the approval ended without being used,
+             *       for example because it expired or new values replaced it. `details.message`
+             *       says why.
              *     - `change.opening`: Sartor is about to write a proposal to Git, and then the
              *       result is `started`. If `change.opened` doesn't follow, the change with the id in
              *       `object.id` tells why. It is gone when it became a part of a pull request that was
@@ -4689,7 +5029,10 @@ export interface components {
                 /** @description The new value. Absent when it was removed. */
                 to?: unknown;
             }[];
-            /** @description More about it, depending on the action. */
+            /**
+             * @description More about it, depending on the action. A webhook that is limited to some clusters gets no
+             *     `fileChanges` that are for something else than the object, and `hiddenFileChanges` is true then.
+             */
             details?: {
                 [key: string]: unknown;
             };
@@ -4952,17 +5295,23 @@ export interface components {
         /**
          * @description - `pending`: it isn't worked out yet.
          *     - `ready`: `POST /alerts/{alert}/fix` opens a pull request with it.
-         *     - `alreadyOpen`: there is a pull request with these values. `change` names it.
+         *     - `alreadyOpen`: somebody asked for it, or there is a pull request with these
+         *       values. `change` names the change, which can still wait for its pull request.
+         *       `message` says so then.
          *     - `blocked`: Sartor knows what to change, but can't, for example because a
          *       policy forbids it or nobody said where the values are in Git.
-         *     - `notPossible`: Sartor knows no change of requests or limits that helps.
+         *     - `notPossible`: Sartor knows no change of requests or limits that helps, or
+         *       the fix was merged already. `outcome` is set then.
          * @enum {string}
          */
         AlertFixState: "pending" | "ready" | "alreadyOpen" | "blocked" | "notPossible";
         /** @description What Sartor would change in Git, to read before it is sent. */
         AlertFix: {
             state: components["schemas"]["AlertFixState"];
-            /** @description Changes with everything else in here except `change`. Absent when there is nothing to send. */
+            /**
+             * @description Another one for every other fix. It stays the same when only the state, the
+             *     change or the time are others. Absent when there is nothing to send.
+             */
             version?: string;
             /**
              * @description A word for programs, such as `OOMKilled` or `CPUThrottled`, or why it is
@@ -4988,6 +5337,18 @@ export interface components {
             };
             /** @description The `id` of the change with its pull request. */
             change?: string;
+            /**
+             * @description Whether the fix helped, once it was merged. `waiting` until that can be
+             *     told, and `unclear` when it can't.
+             * @enum {string}
+             */
+            outcome?: "waiting" | "helped" | "didNotHelp" | "unclear";
+            /**
+             * @description Where this API has the usual recommendation for the workload, which doesn't
+             *     depend on the alert. It is there when there is no fix to send.
+             * @example /api/v2/clusters/prod/namespaces/shop/workloads/Deployment/api/recommendation
+             */
+            recommendation?: string;
             /** Format: date-time */
             computedAt?: string;
         };
@@ -5477,6 +5838,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The `id` of the change. */
+        ChangePath: string;
         /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
         IfMatch: string;
         /** @description Only `*`, which creates something new, and is answered with `412` if it exists. */
@@ -6224,8 +6587,14 @@ export interface operations {
                 /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
                 component?: components["parameters"]["ComponentQuery"];
                 state?: components["schemas"]["ChangeState"];
+                /**
+                 * @description Only changes without a pull request whose approval is in this state: those that
+                 *     wait for a decision, or those that were approved and aren't written yet. It needs no
+                 *     `phase`. Can be repeated.
+                 */
+                approval?: ("pending" | "approved")[];
                 /** @description How far the change is. Can be repeated. `all` is for every phase. */
-                phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn")[];
+                phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn" | "rejected")[];
                 /** @description Only changes created at this time or later. */
                 since?: string;
                 /** @description Only changes created before this time. */
@@ -6261,7 +6630,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description The `id` of the change. */
-                change: string;
+                change: components["parameters"]["ChangePath"];
             };
             cookie?: never;
         };
@@ -6274,6 +6643,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangeDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    approveChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the change. */
+                change: components["parameters"]["ChangePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeApprovalInput"];
+            };
+        };
+        responses: {
+            /** @description The change, which Sartor applies soon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rejectChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the change. */
+                change: components["parameters"]["ChangePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRejectionInput"];
+            };
+        };
+        responses: {
+            /** @description The rejected change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"];
                 };
             };
             default: components["responses"]["Problem"];

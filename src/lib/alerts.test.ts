@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { alertAttention, costText, distance, duration, evidenceNote, fixReason, fixValues, hasEvidence, incidentView, knowsFixes, logsNote, messageView, placeOf, safeURL, serviceName, severityView, sinceDays, stateView, type Alert } from './alerts';
+import { alertAttention, costText, distance, duration, evidenceNote, fixReason, fixValues, fixWaits, hasEvidence, incidentView, knowsFixes, logsNote, messageView, noFixNote, placeOf, safeURL, serviceName, severityView, sinceDays, stateView, type Alert } from './alerts';
+import type { Schemas } from './v2/client';
 
 const NOW = Date.parse('2026-12-30T14:00:00Z');
 const MINUTE = 60_000;
@@ -79,6 +80,22 @@ describe('fixes', () => {
   test('a server that can not work out fixes is told from an alert without one', () => {
     expect(knowsFixes({ state: 'notPossible', reason: 'NotSupported' })).toBe(false);
     expect(knowsFixes({ state: 'notPossible', reason: 'NoResourceProblem' })).toBe(true);
+  });
+
+  test('why there is no fix is never said as if nothing was wrong', () => {
+    const title = (reason: string, more: Partial<Schemas['AlertFix']> = {}) => noFixNote({ state: 'notPossible', reason, ...more })?.title;
+    expect(['ChangesNotRecorded', 'OtherChange', 'UsageUnknown'].map((r) => title(r))).toEqual(Array(3).fill("Sartor can't tell what would help"));
+    expect(noFixNote({ state: 'notPossible', reason: 'ChangesNotRecorded' })?.kind).toBe('notRecorded');
+    expect(title('GuardrailLimit')).toBe('The settings leave no room for a fix');
+    expect(title('AlreadyInGit')).toBe('Git has these values already');
+    expect(title('FixMerged', { outcome: 'didNotHelp' })).toBe('The fix did not help');
+    expect(title('FixMerged', { outcome: 'other' as 'helped' })).toBe('There is no fix to propose');
+    expect(title('Rejected', { state: 'blocked' })).toBe('Somebody decided against this fix');
+    expect(noFixNote({ state: 'ready' })).toBeUndefined();
+  });
+
+  test('a fix that waits has no pull request yet', () => {
+    expect(['Waiting', 'WaitingForApproval', 'OOMKilled', 'AlreadyInGit'].map((reason) => fixWaits({ state: 'alreadyOpen', reason }))).toEqual([true, true, false, false]);
   });
 
   test('costs have a sign', () => {

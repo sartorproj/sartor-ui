@@ -107,11 +107,56 @@ test('a fix is sent after a question, with the keyboard alone', async ({ page })
   await expect(page.getByRole('link', { name: 'See what becomes of it' })).toHaveAttribute('href', /^\/changes\//);
 });
 
+test('a fix that waits for an approval is not called a pull request', async ({ page }) => {
+  await open(page, '/alerts/alr_9');
+  const fix = panel(page, 'Proposed fix');
+  await expect(fix).toContainText('waits until somebody approves it');
+  await expect(fix).not.toContainText('There is a pull request');
+  await expect(fix.getByRole('link', { name: 'Open the change' })).toHaveAttribute('href', /^\/changes\//);
+  await expect(fix.getByRole('button')).toHaveCount(0);
+  expect(await problems(page)).toEqual([]);
+});
+
+test('a fix can be asked for again after the first request ended', async ({ page }) => {
+  await open(page, '/alerts/alr_8');
+  await expect(panel(page, 'Proposed fix')).toContainText('An earlier request for a fix ended: The policies of the workload changed.');
+  await expect(page.getByRole('button', { name: 'Open pull request' })).toBeEnabled();
+});
+
+test('an alert without a fix says why, and what became of a merged one', async ({ page }) => {
+  await open(page, '/alerts/alr_6');
+  const fix = panel(page, 'Proposed fix');
+  await expect(fix).toContainText("Sartor can't tell what would help");
+  await expect(fix.getByRole('link', { name: 'See the usual recommendation' })).toHaveAttribute('href', /\/workloads\/StatefulSet\/ledger$/);
+  expect(await problems(page)).toEqual([]);
+  await open(page, '/alerts/alr_7');
+  await expect(fix).toContainText('The fix helped');
+});
+
+test('only the values that were shown are sent', async ({ page }) => {
+  await open(page, '/alerts/alr_0');
+  await page.getByRole('button', { name: 'Open pull request' }).click();
+  const dialog = page.getByRole('dialog');
+  const before = await dialog.innerText();
+  const alert = await page.evaluate(async () => (await fetch('/api/v2/alerts/alr_0')).json());
+  const [value] = alert.proposedFix.after;
+  await reply(page, '/alerts/alr_0', 'GET', 200, { ...alert, proposedFix: { ...alert.proposedFix, version: 'v2', message: 'Another fix by now', after: [{ ...value, limits: { ...value.limits, memory: '9Gi' } }] } });
+  await page.clock.runFor(70_000);
+  await expect(page.locator('main')).toContainText('Another fix by now');
+  expect(await dialog.innerText()).toBe(before);
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/alerts/alr_0/fix'));
+  await dialog.getByRole('button', { name: 'Open pull request' }).click();
+  expect((await sent).postDataJSON()).toEqual({ version: 'v1' });
+});
+
 test('a fix that changed meanwhile is not sent', async ({ page }) => {
   await open(page, '/alerts/alr_0');
   await reply(page, '/alerts/alr_0/fix', 'POST', 409, { title: 'Conflict', status: 409, code: 'fix_changed' });
   await page.getByRole('button', { name: 'Open pull request' }).click();
+  const alert = await page.evaluate(async () => (await fetch('/api/v2/alerts/alr_0')).json());
+  await reply(page, '/alerts/alr_0', 'GET', 200, { ...alert, proposedFix: { state: 'pending', message: 'Sartor is still looking into it' } });
   await page.getByRole('dialog').getByRole('button', { name: 'Open pull request' }).click();
+  await expect(panel(page, 'Proposed fix')).toContainText('Sartor is still looking into it');
   await expect(page.getByRole('alert')).toContainText('nothing was sent');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });

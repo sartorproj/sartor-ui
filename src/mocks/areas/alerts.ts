@@ -25,7 +25,7 @@ interface Spec {
   generation?: number;
   signals?: number;
   receiver?: string;
-  fix?: 'ready' | 'pending' | 'blocked' | 'alreadyOpen';
+  fix?: 'ready' | 'pending' | 'blocked' | 'alreadyOpen' | 'approval' | 'ended' | 'helped' | 'notRecorded';
   evidence?: 'pending' | 'partial' | 'unavailable';
 }
 
@@ -36,10 +36,10 @@ const SPECS: Spec[] = [
   { title: 'Slow answers', severity: 'warning', workload: 'cart', cluster: 'prod-east', opened: 0.02, receiver: 'grafana', fix: 'pending', evidence: 'pending' },
   { title: 'Certificate ends in 6 days', severity: 'warning', cluster: 'prod-east', unmatched: 'The labels have no namespace', opened: 26 },
   { title: `A probe failed ${HOSTILE}`, severity: 'unknown', unmatched: 'Sartor has no cluster "legacy"', opened: 50, signals: 140, receiver: 'grafana' },
-  { title: 'Disk is 81% full', severity: 'info', workload: 'ledger', cluster: 'prod-east', opened: 75, evidence: 'unavailable' },
-  { title: 'Container is out of memory', severity: 'critical', workload: 'checkout-api', cluster: 'prod-east', opened: 30, lasted: 0.7, signals: 2 },
-  { title: 'Queue is not worked off', severity: 'warning', workload: 'payout-runner', cluster: 'prod-west', opened: 52, lasted: 3 },
-  { title: 'Slow answers', severity: 'warning', workload: 'suggest', cluster: 'prod-east', opened: 90, lasted: 26, lost: true },
+  { title: 'Disk is 81% full', severity: 'info', workload: 'ledger', cluster: 'prod-east', opened: 75, fix: 'notRecorded', evidence: 'unavailable' },
+  { title: 'Container is out of memory', severity: 'critical', workload: 'checkout-api', cluster: 'prod-east', opened: 30, lasted: 0.7, signals: 2, fix: 'helped' },
+  { title: 'Queue is not worked off', severity: 'warning', workload: 'payout-runner', cluster: 'prod-west', opened: 52, lasted: 3, fix: 'ended' },
+  { title: 'Slow answers', severity: 'warning', workload: 'suggest', cluster: 'prod-east', opened: 90, lasted: 26, lost: true, fix: 'approval' },
 ];
 
 const TITLES = ['Container is out of memory', 'CPU is throttled', 'Pods restart again and again', 'Slow answers', 'Too many errors', 'Fewer replicas than wanted'];
@@ -128,8 +128,12 @@ function alertList(context: MockContext): Schemas['AlertList'] {
 const sizeOf = (w: Workload) => ({ cores: w.savings.cpu?.currentPerPodCores ?? 1, gib: w.savings.memory?.currentPerPodGiB ?? 1 });
 
 function fixOf({ spec, workload }: Made, { fleet, ago }: MockContext): Fix {
-  if (!workload || !spec.fix) return { state: 'notPossible', reason: 'NoResourceProblem', message: 'Neither memory nor CPU was short when it began.' };
+  if (!workload) return { state: 'notPossible', reason: 'NoWorkload', message: "The alert isn't about a known workload" };
+  if (!spec.fix) return { state: 'notPossible', reason: 'NoResourceProblem', message: 'Neither memory nor CPU was short when it began.' };
   if (spec.fix === 'pending') return { state: 'pending' };
+  const { cluster, namespace, kind, name } = identity(workload);
+  const recommendation = `/api/v2/clusters/${cluster}/namespaces/${namespace}/workloads/${kind}/${name}/recommendation`;
+  if (spec.fix === 'notRecorded') return { state: 'notPossible', reason: 'ChangesNotRecorded', message: "Sartor can't tell whether something else was changed shortly before, because the agent of the cluster doesn't record changes of ConfigMaps. To turn that on, start the agent with --record-config as well.", recommendation, computedAt: ago(0.1) };
   const { cores, gib } = sizeOf(workload);
   const memory = spec.fix !== 'alreadyOpen';
   const before: Schemas['NamedResources'][] = [{ name: 'app', requests: resources(cores, gib * 0.75), limits: resources(cores * 2, gib) }];
@@ -137,7 +141,10 @@ function fixOf({ spec, workload }: Made, { fleet, ago }: MockContext): Fix {
   const common = { before, after, costPerMonth: { difference: 12.4, currency: 'USD' }, target: { repository: REPOSITORY, branch: 'main', path: `apps/${workload.name}/values.yaml` }, computedAt: ago(0.1) };
   if (spec.fix === 'blocked') return { ...common, state: 'blocked', reason: 'PolicyForbids', message: 'The policy production-guardrails allows no memory limit above the present one.' };
   if (spec.fix === 'alreadyOpen') return { ...common, state: 'alreadyOpen', reason: 'CPUThrottled', change: fleet.changes[0]?.id };
-  return { ...common, state: 'ready', version: 'v1', reason: 'OOMKilled', message: `The container app reached its memory limit of ${Math.round(gib * 1024)}Mi three times.` };
+  if (spec.fix === 'helped') return { ...common, state: 'notPossible', reason: 'FixMerged', outcome: 'helped', message: "The fix is live, and the containers don't run short any more", change: fleet.changes[0]?.id, recommendation };
+  if (spec.fix === 'approval') return { ...common, state: 'alreadyOpen', version: 'v1', reason: 'WaitingForApproval', message: 'The fix waits until somebody approves it, because a policy requires that', change: fleet.changes[0]?.id };
+  const message = `The container app reached its memory limit of ${Math.round(gib * 1024)}Mi three times.`;
+  return { ...common, state: 'ready', version: 'v1', reason: 'OOMKilled', message: spec.fix === 'ended' ? `An earlier request for a fix ended: The policies of the workload changed. ${message}` : message };
 }
 
 function alertDetail(made: Made, context: MockContext): Schemas['AlertDetail'] {
