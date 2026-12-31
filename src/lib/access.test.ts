@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { limitText, mayAddClusters, mayChangePolicy, mayManageAccess, mayOverride, mayReadAudit, mayRenewTokens, mayWritePolicies, placeText, policyClusters, seesNothing } from './access';
+import { limitText, mayAddClusters, mayChangePolicy, mayManageAccess, mayOverride, mayReadAudit, mayReadNodes, mayRenewTokens, mayWritePolicies, placeText, policyClusters, seesNothing } from './access';
 import { parseRule, roleOptions, ruleDifferences, ruleDraft, ruleSentence, subjectText, unknownClusters } from './accessRules';
 import { covers, meet } from './names';
 import { policyDraft, parsePolicy, inputOf, scopeText } from './policies';
@@ -122,5 +122,14 @@ describe('access rules', () => {
 
   test('clusters that are not there yet', () => {
     expect(unknownClusters('prod-*, prod-1, tets', ['prod-1'])).toEqual(['tets']);
+  });
+
+  test('reading nodes requires at least one whole-cluster grant', () => {
+    expect(mayReadNodes(granted({ role: 'viewer' }))).toBe(true);
+    expect(mayReadNodes(granted({ role: 'viewer', clusters: ['prod'] }))).toBe(true);
+    expect(mayReadNodes(granted({ role: 'viewer', namespaces: ['shop'] }))).toBe(false);
+    expect(mayReadNodes(granted({ role: 'admin', clusters: ['prod'], namespaces: ['shop'] }))).toBe(false);
+    expect(mayReadNodes(granted({ role: 'viewer', namespaces: ['shop'] }, { role: 'viewer', clusters: ['prod'] }))).toBe(true);
+    expect(mayReadNodes(serverInfo({ caller: { role: 'viewer', authenticated: true } }))).toBe(true);
   });
 });

@@ -41,6 +41,9 @@ export const mayManageAccess = (info: Info): boolean => knowsGrants(info) && adm
 
 export const mayReadAudit = (info: Info): boolean => knowsGrants(info) && adminGrants(info).length > 0;
 
+/** Everything about nodes needs the right to read at least one whole cluster. */
+export const mayReadNodes = (info: Info): boolean => grantsOf(info).some((g) => !g.namespaces);
+
 /** The only clusters whose policies the caller may write; undefined for all. */
 export function policyClusters(info: Info): string[] | undefined {
   const grants = adminGrants(info);
@@ -95,5 +98,8 @@ export const keepsPolicies = (info: Info): boolean => info?.database !== 'none' 
 
 /** Somebody signed in, so what they may do is about them and not about the key of this UI. */
 export const isPerson = (info: Info): boolean => info?.caller.subject?.type === 'person';
+
+/** Why the server can't say what holds nodes; undefined when it can, or doesn't say. */
+export const nodeBlockersMissing = (info: Info): string | undefined => info?.missing.find((m) => m.feature === 'consolidation')?.reason;
 
 export const acceptsAgents = (info: Info): boolean => !!info && !info.missing.some((m) => m.feature === 'agents');

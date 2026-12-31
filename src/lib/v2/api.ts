@@ -103,6 +103,12 @@ export type ExportFormat = 'jsonl' | 'csv';
 
 const NO_SIGN_IN: Schemas['Session'] = { signIn: { enabled: false, providers: [], recovery: false } };
 
+type BlockerQuery = NonNullable<operations['listConsolidationBlockers']['parameters']['query']>;
+type NodeQuery = NonNullable<operations['listConsolidationNodes']['parameters']['query']>;
+
+export type BlockerFilters = Pick<BlockerQuery, 'cluster' | 'namespace' | 'autoscaler' | 'effect' | 'search' | 'resolved' | 'sort'>;
+export type NodeFilters = Pick<NodeQuery, 'cluster' | 'autoscaler' | 'outcome' | 'blocker' | 'search' | 'sort' | 'order'>;
+
 export const apiV2 = {
   /** Also for servers without sign-in: older ones don't know it, or ask for a key first. */
   getSession: async (): Promise<Schemas['Session']> => {
@@ -315,6 +321,17 @@ export const apiV2 = {
       (s) => [s.workload.cluster, s.workload.namespace, s.workload.group, s.workload.kind, s.workload.name, s.workload.component, s.reason].join('\0'),
       max,
     ),
+
+  /** What is known about the nodes of each cluster, and why nothing newer is. */
+  getConsolidation: (clusters: string[] = []) => unwrap(v2.GET('/consolidation', { params: { query: { cluster: clusters } } })),
+
+  /** One page of what keeps nodes from being removed. */
+  listBlockers: (filters: BlockerFilters, pageToken?: string) => unwrap(v2.GET('/consolidation/blockers', { params: { query: { ...filters, pageSize: 50, pageToken } } })),
+
+  listWorkloadBlockers: (w: WorkloadRef) =>
+    unwrap(v2.GET('/consolidation/blockers', { params: { query: { cluster: [w.cluster], namespace: [w.namespace], kind: [kindSelector(w)], name: w.name, pageSize: 20 } } })),
+
+  listNodes: (filters: NodeFilters, pageToken?: string) => unwrap(v2.GET('/consolidation/nodes', { params: { query: { ...filters, pageSize: 50, pageToken } } })),
 
   listFitProfiles: (clusters: string[] = [], namespaces: string[] = []) =>
     unwrap(v2.GET('/fit-profiles', { params: { query: { cluster: clusters, namespace: namespaces } } })),

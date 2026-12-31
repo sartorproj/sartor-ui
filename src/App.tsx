@@ -20,6 +20,7 @@ import Analytics from './pages/Analytics';
 import Discovery from './pages/Discovery';
 import Changes from './pages/Changes';
 import ChangeDetail from './pages/ChangeDetail';
+import { BlockersPage, NodesPage } from './pages/NodeBlockers';
 import Policies from './pages/Policies';
 import PolicyDetail from './pages/PolicyDetail';
 import { EditPolicy, NewPolicy } from './pages/PolicyEdit';
@@ -64,6 +65,8 @@ function App() {
                   <Route path="/costs" element={<Costs />} />
                   <Route path="/analytics" element={<Analytics />} />
                   <Route path="/discovery" element={<Discovery />} />
+                  <Route path="/node-blockers" element={<BlockersPage />} />
+                  <Route path="/node-blockers/nodes" element={<NodesPage />} />
                   <Route path="/changes" element={<Changes />} />
                   <Route path="/changes/:change" element={<ChangeDetail />} />
                   <Route path="/policies" element={<Policies />} />
