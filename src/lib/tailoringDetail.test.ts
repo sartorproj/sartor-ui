@@ -146,7 +146,6 @@ describe('jobs', () => {
         { resource: 'memory', text: '−6 GiB memory', tone: 'good' },
       ],
       basis: 'requested on average, as the pods run 72h a day',
-      serverText: undefined,
     });
   });
 
@@ -232,10 +231,9 @@ describe('savingEstimate', () => {
     expect(s.basis).toContain('not reported');
   });
 
-  test('keeps the server text and is undefined when nothing changes', () => {
+  test('is undefined when nothing changes', () => {
     const same = container('app', { recommended: { requests: { cpu: '1', memory: '4Gi' } } });
     expect(savingEstimate(resources(same), noHpaCtx())).toBeUndefined();
-    expect(savingEstimate(resources(same), noHpaCtx(), '12% of requests')?.serverText).toBe('12% of requests');
   });
 });
 

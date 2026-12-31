@@ -1013,6 +1013,8 @@ export interface components {
             own: boolean;
             /** @description How many workloads in it have a Tailoring. */
             workloads: number;
+            /** @description How many of these workloads have an open pull request. */
+            openPullRequests: number;
             /**
              * Format: date-time
              * @description When the last one of them was analyzed.
@@ -1373,6 +1375,17 @@ export interface components {
                 [key: string]: unknown;
             };
             pricing?: components["schemas"]["Pricing"];
+            writeBack?: components["schemas"]["WriteBack"];
+            /**
+             * @description `recommend` when `profileRecommendation` is only reported, or `auto` when
+             *     the workload is sized with it once its confidence is high enough.
+             */
+            fitProfileMode?: string;
+            /**
+             * Format: int32
+             * @description The confidence that `auto` needs.
+             */
+            fitProfileMinConfidence?: number;
         };
         Condition: {
             type: string;
@@ -1415,6 +1428,11 @@ export interface components {
             /** @description A summary of the explanation. */
             reason: string;
             confidence?: components["schemas"]["Confidence"];
+            /** @description The usage of each container over `analysisWindow`, or its highest usage in `runs`. */
+            usage?: components["schemas"]["ContainerUsage"][];
+            /** @description The usage that the confidence compared, over `analysisWindow` and a longer window. */
+            confidenceWindows?: components["schemas"]["WindowUsage"][];
+            runs?: components["schemas"]["Runs"];
             /** @description Whether it can be written to Git now. */
             applicable: boolean;
             /** @description Such as `paused`, or `recommendOnly` when the server analyzes the cluster, which doesn't write to Git yet. */
@@ -1441,6 +1459,45 @@ export interface components {
                 message: string;
             }[];
             warnings?: string[];
+        };
+        /** @description Kubernetes quantities. One that is missing is unknown. */
+        ContainerUsage: {
+            name: string;
+            p95CPU?: string;
+            p99CPU?: string;
+            p95Memory?: string;
+            p99Memory?: string;
+        };
+        WindowUsage: {
+            /** @description Its length, as a Go duration. */
+            window: string;
+            /**
+             * Format: date-time
+             * @description The first sample, of the container whose usage starts last.
+             */
+            dataFrom?: string;
+            containers?: components["schemas"]["ContainerUsage"][];
+        };
+        /** @description The runs that were analyzed, for workloads whose pods end by themselves. */
+        Runs: {
+            /** Format: int32 */
+            considered: number;
+            /**
+             * Format: int32
+             * @description How many were measured from their start until they succeeded.
+             */
+            complete: number;
+            /** Format: int32 */
+            withoutSamples?: number;
+            /** Format: int32 */
+            failed?: number;
+            /** Format: int32 */
+            unfinished?: number;
+            /**
+             * Format: date-time
+             * @description When the oldest started.
+             */
+            from?: string;
         };
         ContainerResources: {
             requests?: components["schemas"]["ResourceValues"];
@@ -1611,6 +1668,10 @@ export interface components {
             before: components["schemas"]["NamedResources"][];
             /** @description The resources that Sartor wrote. */
             written: components["schemas"]["NamedResources"][];
+            /** @description The signals of the containers before the change, to compare with those in `verification`. */
+            baseline?: components["schemas"]["ContainerSignals"][];
+            /** @description The time that `baseline` covers, as a Go duration. */
+            baselineWindow?: string;
             /** @description What was seen after the rollout, as in `status.changes` of the Tailoring. */
             verification?: {
                 phase: string;

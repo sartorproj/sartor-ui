@@ -17,7 +17,7 @@ import { withClusters } from '@/lib/paths';
 import { formatMoney } from '@/lib/pricing';
 import { useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
-import { clustersQuery, workloadsQuery } from '@/lib/v2/queries';
+import { clustersQuery, savingsQuery, workloadsQuery } from '@/lib/v2/queries';
 
 const ago = (date: Date, now: number) => formatDistance(date, now, { addSuffix: true });
 
@@ -68,6 +68,7 @@ interface ClusterRow extends ClusterView {
   analyzedAt?: number;
   version?: string;
   seenAt?: number;
+  metricsSource?: string;
 }
 
 export default function Clusters() {
@@ -76,11 +77,13 @@ export default function Clusters() {
   const canGrow = acceptsAgents(info) && !agentsUnavailable;
   const mayAdd = canGrow && mayAddClusters(info);
   const clusters = useQuery(clustersQuery());
+  const savings = useQuery(savingsQuery());
   const { data: scan, error: scanError, refetch: refetchScan, dataUpdatedAt } = useQuery(workloadsQuery());
+  const pricing = savings.data?.pricing ?? scan?.pricing;
   const now = Math.max(dataUpdatedAt, clusters.dataUpdatedAt);
   const rows = useMemo(
     () =>
-      clusterViews(clusters.data?.items ?? [], scan, now).map(
+      clusterViews(clusters.data?.items ?? [], scan, now, savings.data).map(
         (c, order): ClusterRow => ({
           ...c,
           order,
@@ -90,9 +93,10 @@ export default function Clusters() {
           analyzedAt: c.lastAnalysis?.getTime(),
           version: c.agent?.version,
           seenAt: c.agent?.lastSeenAt ? Date.parse(c.agent.lastSeenAt) : undefined,
+          metricsSource: c.agent?.metrics?.source,
         }),
       ),
-    [clusters.data, scan, now],
+    [clusters.data, scan, savings.data, now],
   );
   const problems = rows.filter((c) => c.problem).length;
   const right = 'text-right [&>div]:justify-end';
@@ -141,6 +145,38 @@ export default function Clusters() {
               </span>
             ),
           },
+          ...(rows.some((c) => c.agent?.metrics)
+            ? [
+                {
+                  key: 'metricsSource',
+                  label: 'Metrics',
+                  sortable: true,
+                  render: (c: ClusterRow) => {
+                    const m = c.agent?.metrics;
+                    if (!m) return <span className="text-subtle">{DASH}</span>;
+                    const checked = m.checkedAt ? new Date(m.checkedAt) : undefined;
+                    return (
+                      <div className="flex flex-col items-start gap-0.5 text-xs">
+                        <span className="whitespace-nowrap" title={m.label ? `Cluster label: ${m.label}` : undefined}>
+                          {m.source === 'agent' ? 'Agent' : 'Central'}
+                          {m.label && m.label !== c.name ? <span className="text-subtle"> ({m.label})</span> : null}
+                        </span>
+                        {checked && (
+                          <span className="whitespace-nowrap text-subtle" title={`Last checked on ${checked.toLocaleString()}`}>
+                            Checked {ago(checked, now)}
+                          </span>
+                        )}
+                        {m.error && (
+                          <Pill tone="warn" title={m.error}>
+                            <AlertTriangle /> Metrics error
+                          </Pill>
+                        )}
+                      </div>
+                    );
+                  },
+                },
+              ]
+            : []),
         ]
       : []),
     { key: 'workloads', label: 'Workloads', sortable: true, className: right, render: (c) => <span className="font-mono tabular-nums">{formatCount(c.workloads)}</span> },
@@ -164,12 +200,12 @@ export default function Clusters() {
             sortable: true,
             className: right,
             render: (c: ClusterRow) => (
-              <span className={cn('whitespace-nowrap font-mono tabular-nums', TONE_TEXT[changeTone(c.perMonth && -c.perMonth)])}>{formatMoney(c.perMonth, scan?.pricing?.currency)}</span>
+              <span className={cn('whitespace-nowrap font-mono tabular-nums', TONE_TEXT[changeTone(c.perMonth && -c.perMonth)])}>{formatMoney(c.perMonth, pricing?.currency)}</span>
             ),
           },
         ]
       : []),
-    { key: 'openPRs', label: 'Open PRs', sortable: true, className: right, render: (c) => <span className="font-mono tabular-nums">{scan ? formatCount(c.openPRs) : DASH}</span> },
+    { key: 'openPRs', label: 'Open PRs', sortable: true, className: right, render: (c) => <span className="font-mono tabular-nums">{formatCount(c.openPRs)}</span> },
     {
       key: 'analyzedAt',
       label: 'Last analysis',
@@ -227,10 +263,10 @@ export default function Clusters() {
                 defaultSort={{ key: 'order', direction: 'asc' }}
                 onRowClick={(c) => navigate(withClusters('/', [c.name]))}
               />
-              {scan?.truncated && <p className="text-xs text-subtle">Savings and open PRs only cover the first {formatCount(scan.items.length)} of {formatCount(scan.total)} workloads.</p>}
+              {scan?.truncated && !savings.data && <p className="text-xs text-subtle">Savings only cover the first {formatCount(scan.items.length)} of {formatCount(scan.total)} workloads.</p>}
               <ClusterAttention clusters={rows} now={now} />
               {canGrow && !mayAdd && <AddCluster />}
-              <PricingNote pricing={scan?.pricing} />
+              <PricingNote pricing={pricing} />
             </>
           )}
         </PageBody>

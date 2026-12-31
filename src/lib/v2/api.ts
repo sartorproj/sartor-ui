@@ -258,6 +258,8 @@ export const apiV2 = {
 
   getCurrentCosts: () => unwrap(v2.GET('/costs/current')),
 
+  getSavings: (clusters: string[] = []) => unwrap(v2.GET('/analytics/savings', { params: { query: { cluster: clusters } } })),
+
   getVerifiedSavings: async (clusters: string[] = []): Promise<VerifiedSavingsReport> =>
     normalizeVerifiedSavings(await unwrap(v2.GET('/analytics/verified-savings', { params: { query: { cluster: clusters } } }))),
 

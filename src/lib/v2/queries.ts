@@ -32,6 +32,9 @@ export const serverInfoQuery = () =>
 export const clustersQuery = () =>
   queryOptions({ queryKey: ['v2', 'clusters'], queryFn: apiV2.listClusters, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
 
+export const savingsQuery = (clusters: string[] = []) =>
+  queryOptions({ queryKey: ['v2', 'savings', clusters], queryFn: () => apiV2.getSavings(clusters), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
 export const workloadQuery = (w: WorkloadRef | undefined) =>
   queryOptions({ queryKey: ['v2', 'workload', w], queryFn: w ? () => apiV2.getWorkload(w) : skipToken, retry: retryUnlessFinal });
 

@@ -1197,6 +1197,7 @@ export interface FleetReport {
   eventsFrom?: number;
   savings?: FleetSavings;
   errors: FleetSeriesError[];
+  notCovered?: string[];
 }
 
 function unixSeconds(value: unknown): number | undefined {
@@ -1295,6 +1296,8 @@ export function normalizeFleet(raw: unknown): FleetReport {
       .sort((a, b) => a.time - b.time);
   }
   setIfDefined(report, 'savings', normalizeFleetSavings(r.savings, timestamps.length));
+  const notCovered = asList(r.notCovered).filter((c): c is string => typeof c === 'string' && c.length > 0);
+  if (notCovered.length > 0) report.notCovered = notCovered;
   return report;
 }
 

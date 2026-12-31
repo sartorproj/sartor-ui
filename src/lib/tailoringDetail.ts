@@ -694,13 +694,10 @@ export function summaryTiles(containers: ContainerResources[], ctx: AutoscalerCo
 export interface SavingEstimate {
   lines: Array<{ resource: Resource; text: string; tone: Tone }>;
   basis: string;
-  /** status.lastAnalysis.savingsEstimate as the server wrote it. */
-  serverText?: string;
 }
 
 /** The request change over the workload; undefined when there is nothing to estimate. No prices are assumed. */
-export function savingEstimate(containers: ContainerResources[], ctx: AutoscalerContext, serverText?: string): SavingEstimate | undefined {
-  const text = serverText?.trim() || undefined;
+export function savingEstimate(containers: ContainerResources[], ctx: AutoscalerContext): SavingEstimate | undefined {
   const counted = countedPods(ctx);
   const seconds = ctx.job?.podSecondsPerDay;
   const lines: SavingEstimate['lines'] = [];
@@ -715,12 +712,12 @@ export function savingEstimate(containers: ContainerResources[], ctx: Autoscaler
     const what = resource === 'memory' ? ' memory' : amount.endsWith('m') ? ' CPU' : '';
     lines.push({ resource, text: `${amount}${what}`, tone: delta < 0 ? 'good' : 'warn' });
   }
-  if (lines.length === 0 && !text) return undefined;
+  if (lines.length === 0) return undefined;
   let basis = 'requested per pod; the replica count is not reported';
   if (seconds) basis = `requested on average, as the pods run ${formatRunningTime(seconds)} a day`;
   else if (ctx.job) basis = 'requested per pod; the running time is not known';
   else if (counted) basis = `requested, at the typical ${counted.pods} pods`;
-  return { lines, basis, serverText: text };
+  return { lines, basis };
 }
 
 export interface Verdict {
