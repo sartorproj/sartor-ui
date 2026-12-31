@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { asRecord, normalizeTailoring, type Tailoring } from '../api';
+import { asRecord, type Tailoring } from '../api';
 import { changeHistory } from '../changeHistory';
 import { statusChangeLabel } from '../gitops';
-import { atelierSummary, changeRecord, changesWithBaseline, discoveryReport, fitProfile, strategy, tailoringOf, withV1Details, workloadRow, workloadSummary } from './adapters';
+import { atelierSummary, changeRecord, discoveryReport, fitProfile, strategy, tailoringOf, workloadRow, workloadSummary } from './adapters';
 import type { Schemas } from './client';
 import { workload } from './testFixtures';
 
@@ -18,12 +18,6 @@ const recommendation = (over: Partial<Schemas['Recommendation']> = {}): Schemas[
   applicable: true,
   ...over,
 });
-const v1 = (over: Partial<Tailoring['spec']> = {}, analysis: object = {}) =>
-  normalizeTailoring({
-    metadata: { namespace: 'apps', name: 'example-api' },
-    spec: { target: { kind: 'Deployment', name: 'example-api' }, fitProfileRef: { name: 'balanced', namespace: 'sartor' }, writeBack: { repository: 'example/apps' }, paused: true, ...over },
-    status: { lastAnalysis: { timestamp: AT, containers: [{ name: 'app', p95CPU: '80m', p99CPU: '120m' }], confidence: { windows: 3 }, ...analysis } },
-  });
 
 test('a workload in the list', () => {
   const w = workload({ ready: { status: 'False', reason: 'TargetNotFound', message: 'gone' }, pullRequest: { provider: 'gitlab', number: 7, state: 'open' }, component: 'hot' });
@@ -53,27 +47,25 @@ describe('the detail page', () => {
     const t = tailoringOf(detail({ pullRequest: { provider: 'gitlab', number: 7, url: 'https://git.example.com/a/7', state: 'open' } }), recommendation());
     expect(statusChangeLabel(t.status)).toBe('MR !7');
   });
-});
-
-describe('withV1Details', () => {
-  const t = tailoringOf(detail(), recommendation({ confidence: { score: 90, level: 'high' } as Schemas['Confidence'] }), 'example-east');
-
-  test('adds what the API v2 leaves out and keeps its values', () => {
-    const merged = withV1Details(t, v1(), 'example-east');
-    expect(merged.status.lastAnalysis?.containers?.[0]).toMatchObject({ p95CPU: '80m', p99CPU: '120m', recommended: { requests: { cpu: '500m' } } });
-    expect(merged.spec).toMatchObject({ writeBack: { repository: 'example/apps' }, fitProfileRef: { namespace: 'sartor' }, paused: false });
-    expect(asRecord(asRecord(merged.status.lastAnalysis).confidence)).toMatchObject({ score: 90, windows: 3 });
-  });
-
-  test('takes nothing from another workload, cluster or analysis', () => {
-    expect(withV1Details(t, undefined, 'example-east')).toBe(t);
-    expect(withV1Details(t, v1({ target: { kind: 'StatefulSet', name: 'example-api' } as Tailoring['spec']['target'] }), 'example-east')).toBe(t);
-    expect(withV1Details(t, v1({ target: { kind: 'Deployment', name: 'example-api', cluster: 'example-west' } as Tailoring['spec']['target'] }), 'example-east')).toBe(t);
-    expect(withV1Details(t, v1({}, { timestamp: '2026-01-05T11:00:00Z' }), 'example-east')).toBe(t);
+  test('carries writeBack, fitProfileMode, usage percentiles, confidenceWindows and runs from v2', () => {
+    const t = tailoringOf(
+      detail({ writeBack: { type: 'raw', repository: 'example/apps', path: 'deploy.yaml' }, fitProfileMode: 'auto', fitProfileMinConfidence: 80 }),
+      recommendation({
+        usage: [{ name: 'app', p95CPU: '80m', p99CPU: '120m' }],
+        confidence: { score: 90, level: 'high' } as Schemas['Confidence'],
+        confidenceWindows: [{ window: '7d', containers: [{ name: 'app', p95CPU: '80m' }] }],
+        runs: { considered: 5, complete: 4 },
+      }),
+      'example-east',
+    );
+    expect(t.spec).toMatchObject({ writeBack: { repository: 'example/apps' }, fitProfileMode: 'auto', fitProfileMinConfidence: 80 });
+    expect(t.status.lastAnalysis?.containers?.[0]).toMatchObject({ p95CPU: '80m', p99CPU: '120m', recommended: { requests: { cpu: '500m' } } });
+    expect(asRecord(asRecord(t.status.lastAnalysis).confidence)).toMatchObject({ score: 90, windows: [{ window: '7d' }] });
+    expect(asRecord(t.status.lastAnalysis).runs).toEqual({ considered: 5, complete: 4 });
   });
 });
 
-test('changes read as those of a Tailoring, with the signals before the merge when they are known', () => {
+test('changes read as those of a Tailoring, with the signals before the merge', () => {
   const change: Schemas['Change'] = {
     id: '1',
     workload: workload(),
@@ -86,12 +78,12 @@ test('changes read as those of a Tailoring, with the signals before the merge wh
     mergeCommit: '6f1c2d9aaaaaaaa',
     before: [{ name: 'app', requests: { cpu: '1' } }],
     written: [{ name: 'app', requests: { cpu: '500m' } }],
+    baseline: [{ name: 'app' }],
+    baselineWindow: '7d',
   };
-  const recorded = { status: { changes: [{ prNumber: 7, prUrl: change.url, baseline: [{ name: 'app' }], baselineWindow: '7d' }] } } as unknown as Tailoring;
-  const [withSignals] = changesWithBaseline([changeRecord(change)], recorded);
-  expect(withSignals).toMatchObject({ baselineWindow: '7d' });
-  expect(changesWithBaseline([changeRecord(change)], undefined)[0].baseline).toBeUndefined();
-  const [view] = changeHistory({ status: { changes: [withSignals] } } as unknown as Tailoring);
+  const record = changeRecord(change);
+  expect(record).toMatchObject({ baselineWindow: '7d' });
+  const [view] = changeHistory({ status: { changes: [record] } } as unknown as Tailoring);
   expect(view).toMatchObject({ title: 'MR !7', state: 'merged', commit: '6f1c2d9' });
 });
 

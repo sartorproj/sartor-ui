@@ -1,6 +1,4 @@
 import {
-  asList,
-  asRecord,
   normalizeDiscoveryReport,
   normalizeTailoring,
   normalizeWorkloadRow,
@@ -84,11 +82,15 @@ export function workloadRow(w: Schemas['Workload']): WorkloadSavingsRow {
 
 /** The workload and its recommendation in the form of a Tailoring, which the detail page is made for. */
 export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommendation'], ownCluster?: string): Tailoring {
+  const usage = new Map(r.usage?.map((u) => [u.name, u]));
   return normalizeTailoring({
     metadata: w.tailoring,
     spec: {
       target: { kind: w.kind, name: w.name, namespace: w.namespace, component: w.component, cluster: w.cluster === ownCluster ? undefined : w.cluster },
       fitProfileRef: { name: w.fitProfile, namespace: w.fitProfileNamespace !== w.namespace ? w.fitProfileNamespace : undefined },
+      fitProfileMode: w.fitProfileMode,
+      fitProfileMinConfidence: w.fitProfileMinConfidence,
+      writeBack: w.writeBack,
       paused: w.paused,
     },
     status: {
@@ -106,11 +108,15 @@ export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommenda
       lastAnalysis: r.analyzedAt && {
         timestamp: r.analyzedAt,
         analysisWindow: r.analysisWindow,
-        containers: r.containers,
+        containers: r.containers.map((c) => {
+          const u = usage.get(c.name);
+          return u ? { ...c, p95CPU: u.p95CPU, p99CPU: u.p99CPU, p95Memory: u.p95Memory, p99Memory: u.p99Memory } : c;
+        }),
         replicas: w.replicas,
         podSecondsPerDay: w.podSecondsPerDay,
+        runs: r.runs,
         signals: w.containerSignals,
-        confidence: r.confidence,
+        confidence: r.confidence || r.confidenceWindows ? { ...r.confidence, ...(r.confidenceWindows && { windows: r.confidenceWindows }) } : undefined,
         explanation: r.explanation,
       },
     },
@@ -120,46 +126,6 @@ export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommenda
 /** A change as in status.changes of a Tailoring, which changeHistory() reads. */
 export function changeRecord(c: Schemas['Change']): Record<string, unknown> {
   return { ...c, prNumber: c.number, prUrl: c.url, mergeCommitSHA: c.mergeCommit };
-}
-
-/**
- * Adds what the API v2 doesn't have yet from the Tailoring as the API v1
- * returns it: measured percentiles, the windows behind the confidence, the runs
- * of a job, how the FitProfile is chosen, and the signals before a merge.
- */
-export function withV1Details(t: Tailoring, v1: Tailoring | undefined, ownCluster?: string): Tailoring {
-  if (!v1) return t;
-  const [now, then] = [t.spec.target, v1.spec.target];
-  const sameCluster = (now.cluster || ownCluster) === (then.cluster || ownCluster);
-  const [analysis, before] = [asRecord(t.status.lastAnalysis), asRecord(v1.status.lastAnalysis)];
-  // Another cluster can have a Tailoring of the same name, and there can be a newer analysis.
-  if (!sameCluster || now.kind !== then.kind || now.name !== then.name || Date.parse(String(analysis.timestamp)) !== Date.parse(String(before.timestamp))) return t;
-  const measured = new Map(v1.status.lastAnalysis?.containers?.map((c) => [c.name, c]));
-  return {
-    ...t,
-    spec: { ...v1.spec, target: now, paused: t.spec.paused },
-    status: {
-      ...t.status,
-      lastAnalysis: t.status.lastAnalysis && {
-        ...before,
-        ...t.status.lastAnalysis,
-        ...(analysis.confidence ? { confidence: { ...asRecord(before.confidence), ...asRecord(analysis.confidence) } } : {}),
-        containers: t.status.lastAnalysis.containers?.map((c) => {
-          const { p95CPU, p99CPU, p95Memory, p99Memory } = measured.get(c.name) ?? {};
-          return { ...c, p95CPU, p99CPU, p95Memory, p99Memory };
-        }),
-      },
-    },
-  } as Tailoring;
-}
-
-/** The changes with the signals before the merge, which only the Tailoring has. */
-export function changesWithBaseline(changes: Array<Record<string, unknown>>, v1: Tailoring | undefined): Array<Record<string, unknown>> {
-  const recorded = new Map(asList(asRecord(v1?.status).changes).map(asRecord).map((c) => [`${c.prUrl}#${c.prNumber}`, c]));
-  return changes.map((c) => {
-    const { baseline, baselineWindow } = recorded.get(`${c.prUrl}#${c.prNumber}`) ?? {};
-    return { ...c, baseline, baselineWindow };
-  });
 }
 
 /** The scan of a cluster with the workloads and skipped ones the API v2 sent, in the form the Discovery page is made for. */

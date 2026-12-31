@@ -63,12 +63,6 @@ export function SummaryCard({
               </div>
             ))}
             {saving.lines.length > 0 && <div className="mt-1 text-[11px] text-subtle">{saving.basis}</div>}
-            {saving.serverText && (
-              <div className="mt-1 text-[11px] text-muted-foreground">
-                <span className="text-subtle">Server estimate: </span>
-                <span className="font-mono">{saving.serverText}</span>
-              </div>
-            )}
           </div>
         )}
       </div>

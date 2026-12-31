@@ -672,7 +672,7 @@ export interface components {
              * @description What went wrong: `invalid_parameter`, `invalid_page_token`,
              *     `ambiguous_workload`, `api_key_required`, `api_key_invalid`,
              *     `forbidden`, `not_found`, `atelier_not_found`, `opencost_not_found`, `not_analyzed`,
-             *     `method_not_allowed`, `database_unavailable`, `timeout`,
+             *     `method_not_allowed`, `database_unavailable`, `agent_unavailable`, `metrics_unavailable`, `timeout`,
              *     `internal_error`, `database_required`, `encryption_key_required`,
              *     `request_too_large`, `revision_mismatch`, `webhook_disabled` or
              *     `too_many_webhooks`. There can be others.
@@ -715,6 +715,8 @@ export interface components {
             own: boolean;
             /** @description How many workloads in it have a Tailoring. */
             workloads: number;
+            /** @description How many of these workloads have an open pull request. */
+            openPullRequests: number;
             /**
              * Format: date-time
              * @description When the last one of them was analyzed.
@@ -762,6 +764,25 @@ export interface components {
             tokenExpiresAt?: string;
             /** @description How many objects of the cluster the server has. */
             objects: number;
+            /** @description Where the usage of the workloads comes from when this server analyzes them. */
+            metrics?: {
+                /**
+                 * @description `agent` for the backend that the agent asks, `central` for that of the Atelier.
+                 * @enum {string}
+                 */
+                source: "agent" | "central";
+                /** @description `auto`, `agent` or `central`. With `auto` it is that of the agent if it has one. */
+                configured: string;
+                /** @description What the central metrics call the cluster. */
+                label: string;
+                /**
+                 * Format: date-time
+                 * @description When the backend was last asked through the agent.
+                 */
+                checkedAt?: string;
+                /** @description What went wrong then. Absent when all was well. */
+                error?: string;
+            };
             /** @description What somebody should look at, the latest first. */
             problems: components["schemas"]["AgentProblem"][];
             /** @description The kinds that the agent can't read completely. */
@@ -811,6 +832,8 @@ export interface components {
             component?: string;
         };
         TailoringRef: {
+            /** @description The cluster the Tailoring is in, which can be another one than that of the workload. */
+            cluster?: string;
             namespace: string;
             name: string;
         };
@@ -832,7 +855,7 @@ export interface components {
         Resource: "cpu" | "memory";
         Workload: components["schemas"]["WorkloadIdentity"] & {
             tailoring: components["schemas"]["TailoringRef"];
-            /** @description Other Tailorings of the same workload. What is shown here is of the oldest one. */
+            /** @description Other Tailorings of the same workload. What is shown here is of the one in the cluster of the workload, and among several of the oldest one. */
             otherTailorings?: components["schemas"]["TailoringRef"][];
             /** @description The name of the FitProfile it is analyzed with. */
             fitProfile: string;
@@ -1007,6 +1030,26 @@ export interface components {
                 [key: string]: unknown;
             };
             pricing?: components["schemas"]["Pricing"];
+            writeBack?: components["schemas"]["WriteBack"];
+            /**
+             * @description `recommend` when `profileRecommendation` is only reported, or `auto` when
+             *     the workload is sized with it once its confidence is high enough.
+             */
+            fitProfileMode?: string;
+            /**
+             * Format: int32
+             * @description The confidence that `auto` needs.
+             */
+            fitProfileMinConfidence?: number;
+        };
+        /** @description Where the values are in Git, as in `spec.writeBack` of the Tailoring. The repository is without credentials. */
+        WriteBack: {
+            type: string;
+            repository: string;
+            branch?: string;
+            path: string;
+        } & {
+            [key: string]: unknown;
         };
         Condition: {
             type: string;
@@ -1049,8 +1092,14 @@ export interface components {
             /** @description A summary of the explanation. */
             reason: string;
             confidence?: components["schemas"]["Confidence"];
+            /** @description The usage of each container over `analysisWindow`, or its highest usage in `runs`. */
+            usage?: components["schemas"]["ContainerUsage"][];
+            /** @description The usage that the confidence compared, over `analysisWindow` and a longer window. */
+            confidenceWindows?: components["schemas"]["WindowUsage"][];
+            runs?: components["schemas"]["Runs"];
             /** @description Whether it can be written to Git now. */
             applicable: boolean;
+            /** @description Such as `paused`, or `recommendOnly` when the server analyzes the cluster, which doesn't write to Git yet. */
             notApplicableReason?: string;
             notApplicableMessage?: string;
             pullRequest?: components["schemas"]["PullRequest"];
@@ -1074,6 +1123,45 @@ export interface components {
                 message: string;
             }[];
             warnings?: string[];
+        };
+        /** @description Kubernetes quantities. One that is missing is unknown. */
+        ContainerUsage: {
+            name: string;
+            p95CPU?: string;
+            p99CPU?: string;
+            p95Memory?: string;
+            p99Memory?: string;
+        };
+        WindowUsage: {
+            /** @description Its length, as a Go duration. */
+            window: string;
+            /**
+             * Format: date-time
+             * @description The first sample, of the container whose usage starts last.
+             */
+            dataFrom?: string;
+            containers?: components["schemas"]["ContainerUsage"][];
+        };
+        /** @description The runs that were analyzed, for workloads whose pods end by themselves. */
+        Runs: {
+            /** Format: int32 */
+            considered: number;
+            /**
+             * Format: int32
+             * @description How many were measured from their start until they succeeded.
+             */
+            complete: number;
+            /** Format: int32 */
+            withoutSamples?: number;
+            /** Format: int32 */
+            failed?: number;
+            /** Format: int32 */
+            unfinished?: number;
+            /**
+             * Format: date-time
+             * @description When the oldest started.
+             */
+            from?: string;
         };
         ContainerResources: {
             requests?: components["schemas"]["ResourceValues"];
@@ -1205,6 +1293,10 @@ export interface components {
             before: components["schemas"]["NamedResources"][];
             /** @description The resources that Sartor wrote. */
             written: components["schemas"]["NamedResources"][];
+            /** @description The signals of the containers before the change, to compare with those in `verification`. */
+            baseline?: components["schemas"]["ContainerSignals"][];
+            /** @description The time that `baseline` covers, as a Go duration. */
+            baselineWindow?: string;
             /** @description What was seen after the rollout, as in `status.changes` of the Tailoring. */
             verification?: {
                 phase: string;
@@ -1398,6 +1490,8 @@ export interface components {
                 series: string;
                 message: string;
             }[];
+            /** @description The clusters that are left out, because their metrics come from their agents. Ask for one of them alone with `cluster` to get its totals. */
+            notCovered?: string[];
         };
         /** @description One value for each timestamp. */
         FleetResource: {
@@ -1566,7 +1660,7 @@ export interface components {
             safetyRails?: components["schemas"]["SafetyRails"];
             /** @description How many workloads use it, of those that the caller can see. */
             workloads: number;
-            /** @description Absent until it was checked. */
+            /** @description Absent until it was checked. In the cluster that Sartor runs in the controller does that, and in others the server with each request. */
             validation?: {
                 strategyValid: boolean;
                 parametersValid: boolean;

@@ -301,6 +301,9 @@ export function fleetNotes(report: FleetReport): string[] {
     if (targetNotFound > 0) notes.push(`${pluralCount(targetNotFound, 'Tailoring')} not included: the last analysis did not find the workload.`);
     if (invalidTarget > 0) notes.push(`${pluralCount(invalidTarget, 'Tailoring')} not included: the target cannot be queried, for example because it names no cluster.`);
   }
+  if (report.notCovered && report.notCovered.length > 0) {
+    notes.push(`Left out because their metrics come from their agents: ${report.notCovered.join(', ')}. Select one of them alone to see its totals.`);
+  }
   return notes;
 }
 

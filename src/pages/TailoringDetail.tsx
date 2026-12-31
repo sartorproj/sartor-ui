@@ -2,7 +2,6 @@ import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { AlertCircle, ExternalLink, GitPullRequest, Pause, Scissors } from 'lucide-react';
 import {
-  apiClient,
   embeddedExplanation,
   EXPLANATION_NOT_RECORDED,
   type Tailoring,
@@ -48,7 +47,7 @@ import { profileRecommendation } from '@/lib/profileRecommendation';
 import { statusWarnings } from '@/lib/statusWarnings';
 import { workloadPath, withClusters, type WorkloadRef } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
-import { changeRecord, changesWithBaseline, fitProfile as toFitProfile, tailoringOf, withV1Details, workloadRef } from '@/lib/v2/adapters';
+import { changeRecord, fitProfile as toFitProfile, tailoringOf, workloadRef } from '@/lib/v2/adapters';
 import { isFinal, isProblem, ProblemError } from '@/lib/v2/client';
 import { changesQuery, fitProfileQuery, recommendationQuery, workloadQuery } from '@/lib/v2/queries';
 import { Button } from '@/components/ui/button';
@@ -164,7 +163,7 @@ export default function TailoringDetail() {
   const params = useParams<{ cluster: string; namespace: string; kind: string; name: string }>();
   const [searchParams] = useSearchParams();
   const [selected] = useSelectedClusters();
-  const { info, showClusters, v1 } = useServer();
+  const { info, showClusters } = useServer();
   const asked: WorkloadRef = {
     cluster: params.cluster ?? '',
     namespace: params.namespace ?? '',
@@ -178,15 +177,8 @@ export default function TailoringDetail() {
   const changesQ = useInfiniteQuery(changesQuery(asked));
   const workload = workloadQ.data;
   const recommendation = recommendationQ.data;
-  // The API v2 leaves out some details, and only the Tailorings of the own cluster can be read with v1.
   const ref = workload?.tailoring;
-  const v1Q = useQuery({
-    queryKey: ['tailoring', ref?.namespace, ref?.name],
-    queryFn: () => apiClient.getTailoring(ref!.namespace, ref!.name),
-    enabled: v1 && !!ref && workload?.cluster === info?.cluster,
-    retry: false,
-  });
-  const tailoring = workload && recommendation && withV1Details(tailoringOf(workload, recommendation, info?.cluster), v1Q.data, info?.cluster);
+  const tailoring = workload && recommendation && tailoringOf(workload, recommendation, info?.cluster);
   const target = workload && workloadRef(workload);
 
   const fitProfileName = workload?.fitProfile;
@@ -270,7 +262,7 @@ export default function TailoringDetail() {
   const groups = recommendationGroups({ containers, explanation, ctx, fitProfile, fitProfileName });
   const counted = countedPods(ctx);
   const records = changesQ.data?.pages.flatMap((page) => page.items).map(changeRecord) ?? [];
-  const changes = changeHistory({ ...tailoring, status: { changes: changesWithBaseline(records, v1Q.data) } as Tailoring['status'] });
+  const changes = changeHistory({ ...tailoring, status: { changes: records } as Tailoring['status'] });
   const database = info?.database === 'ready';
   const signals = containerSignals(tailoring);
   const confidence = recommendationConfidence(tailoring);
@@ -317,7 +309,7 @@ export default function TailoringDetail() {
             <SummaryCard
               verdict={withProvisioning(verdict(containers, ctx), tailoring)}
               tiles={summaryTiles(containers, ctx, projected)}
-              saving={savingEstimate(containers, ctx, tailoring.status.lastAnalysis.savingsEstimate)}
+              saving={savingEstimate(containers, ctx)}
               warnings={warnings}
             />
             <TailoringGPUs tailoring={tailoring} />
