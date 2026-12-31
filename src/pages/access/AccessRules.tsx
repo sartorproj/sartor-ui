@@ -29,7 +29,7 @@ const columns: TableColumn<RuleRow>[] = [
           {r.name}
         </Link>
         {r.description && (
-          <span className="truncate text-xs text-subtle" title={r.description}>
+          <span className="truncate text-xs text-muted-foreground" title={r.description}>
             {r.description}
           </span>
         )}
@@ -74,7 +74,7 @@ const columns: TableColumn<RuleRow>[] = [
         <div className="whitespace-nowrap" title={new Date(r.updatedAt).toLocaleString()}>
           {new Date(r.updatedAt).toLocaleDateString()}
         </div>
-        <div className="truncate text-xs text-subtle" title={r.source === 'settings' ? undefined : actorText(r.updatedBy)}>
+        <div className="truncate text-xs text-muted-foreground" title={r.source === 'settings' ? undefined : actorText(r.updatedBy)}>
           {r.source === 'settings' ? 'In the settings of the server' : actorText(r.updatedBy)}
         </div>
       </div>
@@ -103,11 +103,11 @@ function Rules() {
   return (
     <>
       {(state?.saved || state?.deleted) && (
-        <p role="status" className="rounded-lg border border-good/30 bg-good/10 px-5 py-2.5 text-[13px] text-good [overflow-wrap:anywhere]">
+        <p role="status" className="rounded-lg border border-good/30 bg-good/10 px-5 py-2.5 text-13 text-good [overflow-wrap:anywhere]">
           {state.saved ? `Saved ${state.saved}.` : `Deleted ${state.deleted}.`} That counts from now on.
         </p>
       )}
-      <p className="text-xs text-subtle">Rules add up, and an API key also keeps the role that it was created with. Keys in the Kubernetes Secret are always admin and have no rules.</p>
+      <p className="text-xs text-muted-foreground">Rules add up, and an API key also keeps the role that it was created with. Keys in the Kubernetes Secret are always admin and have no rules.</p>
       {rows.length === 0 ? (
         <Panel flush>
           <State kind="empty" title="No access rules yet">

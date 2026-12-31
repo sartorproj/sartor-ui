@@ -49,7 +49,7 @@ export function AuditFilterBar({ filters: f, range, set }: { filters: AuditFilte
       {range === 'custom' && (
         <>
           <TypedFilter label="From" type="datetime-local" value={localTime(f.from)} onChange={(v) => set({ range: 'custom', from: fromLocal(v) })} />
-          <span className="text-xs text-subtle">to</span>
+          <span className="text-xs text-muted-foreground">to</span>
           <TypedFilter label="To, not included" type="datetime-local" value={localTime(f.to)} onChange={(v) => set({ range: 'custom', to: fromLocal(v) })} />
         </>
       )}

@@ -16,11 +16,12 @@ export const workloads: Area = {
   },
   routes: {
     '/workloads': () => import('../Tailorings'),
-    '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name': () => import('../TailoringDetail'),
+    '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name/:tab?': () => import('./Workload'),
     '/discovery': () => import('../Discovery'),
     // Where only the Tailoring is known.
     '/clusters/:cluster/tailorings/:namespace/:name': () => import('../TailoringRedirect'),
     '/tailorings/:namespace/:name': () => import('../TailoringRedirect'),
   },
+  attention: [{ id: 'pull-requests', what: 'the pull requests to check', load: async (clusters) => (await import('./attention')).pullRequestsToCheck(clusters) }],
   redirects: { '/tailorings': '/workloads' },
 };

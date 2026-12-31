@@ -26,7 +26,7 @@ export function SubjectField({ value, onChange, error }: { value: Subject; onCha
   const { data, error: failed, isPending } = useQuery({ ...apiKeysQuery(), enabled: isKey });
   const set = (id: string) => onChange({ type: 'apiKey', id });
 
-  if (!isKey) return <FormField label="Who">{(props) => <p {...props} className="text-[13px] [overflow-wrap:anywhere]">{subjectText(value)}</p>}</FormField>;
+  if (!isKey) return <FormField label="Who">{(props) => <p {...props} className="text-13 [overflow-wrap:anywhere]">{subjectText(value)}</p>}</FormField>;
   if (failed && !data) {
     return (
       <TextField

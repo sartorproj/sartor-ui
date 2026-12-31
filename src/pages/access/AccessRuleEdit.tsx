@@ -45,9 +45,9 @@ function DeleteRule({ rule, onCancel }: { rule: AccessRule; onCancel: () => void
   return (
     <Section id="delete-rule" title={`Delete ${rule.name}?`} description="It can't be brought back.">
       <div className="space-y-3">
-        <p className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">This goes away, unless another rule or the key itself gives it too: {ruleSentence(rule)}</p>
+        <p className="text-13 text-muted-foreground [overflow-wrap:anywhere]">This goes away, unless another rule or the key itself gives it too: {ruleSentence(rule)}</p>
         {outdated ? (
-          <p role="alert" className="text-[13px] text-bad">
+          <p role="alert" className="text-13 text-bad">
             {isMissing(remove.error) ? 'Somebody else deleted it already.' : 'Somebody changed the rule after you opened it, so it was not deleted.'}
           </p>
         ) : (
@@ -88,7 +88,7 @@ function Rule({ name }: { name: string }) {
   const events = `/audit?${new URLSearchParams({ objectType: 'accessRule', object: rule.name })}`;
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-subtle">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-13 text-muted-foreground">
         <span className="min-w-0 [overflow-wrap:anywhere]" title={`Created by ${actorText(rule.createdBy)} on ${new Date(rule.createdAt).toLocaleString()}`}>
           changed by {actorText(rule.updatedBy)} on {new Date(rule.updatedAt).toLocaleString()}
         </span>
@@ -111,7 +111,7 @@ function Rule({ name }: { name: string }) {
         <>
           <InlineNote>This rule comes from the settings of the server and can only be changed there.</InlineNote>
           <Section title="Access rule">
-            <div className="space-y-2 text-[13px] [overflow-wrap:anywhere]">
+            <div className="space-y-2 text-13 [overflow-wrap:anywhere]">
               <p>{ruleSentence(rule)}</p>
               {rule.description && <p className="whitespace-pre-line text-muted-foreground">{rule.description}</p>}
             </div>

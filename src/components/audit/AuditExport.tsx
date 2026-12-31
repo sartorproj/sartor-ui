@@ -31,7 +31,7 @@ export function ExportStatus({ state, start, reset }: Export) {
   if (state.step === 'idle') return null;
   if (state.step === 'running') {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-5 py-2.5 text-[13px]">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-5 py-2.5 text-13">
         <span role="status">Downloading the matching events: {pluralCount(state.events, 'event')} so far</span>
         <Button variant="outline" size="sm" onClick={reset}>
           Cancel
@@ -41,7 +41,7 @@ export function ExportStatus({ state, start, reset }: Export) {
   }
   if (state.step === 'done') {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-good/30 bg-good/10 px-5 py-2.5 text-[13px] text-good">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-good/30 bg-good/10 px-5 py-2.5 text-13 text-good">
         <span role="status">Downloaded {pluralCount(state.events, 'event')}. Nothing is missing.</span>
         <Button variant="ghost" size="sm" onClick={reset}>
           Close
@@ -51,7 +51,7 @@ export function ExportStatus({ state, start, reset }: Export) {
   }
   const again = () => start(state.format, state.filters);
   return (
-    <div role="alert" className="rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-[13px]">
+    <div role="alert" className="rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-13">
       <p className="flex items-start gap-2 text-warn">
         <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
         <span className="min-w-0 [overflow-wrap:anywhere]">

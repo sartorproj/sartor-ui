@@ -57,7 +57,7 @@ export default function AuditLog() {
   let list;
   if (wrong) {
     list = (
-      <p role="alert" className="text-[13px] text-bad">
+      <p role="alert" className="text-13 text-bad">
         {wrong}
       </p>
     );
@@ -80,7 +80,7 @@ export default function AuditLog() {
             Could not load {isFetchNextPageError ? 'older' : 'the latest'} events: {errorMessage(error)}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-3 text-xs text-subtle">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
           {hasNextPage && (
             <Button variant="outline" size="sm" disabled={isFetching} onClick={() => fetchNextPage()}>
               {isFetchingNextPage ? 'Loading…' : 'Load older events'}
@@ -112,7 +112,7 @@ export default function AuditLog() {
     >
       <AccessGate page="audit">
         <AuditFilterBar filters={filters} range={range} set={set} />
-        {limit && <p className="text-xs text-subtle [overflow-wrap:anywhere]">Only events in {limit.join(', ')} are here, because the API key administers only these clusters. Events outside a single cluster, such as those about API keys, are missing.</p>}
+        {limit && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Only events in {limit.join(', ')} are here, because the API key administers only these clusters. Events outside a single cluster, such as those about API keys, are missing.</p>}
         <ExportStatus {...download} />
         {list}
       </AccessGate>
