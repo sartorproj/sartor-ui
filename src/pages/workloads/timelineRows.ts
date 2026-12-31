@@ -87,7 +87,7 @@ function eventsOf(c: Schemas['Change']): TimelineEvent[] {
     const at = Date.parse(time ?? '');
     return Number.isNaN(at) ? [] : [{ id: `${c.id}/${name}`, time: at, label, detail, tone, to }];
   };
-  const { label, hint } = changePhase(c.phase);
+  const { label, hint } = changePhase(c.phase, inCluster);
   // Nothing says when these happened, so the first event does.
   const ended = ['closed', 'ignored', 'withdrawn', 'proposed', 'rejected', 'failed', 'superseded'].includes(c.phase) ? hint && `${hint}.` : undefined;
   const { verification: v, autoscaling } = c;

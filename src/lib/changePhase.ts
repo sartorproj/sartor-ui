@@ -21,9 +21,11 @@ const PHASES: Record<Phase, { label: string; tone: Tone; hint: string }> = {
   failed: { label: 'Failed', tone: 'bad', hint: "The agent couldn't apply it" },
 };
 
-/** Phases a newer server may add keep their name. */
-export const changePhase = (phase: string): { label: string; tone: Tone; hint?: string } =>
-  Object.hasOwn(PHASES, phase) ? PHASES[phase as Phase] : { label: phase, tone: 'neutral' };
+const FOR_NEW_PODS = { label: 'For new pods', tone: 'info', hint: 'New pods start with the new values' } as const;
+
+/** Phases a newer server may add keep their name. What is merged in Git is given to new pods by an agent. */
+export const changePhase = (phase: string, inCluster = false): { label: string; tone: Tone; hint?: string } =>
+  inCluster && phase === 'merged' ? FOR_NEW_PODS : Object.hasOwn(PHASES, phase) ? PHASES[phase as Phase] : { label: phase, tone: 'neutral' };
 
 const WAITS: Record<string, string> = {
   gitRateLimit: 'The Git provider limits the requests',

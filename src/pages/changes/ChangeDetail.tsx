@@ -24,18 +24,19 @@ const when = (time: string) => new Date(time).toLocaleString(undefined, { dateSt
 /** Somebody else does this at the Git provider, so its time is when Sartor noticed it. */
 const NOTICED: ReadonlySet<string> = new Set(['closed', 'ignored']);
 
-function Events({ events, phase }: { events: Schemas['ChangeEvent'][]; /** Of the change now. */ phase: Schemas['ChangePhase'] }) {
+function Events({ change: { events, phase, applyWith } }: { change: Schemas['ChangeDetail'] }) {
+  const inCluster = isInCluster({ applyWith });
   if (events.length === 0) return <p className="text-muted-foreground">Nothing was recorded for this change.</p>;
   return (
     <ol className="ml-1.5 border-l border-border">
       {events.map((e, i) => {
         const again = e.phase === 'opened' && events.slice(0, i).some((before) => NOTICED.has(before.phase));
-        const message = e.message ?? (again ? 'The pull request was opened again' : i === events.length - 1 && e.phase === phase ? changePhase(e.phase).hint : undefined);
+        const message = e.message ?? (again ? 'The pull request was opened again' : i === events.length - 1 && e.phase === phase ? changePhase(e.phase, inCluster).hint : undefined);
         return (
           <li key={`${e.time}-${i}`} className="relative pb-4 pl-5 last:pb-0">
             <span aria-hidden className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full border border-border bg-muted-foreground" />
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13">
-              <PhasePill phase={e.phase} />
+              <PhasePill phase={e.phase} inCluster={inCluster} />
               <time dateTime={e.time} title={new Date(e.time).toLocaleString()} className="text-muted-foreground">
                 {when(e.time)}
               </time>
@@ -102,10 +103,10 @@ export default function ChangeDetail() {
   const w = change.workload;
   const name = `${w.name}${w.component ? `/${w.component}` : ''}`;
   const request = change.number === undefined ? undefined : changeRequestLabel({ provider: change.provider ?? '', number: change.number });
-  const { label, hint } = changePhase(change.phase);
   const inCluster = isInCluster(change);
+  const { label, hint } = changePhase(change.phase, inCluster);
   const facts: Fact[] = [
-    { label: 'State', value: <PhasePill phase={change.phase} /> },
+    { label: 'State', value: <PhasePill phase={change.phase} inCluster={inCluster} /> },
     {
       label: w.kind,
       value: (
@@ -118,20 +119,20 @@ export default function ChangeDetail() {
     inCluster
       ? { label: 'Applied by', value: 'The agent, without Git' }
       : {
-      label: 'Pull request',
-      value: view.url ? (
-        <a href={view.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-          {view.title} <ExternalLink aria-hidden className="size-3.5" />
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
-      ) : request ? (
-        view.title
-      ) : change.phase === 'withdrawn' ? (
-        'None'
-      ) : (
-        'None yet'
-      ),
-    },
+          label: 'Pull request',
+          value: view.url ? (
+            <a href={view.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+              {view.title} <ExternalLink aria-hidden className="size-3.5" />
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) : request ? (
+            view.title
+          ) : change.phase === 'withdrawn' ? (
+            'None'
+          ) : (
+            'None yet'
+          ),
+        },
     { label: 'Created', value: when(change.createdAt) },
     ...(change.requestedBy ? [{ label: 'Requested by', value: actorText(change.requestedBy) }] : []),
   ];
@@ -153,7 +154,7 @@ export default function ChangeDetail() {
         <ChangeValues change={view} />
       </Panel>
       <Panel title="What happened" note={info?.database === 'none' ? 'Without a database only the times of the change are known.' : 'The oldest first'}>
-        <Events events={change.events} phase={change.phase} />
+        <Events change={change} />
         {change.events.at(-1)?.phase !== change.phase && <p className="mt-3 text-muted-foreground">{[label, hint].filter(Boolean).join(': ')}</p>}
       </Panel>
     </Page>

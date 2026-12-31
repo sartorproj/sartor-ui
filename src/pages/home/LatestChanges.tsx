@@ -5,6 +5,7 @@ import { PhasePill } from '@/components/changes/PhasePill';
 import { Panel } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import type { Tailoring } from '@/lib/api';
+import { isInCluster } from '@/lib/applying';
 import { changeHistory } from '@/lib/changeHistory';
 import { withClusters } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
@@ -41,7 +42,7 @@ function ChangeRow({ change, now }: { change: Schemas['Change']; now: number }) 
         </p>
         {view.total && <p className="text-13 text-muted-foreground">{view.total}</p>}
       </div>
-      <PhasePill phase={change.phase} />
+      <PhasePill phase={change.phase} inCluster={isInCluster(change)} />
     </li>
   );
 }

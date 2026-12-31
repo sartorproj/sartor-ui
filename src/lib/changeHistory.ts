@@ -42,6 +42,8 @@ export interface ChangeView {
   id?: string;
   /** "PR #12", or "MR !12" on GitLab; says so when there is none yet. */
   title: string;
+  /** Only of a change that the agent applies without Git, which has no pull request with a `state`. */
+  phase?: string;
   url?: string;
   /** "Deployment apps/example-api" when it changed another workload than the Tailoring targets now. */
   otherTarget?: string;
@@ -192,6 +194,7 @@ export function changeHistory(tailoring: HistoryOf): ChangeView[] {
         key: `${number ?? ''}-${i}`,
         id: text(r.id),
         title: r.applyWith === 'agent' ? 'Without Git' : number === undefined && text(r.phase) ? 'No pull request' : changeRequestLabel({ provider: text(r.provider) ?? '', number: number ?? 0 }),
+        phase: r.applyWith === 'agent' ? text(r.phase) : undefined,
         url: webUrl(r.prUrl),
         otherTarget: otherTarget(r.target, tailoring),
         state: text(r.state) ?? 'unknown',

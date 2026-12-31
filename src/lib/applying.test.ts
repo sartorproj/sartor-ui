@@ -1,0 +1,142 @@
+import { describe, expect, test } from 'bun:test';
+import { mayResumeChanges, mayStopChanges } from './access';
+import { brakeFor, brakeNote, canApply, differsFromGit, isUndoable, liveText, namespaceState, noticePods, stageOf } from './applying';
+import { changePhase } from './changePhase';
+import { blocksOf } from './effective';
+import { OVERRIDE_FIELDS } from './overrides';
+import { SETTING_FIELDS, usedFields } from './sizing';
+import type { Schemas } from './v2/client';
+import { agent, change, cluster, serverInfo } from './v2/testFixtures';
+
+type Applied = Schemas['ChangeApplied'];
+type Namespace = Schemas['ApplyingNamespace'];
+type Brake = Schemas['Brake'];
+
+const AT = '2026-01-02T10:00:00Z';
+const PERSON: Schemas['AuditActor'] = { kind: 'person', name: 'Sam' };
+const applied = (phase: string, over: Partial<Applied> = {}) => change({ applyWith: 'agent', phase: 'merged', applied: { phase, ...over } });
+const namespace = (over: Partial<Namespace> = {}): Namespace => ({ name: 'shop', stopped: false, stoppedInCluster: false, paused: false, pausedByAgent: false, notices: [], changes: [], ...over });
+const brake = (level: Brake['level'], over: Partial<Brake> = {}): Brake => ({ level, by: PERSON, at: AT, ...over });
+const undo = { requestedAt: AT, requestedBy: PERSON, onlyMore: false, message: '' };
+
+describe('changes that an agent applies', () => {
+  test('only agents that say so can do it', () => {
+    expect(canApply(cluster('a'))).toBe(false);
+    expect(canApply(cluster('a', { agent: agent('connected', { capabilities: ['other/v1'] }) }))).toBe(false);
+    expect(canApply(cluster('a', { agent: agent('connected', { capabilities: ['apply/v1'] }) }))).toBe(true);
+  });
+
+  test('how many pods have the values', () => {
+    expect(liveText(undefined)).toBeUndefined();
+    expect(liveText({ phase: 'Waiting' })).toBeUndefined();
+    expect(liveText({ live: 0, wanted: 0 })).toBe('No pod runs now');
+    expect(liveText({ live: 0, wanted: 1 })).toBe('0 of 1 pod has the values');
+    expect(liveText({ live: 7, wanted: 10 })).toBe('7 of 10 pods have the values');
+  });
+
+  test('stages of a newer agent keep their name', () => {
+    expect(stageOf('First').label).toBe('Trying one pod');
+    expect(stageOf(undefined).label).toBe('Sent to the agent');
+    for (const name of ['Someday', 'constructor']) expect(stageOf(name)).toMatchObject({ label: name, tone: 'neutral' });
+  });
+
+  test('which pods a notice is about', () => {
+    const notice = (over: object) => ({ reason: 'NoRoom', message: '', ...over });
+    expect(noticePods(notice({}))).toBeUndefined();
+    expect(noticePods(notice({ count: 1 }))).toBe('1 pod');
+    expect(noticePods(notice({ pods: ['a', 'b'] }))).toBe('a, b');
+    expect(noticePods(notice({ pods: ['a', 'b'], count: 7 }))).toBe('a, b and 5 more');
+  });
+
+  test('what can be undone', () => {
+    for (const phase of ['Checking', 'First', 'Batches', 'Waiting', 'Watching', 'Done']) expect(isUndoable(applied(phase))).toBe(true);
+    for (const phase of ['Undoing', 'Undone', 'Superseded']) expect(isUndoable(applied(phase))).toBe(false);
+    expect(isUndoable(applied('Failed', { reason: 'FirstPodUnhealthy' }))).toBe(true);
+    for (const reason of ['Refused', 'Replaced']) expect(isUndoable(applied('Failed', { reason }))).toBe(false);
+    expect(isUndoable({ ...applied('Done'), applyWith: 'pullRequest' })).toBe(false);
+    expect(isUndoable({ ...applied('Done'), phase: 'undone' })).toBe(false);
+    expect(isUndoable({ ...applied('Done'), applied: undefined })).toBe(false);
+  });
+
+  test('an undo can be asked for again only when the agent refused it', () => {
+    expect(isUndoable(applied('Done', { undo }))).toBe(false);
+    expect(isUndoable(applied('Done', { undo: { ...undo, error: 'busy' } }))).toBe(true);
+  });
+
+  test('Git differs once new pods get the values, and no longer after an undo', () => {
+    expect(['Checking', 'First', 'Batches', 'Waiting', 'Watching', 'Done', 'Undoing', 'Failed'].filter((p) => differsFromGit(applied(p)))).toEqual(['Batches', 'Waiting', 'Watching', 'Done']);
+  });
+
+  test('nothing is called merged, because there is no pull request', () => {
+    expect(changePhase('merged').label).toBe('Merged');
+    expect(changePhase('merged', true)).toMatchObject({ label: 'For new pods', hint: 'New pods start with the new values' });
+    expect(changePhase('verified', true)).toEqual(changePhase('verified'));
+  });
+});
+
+describe('pauses and stops', () => {
+  const label = (n: Partial<Namespace>, ...brakes: Brake[]) => namespaceState(namespace(n), brakes).label;
+
+  test('a stop counts more than a pause, and one for the cluster counts everywhere', () => {
+    const [pause, stop] = [brake('pause', { namespace: 'shop' }), brake('stop')];
+    expect(brakeFor([pause, stop], 'shop')).toBe(stop);
+    expect(brakeFor([pause], 'shop')).toBe(pause);
+    expect(brakeFor([pause], 'other')).toBeUndefined();
+    expect(brakeFor([pause, stop])).toBe(stop);
+  });
+
+  test('says what was asked for, and only calls it done when the agent says so', () => {
+    expect(label({})).toBe('On');
+    expect(label({}, brake('pause'))).toBe('Pauses soon');
+    expect(label({ paused: true }, brake('pause'))).toBe('Paused');
+    expect(label({}, brake('stop'))).toBe('Stops soon');
+    expect(label({ paused: true }, brake('stop'))).toBe('Stops soon');
+    expect(label({ stopped: true }, brake('stop'))).toBe('Stopped');
+    expect(label({ stopped: true })).toBe('Goes on soon');
+    expect(label({ paused: true })).toBe('Goes on soon');
+  });
+
+  test('who can end it', () => {
+    const ends = (n: Partial<Namespace>, ...brakes: Brake[]) => namespaceState(namespace(n), brakes).ends;
+    expect(ends({ paused: true }, brake('pause', { namespace: 'shop' }))).toBe('namespace');
+    expect(ends({ paused: true }, brake('pause'))).toBe('cluster');
+    expect(ends({ paused: true, pausedByAgent: true })).toBe('namespace');
+    expect(ends({ stopped: true, stoppedInCluster: true }, brake('stop'))).toBe('kubectl');
+  });
+
+  test('whether the agent knows', () => {
+    expect(brakeNote(brake('stop'))).toContain("wasn't told yet");
+    expect(brakeNote(brake('stop', { sentAt: AT }))).toBeUndefined();
+    expect(brakeNote(brake('stop', { error: 'no right to patch' }))).toBe("The agent didn't do it: no right to patch.");
+  });
+
+  test('operators and approvers stop, only admins let it go on, and a whole cluster needs a role for all of it', () => {
+    const as = (role: 'viewer' | 'operator' | 'approver' | 'admin', scope: object = {}) =>
+      serverInfo({ caller: { role: role === 'approver' ? 'viewer' : role, authenticated: true, grants: [{ role, ...scope }] } as Schemas['ServerInfo']['caller'] });
+    const here = { cluster: 'a', namespace: 'shop' };
+    expect(['viewer', 'operator', 'approver', 'admin'].map((r) => mayStopChanges(as(r as 'viewer'), here))).toEqual([false, true, true, true]);
+    expect(['viewer', 'operator', 'approver', 'admin'].map((r) => mayResumeChanges(as(r as 'viewer'), here))).toEqual([false, false, false, true]);
+    const limited = as('admin', { namespaces: ['shop'] });
+    expect(mayStopChanges(limited, here)).toBe(true);
+    expect(mayStopChanges(limited, { cluster: 'a' })).toBe(false);
+    expect(mayResumeChanges(limited, { cluster: 'a' })).toBe(false);
+  });
+});
+
+describe('settings', () => {
+  test('are left out without an agent that applies changes, unless they are set', () => {
+    const has = (applies: boolean, drafts = {}) => usedFields(SETTING_FIELDS, applies, drafts).some((f) => f.path === 'applyWith');
+    expect([has(false), has(true), has(false, { applyWith: 'agent' })]).toEqual([false, true, true]);
+  });
+
+  test('an override can only choose a pull request', () => {
+    expect(OVERRIDE_FIELDS.find((f) => f.path === 'applyWith')?.options?.map((o) => o.value)).toEqual(['pullRequest']);
+  });
+
+  test('every reason against changes without Git says why and what helps', () => {
+    for (const code of ['signInRequired', 'noApprover', 'requesterUnknown', 'agentCannotApply', 'kindNotSupported', 'kubernetesTooOld', 'changesPaused', 'changesStopped', 'writesDisabled']) {
+      const [block] = blocksOf([{ code, message: 'x' }], false);
+      expect([code, !!block.why, !!block.help]).toEqual([code, true, true]);
+    }
+  });
+});

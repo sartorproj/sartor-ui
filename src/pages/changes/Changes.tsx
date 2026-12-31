@@ -29,7 +29,7 @@ const rowOf = (c: Schemas['Change']): ChangeRow => ({
   view: changeHistory({ status: { changes: [changeRecord(c)] } } as unknown as Pick<Tailoring, 'status'>)[0],
   workloadName: `${c.workload.namespace}/${c.workload.name}`,
   cluster: c.workload.cluster,
-  phaseLabel: changePhase(c.phase).label,
+  phaseLabel: changePhase(c.phase, isInCluster(c)).label,
 });
 
 const matches = (c: ChangeRow, words: string) =>
@@ -60,7 +60,7 @@ function useColumns(): TableColumn<ChangeRow>[] {
       sortable: true,
       render: (c) => (
         <div className="flex max-w-80 flex-col items-start gap-1">
-          <PhasePill phase={c.phase} />
+          <PhasePill phase={c.phase} inCluster={isInCluster(c)} />
           {c.phase === 'applying' && liveText(c.applied) && <span className="text-xs text-muted-foreground">{liveText(c.applied)}</span>}
           {c.waitingFor && (
             <span className="line-clamp-2 min-w-28 text-xs text-muted-foreground [overflow-wrap:anywhere]" title={c.waitingFor.message}>

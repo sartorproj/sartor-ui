@@ -24,10 +24,10 @@ function Undo({ undo, over }: { undo: Schemas['ChangeUndo']; over: boolean }) {
     <div className="[overflow-wrap:anywhere]">
       <p>
         <span className="font-medium">
-          {undo.onlyMore ? 'Sartor undoes it' : `${actorText(undo.requestedBy)} undoes it`}, asked on {when(undo.requestedAt)}.
+          {undo.onlyMore ? 'Sartor' : actorText(undo.requestedBy)} {over ? 'undid it' : 'undoes it'}, asked on {when(undo.requestedAt)}.
         </span>{' '}
         {sentence(undo.message)}
-        {undo.onlyMore && ' Running pods only get CPU and memory back, and never lose any.'}
+        {undo.onlyMore && ' Running pods only get CPU and memory back, and don\'t lose any.'}
       </p>
       {undo.error ? (
         <p className="mt-1 text-bad">The agent didn&apos;t do it: {sentence(undo.error)}</p>
