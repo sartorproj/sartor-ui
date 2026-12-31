@@ -16,8 +16,8 @@ export const savings: Area = {
     ],
   },
   routes: {
-    '/savings': () => import('../Analytics'),
-    '/savings/costs': () => import('../Costs'),
+    '/savings': () => import('./Savings'),
+    '/savings/costs': () => import('./Costs'),
   },
   redirects: { '/analytics': '/savings', '/costs': '/savings/costs' },
 };

@@ -1,5 +1,6 @@
 import { Settings } from 'lucide-react';
 import type { Area } from '@/areas/types';
+import { connectionAttention } from './attention';
 
 export const settings: Area = {
   id: 'settings',
@@ -19,4 +20,5 @@ export const settings: Area = {
     '/generator': () => import('../YAMLGenerator'),
   },
   redirects: { '/atelier': '/settings' },
+  attention: [connectionAttention],
 };

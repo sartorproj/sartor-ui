@@ -38,8 +38,8 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
           aria-pressed={value === v}
           onClick={() => onChange(v)}
           className={cn(
-            'rounded px-2 py-0.5 text-[11px] font-medium',
-            value === v ? 'bg-background text-foreground shadow-sm ring-1 ring-border' : 'text-subtle hover:text-foreground',
+            'rounded px-2 py-0.5 text-xs font-medium',
+            value === v ? 'bg-background text-foreground shadow-sm ring-1 ring-border' : 'text-muted-foreground hover:text-foreground',
           )}
         >
           {text}
@@ -55,6 +55,9 @@ function groupTitle(g: SavingsGroupView, unit: string): string {
   if (g.conflicts > 0) parts.push(`${formatCount(g.conflicts)} with autoscaler conflicts`);
   return parts.join(' · ');
 }
+
+/** A narrow tile has no room for more than the namespace, and those side by side often have the same cluster. */
+const shortLabel = (g: SavingsGroupView) => (g.row ? g.label : g.namespace || g.label);
 
 function tileColor(g: SavingsGroupView, max: number): string {
   const strength = max > 0 ? Math.min(1, Math.abs(g.net) / max) : 0;
@@ -101,9 +104,9 @@ function Treemap({ groups, unit, onDrill }: { groups: SavingsGroupView[]; unit: 
               className="flex h-full w-full flex-col justify-between overflow-hidden rounded-[3px] px-2 py-1.5 ring-inset ring-foreground/60 group-hover:ring-1 group-focus-visible:ring-2"
               style={{ background: tileColor(g, max) }}
             >
-              {showLabel && <span className="truncate text-[11.5px] font-medium text-foreground">{g.label}</span>}
+              {showLabel && <span className="truncate text-xs font-medium text-foreground">{width < 20 ? shortLabel(g) : g.label}</span>}
               {showValue && (
-                <span className="truncate whitespace-nowrap font-mono text-[11px] tabular-nums text-foreground">
+                <span className="truncate whitespace-nowrap font-mono text-xs tabular-nums text-foreground">
                   {formatSignedAmount(-g.net)} {unit}
                   {g.conflicts > 0 && <span className="ml-1">▲{formatCount(g.conflicts)}</span>}
                 </span>
@@ -126,13 +129,13 @@ function Bars({ groups, unit, onDrill }: { groups: SavingsGroupView[]; unit: str
         return (
           <li key={g.key}>
             <GroupLink group={g} onDrill={onDrill} className="grid w-full grid-cols-[minmax(0,11rem)_1fr_5.5rem] items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-accent/50">
-              <span className="truncate font-mono text-[11.5px] text-muted-foreground" title={title}>
+              <span className="truncate font-mono text-xs text-muted-foreground" title={title}>
                 {g.label}
               </span>
               <span className="h-2.5 rounded-sm bg-muted">
                 <span className={cn('block h-full rounded-sm', g.net > 0 ? 'bg-good/80' : 'bg-warn/80')} style={{ width: `${width}%` }} />
               </span>
-              <span className={cn('whitespace-nowrap text-right font-mono text-[11.5px] tabular-nums', g.net > 0 ? 'text-good' : 'text-warn')}>
+              <span className={cn('whitespace-nowrap text-right font-mono text-xs tabular-nums', g.net > 0 ? 'text-good' : 'text-warn')}>
                 {formatSignedAmount(-g.net)}
               </span>
             </GroupLink>
@@ -157,8 +160,8 @@ export function SavingsMap({ groups, level, resource, onResource, view, onView, 
     <section aria-label="Savings map" className={cn('min-w-0', className)}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Eyebrow>Savings map</Eyebrow>
-        <span className="text-[11px] text-subtle">{caption}</span>
-        <span className="flex items-center gap-2 text-[11px] text-subtle">
+        <span className="text-xs text-muted-foreground">{caption}</span>
+        <span className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <span aria-hidden className="h-2 w-2 rounded-sm bg-good" /> frees {formatCount(savings)}
           </span>
@@ -174,11 +177,11 @@ export function SavingsMap({ groups, level, resource, onResource, view, onView, 
       {loading ? (
         <Skeleton className="h-[168px]" />
       ) : error ? (
-        <div className="grid h-[168px] place-items-center rounded-md border border-dashed border-border px-4 text-center text-xs text-subtle">
+        <div className="grid h-[168px] place-items-center rounded-md border border-dashed border-border px-4 text-center text-xs text-muted-foreground">
           The savings map is unavailable: {error}
         </div>
       ) : groups.length === 0 ? (
-        <div className="grid h-[168px] place-items-center rounded-md border border-dashed border-border px-4 text-center text-xs text-subtle">
+        <div className="grid h-[168px] place-items-center rounded-md border border-dashed border-border px-4 text-center text-xs text-muted-foreground">
           No request changes among the matching workloads.
         </div>
       ) : view === 'treemap' ? (
@@ -187,7 +190,7 @@ export function SavingsMap({ groups, level, resource, onResource, view, onView, 
         <Bars groups={shown} unit={unit} onDrill={onDrill} />
       )}
       {!loading && !error && (groups.length > shown.length || partial) && (
-        <p className="mt-1 text-[11px] text-subtle">
+        <p className="mt-1 text-xs text-muted-foreground">
           {groups.length > shown.length && `Largest ${formatCount(shown.length)} of ${formatCount(groups.length)} groups. `}
           {partial && 'Not all workloads could be read.'}
         </p>

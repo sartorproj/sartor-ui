@@ -4,7 +4,8 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { normalizeDiscoveryReport, type Tailoring } from '@/lib/api';
 import { DISCOVERY_REPORT_RESPONSE, GPU_REPORT, GPU_REPORT_PARTIAL, GPU_REPORT_WITHOUT_PRICES } from '@/lib/serverContract.fixtures';
-import { DiscoveryView } from '../discovery/DiscoveryView';
+import { NotFollowedList } from '@/pages/workloads/NotFollowed';
+import { discovered } from '@/pages/workloads/useDiscovered';
 import { GPUCard } from './TailoringGPUs';
 
 const report = (gpu?: object, changes: object = {}) => normalizeDiscoveryReport({ ...DISCOVERY_REPORT_RESPONSE.data, cluster: 'east', ...changes, gpu });
@@ -18,34 +19,37 @@ const render = (node: React.ReactNode) =>
 const { data } = DISCOVERY_REPORT_RESPONSE;
 const page = (gpu?: object) =>
   render(
-    <DiscoveryView
-      scans={[
-        {
+    <NotFollowedList
+      data={discovered(
+        [
+          {
+            cluster: 'east',
+            state: 'ready',
+            generatedAt: data.generatedAt,
+            window: data.window,
+            comparisonWindow: data.comparisonWindow,
+            metricsSource: data.metricsSource,
+            totals: data.totals,
+            pricing: data.pricing,
+            gpu: gpu as { [key: string]: unknown } | undefined,
+          },
+        ],
+        data.workloads.map((w) => ({
           cluster: 'east',
-          state: 'ready',
-          generatedAt: data.generatedAt,
-          window: data.window,
-          comparisonWindow: data.comparisonWindow,
-          metricsSource: data.metricsSource,
-          totals: data.totals,
-          pricing: data.pricing,
-          gpu: gpu as { [key: string]: unknown } | undefined,
-        },
-      ]}
-      workloads={data.workloads.map((w) => ({
-        cluster: 'east',
-        group: 'apps',
-        namespace: w.namespace,
-        kind: w.kind,
-        name: w.name,
-        replicas: w.replicas,
-        containers: w.containers,
-        provisioning: w.provisioning,
-        protected: w.protected,
-        notes: w.notes,
-        savings: { cpuCores: w.cpuCores, memoryGiB: w.memoryGiB, requestedCpuCores: w.requestedCpuCores, requestedMemoryGiB: w.requestedMemoryGiB, cost: w.cost },
-      }))}
-      skipped={[]}
+          group: 'apps',
+          namespace: w.namespace,
+          kind: w.kind,
+          name: w.name,
+          replicas: w.replicas,
+          containers: w.containers,
+          provisioning: w.provisioning,
+          protected: w.protected,
+          notes: w.notes,
+          savings: { cpuCores: w.cpuCores, memoryGiB: w.memoryGiB, requestedCpuCores: w.requestedCpuCores, requestedMemoryGiB: w.requestedMemoryGiB, cost: w.cost },
+        })),
+        [],
+        [],
+      )}
       now={new Date('2026-12-29T02:08:14Z')}
     />,
   );
@@ -63,7 +67,7 @@ describe('Discovery', () => {
     expect(t).toMatch(/Low confidence \$988 \/ month more, not counted/);
     expect(t).toContain("so don't add them to the net savings above");
     // The CPU and memory savings stay as they are.
-    expect(t).toMatch(/Net savings \$49 \/ month/);
+    expect(t).toMatch(/Net savings a month .* \$49 /);
   });
 
   test('names the clusters', () => {

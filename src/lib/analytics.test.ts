@@ -4,13 +4,10 @@ import {
   clusterLabel,
   describeAnalysis,
   formatPercent,
-  isOpenCostReady,
   percentOf,
-  openCostProblem,
   UNNAMED_CLUSTER_LABEL,
 } from './analytics';
 import type { TailoringSummary } from './api';
-import { ProblemError, type Schemas } from './v2/client';
 
 describe('formatPercent', () => {
   test.each([
@@ -199,22 +196,3 @@ describe('analysisHealth', () => {
     expect(analysisHealth([], NOW)).toEqual({ analyzed: 0, warning: 0, pending: 0, failing: 0, warningByReason: [], failingByReason: [] });
   });
 });
-
-describe('OpenCost health', () => {
-  const CURRENT = {} as Schemas['CurrentCosts'];
-
-  test('is ready only with current costs', () => {
-    expect(isOpenCostReady(CURRENT)).toBe(true);
-    expect(isOpenCostReady(undefined)).toBe(false);
-  });
-
-  test.each([
-    ['healthy', CURRENT, undefined, undefined],
-    ['not enabled', undefined, new ProblemError('no OpenCost', 404, 'opencost_not_found'), 'OpenCost integration is not enabled. Configure it in your Atelier resource.'],
-    ['limited key', undefined, new ProblemError('forbidden', 403, 'forbidden'), "This key can't read the costs of OpenCost, which can be of any cluster. They need a key for all clusters and namespaces."],
-    ['request failed', undefined, new Error('Request failed with status code 502'), 'Unable to check OpenCost status: Request failed with status code 502'],
-  ])('%s', (_, current, error, expected) => {
-    expect(openCostProblem(current, error)).toBe(expected);
-  });
-});
-;

@@ -32,7 +32,7 @@ describe('VerifiedSavings', () => {
     const cell = (change: object) => html({ data: normalizeVerifiedSavings({ changes: [change] }) }).split('<tbody>')[1];
     expect(cell(VERIFIED)).toContain('text-good" title="What is still in place">1.5 cores');
     expect(cell({ ...VERIFIED, cpuCores: -1.5 })).toContain('text-warn" title="What is still in place">−1.5 cores');
-    expect(cell(OBSERVING)).toContain('text-subtle" title="What was written; not part of the total">2.0 cores');
+    expect(cell(OBSERVING)).toContain('text-muted-foreground" title="What was written; not part of the total">2.0 cores');
   });
 
   test('an unknown size is a dash, not zero', () => {

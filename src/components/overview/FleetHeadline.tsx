@@ -16,14 +16,15 @@ import {
 import { changeTone, formatChangePercent, formatCompactAmount, formatCount, formatSignedCompactAmount, isFiniteNumber, TONE_TEXT } from '@/lib/format';
 import { formatMoney } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
-import { StatStrip, StatTile } from '../ops';
+import { Tiles } from '../analytics/Tiles';
+import { StatTile } from '../ops';
 
 function Amount({ resource, value }: { resource: FleetResourceName; value: number | undefined }) {
   const unit = fleetUnit(resource, value);
   return (
     <>
       {formatCompactAmount(isFiniteNumber(value) ? value / unit.size : undefined)}
-      <span className="ml-1 font-sans text-xs text-subtle">{unit.label}</span>
+      <span className="ml-1 font-sans text-xs text-muted-foreground">{unit.label}</span>
     </>
   );
 }
@@ -75,6 +76,8 @@ function UsedTile({ resource, report }: { resource: FleetResourceName; report?: 
 function MergedTile({ report }: { report: FleetReport }) {
   const totals = mergedTotals(report);
   if (!totals) return null;
+  const { eventsFrom, timestamps, stepSeconds } = report;
+  const incomplete = eventsFrom !== undefined && timestamps.length > 0 && eventsFrom > timestamps[0] + stepSeconds;
   const sizes = [
     totals.cpuCores !== undefined && `${formatSignedCompactAmount(totals.cpuCores)} cores`,
     totals.memoryGiB !== undefined && `${formatSignedCompactAmount(totals.memoryGiB)} GiB`,
@@ -82,34 +85,37 @@ function MergedTile({ report }: { report: FleetReport }) {
   return (
     <StatTile
       label="Merged changes"
-      title="Pull and merge requests of Sartor merged in this window, and how much they changed the requests"
+      title={`Pull and merge requests of Sartor merged in this window, and how much they changed the requests${incomplete ? `. All are recorded since ${formatDay(eventsFrom)}; earlier ones can be missing` : ''}`}
       value={formatCount(totals.merged)}
-      detail={totals.merged === 0 ? 'in this window' : <span className={TONE_TEXT[markerTone(totals)]}>{sizes.join(' · ') || 'size not recorded'}</span>}
+      detail={
+        <>
+          {totals.merged === 0 ? 'in this window' : <span className={TONE_TEXT[markerTone(totals)]}>{sizes.join(' · ') || 'size not recorded'}</span>}
+          {incomplete && ` · since ${formatDay(eventsFrom)}`}
+        </>
+      }
     />
   );
 }
 
 export interface FleetCosts {
   pricing?: SavingsPricing;
-  /** What the open recommendations would save in a month; undefined without a price. */
-  openPerMonth?: number;
 }
 
-function CostTile({ report, pricing, openPerMonth }: FleetCosts & { report: FleetReport }) {
+function CostTile({ report, pricing }: FleetCosts & { report: FleetReport }) {
   const saved = lastValue(report.savings?.costPerMonth) ?? (report.events?.length === 0 ? 0 : undefined);
   const verified = report.savings?.basis === 'verified';
-  if (report.savings?.costPerMonth === undefined && openPerMonth === undefined) return null;
+  if (report.savings?.costPerMonth === undefined) return null;
   return (
     <StatTile
-      label="Monthly savings"
-      title={`What the changes merged in this window save in a month${verified ? ', once they are verified after the rollout' : ''}, and what the open recommendations would save on top`}
+      label="Saved by merged changes"
+      title={`What the changes merged in this window save in a month${verified ? ', once they are verified after the rollout' : ''}`}
       value={
         <span className={TONE_TEXT[changeTone(saved && -saved)]}>
           {formatMoney(saved, pricing?.currency)}
-          <span className="ml-1 font-sans text-xs text-subtle">{verified ? 'verified' : 'merged'}</span>
+          <span className="ml-1 font-sans text-xs text-muted-foreground">{verified ? 'verified' : 'merged'}</span>
         </span>
       }
-      detail={openPerMonth === undefined ? 'per month' : `${formatMoney(openPerMonth, pricing?.currency)} more recommended`}
+      detail="a month, by the changes merged in this window"
     />
   );
 }
@@ -117,13 +123,13 @@ function CostTile({ report, pricing, openPerMonth }: FleetCosts & { report: Flee
 /** Requests now against the start of the window, how much of them is used, and what was merged. */
 export function FleetHeadline({ report, ...costs }: { report?: FleetReport } & FleetCosts) {
   return (
-    <StatStrip aria-label="Fleet totals" className="rounded-lg border">
+    <Tiles aria-label="Fleet totals" className="rounded-lg border">
       {FLEET_RESOURCES.map((r) => [
         <RequestedTile key={`${r}-requested`} resource={r} report={report} />,
         <UsedTile key={`${r}-used`} resource={r} report={report} />,
       ])}
       {report && <MergedTile report={report} />}
       {report && <CostTile report={report} {...costs} />}
-    </StatStrip>
+    </Tiles>
   );
 }

@@ -7,7 +7,7 @@ import { EndpointUnavailableError } from '@/lib/api';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { agent, cluster, scanOf, serverInfo, workload } from '@/lib/v2/testFixtures';
 import Clusters from '@/pages/Clusters';
-import Tailorings from '@/pages/Tailorings';
+import Followed from '@/pages/workloads/Followed';
 import TailoringRedirect from '@/pages/TailoringRedirect';
 import { ClusterSwitch } from './ClusterSwitch';
 import Layout from './Layout';
@@ -125,7 +125,7 @@ describe('Clusters page', () => {
 });
 
 describe('notes about the clusters', () => {
-  const list = (server: Server) => text(<Tailorings />, server);
+  const list = (server: Server) => text(<Followed />, server);
   const away = Array.from({ length: 5 }, (_, i) => cluster(`away-${i}`, { agent: agent('unreachable', { lastSeenAt: '2026-01-05T09:00:00Z' }) }));
 
   test('old data is marked with its age, and the list stays short', () => {
@@ -151,7 +151,7 @@ describe('notes about the clusters', () => {
     expect(list({ clusters: two, workloads, url: '/?cluster=example-west' })).not.toContain('example-api');
     expect(list({ clusters: two, workloads })).toContain('Cluster');
     expect(list({ clusters: [two[0]], workloads: [workload()] })).not.toContain('Cluster');
-    expect(list({ clusters: two, workloads, url: '/?cluster=empty' })).toContain('There are none in empty');
+    expect(list({ clusters: two, workloads, url: '/?cluster=empty' })).toContain('Sartor follows no workload in empty');
   });
 });
 
