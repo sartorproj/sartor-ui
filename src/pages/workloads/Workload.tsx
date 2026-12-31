@@ -28,7 +28,7 @@ import { fitProfile as toFitProfile } from '@/lib/v2/adapters';
 import { isFinal, isMissing, isProblem, type Schemas } from '@/lib/v2/client';
 import { changesQuery, effectiveSettingsQuery, fitProfileQuery, recommendationQuery, workloadQuery } from '@/lib/v2/queries';
 import { AreaTab } from './AreaTab';
-import { ScalingTab } from './ScalingTab';
+import { ScalingForecast, ScalingTab } from './ScalingTab';
 import { SettingsTab } from './SettingsTab';
 import { SizingTab } from './SizingTab';
 import { TimelineTab } from './TimelineTab';
@@ -360,6 +360,7 @@ export default function Workload({ areas = AREAS }: { areas?: Area[] }) {
         <>
           <NoAnalysis view={view} />
           {tab === 'sizing' && <TailoringGPUs tailoring={view.tailoring} />}
+          {tab === 'scaling' && <ScalingForecast view={view} />}
         </>,
       );
     }

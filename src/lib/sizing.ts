@@ -85,6 +85,16 @@ export const SETTING_FIELDS: readonly SizingField[] = [
     ],
     hint: 'For converted targets, and for those that were fixed before when it is set here. It never raises the request above the one now.',
   },
+  {
+    path: 'autoscaling.forecast',
+    label: 'Forecast of the load',
+    kind: 'select',
+    options: [
+      { value: 'off', label: 'Off' },
+      { value: 'show', label: 'Only show it' },
+    ],
+    hint: 'For workloads that KEDA scales on CPU. The page of the workload then shows whether pods could be started earlier. Nothing scales on it yet.',
+  },
 ];
 
 export const GUARDRAIL_FIELDS: readonly SizingField[] = [
@@ -93,6 +103,8 @@ export const GUARDRAIL_FIELDS: readonly SizingField[] = [
   { path: 'minMemory', label: 'Lowest memory request', kind: 'quantity', example: '64Mi' },
   { path: 'maxMemory', label: 'Highest memory request', kind: 'quantity', example: '8Gi' },
   { path: 'maxChangePercent', label: 'Largest change per pull request', kind: 'integer', min: 1, max: 99, unit: '%', hint: 'Up or down. Without one, the limit of the strategy or the Atelier counts, or else 50%' },
+  { path: 'maxForecastErrorPercent', label: 'Largest average error of a forecast', kind: 'integer', min: 1, max: 50, unit: '%', hint: 'Without one, 20%. A forecast that has passed pauses only when it is more than 10 percentage points above.' },
+  { path: 'maxForecastExtraPodHoursPercent', label: 'Most extra pod hours of a forecast', kind: 'integer', min: 1, max: 100, unit: '%', hint: 'Without one, 15%. A forecast that has passed pauses only when it is more than 10 percentage points above.' },
   { path: 'approval.required', label: 'Approval before a change', kind: 'select', options: YES_NO, hint: 'Then somebody with the role approver or admin has to approve the exact values. It is needed if any matching policy says so.' },
   { path: 'approval.allowSelf', label: 'Approve what one asked for', kind: 'select', options: YES_NO, hint: 'Whether the one who asked for a change can approve it. No if not set.' },
   { path: 'approval.expiresAfter', label: 'Time to use an approval', kind: 'duration', example: '24h', range: [1, 7 * 24], hint: 'From 1h to 7d, 24h if not set. After that, somebody has to approve again.' },
