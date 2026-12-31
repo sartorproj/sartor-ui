@@ -29,13 +29,17 @@ const sizesOf = ({ savings: { cpu, memory } }: Schemas['Workload']) => ({
 
 const writeBackOf = (w: Schemas['Workload']): Schemas['WriteBack'] => ({ repository: REPOSITORY, path: `apps/${w.name}/values.yaml`, type: 'helm' });
 
+const FEATURES = ['alertEvidence', 'alertFixes', 'alertLogs', 'alertRoutes', 'alerts', 'clusterChanges', 'integrations', 'messages', 'promotions'];
+
 export function serverInfo({ scenario }: MockContext): Schemas['ServerInfo'] {
   const reason = 'The server runs without a database';
+  const kept = scenario.previous ? [] : FEATURES.filter((f) => f !== 'integrations');
   return {
     version: '0.5.0',
     cluster: scenario.clusters[0],
     database: scenario.database,
-    missing: scenario.database === 'none' ? ['policies', 'agents', 'auditEvents'].map((feature) => ({ feature, reason })) : [],
+    ...(!scenario.previous && { features: FEATURES }),
+    missing: scenario.database === 'none' ? ['policies', 'agents', 'auditEvents', ...kept].map((feature) => ({ feature, reason })) : [],
     problems: [],
     caller: scenario.caller,
   };

@@ -11,6 +11,10 @@ export interface Scenario {
   empty?: boolean;
   /** `down` answers with 503, `old` knows no API v2. */
   server?: 'down' | 'old';
+  /** From before it said what it can do: no alerts and no integrations. */
+  previous?: boolean;
+  /** How many alerts there are beside the usual ones. */
+  moreAlerts?: number;
 }
 
 const CLUSTERS = ['prod-east', 'prod-west', 'staging'];
@@ -31,6 +35,8 @@ export const SCENARIOS = {
   nodb: { ...full, description: 'A server without a database', clusters: ['prod-east'], database: 'none' },
   viewer: { ...full, description: 'Someone who may only look', caller: caller('viewer') },
   limited: { ...full, description: 'A key for one of the clusters', clusters: ['prod-west'], caller: caller('admin', ['prod-west']) },
+  many: { ...full, description: 'Thousands of alerts', moreAlerts: 3000 },
+  previous: { ...full, description: 'A server of the release before, without alerts and integrations', previous: true },
   down: { ...full, description: "The server doesn't answer", server: 'down' },
   old: { ...full, description: 'A server that is too old for this UI', server: 'old' },
 } satisfies Record<string, Scenario>;

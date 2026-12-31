@@ -8,7 +8,7 @@ interface Props {
   /** "policy" or "override" */
   what: string;
   /** How it is now; undefined when it was deleted. */
-  current?: { updatedAt: string; updatedBy: Schemas['AuditActor'] };
+  current?: { updatedAt: string; updatedBy?: Schemas['AuditActor'] };
   /** What the other one changed. */
   changes: Difference[];
   /** Goes on with the values of the form. */
@@ -24,7 +24,7 @@ export function ChangedMeanwhile({ what, current, changes, onKeep, onDiscard }: 
       <p className="flex items-start gap-2 font-medium text-warn">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {current ? `This ${what} was changed by ${actorText(current.updatedBy)} on ${new Date(current.updatedAt).toLocaleString()}, after you opened it.` : `This ${what} was deleted after you opened it.`} Nothing was saved.
+          {current ? `This ${what} was changed${current.updatedBy ? ` by ${actorText(current.updatedBy)}` : ''} on ${new Date(current.updatedAt).toLocaleString()}, after you opened it.` : `This ${what} was deleted after you opened it.`} Nothing was saved.
         </span>
       </p>
       {changes.length > 0 && (
