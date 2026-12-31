@@ -109,7 +109,7 @@ export default function ChangeDetail() {
             <Hourglass className="mt-0.5 h-4 w-4 shrink-0" />
             <span className="min-w-0 [overflow-wrap:anywhere]">
               {waitText(change.waitingFor)}
-              {change.waitingFor.until && ` Sartor tries again on ${when(change.waitingFor.until)}.`}
+              {change.waitingFor.until && ` Sartor goes on within a few minutes after ${when(change.waitingFor.until)}.`}
             </span>
           </p>
         )}
