@@ -76,6 +76,7 @@ test('lines from before the alert are not taken for those from its start', async
   const logs = panel(page, 'Logs');
   await expect(logs.getByRole('status')).toContainText(message);
   await expect(logs.getByRole('region', { name: 'app in cart-1' })).toContainText('All of these lines are from before the alert.');
+  await expect(logs.getByRole('region', { name: 'app in cart-1' })).toContainText('There were more lines after these.');
   await expect(logs.getByRole('region', { name: 'proxy in cart-1' })).not.toContainText('before the alert');
   expect(await problems(page)).toEqual([]);
 });

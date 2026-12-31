@@ -40,7 +40,7 @@ function ContainerLog({ log, early, now }: { log: Schemas['ContainerLogs']; earl
       )}
       <p className="px-4 py-2 text-13 text-muted-foreground">
         {[
-          log.truncated && 'There were more lines before these.',
+          early === 'certain' ? 'There were more lines after these.' : log.truncated && (early ? 'There were more lines.' : 'There were more lines before these.'),
           log.redacted > 0 && `${pluralCount(log.redacted, 'value')} removed.`,
           `Read from ${log.source === 'agent' ? 'the agent' : serviceName(log.source)}.`,
           log.expiresAt && `Deleted in ${duration(Date.parse(log.expiresAt) - now)}.`,
