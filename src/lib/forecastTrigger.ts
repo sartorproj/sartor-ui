@@ -18,7 +18,7 @@ const STATES: Record<State, { label: string; tone: Tone; text: string }> = {
   starting: { label: 'Starting', tone: 'info', text: 'The ScaledObject has the trigger since a moment ago. KEDA should read it within 10 minutes.' },
   read: { label: 'In use', tone: 'good', text: 'KEDA also scales on the forecast. It can only add pods to what the other triggers ask for.' },
   notRead: { label: 'Not read', tone: 'warn', text: 'The ScaledObject has the trigger, but KEDA doesn’t read it. The other triggers go on as before.' },
-  removed: { label: 'Removed', tone: 'warn', text: 'KEDA doesn’t scale on the forecast. Right after a merge, this can also mean that the ScaledObject in the cluster hasn’t been updated yet. To get the trigger back, choose “Only show it” or “Off”, wait for the next analysis, and then choose “Let KEDA scale on it” again.' },
+  removed: { label: 'Removed', tone: 'warn', text: 'KEDA doesn’t scale on the forecast. To get the trigger back, choose “Only show it” or “Off”, wait for the next analysis, and then choose “Let KEDA scale on it” again.' },
   leftOver: { label: 'To be removed', tone: 'warn', text: 'The setting doesn’t let KEDA scale on the forecast any more, so the trigger adds no pods. A pull request removes it from the ScaledObject.' },
 };
 
