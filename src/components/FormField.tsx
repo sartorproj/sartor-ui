@@ -54,10 +54,10 @@ export function SelectField({ value, onChange, options, none, ...field }: Omit<F
           <SelectTrigger {...props} className="[&>span]:truncate">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className="max-w-[min(40rem,90vw)]">
             {none !== undefined && <SelectItem value={NONE}>{none}</SelectItem>}
             {[...options, ...(known ? [] : [{ value, label: value }])].map((o) => (
-              <SelectItem key={o.value} value={o.value}>
+              <SelectItem key={o.value} value={o.value} className="[overflow-wrap:anywhere]">
                 {o.label}
               </SelectItem>
             ))}

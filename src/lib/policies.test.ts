@@ -6,11 +6,13 @@ import { override, policy, serverInfo } from './v2/testFixtures';
 import { overrideDraft, parseOverride } from './overrides';
 import type { Schemas } from './v2/client';
 
-const caller = (role: Schemas['Caller']['role'], over: Partial<Schemas['Caller']> = {}) => serverInfo({ caller: { role, authenticated: true, ...over } });
+const caller = (role: Schemas['Caller']['role'], over: Partial<Omit<Schemas['Caller'], 'grants'>> = {}) => serverInfo({ caller: { role, authenticated: true, ...over } });
+
+const at = (cluster: string) => ({ cluster, namespace: 'apps' });
 
 describe('what the caller may do', () => {
   test('policies and clusters need an admin, overrides an operator', () => {
-    const may = (info: Schemas['ServerInfo'] | undefined) => [mayWritePolicies(info), mayAddClusters(info), mayRenewTokens(info, 'a'), mayOverride(info, 'a')];
+    const may = (info: Schemas['ServerInfo'] | undefined) => [mayWritePolicies(info), mayAddClusters(info), mayRenewTokens(info, 'a'), mayOverride(info, at('a'))];
     expect(may(undefined)).toEqual([false, false, false, false]);
     expect(may(caller('viewer'))).toEqual([false, false, false, false]);
     expect(may(caller('operator'))).toEqual([false, false, false, true]);
@@ -19,12 +21,12 @@ describe('what the caller may do', () => {
 
   test('without API keys everyone can write, but not administer', () => {
     const open = caller('admin', { authenticated: false });
-    expect([mayWritePolicies(open), mayAddClusters(open), mayOverride(open, 'a')]).toEqual([false, false, true]);
+    expect([mayWritePolicies(open), mayAddClusters(open), mayOverride(open, at('a'))]).toEqual([false, false, true]);
   });
 
   test('a limited key only changes what is in its clusters', () => {
     const info = caller('admin', { clusters: ['a'] });
-    expect([mayAddClusters(info), mayRenewTokens(info, 'a'), mayRenewTokens(info, 'b'), mayOverride(info, 'b')]).toEqual([false, true, false, false]);
+    expect([mayAddClusters(info), mayRenewTokens(info, 'a'), mayRenewTokens(info, 'b'), mayOverride(info, at('b'))]).toEqual([false, true, false, false]);
     const may = (scope: Schemas['PolicyScope']) => mayChangePolicy(info, policy('p', { scope }));
     expect(may({ include: [{ clusters: ['a'] }], exclude: [{ namespaces: ['x'] }] })).toBe(true);
     expect([may({}), may({ include: [{ clusters: ['a'] }, { namespaces: ['x'] }] }), may({ include: [{ clusters: ['a*'] }] }), may({ include: [{ clusters: ['a'] }], exclude: [{ clusters: ['b'] }] })]).toEqual([false, false, false, false]);

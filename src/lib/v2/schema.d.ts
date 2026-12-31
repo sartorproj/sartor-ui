@@ -420,6 +420,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}/scaling-forecast": {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The forecast of the cpu load of all pods, and the pods it needs
+         * @description For workloads whose setting `autoscaling.forecast` isn't `off`. It is only
+         *     shown: nothing scales on it. `/forecast` is about one container instead.
+         */
+        get: operations["getScalingForecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/changes": {
         parameters: {
             query?: never;
@@ -472,8 +509,9 @@ export interface paths {
         };
         /**
          * The policies, the highest priority first
-         * @description Policies need a database. API keys that are limited to some clusters see
-         *     the policies that can apply in these, without the names of other clusters.
+         * @description Policies need a database. API keys that are limited to some clusters or
+         *     namespaces see the policies that can apply in these, without the names of
+         *     others.
          */
         get: operations["listPolicies"];
         put?: never;
@@ -724,6 +762,10 @@ export interface paths {
          *
          *     **Amounts** are for whole nodes that could go. Don't add them to the
          *     savings for CPU, memory or GPUs, because they can be about the same nodes.
+         *
+         *     **Rights** are needed for whole clusters here and for the blockers and nodes,
+         *     because a node has workloads of any namespace. Clusters of which the caller
+         *     only sees some namespaces are left out, and `403` is the answer without any other.
          */
         get: operations["getConsolidation"];
         put?: never;
@@ -851,7 +893,8 @@ export interface paths {
         /**
          * The settings that apply to all clusters
          * @description What the Atelier says, and whether Sartor reaches what is connected with it.
-         *     It never has credentials. Without an Atelier the answer is `404` with the
+         *     It never has credentials. API keys that are limited to namespaces see only what
+         *     workloads in these can use. Without an Atelier the answer is `404` with the
          *     code `atelier_not_found`.
          */
         get: operations["getSettings"];
@@ -873,7 +916,7 @@ export interface paths {
         /**
          * What the pods cost in a time window, from OpenCost
          * @description `404` with the code `opencost_not_found` without OpenCost. It names clusters
-         *     in its own way, so keys that are limited to clusters can't read its costs.
+         *     in its own way, so keys that are limited to clusters or namespaces can't read its costs.
          */
         get: operations["getCosts"];
         put?: never;
@@ -894,12 +937,99 @@ export interface paths {
         /**
          * What the nodes cost now, and what is allocated on them, from OpenCost
          * @description `404` with the code `opencost_not_found` without OpenCost. Keys that are
-         *     limited to clusters can't read it.
+         *     limited to clusters or namespaces can't read it.
          */
         get: operations["getCurrentCosts"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The API keys in the database
+         * @description For choosing the subject of an access rule. It needs an API key with the role
+         *     `admin` for all clusters, and never has a key itself or its hash. Keys are created
+         *     and revoked with the command `server keys`.
+         *
+         *     Keys in the Kubernetes Secret aren't here. They have no id, so no access rule can be
+         *     for them, and always have the role `admin` everywhere.
+         */
+        get: operations["listApiKeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/access-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who has which role in which clusters and namespaces
+         * @description Access rules need a database, and an API key with the role `admin` for all
+         *     clusters. Several rules for the same subject add up, and an API key also keeps
+         *     the role that it was created with. No rule takes anything away.
+         *
+         *     Somebody can always change the rules: a change after which nobody has the role
+         *     `admin` everywhere is refused with `409` and `last_admin`. Keys in the Kubernetes
+         *     Secret count, and keys that expired or were revoked don't.
+         */
+        get: operations["listAccessRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/access-rules/{rule}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the rule, of at most 63 lower case letters, digits and dashes. */
+                rule: components["parameters"]["AccessRulePath"];
+            };
+            cookie?: never;
+        };
+        /** One access rule */
+        get: operations["getAccessRule"];
+        /**
+         * Create or replace an access rule
+         * @description It counts from the next request on. Sending the same again changes nothing.
+         *
+         *     To change one that exists, send its `ETag` as `If-Match`. Without it the
+         *     answer is `428` and `revision_required`. A rule from the settings of the
+         *     server can't be changed here: the answer is `403`.
+         *
+         *     The answer is `409` and `last_admin` when nobody would have the role `admin`
+         *     everywhere any more.
+         */
+        put: operations["putAccessRule"];
+        post?: never;
+        /**
+         * Delete an access rule
+         * @description A rule from the settings of the server can't be deleted here. The answer is `409` and
+         *     `last_admin` when nobody would have the role `admin` everywhere any more.
+         */
+        delete: operations["deleteAccessRule"];
         options?: never;
         head?: never;
         patch?: never;
@@ -919,9 +1049,48 @@ export interface paths {
          *     single cluster, such as the ones about API keys.
          *
          *     What happens to pull requests is found by looking at them, so such an
-         *     event can appear some minutes after its `time`.
+         *     event can appear some minutes after its `time`. Events are deleted after
+         *     the time set with `--audit-retention`, 400 days by default.
          */
         get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit-events:export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the events
+         * @description All events that match, newest first, as they are when the download starts. It
+         *     needs the same rights as the list, and is itself recorded as
+         *     `audit_log.export`. At most two run at once on a server; more are answered
+         *     with `429` and `too_many_exports`.
+         *
+         *     A download that is cut off has no last line: `jsonl` ends with a line
+         *     that has only `{"complete": true, "events": 123}`, and `csv` with a row
+         *     that has `complete` in the first column, the number in the second, and
+         *     nothing in the others.
+         *
+         *     `csv` is UTF-8 and starts with this row. There can be more columns later, after these:
+         *
+         *         id,time,action,result,reason,actorKind,actorId,actorName,actorCredentialId,actorOrigin,actorClient,address,requestId,operationId,objectType,objectId,cluster,namespace,objectGroup,objectKind,objectName,objectComponent,changes,details
+         *
+         *     - Every row ends with a line feed. A field in double quotes can have commas, line
+         *       breaks and doubled double quotes, so read it with a CSV parser and not by line.
+         *     - What is absent in the event is an empty field. `changes` and `details` are JSON.
+         *     - A `'` stands before a field that starts with `=`, `+`, `-`, `@`, a tab or a carriage
+         *       return, because a spreadsheet would take it for a formula.
+         */
+        get: operations["exportAuditEvents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1040,7 +1209,7 @@ export interface components {
              *     `internal_error`, `database_required`, `encryption_key_required`,
              *     `request_too_large`, `revision_mismatch`, `webhook_disabled`,
              *     `too_many_webhooks`, `revision_required`, `priority_taken`, `too_many_policies`,
-             *     `agents_required` or `cluster_exists`. There can be others.
+             *     `agents_required`, `cluster_exists`, `last_admin`, `too_many_access_rules` or `too_many_exports`. There can be others.
              */
             code: string;
             detail: string;
@@ -1071,17 +1240,146 @@ export interface components {
             message: string;
         };
         MissingFeature: {
-            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `consolidation`, `auditEvents`, `webhooks`, `policies` or `gitWriteback`. */
+            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `consolidation`, `auditEvents`, `accessRules`, `webhooks`, `policies` or `gitWriteback`. */
             feature: string;
             reason: string;
         };
         Caller: {
-            /** @description `viewer`, `operator` or `admin`. */
+            /**
+             * @description `viewer`, `operator`, `approver` or `admin`. The strongest one of `grants`, which can
+             *     hold only in some places.
+             */
             role: string;
-            /** @description The only clusters the caller can see. Absent when that is all of them. */
+            /**
+             * @description The only clusters the caller can see something in. Absent when that is all of
+             *     them. In names, `*` stands for any characters.
+             */
             clusters?: string[];
+            /**
+             * @description What the caller may do, and where. They add up. A role that isn't here isn't
+             *     held anywhere.
+             */
+            grants: components["schemas"]["Grant"][];
             /** @description False when the server has no API keys, so that everybody can do everything. */
             authenticated: boolean;
+            subject?: components["schemas"]["CallerSubject"];
+        };
+        /**
+         * @description Who the caller is. Absent for a request without an API key. A rule is about the
+         *     caller when its `subject` has the same `type` and `id`.
+         */
+        CallerSubject: {
+            /** @description `apiKey`. There can be others later, for example for people who signed in. */
+            type: string;
+            /** @description Absent for a key in the Kubernetes Secret, which no rule can be for. */
+            id?: string;
+            /** @description What it is called now. */
+            name: string;
+        };
+        ApiKey: {
+            /** @description The `id` in the subject of an access rule. */
+            id: string;
+            /** @description Several keys can have the same. */
+            name: string;
+            /** @description The one it was created with. Access rules can give it more. */
+            role: components["schemas"]["AccessRole"];
+            /** @description Where it has this role. Absent for all clusters. `*` stands for any characters. */
+            clusters?: string[];
+            /** @description Absent for whole clusters. `*` stands for any characters. */
+            namespaces?: string[];
+            /** @enum {string} */
+            state: "active" | "expired" | "revoked";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            revokedAt?: string;
+        };
+        ApiKeyList: {
+            items: components["schemas"]["ApiKey"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        /**
+         * @description - `viewer` reads.
+         *     - `operator` also changes how workloads are sized, and writes to Git.
+         *     - `approver` also decides about changes that wait for an approval. Only people can:
+         *       an API key can never approve.
+         *     - `admin` does everything. It is never limited to namespaces.
+         * @enum {string}
+         */
+        AccessRole: "viewer" | "operator" | "approver" | "admin";
+        /** @description A role in some places. In names, `*` stands for any characters. */
+        Grant: {
+            role: components["schemas"]["AccessRole"];
+            /** @description Absent for all clusters. */
+            clusters?: string[];
+            /**
+             * @description The namespaces in these clusters. Absent for whole clusters, with what isn't in a
+             *     namespace.
+             */
+            namespaces?: string[];
+        };
+        AccessSubject: {
+            /**
+             * @description Only `apiKey` for now. A rule for anything else, such as a group or a person, is
+             *     refused with `400` and `invalid_parameter`, because this server has no sign-in yet.
+             *     There can be others later.
+             */
+            type: string;
+            /** @description The id of the API key, from `GET /api-keys` or the command `server keys list`. */
+            id: string;
+            /** @description What it is called now. Absent when it isn't there any more. */
+            readonly name?: string;
+        };
+        AccessRuleInput: {
+            description?: string;
+            subject: components["schemas"]["AccessSubject"];
+            /**
+             * @description An API key can never approve, so a rule that gives one the role `approver` is refused
+             *     with `400` and `invalid_parameter`. So is `admin` with `clusters` or `namespaces`.
+             */
+            role: components["schemas"]["AccessRole"];
+            /** @description All clusters when it is left out. In names, `*` stands for any characters. */
+            clusters?: string[];
+            /** @description Whole clusters when it is left out. In names, `*` stands for any characters. */
+            namespaces?: string[];
+        };
+        AccessRule: {
+            name: string;
+            description?: string;
+            subject: components["schemas"]["AccessSubject"];
+            role: components["schemas"]["AccessRole"];
+            /** @description Absent for all clusters. */
+            clusters?: string[];
+            /** @description Absent for whole clusters. */
+            namespaces?: string[];
+            /** @description `api`, or `settings` for a rule from the settings of the server, which can't be changed here. */
+            source: string;
+            /**
+             * Format: int64
+             * @description The number in the `ETag`.
+             */
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            createdBy: components["schemas"]["AuditActor"];
+            updatedBy: components["schemas"]["AuditActor"];
+        };
+        AccessRuleList: {
+            items: components["schemas"]["AccessRule"][];
+        };
+        /**
+         * @description What the totals are about: how many clusters and namespaces with workloads. Only for
+         *     callers that don't see everything.
+         */
+        Coverage: {
+            clusters: number;
+            /** @description The same name in two clusters counts twice. */
+            namespaces: number;
         };
         Cluster: {
             name: string;
@@ -1392,6 +1690,12 @@ export interface components {
             url?: string;
             state?: string;
             branch?: string;
+            /**
+             * @description What to check before merging it. Set while it is open and has a value that is or
+             *     may be too low, and Sartor doesn't raise it: because somebody else changed it, or
+             *     because the scaling target can't be compared with Git.
+             */
+            warning?: string;
         };
         /** @description The tools that deploy the workload, and why a change in Git may not reach it. Absent when that wasn't checked. */
         GitOps: {
@@ -1492,13 +1796,15 @@ export interface components {
         /**
          * @description What replacing the percentage targets for cpu and memory with fixed values
          *     would allow, whether that is turned on or not. Absent when no HPA or
-         *     ScaledObject scales the workload on cpu or memory, and before the first analysis.
+         *     ScaledObject scales the workload on cpu or memory, and before the first
+         *     analysis, unless there is a `forecast`. `targets` is empty then.
          */
         Autoscaling: {
             utilizationTargets: components["schemas"]["UtilizationTargetMode"];
             cpuRequestFloor: components["schemas"]["CPURequestFloor"];
             /** @description Why nothing is converted although it is turned on, such as when write-back to Git is off. */
             message?: string;
+            forecast?: components["schemas"]["ScalingForecast"];
             targets: components["schemas"]["AutoscalingTarget"][];
             /**
              * @description The values that the containers would get with the conversion, only for the
@@ -1547,6 +1853,207 @@ export interface components {
                  */
                 cost?: components["schemas"]["Cost"];
             };
+        };
+        /**
+         * @description `show` forecasts the cpu load of a workload that KEDA scales, and tests on
+         *     past load whether pods would have been ready earlier. Nothing scales on it.
+         * @enum {string}
+         */
+        ForecastMode: "off" | "show";
+        /**
+         * @description Whether a forecast of the cpu load could start pods early enough. Absent while
+         *     the setting `autoscaling.forecast` is `off`. Nothing scales on it.
+         */
+        ScalingForecast: {
+            mode: components["schemas"]["ForecastMode"];
+            state: components["schemas"]["ForecastState"];
+            /** @description Why the state isn't `ready`. Empty when it is, and for `checking`. */
+            reasons: components["schemas"]["ForecastReason"][];
+            method?: components["schemas"]["ForecastMethod"];
+            /**
+             * Format: double
+             * @description How far the forecast of the highest load within the lead time was off on
+             *     average in `replay`, in percent of the load.
+             */
+            errorPercent?: number;
+            limits: components["schemas"]["ForecastLimits"];
+            /** @description How far ahead pods have to be started to be ready in time. */
+            lead?: {
+                /** Format: int32 */
+                minutes: number;
+                /**
+                 * @description `default` while too few starts were measured, or none can be.
+                 * @enum {string}
+                 */
+                source: "measured" | "default";
+                /**
+                 * Format: int32
+                 * @description How many starts were measured in the last 30 days.
+                 */
+                pods: number;
+                /**
+                 * Format: int32
+                 * @description How many of them had to wait for a node.
+                 */
+                waitedForNode: number;
+            };
+            replay?: components["schemas"]["ForecastReplay"];
+            /**
+             * Format: int32
+             * @description The pods that the forecast needs within the lead time from now, at most the
+             *     maximum of the ScaledObject. Absent without a forecast for now.
+             */
+            pods?: number;
+            /**
+             * Format: date-time
+             * @description When the forecast was last tested on past load. That happens once a day.
+             */
+            checkedAt?: string;
+            /**
+             * Format: date-time
+             * @description When the last forecast was made. That happens once an hour.
+             */
+            forecastAt?: string;
+        };
+        /**
+         * @description What the forecast has to keep to become `ready`. They come from the guardrails
+         *     of policies, or else are 20 and 15. A forecast that is `ready` becomes `paused`
+         *     when it is more than 10 percentage points above one of them, so above 30 or 25
+         *     without a policy.
+         */
+        ForecastLimits: {
+            /** Format: int32 */
+            maxErrorPercent: number;
+            /** Format: int32 */
+            maxExtraPodHoursPercent: number;
+        };
+        /**
+         * @description `checking` before the first check, `notCovered` when something about the
+         *     workload or its cluster has to change first, `waiting` when something is
+         *     missing that can come by itself, such as enough history, `notGoodEnough` when
+         *     the last check failed, and `ready` when all checks passed. It stays `ready` until
+         *     it is more than 10 percentage points above one of the `limits`. Then it is
+         *     `paused`, until all checks pass again.
+         * @enum {string}
+         */
+        ForecastState: "checking" | "notCovered" | "waiting" | "notGoodEnough" | "ready" | "paused";
+        /**
+         * @description How the load is forecast: `sameTime` from the same time in the last two weeks,
+         *     or with `sarima`. The daily check picks the one that was closer.
+         * @enum {string}
+         */
+        ForecastMethod: "sameTime" | "sarima";
+        ForecastReason: {
+            /**
+             * @description Such as `NoAgent`, `AgentTooOld`, `NoKeda`, `KedaTooOld`, `PlainHPA`,
+             *     `ScalesToZero`, `HasFormula`, `Paused`, `SeveralAutoscalers`,
+             *     `FixedReplicas`, `NoCPUTrigger`, `Constrained`, `NotEnoughHistory`,
+             *     `NoRepeatingPattern`, `NotAccurate`, `NoGain`, `TooManyExtraPods`,
+             *     `StartsTooSlowly`, `RequestNotConfirmed` or `MetricsUnavailable`. There can
+             *     be new ones.
+             */
+            code: string;
+            message: string;
+        };
+        /**
+         * @description What the last week would have been like with the forecast, calculated from the
+         *     measured load. "Before" is with live load alone, and "after" with both.
+         */
+        ForecastReplay: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /**
+             * Format: int32
+             * @description Minutes with too few ready pods.
+             */
+            badMinutesBefore: number;
+            /** Format: int32 */
+            badMinutesAfter: number;
+            /** Format: double */
+            podHoursBefore: number;
+            /** Format: double */
+            podHoursAfter: number;
+            /** Format: double */
+            extraPodHoursPercent: number;
+            /**
+             * @description What the extra pod hours cost for the requests that the containers have now,
+             *     with the prices of `pricing`. Negative when the forecast needs fewer. Absent
+             *     without prices, when the requests aren't known, and in `checks`.
+             */
+            extraCost?: {
+                /**
+                 * Format: double
+                 * @description A month has 730 hours.
+                 */
+                perMonth: number;
+                /** @description Absent when the prices don't say it. */
+                currency?: string;
+            };
+        };
+        ScalingForecastSeries: {
+            /**
+             * Format: double
+             * @description The cpu usage of a pod in cores at which the autoscaler has as many pods as it wants.
+             */
+            cpuPerPod?: number;
+            /** Format: int32 */
+            minReplicas?: number;
+            /** Format: int32 */
+            maxReplicas?: number;
+            /** @description The load of the day before the forecast. Times without data are left out. */
+            measured: {
+                /** Format: date-time */
+                time: string;
+                /**
+                 * Format: double
+                 * @description Of all pods together.
+                 */
+                cpuCores: number;
+                /**
+                 * Format: int32
+                 * @description What the load needs, within the minimum and the maximum.
+                 */
+                pods: number;
+                /**
+                 * Format: double
+                 * @description What was forecast for this time at least one lead time before it, by the
+                 *     newest forecast that was early enough. Absent when there was none, such
+                 *     as on the first day.
+                 */
+                forecastCpuCores?: number;
+            }[];
+            /** @description The next 24 hours in steps of 5 minutes. */
+            forecast: {
+                /** Format: date-time */
+                time: string;
+                /** Format: double */
+                cpuCores: number;
+                /** Format: int32 */
+                pods: number;
+                /**
+                 * Format: int32
+                 * @description What the highest load from this time until the end of the lead time needs.
+                 */
+                podsAhead: number;
+            }[];
+            /** @description The checks of the last 90 days, the newest first. */
+            checks: {
+                /** @description Those of that day. */
+                limits: components["schemas"]["ForecastLimits"];
+                /**
+                 * Format: date
+                 * @description In UTC.
+                 */
+                day: string;
+                state: components["schemas"]["ForecastState"];
+                reasons: components["schemas"]["ForecastReason"][];
+                method?: components["schemas"]["ForecastMethod"];
+                /** Format: double */
+                errorPercent?: number;
+                replay?: components["schemas"]["ForecastReplay"];
+            }[];
         };
         /** @description A cpu or memory target of an HPA or ScaledObject. */
         AutoscalingTarget: {
@@ -1988,6 +2495,8 @@ export interface components {
             exclude?: components["schemas"]["WorkloadSelector"][];
             /** @description True when the policy also names clusters that the caller can't see. */
             readonly otherClusters?: boolean;
+            /** @description True when the policy also names namespaces that the caller can't see. */
+            readonly otherNamespaces?: boolean;
         };
         /** @description How to size a workload. What is left out is decided by the next policy, or the Atelier. */
         SizingSettings: {
@@ -2025,6 +2534,7 @@ export interface components {
         AutoscalingSettings: {
             utilizationTargets?: components["schemas"]["UtilizationTargetMode"];
             cpuRequestFloor?: components["schemas"]["CPURequestFloor"];
+            forecast?: components["schemas"]["ForecastMode"];
         };
         /** @description As `spec.recommendationPolicy` of a Tailoring. Each value is decided on its own. */
         RecommendationPolicy: {
@@ -2063,6 +2573,20 @@ export interface components {
              * @description How far one change can move a request or limit, up or down, in percent of its value now.
              */
             maxChangePercent?: number;
+            /**
+             * Format: int32
+             * @description How far the forecast of the cpu load can be off on average. 20 when no
+             *     policy sets it. A forecast that is `ready` becomes `paused` when it is more
+             *     than 10 percentage points above this, so above 30 without a policy.
+             */
+            maxForecastErrorPercent?: number;
+            /**
+             * Format: int32
+             * @description How many more pod hours a forecast can cost. 15 when no policy sets it. A
+             *     forecast that is `ready` becomes `paused` when it is more than 10
+             *     percentage points above this, so above 25 without a policy.
+             */
+            maxForecastExtraPodHoursPercent?: number;
         };
         PolicyInput: {
             description?: string;
@@ -2380,6 +2904,7 @@ export interface components {
             skippedNoCurrentRequest: number;
         };
         Savings: {
+            coverage?: components["schemas"]["Coverage"];
             totals: components["schemas"]["Amounts"];
             byCluster: components["schemas"]["SavingsGroup"][];
             byNamespace: components["schemas"]["SavingsGroup"][];
@@ -2418,6 +2943,7 @@ export interface components {
             tailorings: components["schemas"]["SavingsCounts"];
         };
         VerifiedSavings: {
+            coverage?: components["schemas"]["Coverage"];
             /** @description What the verified changes saved. Negative when the requests went up. */
             totals: {
                 cpuCores: number;
@@ -2460,6 +2986,7 @@ export interface components {
             }[];
         };
         Fleet: {
+            coverage?: components["schemas"]["Coverage"];
             scope: string;
             workloads: number;
             /** @description How many Tailorings are left out, and why. */
@@ -2555,6 +3082,7 @@ export interface components {
             partial?: boolean;
             /** @description Where the usage was read from. */
             metricsSource?: string;
+            coverage?: components["schemas"]["Coverage"];
             totals?: components["schemas"]["DiscoveryTotals"];
             pricing?: components["schemas"]["Pricing"];
             /** @description Problems that affect the whole scan. */
@@ -2562,7 +3090,7 @@ export interface components {
             /**
              * @description The use of GPUs, as in `gpu` of the report of the API v1. The metrics can
              *     cover other clusters too, so it is absent for keys that are limited to
-             *     clusters.
+             *     clusters or namespaces.
              */
             gpu?: {
                 [key: string]: unknown;
@@ -3210,10 +3738,15 @@ export interface components {
             credentialId?: string;
             /** @description `api`, `mcp`, `command`, `controller` or `agent`. */
             origin?: string;
+            /**
+             * @description What an MCP client calls itself, with its version, or else its user agent. Anybody can
+             *     choose that name.
+             */
+            client?: string;
         };
         /** @description What it was done with, as it was called at that time. */
         AuditObject: {
-            /** @description `apiKey`, `argocdApplication`, `change`, `cluster`, `policy`, `webhook` or `workload`. There can be others. */
+            /** @description `accessRule`, `apiKey`, `argocdApplication`, `auditLog`, `change`, `cluster`, `operation`, `policy`, `settings`, `webhook` or `workload`. There can be others. */
             type: string;
             id?: string;
             /** @description Absent for what isn't in a single cluster. */
@@ -3224,6 +3757,8 @@ export interface components {
             name?: string;
             component?: string;
         };
+        /** @enum {string} */
+        AuditResult: "succeeded" | "failed" | "started";
         AuditEvent: {
             id: string;
             /** Format: date-time */
@@ -3233,6 +3768,12 @@ export interface components {
              * @description What was done. What stands before the dot is its group.
              *
              *     - `api_key.create` and `api_key.revoke`
+             *     - `access_rule.create`, `access_rule.update` and `access_rule.delete`
+             *     - `access.refused`: Somebody with an API key tried to change something without the
+             *       right to. `object.name` is the operation. The same one is
+             *       recorded once a minute, and `details.attempts` counts the others.
+             *     - `audit_log.export`, and `audit_log.prune` for old events that were deleted.
+             *     - `settings.update`: The server started with other options than the last one.
              *     - `cluster.create`, `cluster.update`, `cluster.revoke`, `cluster.remove` and
              *       `cluster_token.create`: what the command `server clusters` does.
              *     - `cluster.register`: An agent registered its cluster, or was refused,
@@ -3243,6 +3784,10 @@ export interface components {
              *     - `policy.create`, `policy.update` and `policy.delete`
              *     - `override.create`, `override.update` and `override.delete`: the
              *       override of a workload.
+             *     - `change.opening`: Sartor is about to write a proposal to Git, and then the
+             *       result is `started`. If `change.opened` doesn't follow, the change with the id in
+             *       `object.id` tells why. It is gone when it became a part of a pull request that was
+             *       open already. Webhooks don't get this event.
              *     - `change.opened`, `change.reopened`, `change.merged`, `change.closed`,
              *       `change.verified`, `change.regressed` and `change.inconclusive`:
              *       This happened to a pull or merge request that Sartor opened, or
@@ -3261,6 +3806,22 @@ export interface components {
             /** @description Why it failed. */
             reason?: string;
             operationId?: string;
+            /** @description The same for all events of one request. The answer has it in the header `X-Request-Id`. */
+            requestId?: string;
+            /**
+             * @description The IP address the request came from. Behind proxies it is only right with
+             *     `--trusted-proxies`. Webhooks don't get it.
+             */
+            address?: string;
+            /** @description What changed. Secret values are never here. */
+            changes?: {
+                /** @description The name of the field, such as `settings.analysisWindow`. */
+                field: string;
+                /** @description The value before. Absent when there was none. */
+                from?: unknown;
+                /** @description The new value. Absent when it was removed. */
+                to?: unknown;
+            }[];
             /** @description More about it, depending on the action. */
             details?: {
                 [key: string]: unknown;
@@ -3369,6 +3930,28 @@ export interface components {
         IfNoneMatch: string;
         /** @description The name of the policy, of at most 63 lower case letters, digits and dashes. */
         PolicyPath: string;
+        /** @description The name of the rule, of at most 63 lower case letters, digits and dashes. */
+        AccessRulePath: string;
+        /** @description Only events at this time or later. */
+        AuditFromFilter: string;
+        /** @description Only events before this time. */
+        AuditToFilter: string;
+        /** @description Only events in this cluster. Can be repeated. */
+        AuditClusterFilter: string[];
+        /** @description Only events in this namespace. Can be repeated. */
+        AuditNamespaceFilter: string[];
+        /** @description An action, or a group of them such as `change.*`. */
+        AuditActionFilter: string;
+        /** @description Only what was done by the one with exactly this name or id. */
+        AuditActorFilter: string;
+        /** @description Only events about this type of object, as in `object.type`. Can be repeated. */
+        AuditObjectTypeFilter: string[];
+        /** @description Only events about an object with exactly this name or id. */
+        AuditObjectNameFilter: string;
+        /** @description Can be repeated. */
+        AuditResultFilter: components["schemas"]["AuditResult"][];
+        /** @description Only the events of this operation, to find the result of one that was `started`. */
+        AuditOperationFilter: string;
         /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
         WebhookPath: string;
         /** @description The name of the cluster. */
@@ -4015,6 +4598,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Forecast"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getScalingForecast: {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description The last forecast. The lists are empty when there is none, and
+             *     `autoscaling.forecast` of the workload says why.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScalingForecastSeries"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -4800,13 +5423,172 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listApiKeys: {
+        parameters: {
+            query?: {
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the keys, newest first, also those that expired or were revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAccessRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All rules, sorted by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRuleList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAccessRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the rule, of at most 63 lower case letters, digits and dashes. */
+                rule: components["parameters"]["AccessRulePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    putAccessRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description Only `*`, which creates something new, and is answered with `412` if it exists. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                /** @description The name of the rule, of at most 63 lower case letters, digits and dashes. */
+                rule: components["parameters"]["AccessRulePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessRuleInput"];
+            };
+        };
+        responses: {
+            /** @description The rule was changed, or was like this already */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRule"];
+                };
+            };
+            /** @description The rule was created */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAccessRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description The name of the rule, of at most 63 lower case letters, digits and dashes. */
+                rule: components["parameters"]["AccessRulePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule is gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listAuditEvents: {
         parameters: {
             query?: {
+                /** @description Only events at this time or later. */
+                from?: components["parameters"]["AuditFromFilter"];
+                /** @description Only events before this time. */
+                to?: components["parameters"]["AuditToFilter"];
                 /** @description Only events in this cluster. Can be repeated. */
-                cluster?: string[];
+                cluster?: components["parameters"]["AuditClusterFilter"];
+                /** @description Only events in this namespace. Can be repeated. */
+                namespace?: components["parameters"]["AuditNamespaceFilter"];
                 /** @description An action, or a group of them such as `change.*`. */
-                action?: string;
+                action?: components["parameters"]["AuditActionFilter"];
+                /** @description Only what was done by the one with exactly this name or id. */
+                actor?: components["parameters"]["AuditActorFilter"];
+                /** @description Only events about this type of object, as in `object.type`. Can be repeated. */
+                objectType?: components["parameters"]["AuditObjectTypeFilter"];
+                /** @description Only events about an object with exactly this name or id. */
+                object?: components["parameters"]["AuditObjectNameFilter"];
+                /** @description Can be repeated. */
+                result?: components["parameters"]["AuditResultFilter"];
+                /** @description Only the events of this operation, to find the result of one that was `started`. */
+                operationId?: components["parameters"]["AuditOperationFilter"];
                 pageSize?: components["parameters"]["PageSize"];
                 /**
                  * @description `nextPageToken` of the page before. All other parameters except `pageSize`
@@ -4827,6 +5609,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEventList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description `jsonl` has one event of the list per line, and `csv` one per row. */
+                format?: "jsonl" | "csv";
+                /** @description Only events at this time or later. */
+                from?: components["parameters"]["AuditFromFilter"];
+                /** @description Only events before this time. */
+                to?: components["parameters"]["AuditToFilter"];
+                /** @description Only events in this cluster. Can be repeated. */
+                cluster?: components["parameters"]["AuditClusterFilter"];
+                /** @description Only events in this namespace. Can be repeated. */
+                namespace?: components["parameters"]["AuditNamespaceFilter"];
+                /** @description An action, or a group of them such as `change.*`. */
+                action?: components["parameters"]["AuditActionFilter"];
+                /** @description Only what was done by the one with exactly this name or id. */
+                actor?: components["parameters"]["AuditActorFilter"];
+                /** @description Only events about this type of object, as in `object.type`. Can be repeated. */
+                objectType?: components["parameters"]["AuditObjectTypeFilter"];
+                /** @description Only events about an object with exactly this name or id. */
+                object?: components["parameters"]["AuditObjectNameFilter"];
+                /** @description Can be repeated. */
+                result?: components["parameters"]["AuditResultFilter"];
+                /** @description Only the events of this operation, to find the result of one that was `started`. */
+                operationId?: components["parameters"]["AuditOperationFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                    "text/csv": string;
                 };
             };
             default: components["responses"]["Problem"];

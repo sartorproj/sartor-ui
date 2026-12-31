@@ -116,6 +116,7 @@ export default function PolicyDetail() {
   }
 
   const values = policyValues(policy, presets?.items ?? []);
+  const hidden = [policy.scope.otherClusters && 'clusters', policy.scope.otherNamespaces && 'namespaces'].filter(Boolean).join(' and ');
   const mayChange = mayChangePolicy(info, policy);
   const path = `/policies/${encodeURIComponent(policy.name)}`;
   const setDeleting = (deleting: boolean) => navigate(location.pathname, { replace: true, state: { deleting } });
@@ -161,9 +162,9 @@ export default function PolicyDetail() {
           <Rows title="Applies to" rows={policy.scope.include?.map(selectorText) ?? ['Every workload']} />
           {policy.scope.exclude && <Rows title="Except" rows={policy.scope.exclude.map(selectorText)} />}
         </ul>
-        {(policy.scope.otherClusters || (mayWritePolicies(info) && !mayChange)) && (
+        {(hidden || (mayWritePolicies(info) && !mayChange)) && (
           <p className="border-t border-border px-4 py-2 text-13 text-muted-foreground">
-            The policy {policy.scope.otherClusters ? 'also names' : 'can also apply to'} clusters that the API key isn&apos;t for.{mayWritePolicies(info) && ' Only a key for all of its clusters can change it.'}
+            The policy {hidden ? `also names ${hidden}` : 'can also apply to clusters'} that the API key isn&apos;t for.{mayWritePolicies(info) && ' Only a key for all of its clusters can change it.'}
           </p>
         )}
       </Panel>
@@ -177,7 +178,7 @@ export default function PolicyDetail() {
           <p className="border-t border-border px-4 py-2 text-13 text-muted-foreground">{values.settings.length > 0 ? 'They apply where no higher priority, override or Tailoring sets them.' : 'Nothing besides the guardrails.'}</p>
         </Panel>
       </div>
-      {!mayWritePolicies(info) && !policy.scope.otherClusters && (
+      {!mayWritePolicies(info) && !hidden && (
         <ApiCalls
           title="Change or delete this policy"
           role="admin"

@@ -30,6 +30,9 @@ const PAGES: Record<string, string> = {
   nodes: '/node-blockers/nodes',
   costs: '/savings/costs',
   generator: '/generator',
+  access: '/access',
+  'access-rule': '/access/shop-operators',
+  audit: '/audit',
   settings: '/settings',
 };
 
@@ -69,6 +72,8 @@ const STATES: Array<[name: string, path: string, view: View]> = [
   ['nodb-node-blockers', '/node-blockers', { scenario: 'nodb' }],
   ['nodb-policies', '/policies', { scenario: 'nodb' }],
   ['viewer-policies', '/policies', { scenario: 'viewer' }],
+  ['viewer-access', '/access', { scenario: 'viewer' }],
+  ['nodb-audit', '/audit', { scenario: 'nodb' }],
   ['limited-costs', '/savings/costs', { scenario: 'limited' }],
   ['down-home', '/', { scenario: 'down' }],
   ['old-home', '/', { scenario: 'old' }],

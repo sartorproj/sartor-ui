@@ -9,6 +9,7 @@ import { SettingRow } from '@/components/SettingRow';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { Urgent } from '@/components/Urgent';
+import { limitText } from '@/lib/access';
 import { checkedText, gitConnection, metricsConnection, toolConnection, type Connection, type ConnectionState } from '@/lib/connections';
 import { displayText, formatCount, pluralCount } from '@/lib/format';
 import { metricsSource } from '@/lib/metricsSource';
@@ -128,10 +129,11 @@ function PullRequests({ rules }: { rules: Schemas['Settings']['pullRequests'] })
 }
 
 const DATABASES: Record<string, string> = { ready: 'Works', none: 'None', unavailable: 'Not available' };
-const FEATURES: Record<string, string> = { gitWriteback: 'Pull requests', discovery: 'Search for workloads', policies: 'Policies', agents: 'Agents of other clusters', apiKeys: 'API keys', longHistory: 'Usage of the past', webhooks: 'Webhooks of Git', auditEvents: 'History of who did what' };
+const FEATURES: Record<string, string> = { gitWriteback: 'Pull requests', discovery: 'Search for workloads', policies: 'Policies', accessRules: 'Access rules', agents: 'Agents of other clusters', apiKeys: 'API keys', longHistory: 'Usage of the past', webhooks: 'Webhooks of Git', auditEvents: 'History of who did what' };
 
 function Server({ info }: { info: Schemas['ServerInfo'] }) {
   const { caller } = info;
+  const limit = limitText(info);
   return (
     <Panel title="This server" flush>
       <Facts
@@ -140,7 +142,7 @@ function Server({ info }: { info: Schemas['ServerInfo'] }) {
           { label: 'Version', value: info.version },
           { label: 'Runs in', value: info.cluster },
           { label: 'Database', value: DATABASES[info.database] ?? info.database },
-          { label: 'You are', value: caller.authenticated ? (caller.role ?? 'signed in') : 'not signed in', note: caller.clusters && `only for ${caller.clusters.join(', ')}` },
+          { label: 'You are', value: caller.authenticated ? (caller.role ?? 'signed in') : 'not signed in', note: limit && `only for ${limit}` },
         ]}
       />
       {info.missing.length > 0 && (
