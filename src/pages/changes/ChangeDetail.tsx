@@ -14,7 +14,7 @@ import { changeRequestLabel } from '@/lib/fleet';
 import { withClusters, workloadPath } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { changeRecord } from '@/lib/v2/adapters';
-import { isFinal, isMissing, type Schemas } from '@/lib/v2/client';
+import { isFinal, isMissing, isUnavailable, type Schemas } from '@/lib/v2/client';
 import { changeQuery } from '@/lib/v2/queries';
 
 const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -47,6 +47,9 @@ function Events({ events, phase }: { events: Schemas['ChangeEvent'][]; /** Of th
   );
 }
 
+/** A server without this endpoint answers like for a change that isn't there, except for the text. */
+const tooOld = (error: unknown) => isUnavailable(error) || (isMissing(error) && errorMessage(error) === 'There is nothing at this path');
+
 export default function ChangeDetail() {
   const { change: id = '' } = useParams();
   const { showClusters, info } = useServer();
@@ -60,6 +63,18 @@ export default function ChangeDetail() {
         <Panel flush>
           {!error ? (
             <Loading what="the change" />
+          ) : tooOld(error) ? (
+            <State
+              kind="outdated"
+              title="This server can't show a single change"
+              action={
+                <Button asChild variant="outline">
+                  <Link to={all}>All changes</Link>
+                </Button>
+              }
+            >
+              It needs a newer version of Sartor. The list and the page of each workload show its changes.
+            </State>
           ) : isMissing(error) ? (
             <State
               kind="noMatch"

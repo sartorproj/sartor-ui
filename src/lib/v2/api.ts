@@ -15,7 +15,7 @@ import {
 } from '../api';
 import { kindSelector, type WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
-import { workloadRow } from './adapters';
+import { withPhase, workloadRow } from './adapters';
 import { done, etagOf, ProblemError, unwrap, v2, type Schemas } from './client';
 import type { operations } from './schema';
 
@@ -98,15 +98,25 @@ export interface ChangeFilters {
   since?: string;
 }
 
-/** Older servers don't know `phase` and answer 400; retry without it and let the caller filter. */
-async function getChanges(query: operations['listChanges']['parameters']['query']): Promise<Schemas['ChangeList']> {
+/** How long a server that refused `phase` isn't asked with it. It can be updated while the page is open. */
+const REFUSED_MS = 10 * 60_000;
+let refusedPhaseAt = -Infinity;
+
+/** Older servers refuse `phase` and answer with all changes that have a pull request. The caller has to filter them. */
+async function getChanges(query: NonNullable<operations['listChanges']['parameters']['query']>): Promise<Schemas['ChangeList']> {
+  const get = async (q: typeof query) => {
+    const list = await unwrap(v2.GET('/changes', { params: { query: q } }));
+    return { ...list, items: list.items.map(withPhase) };
+  };
+  if (!query.phase) return get(query);
+  const { phase, ...rest } = query;
+  if (Date.now() - refusedPhaseAt < REFUSED_MS) return get(rest);
   try {
-    return await unwrap(v2.GET('/changes', { params: { query } }));
+    return await get({ ...rest, phase });
   } catch (error) {
-    if (query?.phase && error instanceof BadRequestError && /\bphase\b/i.test(error.message)) {
-      return unwrap(v2.GET('/changes', { params: { query: { ...query, phase: undefined } } }));
-    }
-    throw error;
+    if (!(error instanceof BadRequestError) || !error.message.includes('no parameter "phase"')) throw error;
+    refusedPhaseAt = Date.now();
+    return get(rest);
   }
 }
 
@@ -166,11 +176,7 @@ export const apiV2 = {
 
   /** One page of the changes of a workload, newest first. */
   listChanges: (w: WorkloadRef, pageToken?: string): Promise<Schemas['ChangeList']> =>
-    unwrap(
-      v2.GET('/changes', {
-        params: { query: { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, pageSize: 20, pageToken } },
-      }),
-    ),
+    getChanges({ cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, pageSize: 20, pageToken }),
 
   /** The newest changes of a workload in one go, with those that have no pull request. */
   listRecentChanges: async (w: WorkloadRef): Promise<{ items: Schemas['Change'][]; more: boolean }> => {
@@ -183,7 +189,7 @@ export const apiV2 = {
   listWaitingChanges: async (w: WorkloadRef): Promise<Schemas['Change'][]> => {
     const query = { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, phase: ['proposed' as const], pageSize: 5 };
     const { items } = await getChanges(query);
-    // Older servers ignore the phase.
+    // Older servers don't filter by the phase.
     return items.filter((c) => c.phase === 'proposed');
   },
 
@@ -191,7 +197,7 @@ export const apiV2 = {
   listAllChanges: ({ clusters, namespace, phases, since }: ChangeFilters, pageToken?: string) =>
     getChanges({ cluster: clusters, namespace: namespace || undefined, phase: phases, since, pageSize: 50, pageToken }),
 
-  getChange: (change: string) => unwrap(v2.GET('/changes/{change}', { params: { path: { change } } })),
+  getChange: async (change: string) => withPhase(await unwrap(v2.GET('/changes/{change}', { params: { path: { change } } }))),
 
   listPolicies: () => unwrap(v2.GET('/policies')),
 
