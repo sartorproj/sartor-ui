@@ -1093,14 +1093,14 @@ export function autoscalingFitModel(ctx: AutoscalerContext, containers: Containe
   };
 }
 
-/** Analysis age and window: "analysed 4 min ago · last 7 days". */
+/** Analysis age and window: "analyzed 4 min ago · last 7 days". */
 export function analysisLine(timestamp: string | undefined, window: string | undefined, now = Date.now()): string | undefined {
   const parts: string[] = [];
   const t = timestamp ? Date.parse(timestamp) : NaN;
   if (Number.isFinite(t)) {
     const minutes = Math.max(0, Math.round((now - t) / 60000));
     parts.push(
-      minutes < 1 ? 'analysed just now' : minutes < 60 ? `analysed ${minutes} min ago` : minutes < 48 * 60 ? `analysed ${Math.round(minutes / 60)} h ago` : `analysed ${Math.round(minutes / 1440)} days ago`,
+      minutes < 1 ? 'analyzed just now' : minutes < 60 ? `analyzed ${minutes} min ago` : minutes < 48 * 60 ? `analyzed ${Math.round(minutes / 60)} h ago` : `analyzed ${Math.round(minutes / 1440)} days ago`,
     );
   }
   const w = windowText(window);

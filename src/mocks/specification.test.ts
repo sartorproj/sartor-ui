@@ -94,7 +94,11 @@ function problems(value: unknown, schema: Schema, at: string): string[] {
 const valuesIn = (description: string): string[] => (/such as|\bname\b|^As in/i.test(description) ? [] : [...description.matchAll(/`([A-Za-z][\w.]*)`/g)].map((m) => m[1]));
 
 /** What newer servers send and the copy of the specification doesn't have yet. Remove it after an update of `api/v2.yaml`. */
-const NEWER = new Set(['/server-info 200.caller.grants: not in the specification']);
+const NEWER = new Set([
+  '/server-info 200.caller.grants: not in the specification',
+  '/workloads 200.items[].pullRequest.warning: not in the specification',
+  '/clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name} 200.pullRequest.warning: not in the specification',
+]);
 
 const ask = (path: string, scenario: ScenarioName) => handle({ method: 'GET', url: `/api/v2${path}` }, scenario, NOW);
 
