@@ -102,7 +102,7 @@ describe('WorkloadTable', () => {
     expect(html).toContain('−50.0%');
     expect(html).toContain('>HPA<');
     expect(html).toContain('>VPA<');
-    expect(html).toContain('aria-label="2 autoscaler conflicts; open the Tailoring for details"');
+    expect(html).toContain('aria-label="2 autoscaler conflicts; open the workload for details"');
     expect(html).toContain('aria-sort="descending"');
     expectClean(html);
   });
@@ -187,7 +187,7 @@ describe('WorkloadTable', () => {
     expect(html).toContain('CPU per pod');
     expect(html).toContain('Current → recommended');
     expect(html).toContain('No replica count');
-    expect(html).toContain('Open Tailoring');
+    expect(html).toContain('Open the workload');
     expect(html).toContain('aria-expanded="true"');
     expectClean(html);
   });

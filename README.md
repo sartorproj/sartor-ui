@@ -6,7 +6,7 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 
 - 📊 **Overview** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
 - 🖥️ **Clusters** - Every cluster the server knows, problems first: the state and version of its agent, the last contact, workloads, savings, open PRs and the last analysis. With several clusters, a switch in the header limits the other pages to one. With an admin key, the UI also adds clusters and shows the commands for the agent
-- ✂️ **Tailorings** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
+- ✂️ **Workloads** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
 - 🔀 **Changes** - Every pull request that Sartor opened and what became of it, and the changes that wait for one with the reason
 - 🛡️ **Policies** - Settings, limits and whether there are pull requests, for many workloads at once, and the overrides of single workloads. Before a policy or an override is saved or deleted, the UI shows what changes for which workloads
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
@@ -69,6 +69,8 @@ The UI needs a Sartor server with the API v2, of the same release or newer. Part
 - **Changing things** is only possible when the key and `SARTOR_MAX_ROLE` allow it: overrides need `operator`, policies and clusters `admin`. Otherwise the UI shows the API call instead of a button. Policies, overrides and new clusters need a server with a database.
 - **When two people edit the same policy or override**, the second one is told what the other changed, and nothing is overwritten without asking. A key that is limited to some clusters can't change a policy that also names other clusters.
 - **The token of a new cluster** is shown only once. When it is lost or has expired, create another one from the Clusters page.
+- **When the server has a problem**, for example because its analyses are late, a note above every page says so.
+- **A policy for many workloads**: the server adds them step by step. Until all are there, *Overview* and *Workloads* say how many are missing at least, and the page of such a workload says that its recommendations are still coming.
 - **Large fleets**: the UI reads at most 10,000 workloads. Beyond that the totals still cover all of them, but the lists are cut and the pages narrow the selection.
 
 - **CPU throttling and OOM kills** are shown as *Unknown* when the metrics source does not report them, never as zero. ClickHouse with the `otel` or `signoz` preset has no throttling data. *No CPU limit* means that the container cannot be throttled.
@@ -163,7 +165,7 @@ scripts/update-api.sh v1.2.3   # from a tag, branch or commit
 API v2 endpoints used (`/api/v2/...`, `GET` where nothing else is said):
 - `server-info` - Version, database, missing features and what the API key allows
 - `clusters` - All clusters with the state of their agents
-- `workloads` - All workloads with a Tailoring: savings, state and the last pull request
+- `workloads` - All workloads that a Tailoring or a policy applies to: savings, state and the last pull request
 - `clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}` - One workload, with `/recommendation`, `/metrics` and `/forecast`
 - `changes` and `changes/{change}` - What Sartor wrote or is about to write to Git, and what happened to one change
 - `policies`, `policies/{policy}` (also `PUT` and `DELETE`), `policy-presets` and `POST policies:preview` - The policies, and which workloads a change of one affects

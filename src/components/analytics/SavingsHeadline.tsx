@@ -127,7 +127,7 @@ export function SavingsHeadline({ report, loading }: { report?: WorkloadSavingsR
       <StatTile
         label="Workloads"
         loading={pending}
-        title="Matching Tailorings with an analysis, replica count and current request are included in the totals"
+        title="Matching workloads with an analysis, replica count and current request are included in the totals"
         value={
           <>
             {formatCount(included ?? total)}

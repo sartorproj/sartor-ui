@@ -466,6 +466,7 @@ export function basedOn({
   sizing,
   fitProfile,
   fitProfileName,
+  strategy: ofPolicies,
   hideAveragePerPod,
 }: {
   container: string;
@@ -474,6 +475,8 @@ export function basedOn({
   sizing?: ResourceScalingView;
   fitProfile?: FitProfile;
   fitProfileName?: string;
+  /** What the policies choose; only without a Tailoring. */
+  strategy?: string;
   hideAveragePerPod: boolean;
 }): BasisText {
   const { kind } = FIELDS[field];
@@ -484,6 +487,7 @@ export function basedOn({
   if (kind === 'request' && sizing?.sizing && Object.hasOwn(SIZING_BASIS, sizing.sizing)) return hide(SIZING_BASIS[sizing.sizing]);
   const strategy = fitProfile?.spec?.strategy?.trim();
   if (strategy) return { text: `${strategy} strategy of fit profile ${fitProfile?.metadata?.name ?? fitProfileName ?? ''}`.trim() };
+  if (ofPolicies) return { text: `${ofPolicies} strategy` };
   return { text: fitProfileName ? `fit profile ${fitProfileName}` : 'the fit profile' };
 }
 
@@ -505,12 +509,15 @@ export function recommendationGroups({
   ctx,
   fitProfile,
   fitProfileName,
+  strategy: ofPolicies,
 }: {
   containers: ContainerResources[];
   explanation?: RecommendationExplanation;
   ctx: AutoscalerContext;
   fitProfile?: FitProfile;
   fitProfileName?: string;
+  /** What the policies choose; only without a Tailoring. */
+  strategy?: string;
 }): RecommendationGroup[] {
   const hideAveragePerPod = !hasHorizontalScaler(ctx);
   return containers.map((c) => {
@@ -535,7 +542,7 @@ export function recommendationGroups({
         recommendedText: recommended === undefined ? (current === undefined ? 'none set' : 'not recommended') : formatResource(resource, recommended, unit),
         changeText: change.text || 'no limit either way',
         changeTone: change.tone,
-        basedOn: basedOn({ container: c.name, field, explanation, sizing: sizing?.[resource], fitProfile, fitProfileName, hideAveragePerPod }),
+        basedOn: basedOn({ container: c.name, field, explanation, sizing: sizing?.[resource], fitProfile, fitProfileName, strategy: ofPolicies, hideAveragePerPod }),
       });
     }
     return { container: c.name, rows };

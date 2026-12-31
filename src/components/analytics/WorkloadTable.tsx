@@ -196,7 +196,7 @@ function WorkloadDetail({ row, currency }: { row: WorkloadSavingsRow; currency?:
         )}
       </DetailBlock>
       <AutoscalerDetail row={row} />
-      <DetailBlock title="Tailoring">
+      <DetailBlock title="Workload">
         <DetailRow label="Name">
           <span className="font-mono" title={`${row.namespace}/${row.tailoring}`}>{row.namespace || DASH}/{row.tailoring || DASH}</span>
         </DetailRow>
@@ -227,7 +227,7 @@ function WorkloadDetail({ row, currency }: { row: WorkloadSavingsRow; currency?:
         )}
         {row.namespace && row.tailoring && (
           <TailoringLink of={row} className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline">
-            Open Tailoring <ExternalLink className="h-3 w-3" />
+            Open the workload <ExternalLink className="h-3 w-3" />
           </TailoringLink>
         )}
       </DetailBlock>

@@ -112,7 +112,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The workloads that have a Tailoring */
+        /**
+         * The workloads that Sartor analyzes
+         * @description Those with a Tailoring, and in clusters whose agent has replaced the
+         *     controller also those that a policy applies to. Without a Tailoring,
+         *     `tailoring`, `fitProfile` and `fitProfileNamespace` are absent.
+         */
         get: operations["listWorkloads"];
         put?: never;
         post?: never;
@@ -987,6 +992,8 @@ export interface components {
             database: components["schemas"]["DatabaseState"];
             /** @description What this server can't do, and why. */
             missing: components["schemas"]["MissingFeature"][];
+            /** @description What is wrong with the servers at the moment. Absent when nothing is known to be. */
+            problems?: components["schemas"]["ServerProblem"][];
             caller: components["schemas"]["Caller"];
         };
         /**
@@ -994,6 +1001,11 @@ export interface components {
          * @enum {string}
          */
         DatabaseState: "none" | "ready" | "unavailable";
+        ServerProblem: {
+            /** @description `analysesLate` when analyses are repeated much later than `--analysis-interval` says, for example because the servers can't keep up. There can be others. */
+            code: string;
+            message: string;
+        };
         MissingFeature: {
             /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents`, `webhooks`, `policies` or `gitWriteback`. */
             feature: string;
@@ -1011,7 +1023,7 @@ export interface components {
             name: string;
             /** @description Whether Sartor runs in it. */
             own: boolean;
-            /** @description How many workloads in it have a Tailoring. */
+            /** @description How many workloads in it are analyzed, with a Tailoring or because of a policy. */
             workloads: number;
             /** @description How many of these workloads have an open pull request. */
             openPullRequests: number;
@@ -1075,7 +1087,7 @@ export interface components {
                 label: string;
                 /**
                  * Format: date-time
-                 * @description When the backend was last asked through the agent.
+                 * @description When Sartor last checked whether the usage can be read.
                  */
                 checkedAt?: string;
                 /** @description What went wrong then. Absent when all was well. */
@@ -1092,7 +1104,7 @@ export interface components {
          */
         AgentState: "waiting" | "connected" | "disconnected" | "unreachable" | "tooOld" | "certificateRevoked" | "certificateExpired";
         AgentProblem: {
-            /** @description `tokenReused`, `otherCluster`, `clusterRegistered`, `duplicateAgents`, `agentTooOld`, `controllerRunning` when a controller in the cluster keeps the server from analyzing it, or `controllerUnknown` when the agent can't tell whether there is one. */
+            /** @description `tokenReused`, `otherCluster`, `clusterRegistered`, `duplicateAgents`, `agentTooOld`, `controllerRunning` when a controller in the cluster keeps the server from analyzing it, `controllerUnknown` when the agent can't tell whether there is one, `metricsUnavailable` when the usage of the workloads can't be read, for example because the metrics label is wrong, or `databaseRestored` when the database is older than what Sartor did last for the cluster. It then compares each Tailoring with Git before it writes, and removes the problem when that is done. */
             code: string;
             message: string;
             /** Format: int64 */
@@ -1185,7 +1197,7 @@ export interface components {
             namespace: string;
             name: string;
         };
-        /** @description A condition of the Tailoring. */
+        /** @description A condition of the Tailoring, or of the analysis without one. */
         State: {
             /** @description `True`, `False` or `Unknown`. */
             status: string;
@@ -1202,13 +1214,20 @@ export interface components {
         /** @enum {string} */
         Resource: "cpu" | "memory";
         Workload: components["schemas"]["WorkloadIdentity"] & {
-            tailoring: components["schemas"]["TailoringRef"];
+            /** @description Absent when the workload is only analyzed because of a policy. */
+            tailoring?: components["schemas"]["TailoringRef"];
             /** @description Other Tailorings of the same workload. What is shown here is of the one in the cluster of the workload, and among several of the oldest one. */
             otherTailorings?: components["schemas"]["TailoringRef"][];
-            /** @description The name of the FitProfile it is analyzed with. */
-            fitProfile: string;
-            /** @description The namespace of the FitProfile, which can be another one than that of the Tailoring. */
-            fitProfileNamespace: string;
+            /** @description The name of the FitProfile it is analyzed with. Absent without a Tailoring. */
+            fitProfile?: string;
+            /**
+             * @description The strategy that the policies and the override choose. Absent with a
+             *     Tailoring, whose FitProfile has it.
+             */
+            strategy?: string;
+            /** @description The namespace of the FitProfile, which can be another one than that of the Tailoring. Absent without one. */
+            fitProfileNamespace?: string;
+            /** @description Whether the Tailoring is paused, or without one the override. */
             paused: boolean;
             /** @description Whether the last analysis found the workload. Absent before that. */
             targetFound?: boolean;
@@ -1420,7 +1439,8 @@ export interface components {
         };
         Recommendation: {
             workload: components["schemas"]["WorkloadIdentity"];
-            tailoring: components["schemas"]["TailoringRef"];
+            /** @description Absent when the workload has none. */
+            tailoring?: components["schemas"]["TailoringRef"];
             /** Format: date-time */
             analyzedAt?: string;
             /** @description How much usage was analyzed, as a Go duration. */
@@ -1692,7 +1712,8 @@ export interface components {
             /**
              * @description What happened to it, the oldest first. `closed`, `ignored` and an
              *     `opened` after them have the time when Sartor noticed it, and are
-             *     missing without a database or if that was before it had audit events.
+             *     missing without a database, if that was before it had audit events, or if a
+             *     controller that the server has replaced knew it first.
              */
             events: components["schemas"]["ChangeEvent"][];
         };
@@ -1701,6 +1722,7 @@ export interface components {
             time: string;
             phase: components["schemas"]["ChangePhase"];
             actor: components["schemas"]["AuditActor"];
+            /** @description More about it, such as why a change was `withdrawn`. */
             message?: string;
         };
         NamedResources: {
@@ -1967,7 +1989,7 @@ export interface components {
         /**
          * @description The file in Git that has the resources of the workload, as `spec.writeBack`
          *     of a Tailoring. An override can only have it for a workload without a
-         *     Tailoring. The repository is without credentials.
+         *     Tailoring, and is ignored when one is added later. The repository is without credentials.
          */
         WriteBack: {
             /** @description Such as `github.com/org/repo`. */
@@ -2050,7 +2072,8 @@ export interface components {
                      *     `paused` by its Tailoring or override, `recommendOnly` by a
                      *     policy, `guardrailConflict` when no value fits all guardrails,
                      *     `noFile` when Sartor doesn't know the file in Git,
-                     *     `noTailoring` because only workloads with one are analyzed,
+                     *     `noTailoring` when no policy applies either, so that the
+                     *     workload isn't analyzed,
                      *     `writesDisabled` for this server, `ignored` by the label
                      *     of the last pull request, `clusterUnavailable`,
                      *     or `controllerRunning` while a controller in a cluster does the
@@ -2101,9 +2124,10 @@ export interface components {
         SavingsGroup: components["schemas"]["Amounts"] & {
             cluster: string;
             namespace?: string;
+            /** @description Also counts workloads that are analyzed without one. */
             tailorings: number;
         };
-        /** @description How many Tailorings count, and why others don't. */
+        /** @description How many of the analyzed workloads count, also those without a Tailoring, and why others don't. */
         SavingsCounts: {
             total: number;
             included: number;
@@ -2121,9 +2145,10 @@ export interface components {
         };
         ContainerGain: {
             cluster: string;
-            /** @description The namespace of the Tailoring. */
+            /** @description The namespace of the Tailoring, or without one that of the workload. */
             namespace: string;
-            tailoring: string;
+            /** @description Absent when the workload has none. */
+            tailoring?: string;
             workloadKind: string;
             /** @description The API group of the kind, absent when it is `apps`. */
             workloadGroup?: string;
@@ -2170,9 +2195,12 @@ export interface components {
             /** @description The merged changes, newest first. */
             changes: {
                 cluster: string;
-                /** @description The namespace of the Tailoring. */
+                /** @description The namespace of the Tailoring, or without one that of the workload. */
                 namespace: string;
-                tailoring: string;
+                /** @description Absent when the workload has none. */
+                tailoring?: string;
+                /** @description Only without a Tailoring. */
+                workload?: components["schemas"]["WorkloadIdentity"];
                 provider?: string;
                 prNumber: number;
                 prUrl?: string;
@@ -2221,9 +2249,12 @@ export interface components {
                 number: number;
                 url?: string;
                 cluster: string;
-                /** @description The namespace of the Tailoring. */
+                /** @description The namespace of the Tailoring, or without one that of the workload. */
                 namespace: string;
-                tailoring: string;
+                /** @description Absent when the workload has none. */
+                tailoring?: string;
+                /** @description Only without a Tailoring. */
+                workload?: components["schemas"]["WorkloadIdentity"];
                 /** @description By how much the requests changed. Negative when they went down. */
                 cpuCores?: number;
                 memoryGiB?: number;
@@ -3001,6 +3032,8 @@ export interface operations {
                 kind?: components["parameters"]["KindFilter"];
                 /** @description Part of the name of the workload or of its Tailoring, in upper or lower case. */
                 search?: string;
+                /** @description Whether the workload has a Tailoring, or only policies. */
+                managed?: boolean;
                 /** @description Where the requests go. Can be repeated. */
                 direction?: components["schemas"]["Direction"][];
                 /** @description Which autoscalers the workload has. Can be repeated. */
@@ -3804,7 +3837,7 @@ export interface operations {
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only workloads in this namespace. Can be repeated. */
                 namespace?: components["parameters"]["NamespaceFilter"];
-                /** @description `managed` covers the workloads with a Tailoring, `all` every pod. */
+                /** @description `managed` covers the workloads that are analyzed, with a Tailoring or because of a policy, `all` every pod. */
                 scope?: "managed" | "all";
                 window?: "168h" | "336h" | "720h";
             };

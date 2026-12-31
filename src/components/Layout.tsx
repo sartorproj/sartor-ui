@@ -19,7 +19,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { path: '/', label: 'Overview', icon: LayoutDashboard, description: 'Requests, usage and system status' },
   { path: '/clusters', label: 'Clusters', icon: Server, description: 'State and savings of each cluster' },
-  { path: '/tailorings', label: 'Tailorings', icon: Scissors, description: 'Workload optimizations' },
+  { path: '/tailorings', label: 'Workloads', icon: Scissors, description: 'Workload optimizations' },
   { path: '/changes', label: 'Changes', icon: GitPullRequest, description: 'Pull requests and what became of them' },
   { path: '/policies', label: 'Policies', icon: ShieldCheck, description: 'Settings and limits for many workloads' },
   { path: '/discovery', label: 'Discovery', icon: Radar, description: 'What every workload of the clusters could save' },

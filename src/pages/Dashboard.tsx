@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle, AlertCircle } from 'lucide-react';
+import { ComingWorkloads } from '@/components/ComingWorkloads';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageBody, PageHeader, Pill, Skeleton, StatStrip, StatTile } from '@/components/ops';
 import { FleetOverview } from '@/components/overview/FleetOverview';
@@ -32,14 +33,14 @@ function ConnectionRow({ label, connected }: { label: string; connected: boolean
 
 const countBy = (items: Schemas['Workload'][], state: string) => formatCount(items.filter((w) => w.pullRequest?.state === state).length);
 
-/** Counts of the Tailorings in the picked clusters. */
+/** Counts of the workloads in the picked clusters. */
 function Counts({ gitProvider }: { gitProvider?: string }) {
   const { clusters, showClusters } = useServer();
   const [selected] = useSelectedClusters();
   const { data: scan, isLoading, error, refetch } = useQuery(workloadsQuery());
   const profiles = useQuery(fitProfilesQuery(selected));
 
-  if (!scan && error) return <ErrorNote error={error} onRetry={refetch} what="the Tailorings" />;
+  if (!scan && error) return <ErrorNote error={error} onRetry={refetch} what="the workloads" />;
   const items = scan?.items.filter((w) => inClusters(selected, w.cluster)) ?? [];
   const paused = items.filter((w) => w.paused).length;
   const total = scan && selected.length === 0 ? scan.total : items.length;
@@ -54,9 +55,9 @@ function Counts({ gitProvider }: { gitProvider?: string }) {
           detail={selected.length > 0 ? `of ${formatCount(clusters.length)}` : <Link to="/clusters" className="text-primary hover:underline">Compare them</Link>}
         />
       )}
-      <StatTile loading={isLoading} label="Total Tailorings" value={formatCount(total)} detail={`${activeText} active · ${pausedText} paused`} />
-      <StatTile loading={isLoading} label="Active Tailorings" value={<span className="text-good">{activeText}</span>} />
-      <StatTile loading={isLoading} label="Paused Tailorings" value={<span className="text-warn">{pausedText}</span>} />
+      <StatTile loading={isLoading} label="Workloads" value={formatCount(total)} detail={`${activeText} active · ${pausedText} paused`} />
+      <StatTile loading={isLoading} label="Active workloads" value={<span className="text-good">{activeText}</span>} />
+      <StatTile loading={isLoading} label="Paused workloads" value={<span className="text-warn">{pausedText}</span>} />
       <StatTile
         loading={isLoading}
         label={`Open ${changeRequestLabel({ provider, number: 0 })}s`}
@@ -79,6 +80,7 @@ export default function Dashboard() {
     <>
       <PageHeader crumbs={[{ label: 'Overview' }]} clusters="switch" description="What your workloads request and use, and what Sartor changed" />
       <PageBody>
+        <ComingWorkloads />
         <FleetOverview />
         <Counts gitProvider={atelier?.gitProviderType} />
 
@@ -96,7 +98,7 @@ export default function Dashboard() {
                 {atelier.argoCDEnabled && <ConnectionRow label="ArgoCD" connected={atelier.argoCDConnected} />}
                 {atelier.openCostEnabled && <ConnectionRow label="OpenCost" connected={atelier.openCostConnected} />}
                 <div className="flex items-center justify-between px-4 py-2.5">
-                  <span className="text-[13px] font-medium">Managed Tailorings</span>
+                  <span className="text-[13px] font-medium">Managed workloads</span>
                   <span className="font-mono text-[13px] tabular-nums">{formatCount(atelier.managedTailorings)}</span>
                 </div>
               </CardContent>

@@ -53,15 +53,15 @@ export function blockText({ code, source }: Block, hasTailoring: boolean): { why
       return { why: "The server can't reach the cluster of this workload at the moment.", help: 'It goes on by itself when the agent is back.' };
     case 'noTailoring':
       return {
-        why: "Nothing is written for this workload so far: it has no Tailoring, and Sartor doesn't analyze such workloads yet.",
-        help: 'Create a Tailoring for it to get pull requests.',
+        why: 'Sartor doesn\'t analyze this workload: it has no Tailoring, and no policy applies to it.',
+        help: 'Create a policy or a Tailoring for it to get pull requests.',
       };
     default:
       return { why: '' };
   }
 }
 
-/** The reasons in the order to read them. Without a Tailoring, solving another one changes nothing. */
+/** The reasons in the order to read them. When the workload isn't analyzed, solving another one changes nothing. */
 export function blocksOf(blocks: Block[], hasTailoring: boolean): (Block & { why: string; help?: string })[] {
   const analyzed = isAnalyzed(blocks);
   const all = blocks.map((block) => {
@@ -70,6 +70,10 @@ export function blocksOf(blocks: Block[], hasTailoring: boolean): (Block & { why
   });
   return [...all.filter((b) => b.code === 'noTailoring'), ...all.filter((b) => b.code !== 'noTailoring')];
 }
+
+/** Whether a policy selects a workload that the server hasn't added to those it analyzes yet, if it isn't known there. */
+export const isComing = ({ tailoring, policies, writes }: Schemas['EffectiveSettings']) =>
+  !tailoring && policies.length > 0 && !writes.blockedBy.some(({ code }) => ['noTailoring', 'controllerRunning', 'clusterUnavailable'].includes(code));
 
 export const isAnalyzed = (blocks: Block[]) => !blocks.some((b) => b.code === 'noTailoring');
 

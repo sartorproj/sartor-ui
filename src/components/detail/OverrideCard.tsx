@@ -117,7 +117,7 @@ function OverrideForm({ workload, override, hasTailoring, analyzed, onClose }: F
     <form onSubmit={submit} noValidate className="space-y-5">
       {!analyzed && (
         <p className="text-[13px] text-warn">
-          Nothing is written for this workload so far, because it has no Tailoring. The override is saved, but it doesn&apos;t lead to a pull request.
+          Sartor doesn&apos;t analyze this workload, because it has no Tailoring and no policy applies to it. The override is saved, but nothing is written until then.
         </p>
       )}
       <div className="flex items-center gap-2.5">

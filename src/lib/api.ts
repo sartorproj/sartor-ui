@@ -1,5 +1,5 @@
 import type { JobTime } from './runningTime';
-import type { WorkloadRef } from './paths';
+import { workloadPath, type WorkloadRef } from './paths';
 import type { components } from './v2/schema';
 
 type Schemas = components['schemas'];
@@ -20,6 +20,9 @@ export interface TailoringSummary {
   targetComponent?: string;
   intent?: string; // Deprecated, use fitProfile
   fitProfile?: string;
+  /** What the policies and the override choose; only without a Tailoring. */
+  strategy?: string;
+  managedBy?: 'Tailoring' | 'Policy';
   paused: boolean;
   targetFound: boolean;
   vpaDetected?: boolean;
@@ -983,6 +986,8 @@ export interface FleetEvent {
   /** Namespace and name of the Tailoring. */
   namespace: string;
   tailoring: string;
+  /** Only without a Tailoring. */
+  path?: string;
   /** Change of the requests over all replicas, negative when they shrink; undefined when unknown. */
   cpuCores?: number;
   memoryGiB?: number;
@@ -1045,6 +1050,14 @@ function httpUrl(value: unknown): string | undefined {
   return text && /^https?:\/\//i.test(text) ? text : undefined;
 }
 
+/** The workload of a change without a Tailoring. */
+function workloadOf(change: Record<string, unknown>): { name: string; path: string } | undefined {
+  const w = asRecord(change.workload);
+  const [cluster, namespace, kind, name] = [w.cluster, w.namespace, w.kind, w.name].map(nonEmptyString);
+  if (!cluster || !namespace || !kind || !name) return undefined;
+  return { name, path: workloadPath({ cluster, namespace, kind, name, group: nonEmptyString(w.group), component: nonEmptyString(w.component) }) };
+}
+
 function normalizeFleetEvent(raw: unknown): FleetEvent | undefined {
   const r = asRecord(raw);
   const time = unixSeconds(r.time);
@@ -1054,8 +1067,9 @@ function normalizeFleetEvent(raw: unknown): FleetEvent | undefined {
     provider: nonEmptyString(r.provider) ?? '',
     cluster: nonEmptyString(r.cluster) ?? '',
     namespace: nonEmptyString(r.namespace) ?? '',
-    tailoring: nonEmptyString(r.tailoring) ?? '',
+    tailoring: nonEmptyString(r.tailoring) ?? workloadOf(r)?.name ?? '',
   };
+  setIfDefined(event, 'path', workloadOf(r)?.path);
   setIfDefined(event, 'number', count(r.number) || undefined);
   setIfDefined(event, 'url', httpUrl(r.url));
   setIfDefined(event, 'cpuCores', optionalNumber(r.cpuCores));
@@ -1132,6 +1146,8 @@ export function normalizeFleet(raw: unknown): FleetReport {
 
 /** One merged pull or merge request and what was seen after its rollout. */
 export interface VerifiedChange {
+  /** The page of the workload; only without a Tailoring. */
+  path?: string;
   cluster: string;
   /** Namespace and name of the Tailoring. */
   namespace: string;
@@ -1176,7 +1192,8 @@ export function normalizeVerifiedSavings(raw: unknown): VerifiedSavingsReport {
       .map((c) => ({
         cluster: nonEmptyString(c.cluster) ?? '',
         namespace: nonEmptyString(c.namespace) ?? '',
-        tailoring: nonEmptyString(c.tailoring) ?? '',
+        tailoring: nonEmptyString(c.tailoring) ?? workloadOf(c)?.name ?? '',
+        path: workloadOf(c)?.path,
         provider: nonEmptyString(c.provider) ?? '',
         prNumber: optionalNumber(c.prNumber),
         prUrl: nonEmptyString(c.prUrl),

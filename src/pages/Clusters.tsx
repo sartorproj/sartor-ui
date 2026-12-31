@@ -244,7 +244,7 @@ export default function Clusters() {
             <ErrorNote error={clusters.error} onRetry={clusters.refetch} what="the clusters" />
           ) : rows.length === 0 ? (
             <EmptyState icon={<Server />} title="No clusters yet">
-              A cluster shows up here once one of its workloads has a Tailoring.
+              A cluster shows up here once one of its workloads has a Tailoring or a policy.
             </EmptyState>
           ) : (
             <>

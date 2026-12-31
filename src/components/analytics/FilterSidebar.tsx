@@ -287,7 +287,7 @@ export function FilterSidebar({
         />
         <FacetRow
           label="Excluded"
-          title="Tailorings without an analysis, replica count or current request"
+          title="Workloads without an analysis, replica count or current request"
           count={facets?.included.no}
           loading={facetsLoading}
           checked={filters.included === false}

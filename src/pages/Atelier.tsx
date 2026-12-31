@@ -177,7 +177,7 @@ export default function Atelier() {
           )}
 
           <Panel icon={<Activity />} title="Statistics">
-            <Field label="Managed Tailorings">
+            <Field label="Managed workloads">
               <span className="font-mono text-base tabular-nums">{formatCount(atelier.managedTailorings)}</span>
             </Field>
           </Panel>

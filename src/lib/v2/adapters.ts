@@ -13,8 +13,8 @@ import {
 import { workloadPath, type WorkloadRef } from '../paths';
 import type { Schemas } from './client';
 
-// A newer server also lists workloads without a Tailoring. They go by their own name.
-const tailoringRef = (w: Schemas['Workload']) => (w.tailoring as Schemas['TailoringRef'] | undefined) ?? { namespace: w.namespace, name: w.name };
+// Workloads without a Tailoring go by their own name.
+const tailoringRef = (w: Schemas['Workload']) => w.tailoring ?? { namespace: w.namespace, name: w.name };
 
 export const workloadRef = ({ cluster, namespace, group, kind, name, component }: WorkloadRef): WorkloadRef => ({ cluster, namespace, group, kind, name, component });
 
@@ -31,6 +31,8 @@ export function workloadSummary(w: Schemas['Workload']): TailoringSummary {
     targetNamespace: w.namespace,
     targetComponent: w.component,
     fitProfile: w.fitProfile,
+    strategy: w.strategy,
+    managedBy: w.tailoring ? 'Tailoring' : 'Policy',
     paused: w.paused,
     targetFound: w.targetFound === true,
     lastAnalysis: w.lastAnalysis,

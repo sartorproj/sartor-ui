@@ -165,7 +165,7 @@ function TableArea({ explorer }: { explorer: WorkloadExplorer }) {
     const filtered = hasActiveFilters(state);
     return (
       <div className="p-5">
-        <EmptyState icon={<SearchX />} title={filtered ? 'No workloads match these filters' : 'No Tailorings yet'}>
+        <EmptyState icon={<SearchX />} title={filtered ? 'No workloads match these filters' : 'No workloads yet'}>
           {filtered ? (
             <>
               <p>
@@ -176,7 +176,7 @@ function TableArea({ explorer }: { explorer: WorkloadExplorer }) {
               </Button>
             </>
           ) : (
-            'Create a Tailoring for a workload and its savings show up here once it is analyzed.'
+            'Create a Tailoring or a policy for a workload and its savings show up here once it is analyzed.'
           )}
         </EmptyState>
       </div>
