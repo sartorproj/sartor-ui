@@ -21,6 +21,13 @@ describe('state of the trigger', () => {
     for (const state of ['notAdded', 'proposed', 'removed'] as const) expect(view({ ...live, state, answer: forecast }).facts).toEqual([]);
   });
 
+  test('merged, but not in the cluster yet', () => {
+    const merged = view({ ...live, state: 'starting', reason: { code: 'NotDeployed', message: '' } as unknown as Schemas['ForecastReason'], fallback: false, answer: forecast });
+    expect(merged).toMatchObject({ label: 'Merged, not applied in the cluster yet', tone: 'info', facts: [], warning: undefined });
+    expect(merged.reason).toContain('hasn’t applied the merged file yet');
+    expect(view({ ...live, state: 'starting' }).label).toBe('Starting');
+  });
+
   test('a state of a newer server stays readable', () => {
     expect(view({ state: 'constructor' as Trigger['state'] })).toMatchObject({ label: 'constructor', tone: 'neutral', text: '' });
   });

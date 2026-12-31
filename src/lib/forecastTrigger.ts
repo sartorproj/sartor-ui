@@ -22,6 +22,9 @@ const STATES: Record<State, { label: string; tone: Tone; text: string }> = {
   leftOver: { label: 'To be removed', tone: 'warn', text: 'The setting doesn’t let KEDA scale on the forecast any more, so the trigger adds no pods. A pull request removes it from the ScaledObject.' },
 };
 
+/** `starting` before the cluster has what was merged. */
+const NOT_DEPLOYED = { label: 'Merged, not applied in the cluster yet', tone: 'info' as const, text: 'KEDA scales on the forecast once the ScaledObject in the cluster has the trigger.' };
+
 /** For a reason without a message. */
 const REASONS: Record<string, string> = {
   ForecastNotReady: 'The forecast hasn’t passed all checks yet.',
@@ -37,6 +40,7 @@ const REASONS: Record<string, string> = {
   NotAnalyzed: 'The next analysis proposes the trigger.',
   ModeOff: 'The setting doesn’t let KEDA scale on the forecast.',
   RemovedByHand: 'The ScaledObject doesn’t have the trigger any more.',
+  NotDeployed: 'The tool that deploys the workload hasn’t applied the merged file yet.',
   NeverRead: 'KEDA hasn’t read the trigger yet. Check its address, the service of the agent, and the network rules between KEDA and the agent.',
   NotReadAnyMore: 'KEDA hasn’t read the trigger for more than 10 minutes. Check its address, the service of the agent, and the network rules between KEDA and the agent.',
 };
@@ -54,6 +58,8 @@ const NO_PODS: Record<string, string> = {
 /** The states in which the ScaledObject in the cluster has the trigger. */
 const IN_CLUSTER: ReadonlySet<string> = new Set<State>(['starting', 'read', 'notRead', 'leftOver']);
 
+const notDeployed = ({ state, reason }: Trigger) => state === 'starting' && reason?.code === 'NotDeployed';
+
 const at = (time: string) => new Date(time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 function answerText({ pods, reason, validUntil }: NonNullable<Trigger['answer']>): { value: string; note?: string } {
@@ -63,8 +69,10 @@ function answerText({ pods, reason, validUntil }: NonNullable<Trigger['answer']>
 }
 
 /** Without a fallback, KEDA keeps all pods while one of its triggers can't be read. */
-function fallbackWarning({ state, fallback }: Trigger): SummaryWarning | undefined {
-  if (fallback !== false) return undefined;
+function fallbackWarning(trigger: Trigger): SummaryWarning | undefined {
+  const { state, fallback } = trigger;
+  // The merged file can have a fallback that the cluster doesn't have yet.
+  if (fallback !== false || notDeployed(trigger)) return undefined;
   if (IN_CLUSTER.has(state)) {
     return { key: 'fallback', title: 'The ScaledObject has no fallback', detail: ': while the agent is down, KEDA removes no pods. A fallback in the ScaledObject prevents that.', severe: false };
   }
@@ -83,8 +91,8 @@ export interface ForecastTriggerView {
 
 export function forecastTriggerView(trigger: Trigger): ForecastTriggerView {
   const { state, reason, url, lastReadAt, answer } = trigger;
-  const { label, tone, text } = known(STATES, state) ?? { label: state, tone: 'neutral' as const, text: '' };
-  const inCluster = IN_CLUSTER.has(state);
+  const { label, tone, text } = (notDeployed(trigger) ? NOT_DEPLOYED : known(STATES, state)) ?? { label: state, tone: 'neutral' as const, text: '' };
+  const inCluster = IN_CLUSTER.has(state) && !notDeployed(trigger);
   // KEDA can read the trigger and still get nothing from it.
   const idle = state === 'read' && !!answer && answer.reason !== 'Forecast';
   const facts: ForecastTriggerView['facts'] = [];
