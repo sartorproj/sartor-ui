@@ -1310,9 +1310,13 @@ export interface paths {
         };
         /**
          * What happened around the start of an alert
-         * @description It is collected once when the alert fires, and again when it fires again.
+         * @description It is collected when the alert fires, and some more times in the hour after,
+         *     because changes and samples come late. When it fires again or gets another
+         *     workload, it is collected anew.
+         *
          *     Each part has its own `status`, and only `ready` means that everything is
-         *     there. What is next to an alert in time doesn't have to be its cause.
+         *     there. `cause` comes from fixed rules and is never certain. What is next to an
+         *     alert in time doesn't have to be its cause.
          */
         get: operations["getAlertEvidence"];
         put?: never;
@@ -1426,8 +1430,8 @@ export interface paths {
         /**
          * Where messages about alerts are sent
          * @description The first route that matches an alert counts, and the ones after it only if
-         *     it has `continue`. An alert without a route goes to the integration that has
-         *     a default destination in its settings, if there is one.
+         *     it has `continue`. An alert without a route goes to every integration that has
+         *     a default destination in its settings.
          *
          *     Only callers who can see everything see the routes.
          */
@@ -4355,6 +4359,7 @@ export interface components {
             generation: number;
             /** @description Whether nothing is `pending` any more. */
             complete: boolean;
+            cause: components["schemas"]["AlertCause"];
             changes: components["schemas"]["ChangeEvidence"];
             usage: components["schemas"]["UsageEvidence"];
             sizing: components["schemas"]["SizingEvidence"];
@@ -4362,8 +4367,33 @@ export interface components {
             promotions: components["schemas"]["PromotionEvidence"];
             logs: components["schemas"]["LogEvidence"];
         };
+        AlertCause: {
+            /**
+             * @description - `likely`: something went wrong in the workload itself, and the reasons say what came before it.
+             *     - `possible`: it is only near in time, or a hint.
+             *     - `unknown`: nothing was found, which doesn't mean that all is well.
+             * @enum {string}
+             */
+            confidence: "likely" | "possible" | "unknown";
+            /**
+             * @description What it is about. Absent when it is `unknown`. There can be more of them later.
+             * @enum {string}
+             */
+            kind?: "outOfMemory" | "rollout" | "settings" | "podsFail" | "cpuThrottling" | "sartorChange";
+            /** @description One sentence. */
+            summary: string;
+            /** @description What speaks for it. */
+            reasons: string[];
+            /** @description What couldn't be looked at, so that another cause can be hidden there. */
+            missing: string[];
+            /** @description The `id` of the one of `changes` that it is about. */
+            change?: string;
+        };
         ChangeEvidence: components["schemas"]["EvidencePart"] & {
-            /** @description What changed in the 2 hours before the alert, the nearest first. At most 50. */
+            /**
+             * @description What changed from 2 hours before the alert to 15 minutes after its start,
+             *     the nearest first. At most 50.
+             */
             items: components["schemas"]["ClusterChange"][];
             gaps?: components["schemas"]["RecorderGap"][];
         };
@@ -4375,7 +4405,10 @@ export interface components {
             containers: components["schemas"]["EvidenceSizing"][];
         };
         SartorChangeEvidence: components["schemas"]["EvidencePart"] & {
-            /** @description The changes of Sartor that went live before the alert, the last first. At most 5. */
+            /**
+             * @description The pull requests of Sartor that went live in the 24 hours before the alert,
+             *     the last first, and those that are open or wait. At most 5.
+             */
             items: components["schemas"]["Change"][];
         };
         PromotionEvidence: components["schemas"]["EvidencePart"] & {
@@ -4393,14 +4426,21 @@ export interface components {
             cpu?: components["schemas"]["EvidencePoint"][];
             /** @description In GiB, of the pod that uses most. */
             memory?: components["schemas"]["EvidencePoint"][];
+            /** @description In the time since the point before. */
             throttledPercent?: components["schemas"]["EvidencePoint"][];
-            /** @description How many there were since the point before, in all pods. */
+            /**
+             * @description How many there were since the point before, in all pods. Often there are
+             *     only two points, the first one without a value.
+             */
             restarts?: components["schemas"]["EvidencePoint"][];
         };
         EvidencePoint: {
             /** Format: date-time */
             at: string;
-            /** @description Absent when there is no sample. */
+            /**
+             * Format: double
+             * @description Absent when there is no sample.
+             */
             value?: number;
         };
         EvidenceSizing: {

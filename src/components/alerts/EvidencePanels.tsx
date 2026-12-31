@@ -10,8 +10,10 @@ import { PROMOTIONS_LIMITED } from '@/lib/recorded';
 import { formatCpu, formatMemoryBytes, GIB } from '@/lib/resourceUnits';
 import { eventTime, timelineEntries } from '@/lib/timeline';
 import type { Schemas } from '@/lib/v2/client';
-import type { Cause, Evidence } from '@/lib/v2/newer';
 import { Filter } from './Filter';
+
+type Cause = Schemas['AlertCause'];
+type Evidence = Schemas['AlertEvidence'];
 
 const RESOURCES = { memory: 'Memory', cpu: 'CPU' } as const;
 const lineKey = (l: UsageLine) => `${l.resource}/${l.container}`;
@@ -100,7 +102,7 @@ export function ChangedBefore({ alert, evidence, limited }: { alert: Schemas['Al
             <ul>
               {shown.map((item, i) => {
                 switch (item.kind) {
-                  case 'change': return <ClusterChangeRow key={item.change.id} change={item.change} start={start} mark={evidence?.cause && item.change.id === evidence.cause.change ? causeView(evidence.cause).mark : undefined} />;
+                  case 'change': return <ClusterChangeRow key={item.change.id} change={item.change} start={start} mark={evidence && item.change.id === evidence.cause.change ? causeView(evidence.cause).mark : undefined} />;
                   case 'sartor': return <SartorChangeRow key={item.change.id} change={item.change} start={start} />;
                   case 'promotion': return <PromotionRow key={item.promotion.id} promotion={item.promotion} start={start} />;
                   default: return <GapRow key={`gap/${i}`} gap={item.gap} />;

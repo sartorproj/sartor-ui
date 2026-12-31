@@ -4,9 +4,10 @@ import { evidenceNote, hasEvidence, type EvidencePart } from './alerts';
 import { CHANGE_TYPES, changeEvent, EVENT_TYPES, gapsBetween, promotionEvent, type ClusterChange, type Promotion, type RecorderGap } from './recorded';
 import type { ChartPoint, TimelineEvent, TimelineRow } from './timeline';
 import type { Schemas } from './v2/client';
-import type { Cause, Evidence } from './v2/newer';
 
 type Change = Schemas['Change'];
+type Cause = Schemas['AlertCause'];
+type Evidence = Schemas['AlertEvidence'];
 
 const HOUR = 3_600_000;
 /** How far back the server looks for changes, and how long after the start it reads the usage. */
@@ -91,7 +92,7 @@ export function changedBefore({ cause, changes, sartorChanges, promotions }: Evi
     ...(changes.gaps ?? []).filter((g) => !g.from || Date.parse(g.from) <= start).map((gap): Nearby => ({ kind: 'gap', gap, time: Math.min(start, gap.to ? Date.parse(gap.to) : start) })),
   ];
   // Clocks differ, so what the server takes for the cause can be a few seconds late.
-  return items.filter((i) => i.time <= start || (i.kind === 'change' && cause?.change === i.change.id)).sort((a, b) => b.time - a.time);
+  return items.filter((i) => i.time <= start || (i.kind === 'change' && cause.change === i.change.id)).sort((a, b) => b.time - a.time);
 }
 
 export interface UsageLine {

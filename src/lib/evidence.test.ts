@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { alertSpan, causeView, changedBefore, evidenceRows, usageLines } from './evidence';
 import type { Schemas } from './v2/client';
-import type { Evidence } from './v2/newer';
+
+type Evidence = Schemas['AlertEvidence'];
 
 
 const OPENED = '2026-12-30T12:00:00Z';

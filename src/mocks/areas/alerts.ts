@@ -1,5 +1,4 @@
 import { ACTOR, identity, randomNumbers, REPOSITORY, resources } from '../fleet.ts';
-import type { Evidence } from '../../lib/v2/newer.ts';
 import { problem, type MockContext, type MockRoute, type Schemas } from '../types.ts';
 import { picked } from './fleet.ts';
 
@@ -234,7 +233,7 @@ function promotionOf(id: string, cluster: string, w: Schemas['WorkloadIdentity']
   };
 }
 
-function evidence({ alert, spec, workload }: Made, { fleet, ago }: MockContext): Evidence {
+function evidence({ alert, spec, workload }: Made, { fleet, ago }: MockContext): Schemas['AlertEvidence'] {
   const { generation, openedAt } = alert;
   const w = alert.workload;
   if (!w || !workload) {

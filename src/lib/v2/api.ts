@@ -17,7 +17,6 @@ import type { WorkloadFilters } from '../workloadQuery';
 import { workloadRow } from './adapters';
 import { done, etagOf, ProblemError, unwrap, v2, type Schemas } from './client';
 import type { operations } from './schema';
-import type { Evidence } from './newer';
 
 const PAGE = 1000;
 export const MAX_WORKLOADS = 10_000;
@@ -316,7 +315,7 @@ export const apiV2 = {
 
   getAlert: (alert: string) => unwrap(v2.GET('/alerts/{alert}', { params: { path: { alert } } })),
 
-  getAlertEvidence: (alert: string): Promise<Evidence> => unwrap(v2.GET('/alerts/{alert}/evidence', { params: { path: { alert } } })),
+  getAlertEvidence: (alert: string) => unwrap(v2.GET('/alerts/{alert}/evidence', { params: { path: { alert } } })),
 
   /** The server writes down who reads them, so only on request. */
   getAlertLogs: (alert: string) => unwrap(v2.GET('/alerts/{alert}/logs', { params: { path: { alert } } })),

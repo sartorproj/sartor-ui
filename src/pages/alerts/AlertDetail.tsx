@@ -67,7 +67,7 @@ function Content({ alert, now, stale }: { alert: Schemas['AlertDetail']; now: nu
           {failed && <Panel title="What happened"><ApiProblem error={error} what="what happened around the alert" /></Panel>}
           {collected && !failed && alert.workload && (
             <>
-              {evidence?.cause && <CausePanel cause={evidence.cause} />}
+              {evidence && <CausePanel cause={evidence.cause} />}
               <WhatHappened alert={alert} evidence={evidence} now={now} />
               <ChangedBefore alert={alert} evidence={evidence} limited={!!info && !seesAllNamespaces(info, alert.workload.cluster)} />
             </>
