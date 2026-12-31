@@ -9,6 +9,7 @@ import { formatMoney } from '@/lib/pricing';
 import { useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
 import { PHASE_ORDER, phaseLabel } from '@/lib/verification';
+import { tailoringName } from '@/lib/paths';
 import { ErrorNote } from '../AnalyticsNotes';
 import { PricingNote } from '../PricingNote';
 import { Segmented } from '../detail/primitives';
@@ -106,7 +107,7 @@ function ChangesTable({ changes, showCluster }: { changes: VerifiedChange[]; sho
               </td>
               <td className="whitespace-nowrap px-3 py-2 align-top">
                 <TailoringLink of={c} className="font-medium text-primary hover:underline">
-                  {c.namespace}/{c.tailoring}
+                  {tailoringName(c)}
                 </TailoringLink>
               </td>
               {showCluster && <td className="whitespace-nowrap px-3 py-2 align-top text-muted-foreground">{clusterLabel(c.cluster)}</td>}

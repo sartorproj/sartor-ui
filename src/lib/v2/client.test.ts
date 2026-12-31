@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { BadRequestError, EndpointUnavailableError } from '../api';
 import { apiV2, MAX_WORKLOADS } from './api';
-import { isFinal, isProblem, ProblemError, retryUnlessFinal, unwrap, v2 } from './client';
-import { workload } from './testFixtures';
+import { isFinal, isOutdated, isProblem, isUnavailable, ProblemError, retryUnlessFinal, unwrap, v2 } from './client';
+import { policy, workload } from './testFixtures';
 
 const original = globalThis.fetch;
 afterEach(() => {
@@ -165,5 +165,62 @@ describe('discovery, settings and costs', () => {
     expect(requests[2].pathname).toContain('/strategies');
     await apiV2.getStrategy('percentile');
     expect(requests[3].pathname).toContain('/strategies/percentile');
+  });
+});
+
+describe('writing policies', () => {
+  const sent: Request[] = [];
+  const server = (respond: (request: Request) => Response) => {
+    sent.length = 0;
+    globalThis.fetch = (async (request: Request) => {
+      sent.push(request.clone());
+      return respond(request);
+    }) as unknown as typeof fetch;
+  };
+  const input = { priority: 5, enabled: true };
+
+  test('a change names the revision it is based on', async () => {
+    server(() => Response.json(policy('p')));
+    await apiV2.savePolicy('p', input, { revision: 3 });
+    expect(sent.map((r) => [r.method, r.headers.get('If-Match')])).toEqual([['PUT', '"3"']]);
+  });
+
+  test('a new one never replaces another', async () => {
+    server(() => Response.json(policy('p'), { status: 201 }));
+    await apiV2.savePolicy('p', input);
+    expect(sent.map((r) => [r.method, r.headers.get('If-None-Match'), r.headers.get('If-Match')])).toEqual([['PUT', '*', null]]);
+    server(() => problem(412, 'revision_mismatch'));
+    const error = await apiV2.savePolicy('p', input).then(() => undefined, (e: unknown) => e);
+    expect((error as Error).message).toBe('There is already a policy p');
+  });
+
+  test('names the policy that has the priority', async () => {
+    server(() => problem(409, 'priority_taken', { policy: 'other' }));
+    const error = await apiV2.savePolicy('p', input, { revision: 1 }).then(() => undefined, (e: unknown) => e);
+    expect((error as ProblemError).policy).toBe('other');
+  });
+
+  test('a deletion has no content', async () => {
+    server(() => new Response(null, { status: 204 }));
+    expect(await apiV2.deletePolicy('p', { revision: 3 })).toBeUndefined();
+    expect(sent[0].headers.get('If-Match')).toBe('"3"');
+  });
+
+  test('tells a change by somebody else from other errors', () => {
+    expect(isOutdated(new ProblemError('x', 412, 'revision_mismatch'))).toBe(true);
+    expect(isOutdated(new ProblemError('x', 404, 'not_found'))).toBe(true);
+    expect(isOutdated(new ProblemError('x', 409, 'priority_taken'))).toBe(false);
+  });
+
+  test('a server without the endpoint is not one without a database', () => {
+    expect(isUnavailable(new ProblemError('x', 501, 'not_implemented'))).toBe(true);
+    for (const code of ['database_required', 'encryption_key_required', 'agents_required']) expect(isUnavailable(new ProblemError('x', 501, code))).toBe(false);
+    expect(isFinal(new ProblemError('x', 501))).toBe(true);
+  });
+
+  test('older servers ignore the phase, so what has a pull request is left out', async () => {
+    const w = { cluster: 'a', namespace: 'b', kind: 'Deployment', name: 'c' };
+    server(() => Response.json({ items: [{ id: '1', phase: 'proposed' }, { id: '2', state: 'open' }] }));
+    expect((await apiV2.listWaitingChanges(w)).map((c) => c.id)).toEqual(['1']);
   });
 });

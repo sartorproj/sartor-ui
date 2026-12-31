@@ -4,12 +4,21 @@
 # start even when the API settings are missing or invalid (/api then returns 502).
 
 sartor_me=18-sartor-api.envsh
+sartor_nl='
+'
+sartor_cr=$(printf '\r')
 
 # nginx's resolver needs explicit addresses; use the container's DNS servers.
 sartor_resolvers=$(awk 'BEGIN { ORS = " " } $1 == "nameserver" { if ($2 ~ ":") print "[" $2 "]"; else print $2 }' /etc/resolv.conf 2>/dev/null)
 sartor_resolvers="${sartor_resolvers% }"
-if [ -z "$sartor_resolvers" ]; then
-    echo "$sartor_me: no nameserver in /etc/resolv.conf, using 127.0.0.1" >&2
+case "$sartor_resolvers" in
+    "" | *"$sartor_nl"* | *"$sartor_cr"*)
+        echo "$sartor_me: no nameserver in /etc/resolv.conf, using 127.0.0.1" >&2
+        sartor_resolvers=127.0.0.1
+        ;;
+esac
+if ! printf '%s\n' "$sartor_resolvers" | grep -Eq '^[][0-9A-Fa-f.: ]+$'; then
+    echo "$sartor_me: invalid nameserver in /etc/resolv.conf, using 127.0.0.1" >&2
     sartor_resolvers=127.0.0.1
 fi
 SARTOR_RESOLVERS="$sartor_resolvers"
@@ -18,15 +27,42 @@ SARTOR_API_URL="${SARTOR_API_URL:-}"
 SARTOR_API_URL="${SARTOR_API_URL%/}"
 if [ -z "$SARTOR_API_URL" ]; then
     echo "$sartor_me: SARTOR_API_URL is not set; /api/ will return 502" >&2
-elif ! printf '%s' "$SARTOR_API_URL" | grep -Eq '^https?://[][A-Za-z0-9.:-]+$'; then
-    echo "$sartor_me: SARTOR_API_URL must be scheme://host[:port] with no path; /api/ will return 502" >&2
-    SARTOR_API_URL=""
+else
+    case "$SARTOR_API_URL" in
+        *"$sartor_nl"* | *"$sartor_cr"*)
+            echo "$sartor_me: SARTOR_API_URL must be scheme://host[:port] with no path; /api/ will return 502" >&2
+            SARTOR_API_URL=""
+            ;;
+        *)
+            if ! printf '%s\n' "$SARTOR_API_URL" | grep -Eq '^https?://[][A-Za-z0-9.:-]+$'; then
+                echo "$sartor_me: SARTOR_API_URL must be scheme://host[:port] with no path; /api/ will return 502" >&2
+                SARTOR_API_URL=""
+            fi
+            ;;
+    esac
 fi
 
 SARTOR_API_KEY="${SARTOR_API_KEY:-}"
-if [ -n "$SARTOR_API_KEY" ] && ! printf '%s' "$SARTOR_API_KEY" | grep -Eq '^[A-Za-z0-9._~+/=-]+$'; then
-    echo "$sartor_me: SARTOR_API_KEY contains unsupported characters; not sending it" >&2
-    SARTOR_API_KEY=""
+while :; do
+    case "$SARTOR_API_KEY" in
+        *"$sartor_nl") SARTOR_API_KEY="${SARTOR_API_KEY%"$sartor_nl"}" ;;
+        *"$sartor_cr") SARTOR_API_KEY="${SARTOR_API_KEY%"$sartor_cr"}" ;;
+        *) break ;;
+    esac
+done
+if [ -n "$SARTOR_API_KEY" ]; then
+    case "$SARTOR_API_KEY" in
+        *"$sartor_nl"* | *"$sartor_cr"*)
+            echo "$sartor_me: SARTOR_API_KEY contains unsupported characters; not sending it" >&2
+            SARTOR_API_KEY=""
+            ;;
+        *)
+            if ! printf '%s\n' "$SARTOR_API_KEY" | grep -Eq '^[A-Za-z0-9._~+/=-]+$'; then
+                echo "$sartor_me: SARTOR_API_KEY contains unsupported characters; not sending it" >&2
+                SARTOR_API_KEY=""
+            fi
+            ;;
+    esac
 fi
 
 # The most that visitors may do, whatever the key allows.
@@ -40,4 +76,4 @@ case "$SARTOR_MAX_ROLE" in
 esac
 
 export SARTOR_API_URL SARTOR_API_KEY SARTOR_MAX_ROLE SARTOR_RESOLVERS
-unset sartor_me sartor_resolvers
+unset sartor_me sartor_resolvers sartor_nl sartor_cr

@@ -1,20 +1,8 @@
-import axios from 'axios';
 import type { JobTime } from './runningTime';
 import type { WorkloadRef } from './paths';
 import type { components } from './v2/schema';
 
 type Schemas = components['schemas'];
-
-// Empty means same-origin: /api is proxied by nginx in the image and by Vite in dev.
-// The API key is never part of the bundle; nginx injects it server-side (SARTOR_API_KEY).
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
-
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
 
 export interface TailoringSummary {
   name: string;
@@ -187,7 +175,6 @@ export interface Tailoring {
         p95Memory?: string;
         p99Memory?: string;
       }>;
-      savingsEstimate?: string;
     };
     prState?: string;
     prUrl?: string;
@@ -340,143 +327,6 @@ export interface AtelierSummary {
   openCostUrl?: string;
   managedTailorings: number;
   batchMode: boolean;
-}
-
-// OpenCost Types
-export interface OpenCostAllocation {
-  name: string;
-  cluster?: string;
-  namespace?: string;
-  controller?: string;
-  controllerKind?: string;
-  pod?: string;
-  container?: string;
-  cpuCores: number;
-  cpuCost: number;
-  cpuEfficiency: number;
-  ramBytes: number;
-  ramCost: number;
-  ramEfficiency: number;
-  gpuCost: number;
-  pvCost: number;
-  networkCost: number;
-  loadBalancerCost: number;
-  sharedCost: number;
-  totalCost: number;
-  totalEfficiency: number;
-}
-
-export interface OpenCostSummary {
-  totalCost: number;
-  cpuCost: number;
-  ramCost: number;
-  gpuCost: number;
-  pvCost: number;
-  networkCost: number;
-  loadBalancerCost: number;
-  sharedCost: number;
-  efficiency: number;
-  cpuEfficiency: number;
-  ramEfficiency: number;
-  byNamespace?: Record<string, number>;
-}
-
-export interface OpenCostHealthStatus {
-  connected: boolean;
-  enabled: boolean;
-  error?: string;
-}
-
-// OpenCost Analytics Types (from Prometheus metrics exporter)
-export interface ResourceConsumer {
-  name: string;
-  namespace: string;
-  pod: string;
-  container: string;
-  value: number;
-  percent: number;
-}
-
-export interface ResourceAnalytics {
-  totalCpuCapacity: number;
-  totalMemoryCapacity: number;
-  totalCpuAllocatable: number;
-  totalMemoryAllocatable: number;
-  totalCpuAllocated: number;
-  totalMemoryAllocated: number;
-  totalGpuAllocated: number;
-  cpuUtilizationPercent: number;
-  memoryUtilizationPercent: number;
-  cpuByNamespace: Record<string, number>;
-  memoryByNamespace: Record<string, number>;
-  cpuByPod: Record<string, number>;
-  memoryByPod: Record<string, number>;
-  topCpuConsumers: ResourceConsumer[];
-  topMemoryConsumers: ResourceConsumer[];
-}
-
-export interface NodeCostSummary {
-  node: string;
-  cpuHourlyCost: number;
-  ramHourlyCost: number;
-  gpuHourlyCost: number;
-  totalHourlyCost: number;
-  gpuCount: number;
-}
-
-export interface CostAnalytics {
-  totalHourlyCost: number;
-  cpuHourlyCost: number;
-  ramHourlyCost: number;
-  gpuHourlyCost: number;
-  storageHourlyCost: number;
-  networkHourlyCost: number;
-  loadBalancerHourlyCost: number;
-  clusterManagementCost: number;
-  dailyCost: number;
-  monthlyCost: number;
-  costByNamespace: Record<string, number>;
-  nodeCosts: NodeCostSummary[];
-}
-
-export interface ClusterResourceSummary {
-  totalNodes: number;
-  totalCpuCores: number;
-  totalMemoryGb: number;
-  allocatedCpuCores: number;
-  allocatedMemoryGb: number;
-  availableCpuCores: number;
-  availableMemoryGb: number;
-  cpuUtilization: number;
-  memoryUtilization: number;
-  totalPods: number;
-  totalContainers: number;
-  totalNamespaces: number;
-}
-
-export interface ContainerBreakdown {
-  container: string;
-  pod: string;
-  cpu: number;
-  memory: number;
-  gpu: number;
-}
-
-export interface NamespaceResourceBreakdown {
-  namespace: string;
-  totalCpu: number;
-  totalMemory: number;
-  totalGpu: number;
-  cpuPercent: number;
-  memoryPercent: number;
-  containers: ContainerBreakdown[];
-}
-
-export interface ApiResponse<T> {
-  success: boolean;
-  data?: T;
-  error?: string;
-  message?: string;
 }
 
 /**
@@ -801,27 +651,6 @@ export class BadRequestError extends Error {
     super(message);
     this.name = 'BadRequestError';
   }
-}
-
-/**
- * Converts a failed request into an Error carrying the server's message. A 404
- * without a JSON error body comes from a server without the endpoint and
- * becomes an EndpointUnavailableError; a 400 becomes a BadRequestError.
- */
-export function endpointError(err: unknown, what: string): Error {
-  if (axios.isAxiosError(err)) {
-    const body: unknown = err.response?.data;
-    const serverMessage =
-      body && typeof body === 'object' && typeof (body as ApiResponse<unknown>).error === 'string'
-        ? (body as ApiResponse<unknown>).error?.trim()
-        : undefined;
-    if (err.response?.status === 404 && !serverMessage) return new EndpointUnavailableError();
-    if (err.response?.status === 400) return new BadRequestError(serverMessage || `${what} request was rejected`);
-    if (serverMessage) return new Error(serverMessage);
-    if (err.response) return new Error(`${what} request failed with status ${err.response.status}`);
-    return new Error(err.message || `${what} request failed`);
-  }
-  return err instanceof Error ? err : new Error(String(err));
 }
 
 /** CPU request change in cores, summed over containers and multiplied by replicas. */
@@ -1361,25 +1190,6 @@ export function normalizeVerifiedSavings(raw: unknown): VerifiedSavingsReport {
   };
 }
 
-/** The server runs without --auto-discover. */
-export class DiscoveryOffError extends Error {
-  constructor(message = 'Discovery is off.') {
-    super(message);
-    this.name = 'DiscoveryOffError';
-  }
-}
-
-/** The server scans the cluster but has no report yet; the message says why. */
-export class NoDiscoveryReportError extends Error {
-  /** The first scan is still running, so nothing went wrong. */
-  readonly scanning: boolean;
-  constructor(message: string) {
-    super(message);
-    this.name = 'NoDiscoveryReportError';
-    this.scanning = /not finished/i.test(message);
-  }
-}
-
 /** What requests shrink, times the replicas; negative when they grow. */
 export interface DiscoverySavings {
   cpuCores: number;
@@ -1717,18 +1527,6 @@ export function normalizeDiscoveryReport(raw: unknown): DiscoveryReport {
   };
 }
 
-async function fetchDiscoveryReport(): Promise<DiscoveryReport> {
-  try {
-    return normalizeDiscoveryReport((await api.get<ApiResponse<unknown>>('/api/v1/discovery/report')).data?.data);
-  } catch (err) {
-    const { status, data } = (axios.isAxiosError(err) && err.response) || {};
-    const message = nonEmptyString(asRecord(data).error);
-    if (status === 404 && message) throw new DiscoveryOffError(message);
-    if (status === 503 && message) throw new NoDiscoveryReportError(message);
-    throw endpointError(err, 'Discovery report');
-  }
-}
-
 /** All workloads that match a filter, or as many as are read. */
 export interface WorkloadScan {
   items: Schemas['Workload'][];
@@ -1828,195 +1626,3 @@ export function normalizeTailoring(raw: unknown): Tailoring {
   }
   return normalized;
 }
-
-export const apiClient = {
-  // Tailorings
-  /** The whole custom resource, with what the API v2 leaves out. */
-  getTailoring: async (namespace: string, name: string): Promise<Tailoring> => {
-    const response = await api.get<ApiResponse<unknown>>(`/api/v1/tailorings/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`);
-    const data = response.data?.data;
-    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Tailoring not found');
-    return normalizeTailoring(data);
-  },
-
-
-  // FitProfiles
-  listFitProfiles: async (namespace?: string): Promise<FitProfile[]> => {
-    const params = namespace ? { namespace } : {};
-    const response = await api.get<ApiResponse<FitProfile[]>>('/api/v1/fitprofiles', { params });
-    return response.data.data || [];
-  },
-
-  getFitProfile: async (namespace: string, name: string): Promise<FitProfile> => {
-    const response = await api.get<ApiResponse<FitProfile>>(`/api/v1/fitprofiles/${namespace}/${name}`);
-    if (!response.data.data) throw new Error('FitProfile not found');
-    return response.data.data;
-  },
-
-  // Strategies
-  listStrategies: async (): Promise<Strategy[]> => {
-    const response = await api.get<ApiResponse<Strategy[]>>('/api/v1/strategies');
-    return response.data.data || [];
-  },
-
-  getStrategy: async (name: string): Promise<Strategy> => {
-    const response = await api.get<ApiResponse<Strategy>>(`/api/v1/strategies/${name}`);
-    if (!response.data.data) throw new Error('Strategy not found');
-    return response.data.data;
-  },
-
-  // Atelier
-  getAtelier: async (): Promise<AtelierSummary> => {
-    const response = await api.get<ApiResponse<AtelierSummary>>('/api/v1/atelier');
-    if (!response.data.data) throw new Error('Atelier not found');
-    return response.data.data;
-  },
-
-  getDiscoveryReport: fetchDiscoveryReport,
-
-  // OpenCost APIs
-  getOpenCostAllocations: async (
-    window: string = '7d',
-    aggregate: string = 'namespace'
-  ): Promise<OpenCostAllocation[]> => {
-    const params = { window, aggregate };
-    const response = await api.get<ApiResponse<OpenCostAllocation[]>>(
-      '/api/v1/opencost/allocations',
-      { params }
-    );
-    return response.data.data || [];
-  },
-
-  getOpenCostSummary: async (window: string = '7d'): Promise<OpenCostSummary> => {
-    const params = { window };
-    const response = await api.get<ApiResponse<OpenCostSummary>>(
-      '/api/v1/opencost/summary',
-      { params }
-    );
-    return response.data.data || {
-      totalCost: 0,
-      cpuCost: 0,
-      ramCost: 0,
-      gpuCost: 0,
-      pvCost: 0,
-      networkCost: 0,
-      loadBalancerCost: 0,
-      sharedCost: 0,
-      efficiency: 0,
-      cpuEfficiency: 0,
-      ramEfficiency: 0,
-    };
-  },
-
-  getOpenCostNamespaceCosts: async (window: string = '7d'): Promise<OpenCostAllocation[]> => {
-    const params = { window };
-    const response = await api.get<ApiResponse<OpenCostAllocation[]>>(
-      '/api/v1/opencost/namespaces',
-      { params }
-    );
-    return response.data.data || [];
-  },
-
-  getOpenCostControllerCosts: async (
-    window: string = '7d',
-    namespace?: string
-  ): Promise<OpenCostAllocation[]> => {
-    const params: Record<string, string> = { window };
-    if (namespace) {
-      params.namespace = namespace;
-    }
-    const response = await api.get<ApiResponse<OpenCostAllocation[]>>(
-      '/api/v1/opencost/controllers',
-      { params }
-    );
-    return response.data.data || [];
-  },
-
-  getOpenCostHealth: async (): Promise<OpenCostHealthStatus> => {
-    const response = await api.get<ApiResponse<OpenCostHealthStatus>>(
-      '/api/v1/opencost/health'
-    );
-    return response.data.data || { connected: false, enabled: false };
-  },
-
-  // OpenCost Analytics APIs (from Prometheus metrics exporter)
-  getOpenCostResourceAnalytics: async (): Promise<ResourceAnalytics> => {
-    const response = await api.get<ApiResponse<ResourceAnalytics>>(
-      '/api/v1/opencost/analytics/resources'
-    );
-    return response.data.data || {
-      totalCpuCapacity: 0,
-      totalMemoryCapacity: 0,
-      totalCpuAllocatable: 0,
-      totalMemoryAllocatable: 0,
-      totalCpuAllocated: 0,
-      totalMemoryAllocated: 0,
-      totalGpuAllocated: 0,
-      cpuUtilizationPercent: 0,
-      memoryUtilizationPercent: 0,
-      cpuByNamespace: {},
-      memoryByNamespace: {},
-      cpuByPod: {},
-      memoryByPod: {},
-      topCpuConsumers: [],
-      topMemoryConsumers: [],
-    };
-  },
-
-  getOpenCostCostAnalytics: async (): Promise<CostAnalytics> => {
-    const response = await api.get<ApiResponse<CostAnalytics>>(
-      '/api/v1/opencost/analytics/costs'
-    );
-    return response.data.data || {
-      totalHourlyCost: 0,
-      cpuHourlyCost: 0,
-      ramHourlyCost: 0,
-      gpuHourlyCost: 0,
-      storageHourlyCost: 0,
-      networkHourlyCost: 0,
-      loadBalancerHourlyCost: 0,
-      clusterManagementCost: 0,
-      dailyCost: 0,
-      monthlyCost: 0,
-      costByNamespace: {},
-      nodeCosts: [],
-    };
-  },
-
-  getOpenCostClusterSummary: async (): Promise<ClusterResourceSummary> => {
-    const response = await api.get<ApiResponse<ClusterResourceSummary>>(
-      '/api/v1/opencost/analytics/cluster'
-    );
-    return response.data.data || {
-      totalNodes: 0,
-      totalCpuCores: 0,
-      totalMemoryGb: 0,
-      allocatedCpuCores: 0,
-      allocatedMemoryGb: 0,
-      availableCpuCores: 0,
-      availableMemoryGb: 0,
-      cpuUtilization: 0,
-      memoryUtilization: 0,
-      totalPods: 0,
-      totalContainers: 0,
-      totalNamespaces: 0,
-    };
-  },
-
-  getOpenCostNamespaceBreakdown: async (namespace: string): Promise<NamespaceResourceBreakdown> => {
-    const response = await api.get<ApiResponse<NamespaceResourceBreakdown>>(
-      `/api/v1/opencost/namespace/${namespace}`
-    );
-    return response.data.data || {
-      namespace,
-      totalCpu: 0,
-      totalMemory: 0,
-      totalGpu: 0,
-      cpuPercent: 0,
-      memoryPercent: 0,
-      containers: [],
-    };
-  },
-};
-
-export default api;

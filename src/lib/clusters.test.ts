@@ -3,6 +3,7 @@ import { agentState, collectorNotes, isAway, shellWord, tokenNote, type Agent } 
 import { clusterViews } from './clusters';
 import { kindSelector, selectedClusters, tailoringPath, withClusters, workloadPath } from './paths';
 import { inClusters, serverState } from './server';
+import type { Schemas } from './v2/client';
 import { agent, cluster, scanOf, serverInfo, workload } from './v2/testFixtures';
 
 const NOW = Date.parse('2026-01-05T12:00:00Z');
@@ -69,6 +70,13 @@ describe('clusterViews', () => {
     expect(west.totals?.cpu.netCores).toBe(1);
   });
 
+  test('takes the savings of the server, and knows none for a cluster it leaves out', () => {
+    const amounts = { cpu: { reclaimableCores: 9, increaseCores: 0, netCores: 9 }, memory: { reclaimableGiB: 0, increaseGiB: 0, netGiB: 0 } };
+    const savings = { totals: amounts, byCluster: [{ cluster: 'example-east', ...amounts }], byNamespace: [], tailorings: [] } as unknown as Schemas['Savings'];
+    const [east, west] = clusterViews([cluster('example-east'), cluster('example-west')], scanOf([workload(), workload({ cluster: 'example-west' })]), NOW, savings);
+    expect([east.totals?.cpu.netCores, west.totals]).toEqual([9, undefined]);
+  });
+
   test('flags a metrics error on an agent as a problem', () => {
     const [c] = views([cluster('north', { agent: agent('connected', { metrics: { source: 'agent', configured: 'auto', label: 'north', error: 'timeout' } }) })]);
     expect(c.problem).toBe(true);
@@ -94,12 +102,6 @@ describe('the server state', () => {
     expect(serverState(serverInfo()).showClusters).toBe(false);
     expect(serverState(serverInfo(), { items: [cluster('a')] }).showClusters).toBe(false);
     expect(serverState(serverInfo(), { items: [cluster('a'), cluster('b')] }).showClusters).toBe(true);
-  });
-
-  test('the API v1 is not used with a key for some clusters, or before the server answered', () => {
-    expect(serverState(serverInfo()).v1).toBe(true);
-    expect(serverState(serverInfo({ caller: { role: 'viewer', authenticated: true, clusters: ['a'] } })).v1).toBe(false);
-    expect(serverState(undefined).v1).toBe(false);
   });
 
   test('missing agents are only claimed when the server says so', () => {

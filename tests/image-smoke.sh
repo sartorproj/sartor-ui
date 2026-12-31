@@ -156,6 +156,31 @@ start_ui badrole -e SARTOR_API_URL="$STUB_URL" -e SARTOR_MAX_ROLE='owner"'
 expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key= role=viewer"
 stop_ui badrole
 
+CASE="SARTOR_API_KEY with trailing LF"
+start_ui keylf -e SARTOR_API_URL="$STUB_URL" -e SARTOR_API_KEY=$'test-key\n' -e SARTOR_MAX_ROLE=operator
+expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=test-key role=operator" -H 'X-API-Key: from-browser' -H 'X-Sartor-Max-Role: admin'
+stop_ui keylf
+
+CASE="SARTOR_API_KEY with trailing CRLF"
+start_ui keycrlf -e SARTOR_API_URL="$STUB_URL" -e SARTOR_API_KEY=$'test-key\r\n'
+expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=test-key role=viewer"
+stop_ui keycrlf
+
+CASE="SARTOR_API_KEY with line break in the middle"
+start_ui keymid -e SARTOR_API_URL="$STUB_URL" -e SARTOR_API_KEY=$'test\nkey'
+expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key= role=viewer"
+stop_ui keymid
+
+CASE="SARTOR_API_URL with line break"
+start_ui urlnl -e SARTOR_API_URL="${STUB_URL}"$'\n'bad
+expect /api/v1/atelier 502
+stop_ui urlnl
+
+CASE="SARTOR_MAX_ROLE with line break"
+start_ui rolenl -e SARTOR_API_URL="$STUB_URL" -e SARTOR_MAX_ROLE=$'operator\n'
+expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key= role=viewer"
+stop_ui rolenl
+
 if [ "$failures" -ne 0 ]; then
     echo "$failures check(s) failed"
     exit 1

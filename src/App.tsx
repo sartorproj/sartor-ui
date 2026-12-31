@@ -18,6 +18,13 @@ import YAMLGenerator from './pages/YAMLGenerator';
 import Costs from './pages/Costs';
 import Analytics from './pages/Analytics';
 import Discovery from './pages/Discovery';
+import Changes from './pages/Changes';
+import ChangeDetail from './pages/ChangeDetail';
+import Policies from './pages/Policies';
+import PolicyDetail from './pages/PolicyDetail';
+import { EditPolicy, NewPolicy } from './pages/PolicyEdit';
+import Overrides from './pages/Overrides';
+import { NewBootstrapToken, NewCluster } from './pages/ClusterRegistration';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -51,6 +58,16 @@ function App() {
                   <Route path="/costs" element={<Costs />} />
                   <Route path="/analytics" element={<Analytics />} />
                   <Route path="/discovery" element={<Discovery />} />
+                  <Route path="/changes" element={<Changes />} />
+                  <Route path="/changes/:change" element={<ChangeDetail />} />
+                  <Route path="/policies" element={<Policies />} />
+                  {/* Not below /policies and /clusters, where they would be names. */}
+                  <Route path="/new-policy" element={<NewPolicy />} />
+                  <Route path="/policies/:policy" element={<PolicyDetail />} />
+                  <Route path="/policies/:policy/edit" element={<EditPolicy />} />
+                  <Route path="/overrides" element={<Overrides />} />
+                  <Route path="/new-cluster" element={<NewCluster />} />
+                  <Route path="/clusters/:cluster/bootstrap-token" element={<NewBootstrapToken />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </ServerGate>

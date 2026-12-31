@@ -6,6 +6,7 @@ import { byEventSize, changeRequestLabel, formatDay } from '@/lib/fleet';
 import { changeTone, DASH, formatCount, formatSignedAmount, isFiniteNumber, pluralCount, TONE_TEXT } from '@/lib/format';
 import { useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
+import { tailoringName } from '@/lib/paths';
 import { Section, Segmented } from '../detail/primitives';
 import { Pill, type PillTone } from '../ops';
 import { Button } from '../ui/button';
@@ -90,7 +91,7 @@ export function MergedChanges({ report }: { report: FleetReport }) {
                       </td>
                       <td className="px-3 py-2">
                         <TailoringLink of={e} className="font-medium text-primary hover:underline">
-                          {e.namespace}/{e.tailoring}
+                          {tailoringName(e)}
                         </TailoringLink>
                       </td>
                       {showCluster && <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{clusterLabel(e.cluster)}</td>}

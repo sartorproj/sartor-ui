@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ExternalLink, GitPullRequest } from 'lucide-react';
+import { Link } from 'react-router';
 import type { ChangeVerificationView, ChangeView } from '@/lib/changeHistory';
 import { TONE_TEXT } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -53,8 +54,33 @@ function Verification({ verification: v }: { verification: ChangeVerificationVie
   );
 }
 
-function Change({ change }: { change: ChangeView }) {
+/** The values before and after, per container, and how the workload did with them. */
+export function ChangeValues({ change }: { change: ChangeView }) {
   const multi = change.containers.length > 1;
+  return (
+    <>
+      {change.containers.length === 0 ? (
+        <p className="mt-1.5 text-[12px] text-subtle">The values were not recorded for this change.</p>
+      ) : (
+        change.containers.map((c) => (
+          <div key={c.name} className="mt-2">
+            {multi && <div className="mb-1 font-mono text-[11.5px] text-subtle">{c.name || '(unnamed)'}</div>}
+            <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
+              {c.values.map((v) => (
+                <BeforeAfter key={v.field} label={v.label} before={v.before} after={v.written}>
+                  <span className={cn('ml-2 text-[11.5px]', TONE_TEXT[v.tone])}>{v.change}</span>
+                </BeforeAfter>
+              ))}
+            </dl>
+          </div>
+        ))
+      )}
+      {change.verification && <Verification verification={change.verification} />}
+    </>
+  );
+}
+
+function Change({ change }: { change: ChangeView }) {
   return (
     <li className="border-t border-border px-5 py-3 first:border-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
@@ -81,25 +107,14 @@ function Change({ change }: { change: ChangeView }) {
             .filter(Boolean)
             .join(' · ')}
         </span>
+        {change.id && (
+          <Link to={`/changes/${encodeURIComponent(change.id)}`} className="text-primary hover:underline" aria-label={`Details of ${change.title}`}>
+            Details
+          </Link>
+        )}
         {change.total && <span className="font-mono tabular-nums text-muted-foreground md:ml-auto">{change.total}</span>}
       </div>
-      {change.containers.length === 0 ? (
-        <p className="mt-1.5 text-[12px] text-subtle">The values were not recorded for this change.</p>
-      ) : (
-        change.containers.map((c) => (
-          <div key={c.name} className="mt-2">
-            {multi && <div className="mb-1 font-mono text-[11.5px] text-subtle">{c.name || '(unnamed)'}</div>}
-            <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
-              {c.values.map((v) => (
-                <BeforeAfter key={v.field} label={v.label} before={v.before} after={v.written}>
-                  <span className={cn('ml-2 text-[11.5px]', TONE_TEXT[v.tone])}>{v.change}</span>
-                </BeforeAfter>
-              ))}
-            </dl>
-          </div>
-        ))
-      )}
-      {change.verification && <Verification verification={change.verification} />}
+      <ChangeValues change={change} />
     </li>
   );
 }

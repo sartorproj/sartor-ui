@@ -15,7 +15,7 @@ import {
 import { kindSelector, type WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
 import { workloadRow } from './adapters';
-import { unwrap, v2, type Schemas } from './client';
+import { done, etagOf, ProblemError, unwrap, v2, type Schemas } from './client';
 import type { operations } from './schema';
 
 const PAGE = 1000;
@@ -67,6 +67,31 @@ function filterParams(f: Partial<WorkloadFilters>): NonNullable<operations['list
     included: f.included,
     search: f.search?.trim() || undefined,
   };
+}
+
+const WORKLOAD = '/clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}';
+const ifMatch = (current: { revision: number }) => ({ header: { 'If-Match': etagOf(current) } });
+
+/** Only replaces what the caller has seen, and only creates what isn't there. */
+const ifUnchanged = (current: { revision: number } | undefined) => (current ? ifMatch(current) : { header: { 'If-None-Match': '*' } });
+
+/** The request, with a message of our own when what it creates is there already. */
+async function creating<T>(request: Promise<T>, taken: string): Promise<T> {
+  try {
+    return await request;
+  } catch (error) {
+    if (error instanceof ProblemError && error.status === 412) throw new ProblemError(taken, 409, 'exists');
+    throw error;
+  }
+}
+
+export interface ChangeFilters {
+  clusters?: string[];
+  namespace?: string;
+  /** None for all that have a pull request. */
+  phases?: NonNullable<NonNullable<operations['listChanges']['parameters']['query']>['phase']>;
+  /** Only changes created at this time or later. */
+  since?: string;
 }
 
 export const apiV2 = {
@@ -129,6 +154,59 @@ export const apiV2 = {
         params: { query: { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, pageSize: 20, pageToken } },
       }),
     ),
+
+  /** Changes that are ready but have no pull request yet. */
+  listWaitingChanges: async (w: WorkloadRef): Promise<Schemas['Change'][]> => {
+    const query = { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, phase: ['proposed' as const], pageSize: 5 };
+    const { items } = await unwrap(v2.GET('/changes', { params: { query } }));
+    // Older servers ignore the phase.
+    return items.filter((c) => c.phase === 'proposed');
+  },
+
+  /** One page of the changes of all workloads, newest first. */
+  listAllChanges: ({ clusters, namespace, phases, since }: ChangeFilters, pageToken?: string) =>
+    unwrap(v2.GET('/changes', { params: { query: { cluster: clusters, namespace: namespace || undefined, phase: phases, since, pageSize: 50, pageToken } } })),
+
+  getChange: (change: string) => unwrap(v2.GET('/changes/{change}', { params: { path: { change } } })),
+
+  listPolicies: () => unwrap(v2.GET('/policies')),
+
+  listPolicyPresets: () => unwrap(v2.GET('/policy-presets')),
+
+  getPolicy: (policy: string) => unwrap(v2.GET('/policies/{policy}', { params: { path: { policy } } })),
+
+  /** Creates the policy, or replaces `current` if nobody changed it since. */
+  savePolicy: (policy: string, body: Schemas['PolicyInput'], current?: { revision: number }) => {
+    const request = unwrap(v2.PUT('/policies/{policy}', { params: { path: { policy }, ...ifUnchanged(current) }, body }));
+    return current ? request : creating(request, `There is already a policy ${policy}`);
+  },
+
+  deletePolicy: (policy: string, current: { revision: number }) => done(v2.DELETE('/policies/{policy}', { params: { path: { policy }, ...ifMatch(current) } })),
+
+  /** What the policy would change; what its deletion would change when `policy` is left out. */
+  previewPolicy: (name: string, policy?: Schemas['PolicyInput']) => unwrap(v2.POST('/policies:preview', { body: { name, policy } })),
+
+  listOverrides: (clusters: string[], pageToken?: string) => unwrap(v2.GET('/overrides', { params: { query: { cluster: clusters, pageSize: 100, pageToken } } })),
+
+  getEffectiveSettings: (w: WorkloadRef) => unwrap(v2.GET(`${WORKLOAD}/effective-settings`, { params: workloadParams(w) })),
+
+  getOverride: (w: WorkloadRef) => unwrap(v2.GET(`${WORKLOAD}/override`, { params: workloadParams(w) })),
+
+  /** Creates the override, or replaces `current` if nobody changed it since. */
+  saveOverride: (w: WorkloadRef, body: Schemas['OverrideInput'], current?: { revision: number }) => {
+    const request = unwrap(v2.PUT(`${WORKLOAD}/override`, { params: { ...workloadParams(w), ...ifUnchanged(current) }, body }));
+    return current ? request : creating(request, 'The workload has an override by now');
+  },
+
+  /** What the override would change; what its deletion would change when `override` is left out. */
+  previewOverride: (w: WorkloadRef, override?: Schemas['OverrideInput']) => unwrap(v2.POST(`${WORKLOAD}/override:preview`, { params: workloadParams(w), body: { override } })),
+
+  deleteOverride: (w: WorkloadRef, current: { revision: number }) => done(v2.DELETE(`${WORKLOAD}/override`, { params: { ...workloadParams(w), ...ifMatch(current) } })),
+
+  createCluster: (body: Schemas['NewCluster']) => unwrap(v2.POST('/clusters', { body })),
+
+  createBootstrapToken: (cluster: string, body: Schemas['NewBootstrapToken']) =>
+    unwrap(v2.POST('/clusters/{cluster}/bootstrap-tokens', { params: { path: { cluster } }, body })),
 
   /** The last scan of each cluster, or of the given ones. */
   getDiscovery: (clusters: string[] = []) => unwrap(v2.GET('/discovery', { params: { query: { cluster: clusters } } })),

@@ -122,7 +122,7 @@ function containerPathsError(rows: WriteBackInput['containerPaths']): string | u
 }
 
 /** Problems with the values that are filled in, for the fields the type has. */
-function writeBackErrors(input: WriteBackInput): WriteBackErrors {
+export function writeBackErrors(input: WriteBackInput): WriteBackErrors {
   const errors: WriteBackErrors = {};
   const check = (key: keyof WriteBackErrors, error: string | undefined) => {
     if (error) errors[key] = error;
@@ -160,7 +160,7 @@ export function tailoringErrors(input: WriteBackInput & Pick<TailoringInput, 'pr
   return errors;
 }
 
-function valuePathsMissing(input: WriteBackInput): boolean {
+export function valuePathsMissing(input: WriteBackInput): boolean {
   if (!hasHelmValues(input.writeBackType)) return false;
   return input.severalContainers
     ? input.containerPaths.length === 0 || input.containerPaths.some((c) => !c.name.trim() || !c.valuePath.trim())
@@ -168,7 +168,7 @@ function valuePathsMissing(input: WriteBackInput): boolean {
 }
 
 /** spec.writeBack with only the fields its type has: the CRD refuses the others, and older servers do not know them. */
-function writeBack(input: WriteBackInput): { [key: string]: YamlValue } {
+export function writeBackOf(input: WriteBackInput): { [key: string]: YamlValue } {
   const type = input.writeBackType;
   const several = hasHelmValues(type) && input.severalContainers;
   const flux = {
@@ -208,7 +208,7 @@ export function tailoringYaml(raw: TailoringInput): string {
       },
       fitProfileMode: auto ? 'auto' : undefined,
       fitProfileMinConfidence: auto && minConfidence !== DEFAULT_MIN_CONFIDENCE ? minConfidence : undefined,
-      writeBack: writeBack(input),
+      writeBack: writeBackOf(input),
       analysisWindow: input.analysisWindow || undefined,
       paused: input.paused,
     },

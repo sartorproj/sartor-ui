@@ -92,7 +92,7 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
   } as Schemas['Recommendation'];
   client.setQueryData(['v2', 'workload', ref], detail);
   client.setQueryData(['v2', 'recommendation', ref], recommendation);
-  client.setQueryData<InfiniteData<Schemas['ChangeList']>>(['v2', 'changes', ref], { pages: [{ items: [] }], pageParams: [undefined] });
+  client.setQueryData<InfiniteData<Schemas['ChangeList']>>(['v2', 'changes', ref], { pages: [{ total: 0, phases: {}, items: [] }], pageParams: [undefined] });
   return `/clusters/${ref.cluster}/namespaces/${ref.namespace}/workloads/${ref.kind}/${ref.name}`;
 }
 
@@ -109,3 +109,58 @@ export function settingsOf(summary: AtelierSummary): Schemas['Settings'] {
     openCost: { enabled: summary.openCostEnabled === true, connected: summary.openCostConnected, url: summary.openCostUrl },
   };
 }
+
+const ACTOR = { kind: 'apiKey', name: 'platform' } as const;
+
+export const policy = (name: string, over: Partial<Schemas['Policy']> = {}): Schemas['Policy'] => ({
+  name,
+  priority: 100,
+  enabled: true,
+  scope: {},
+  settings: {},
+  guardrails: {},
+  revision: 3,
+  createdAt: '2026-01-01T10:00:00Z',
+  updatedAt: '2026-01-02T10:00:00Z',
+  createdBy: ACTOR,
+  updatedBy: ACTOR,
+  ...over,
+});
+
+export const identity = (over: Partial<Schemas['WorkloadIdentity']> = {}): Schemas['WorkloadIdentity'] => ({ cluster: 'example-east', namespace: 'apps', group: 'apps', kind: 'Deployment', name: 'example-api', ...over });
+
+export const override = (over: Partial<Schemas['Override']> = {}): Schemas['Override'] => ({
+  workload: identity(),
+  paused: false,
+  settings: {},
+  revision: 7,
+  createdAt: '2026-01-01T10:00:00Z',
+  updatedAt: '2026-01-02T10:00:00Z',
+  createdBy: ACTOR,
+  updatedBy: ACTOR,
+  ...over,
+});
+
+export const effectiveSettings = (over: Partial<Schemas['EffectiveSettings']> = {}): Schemas['EffectiveSettings'] => ({
+  workload: identity(),
+  policies: [],
+  writes: { enabled: true, blockedBy: [] },
+  settings: [],
+  guardrails: [],
+  ...over,
+});
+
+export const change = (over: Partial<Schemas['Change']> = {}): Schemas['Change'] => ({
+  id: 'chg_1',
+  workload: identity(),
+  phase: 'opened',
+  provider: 'github',
+  number: 12,
+  url: 'https://github.com/example/deployments/pull/12',
+  state: 'open',
+  createdAt: '2026-01-02T10:00:00Z',
+  before: [{ name: 'app', requests: { cpu: '1', memory: '2Gi' } }],
+  written: [{ name: 'app', requests: { cpu: '500m', memory: '1Gi' } }],
+  replicas: 2,
+  ...over,
+});

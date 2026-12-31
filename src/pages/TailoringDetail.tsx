@@ -11,6 +11,7 @@ import { ClusterNotes } from '@/components/ClusterNotes';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { SummaryCard } from '@/components/detail/SummaryCard';
 import { WarningList } from '@/components/detail/primitives';
+import { WorkloadSettings } from '@/components/detail/WorkloadSettings';
 import { AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
 import { ChangeHistoryCard } from '@/components/detail/ChangeHistoryCard';
 import { ConfidenceCard } from '@/components/detail/ConfidenceCard';
@@ -49,7 +50,7 @@ import { workloadPath, withClusters, type WorkloadRef } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { changeRecord, fitProfile as toFitProfile, tailoringOf, workloadRef } from '@/lib/v2/adapters';
 import { isFinal, isProblem, ProblemError } from '@/lib/v2/client';
-import { changesQuery, fitProfileQuery, recommendationQuery, workloadQuery } from '@/lib/v2/queries';
+import { changesQuery, effectiveSettingsQuery, fitProfileQuery, recommendationQuery, workloadQuery } from '@/lib/v2/queries';
 import { Button } from '@/components/ui/button';
 import { median, peak, pointsFor, projectPods, supportsAggregation } from '@/lib/usageSeries';
 
@@ -159,6 +160,24 @@ function WorkloadProblem({ error, workload, onRetry }: { error: unknown; workloa
   );
 }
 
+/** A workload without a Tailoring has no recommendation here, but policies and an override can apply to it. */
+function PlainWorkload(props: { error: unknown; workload: WorkloadRef; onRetry: () => void }) {
+  const { workload } = props;
+  const { data, isPending } = useQuery(effectiveSettingsQuery(workload));
+  if (isPending) return <p role="status" className="text-[13px] text-muted-foreground">Loading the settings…</p>;
+  if (!data) return <WorkloadProblem {...props} />;
+  return (
+    <>
+      <p className="text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">
+        {data.workload.kind} <span className="font-mono text-foreground">{data.workload.namespace}/{data.workload.name}</span> in cluster <span className="font-mono text-foreground">{data.workload.cluster}</span>
+        {!data.tailoring && '. It has no Tailoring.'}
+      </p>
+      <WorkloadSettings workload={workload} part="writes" />
+      <WorkloadSettings workload={workload} part="settings" />
+    </>
+  );
+}
+
 export default function TailoringDetail() {
   const params = useParams<{ cluster: string; namespace: string; kind: string; name: string }>();
   const [searchParams] = useSearchParams();
@@ -224,7 +243,7 @@ export default function TailoringDetail() {
       <>
         <PageHeader crumbs={crumbs} />
         <PageBody>
-          <WorkloadProblem error={error} workload={asked} onRetry={retry} />
+          {isProblem(error, 'not_found') ? <PlainWorkload error={error} workload={asked} onRetry={retry} /> : <WorkloadProblem error={error} workload={asked} onRetry={retry} />}
         </PageBody>
       </>
     );
@@ -292,6 +311,7 @@ export default function TailoringDetail() {
       <PageBody>
         <DetailHeader cluster={showClusters ? target.cluster : undefined} tailoring={tailoring} ctx={ctx} strategy={strategy} />
         <DeployedBy view={gitOpsView(tailoring.status.gitOps)} />
+        <WorkloadSettings workload={target} part="writes" />
         {!tailoring.status.lastAnalysis ? (
           <>
             {status.length > 0 && (
@@ -339,6 +359,7 @@ export default function TailoringDetail() {
             <UsageSection target={target} containers={containers} ctx={ctx} />
           </>
         )}
+        <WorkloadSettings workload={target} part="settings" />
         {(changes.length > 0 || !!changesQ.error) && (
           <ChangeHistoryCard
             changes={changes}

@@ -1,8 +1,8 @@
 import { infiniteQueryOptions, queryOptions, skipToken } from '@tanstack/react-query';
 import type { WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
-import { apiV2 } from './api';
-import { retryUnlessFinal } from './client';
+import { apiV2, type ChangeFilters } from './api';
+import { isMissing, retryUnlessFinal, type Schemas } from './client';
 
 const REFRESH_MS = 30_000;
 /** Reading all workloads takes one request for every 1,000, so many of them are read less often. */
@@ -47,6 +47,59 @@ export const changesQuery = (w: WorkloadRef) =>
     queryFn: ({ pageParam }) => apiV2.listChanges(w, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextPageToken,
+    retry: retryUnlessFinal,
+  });
+
+export const waitingChangesQuery = (w: WorkloadRef) =>
+  queryOptions({ queryKey: ['v2', 'changes-waiting', w], queryFn: () => apiV2.listWaitingChanges(w), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const allChangesQuery = (filters: ChangeFilters) =>
+  infiniteQueryOptions({
+    queryKey: ['v2', 'changes-all', filters],
+    queryFn: ({ pageParam }) => apiV2.listAllChanges(filters, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextPageToken,
+    refetchInterval: SERVER_MS,
+    retry: retryUnlessFinal,
+  });
+
+export const changeQuery = (id: string) =>
+  queryOptions({ queryKey: ['v2', 'change', id], queryFn: () => apiV2.getChange(id), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const policiesQuery = () =>
+  queryOptions({ queryKey: ['v2', 'policies'], queryFn: apiV2.listPolicies, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const policyPresetsQuery = () =>
+  queryOptions({ queryKey: ['v2', 'policy-presets'], queryFn: apiV2.listPolicyPresets, staleTime: Infinity, retry: retryUnlessFinal });
+
+export const policyQuery = (name: string) =>
+  queryOptions({ queryKey: ['v2', 'policy', name], queryFn: () => apiV2.getPolicy(name), retry: retryUnlessFinal });
+
+export const overridesQuery = (clusters: string[] = []) =>
+  infiniteQueryOptions({
+    queryKey: ['v2', 'overrides', clusters],
+    queryFn: ({ pageParam }) => apiV2.listOverrides(clusters, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextPageToken,
+    refetchInterval: SERVER_MS,
+    retry: retryUnlessFinal,
+  });
+
+export const effectiveSettingsQuery = (w: WorkloadRef) =>
+  queryOptions({ queryKey: ['v2', 'effective-settings', w], queryFn: () => apiV2.getEffectiveSettings(w), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+/** Null when the workload has no override. */
+export const overrideQuery = (w: WorkloadRef) =>
+  queryOptions({
+    queryKey: ['v2', 'override', w],
+    queryFn: async (): Promise<Schemas['Override'] | null> => {
+      try {
+        return await apiV2.getOverride(w);
+      } catch (error) {
+        if (isMissing(error)) return null;
+        throw error;
+      }
+    },
     retry: retryUnlessFinal,
   });
 

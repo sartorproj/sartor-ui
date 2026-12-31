@@ -22,10 +22,10 @@ import { COLLAPSED_CONTAINERS, RecommendationCard } from './RecommendationCard';
 import { SummaryCard } from './SummaryCard';
 import { LEGACY_USAGE_NOTE, UsageSection } from './UsageSection';
 import { ServerContext, serverState } from '@/lib/server';
-import type { Schemas } from '@/lib/v2/client';
+import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { agent, cluster, serverInfo, setTailoring, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
 import { CompactSelect } from './primitives';
-import { USAGE_WINDOWS, usageQueryOptions } from './usageQueries';
+import { errorMessage, USAGE_WINDOWS, usageQueryOptions } from './usageQueries';
 import { EMBEDDED_EXPLANATION, EXPLANATION_NOT_RECORDED_RESPONSE, USAGE_SERIES_RESPONSE } from '@/lib/serverContract.fixtures';
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
@@ -261,7 +261,7 @@ describe('TailoringDetail page', () => {
     setup(client);
     return text(
       <QueryClientProvider client={client}>
-        <ServerContext value={clusters ? serverState(serverInfo(), { items: clusters }) : { clusters: [], agentsUnavailable: false, showClusters: true, v1: true }}>
+        <ServerContext value={clusters ? serverState(serverInfo(), { items: clusters }) : { clusters: [], agentsUnavailable: false, showClusters: true }}>
           <MemoryRouter initialEntries={[path]}>
             <Routes>
               <Route path={WORKLOAD_ROUTE} element={<TailoringDetail />} />
@@ -409,5 +409,12 @@ describe('CompactSelect', () => {
 
   test('an unnamed option', () => {
     expect(text(<CompactSelect label="Container" value="" options={['', 'app']} onChange={() => {}} />)).toContain('(unnamed)');
+  });
+});
+
+describe('errors of the server', () => {
+  test('say when trying again can help', () => {
+    expect(errorMessage(new ProblemError('The agent of north is not connected here', 503, 'agent_unavailable'))).toBe('The agent of north is not connected here. Try again if the server runs several replicas.');
+    expect(errorMessage(new ProblemError('', 503, 'metrics_unavailable'))).toBe('The metrics backend could not be reached. Try again.');
   });
 });

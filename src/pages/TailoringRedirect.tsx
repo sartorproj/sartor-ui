@@ -11,7 +11,7 @@ import { retryUnlessFinal, type Schemas } from '@/lib/v2/client';
 /** The workloads that a Tailoring of this name is for; several only when clusters have one of the same name. */
 async function workloadsOfTailoring(namespace: string, name: string, cluster?: string): Promise<Schemas['Workload'][]> {
   const clusters = cluster ? [cluster] : [];
-  const is = (t: Schemas['TailoringRef']) => t.namespace === namespace && t.name === name;
+  const is = (t?: Schemas['TailoringRef']) => t?.namespace === namespace && t.name === name;
   const { items } = await apiV2.listWorkloads({ clusters, search: name });
   const found = items.filter((w) => is(w.tailoring));
   if (found.length > 0) return found;

@@ -48,7 +48,13 @@ export interface paths {
         /** The clusters with workloads or an agent, and the one Sartor runs in */
         get: operations["listClusters"];
         put?: never;
-        post?: never;
+        /**
+         * Add a cluster, and get what its agent needs to connect
+         * @description Needs the role `admin`, a key for all clusters, and a server that agents
+         *     can connect to. The token is only in this answer. A name that is taken is
+         *     answered with `409` and `cluster_exists`.
+         */
+        post: operations["createCluster"];
         delete?: never;
         options?: never;
         head?: never;
@@ -69,6 +75,30 @@ export interface paths {
         get: operations["getCluster"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clusters/{cluster}/bootstrap-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get another bootstrap token for a cluster
+         * @description For a cluster whose token has expired, or whose agent has to register
+         *     again. Needs the role `admin`. The token is only in this answer.
+         */
+        post: operations["createBootstrapToken"];
         delete?: never;
         options?: never;
         head?: never;
@@ -119,6 +149,130 @@ export interface paths {
         get: operations["getWorkload"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}/effective-settings": {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The settings that apply to a workload, and where each comes from
+         * @description For each setting, the first one that is set wins: the Tailoring, the
+         *     override of the workload, the matching policies from the highest priority
+         *     to the lowest, and then the Atelier. The guardrails of all matching
+         *     policies apply on top, and the strictest wins.
+         *
+         *     Also works for workloads without a Tailoring in clusters with an agent.
+         */
+        get: operations["getEffectiveSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}/override": {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        /** The override of a workload */
+        get: operations["getOverride"];
+        /**
+         * Create or replace the override of a workload
+         * @description Needs the role `operator`. What is left out isn't set any more. Sending the
+         *     same again changes nothing. The override wins over policies but not over
+         *     what the Tailoring sets, and guardrails still apply.
+         *
+         *     To change one that exists, send its `ETag` as `If-Match`. Without it the
+         *     answer is `428` and `revision_required`, so that nobody overwrites what
+         *     somebody else has just saved.
+         */
+        put: operations["putOverride"];
+        post?: never;
+        /**
+         * Delete the override of a workload
+         * @description Needs the role `operator`.
+         */
+        delete: operations["deleteOverride"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}/override:preview": {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See what an override would change, without saving it
+         * @description Everybody who can write the override can do this.
+         */
+        post: operations["previewOverride"];
         delete?: never;
         options?: never;
         head?: never;
@@ -273,8 +427,149 @@ export interface paths {
          * @description With a database Sartor keeps them for 400 days, also after the workload or
          *     its Tailoring was deleted. Without one it keeps the last ones of each
          *     Tailoring.
+         *
+         *     Changes without a pull request are only in the list when `phase` asks for
+         *     them. A change keeps its id when its pull request is opened. One that
+         *     only updates an open pull request is gone once that is done.
          */
         get: operations["listChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/changes/{change}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One change, with everything that happened to it */
+        get: operations["getChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The policies, the highest priority first
+         * @description Policies need a database. API keys that are limited to some clusters see
+         *     the policies that can apply in these, without the names of other clusters.
+         */
+        get: operations["listPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policies/{policy}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the policy, of at most 63 lower case letters, digits and dashes. */
+                policy: components["parameters"]["PolicyPath"];
+            };
+            cookie?: never;
+        };
+        /** One policy */
+        get: operations["getPolicy"];
+        /**
+         * Create or replace a policy
+         * @description Needs the role `admin`. What is left out isn't set any more. Sending the
+         *     same again changes nothing. Workloads get the new settings with their next
+         *     analysis, which starts within a few minutes.
+         *
+         *     To change one that exists, send its `ETag` as `If-Match`. Without it the
+         *     answer is `428` and `revision_required`, so that nobody overwrites what
+         *     somebody else has just saved.
+         *
+         *     API keys that are limited to some clusters can only write policies that
+         *     name clusters in each item of `scope.include`, and no others anywhere in
+         *     `scope`. If the policy that exists isn't like that, for example because
+         *     `scope.otherClusters` is true, the answer is `403`.
+         *
+         *     A priority that another policy has is answered with `409` and
+         *     `priority_taken`, and `policy` names it.
+         */
+        put: operations["putPolicy"];
+        post?: never;
+        /**
+         * Delete a policy
+         * @description Needs the role `admin`. API keys that are limited to some clusters get
+         *     `403` for a policy that they couldn't write.
+         */
+        delete: operations["deletePolicy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policies:preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See which workloads a policy would change, without saving it
+         * @description Compares the settings of the workloads that the caller can see with what
+         *     they would be. It says nothing about the new recommendations, because these
+         *     need an analysis. Everybody who can write the policy can do this.
+         */
+        post: operations["previewPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policy-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Settings and guardrails that come with Sartor, to start a policy from */
+        get: operations["listPolicyPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The overrides of all workloads */
+        get: operations["listOverrides"];
         put?: never;
         post?: never;
         delete?: never;
@@ -674,13 +969,16 @@ export interface components {
              *     `forbidden`, `not_found`, `atelier_not_found`, `opencost_not_found`, `not_analyzed`,
              *     `method_not_allowed`, `database_unavailable`, `agent_unavailable`, `metrics_unavailable`, `timeout`,
              *     `internal_error`, `database_required`, `encryption_key_required`,
-             *     `request_too_large`, `revision_mismatch`, `webhook_disabled` or
-             *     `too_many_webhooks`. There can be others.
+             *     `request_too_large`, `revision_mismatch`, `webhook_disabled`,
+             *     `too_many_webhooks`, `revision_required`, `priority_taken`, `too_many_policies`,
+             *     `agents_required` or `cluster_exists`. There can be others.
              */
             code: string;
             detail: string;
             /** @description Values to choose from, for example the components of the workload. */
             choices?: string[];
+            /** @description The policy that has the priority, with `priority_taken`. Absent when the caller can't see it. */
+            policy?: string;
         };
         ServerInfo: {
             version: string;
@@ -697,7 +995,7 @@ export interface components {
          */
         DatabaseState: "none" | "ready" | "unavailable";
         MissingFeature: {
-            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents` or `webhooks`. */
+            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents`, `webhooks`, `policies` or `gitWriteback`. */
             feature: string;
             reason: string;
         };
@@ -820,6 +1118,56 @@ export interface components {
             items: components["schemas"]["Cluster"][];
             /** @description True while the database is not available. Then no cluster has `agent`, and those without a workload with a Tailoring are missing. `GET /clusters/{cluster}` answers with `database_unavailable` meanwhile. */
             agentsUnavailable?: boolean;
+        };
+        /**
+         * @description Where the usage of the workloads is read from: from a metrics backend in the
+         *     cluster through its `agent`, or from the `central` one of the Atelier. `auto`
+         *     takes the agent if it has a backend.
+         * @enum {string}
+         */
+        MetricsSource: "auto" | "agent" | "central";
+        NewCluster: {
+            /**
+             * @description How Sartor calls the cluster. It can't be changed. At most 63 lower case
+             *     letters, digits, `-` and `.`, beginning and ending with a letter or digit.
+             *     A cluster that Sartor already knows, for example from a Tailoring, keeps
+             *     its name, whatever that is. If your metrics have a cluster label with
+             *     another value, set `metricsLabel`.
+             */
+            name: string;
+            metricsSource?: components["schemas"]["MetricsSource"];
+            /** @description The value of the cluster label in the central metrics, if it isn't the name. */
+            metricsLabel?: string;
+            tokenMinutes?: components["schemas"]["TokenMinutes"];
+        };
+        NewBootstrapToken: {
+            /**
+             * @description Whether another cluster may take the place of the one that has the name now, for example after it was built again.
+             * @default false
+             */
+            replaces: boolean;
+            tokenMinutes?: components["schemas"]["TokenMinutes"];
+        };
+        /**
+         * @description For how many minutes the token can be used.
+         * @default 60
+         */
+        TokenMinutes: number;
+        ClusterRegistration: {
+            cluster: string;
+            /** @description The bootstrap token. It works once, and can't be shown again. */
+            token: string;
+            /** Format: date-time */
+            tokenExpiresAt: string;
+            /** @description The hash of the server's certificate authority, which the agent checks. */
+            caHash: string;
+            /** @description The addresses for `--server` of the agent. Empty when the server wasn't told its own. */
+            servers: string[];
+            /** @description What to run in the new cluster, in this order. They contain the token. */
+            commands: {
+                description: string;
+                command: string;
+            }[];
         };
         WorkloadIdentity: {
             cluster: string;
@@ -1042,15 +1390,6 @@ export interface components {
              */
             fitProfileMinConfidence?: number;
         };
-        /** @description Where the values are in Git, as in `spec.writeBack` of the Tailoring. The repository is without credentials. */
-        WriteBack: {
-            type: string;
-            repository: string;
-            branch?: string;
-            path: string;
-        } & {
-            [key: string]: unknown;
-        };
         Condition: {
             type: string;
             status: string;
@@ -1099,7 +1438,12 @@ export interface components {
             runs?: components["schemas"]["Runs"];
             /** @description Whether it can be written to Git now. */
             applicable: boolean;
-            /** @description Such as `paused`, or `recommendOnly` when the server analyzes the cluster, which doesn't write to Git yet. */
+            /**
+             * @description Such as `paused`, or `recommendOnly` when the server analyzes the cluster and
+             *     doesn't write to Git. What stopped the last analysis from writing is also
+             *     here: `optedOut`, `guardrailConflict`, `namespaceUnknown`, `superseded` or
+             *     `controllerPullRequest`.
+             */
             notApplicableReason?: string;
             notApplicableMessage?: string;
             pullRequest?: components["schemas"]["PullRequest"];
@@ -1266,15 +1610,55 @@ export interface components {
         };
         /** @enum {string} */
         ChangeState: "open" | "merged" | "closed";
+        /**
+         * @description How far a change is.
+         *
+         *     - `proposed`: There is no pull request yet. `waitingFor` says why.
+         *     - `opened`: The pull request is open.
+         *     - `merged`: The new values aren't in the cluster yet.
+         *     - `rolledOut`: The pods have the new values, and Sartor watches them.
+         *     - `verified`, `regressed`, `inconclusive`: What it saw. `inconclusive` also
+         *       when the values never arrived.
+         *     - `closed`, `ignored`: The pull request was closed without merging it.
+         *       `ignored` when it has the label `sartor-ignore`, so there won't be another.
+         *     - `withdrawn`: The change was given up before there was a pull request.
+         *
+         *     There can be others, for example between `proposed` and `opened`.
+         * @enum {string}
+         */
+        ChangePhase: "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn";
+        /** @description What the change waits for, if Sartor can't go on at the moment. */
+        ChangeWait: {
+            /**
+             * @description `gitRateLimit`, `gitUnavailable`, `gitRefused`, `clusterUnavailable`, or
+             *     `controllerPullRequest` while one that a controller opened is still
+             *     open. There can be others.
+             */
+            code: string;
+            message: string;
+            /**
+             * Format: date-time
+             * @description When Sartor tries again, if that is known.
+             */
+            until?: string;
+        };
+        /**
+         * @description A change of the requests and limits of a workload in Git, usually a pull or
+         *     merge request. `number`, `url` and `state` are absent until that exists.
+         */
         Change: {
             id: string;
             workload: components["schemas"]["WorkloadIdentity"];
-            tailoring: components["schemas"]["TailoringRef"];
+            /** @description Absent when the workload has none. */
+            tailoring?: components["schemas"]["TailoringRef"];
+            phase: components["schemas"]["ChangePhase"];
+            waitingFor?: components["schemas"]["ChangeWait"];
+            requestedBy?: components["schemas"]["AuditActor"];
             /** @description The Git provider, such as `github` or `gitlab`. */
             provider?: string;
-            number: number;
+            number?: number;
             url?: string;
-            state: components["schemas"]["ChangeState"];
+            state?: components["schemas"]["ChangeState"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1304,6 +1688,21 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        ChangeDetail: components["schemas"]["Change"] & {
+            /**
+             * @description What happened to it, the oldest first. `closed`, `ignored` and an
+             *     `opened` after them have the time when Sartor noticed it, and are
+             *     missing without a database or if that was before it had audit events.
+             */
+            events: components["schemas"]["ChangeEvent"][];
+        };
+        ChangeEvent: {
+            /** Format: date-time */
+            time: string;
+            phase: components["schemas"]["ChangePhase"];
+            actor: components["schemas"]["AuditActor"];
+            message?: string;
+        };
         NamedResources: {
             /** @description The container. */
             name: string;
@@ -1311,9 +1710,364 @@ export interface components {
             limits?: components["schemas"]["ResourceValues"];
         };
         ChangeList: {
+            /** @description How many changes match on all pages. */
+            total: number;
+            /** @description How many of them are in each phase. Phases without any are left out. */
+            phases: {
+                [key: string]: number;
+            };
             items: components["schemas"]["Change"][];
             /** @description Absent on the last page. */
             nextPageToken?: string;
+        };
+        /**
+         * @description `recommend` never writes to Git, `write` opens pull requests. Of several
+         *     policies, the one with the highest priority that has a mode decides.
+         *     `write` can't turn on what a Tailoring, an override, or an annotation of
+         *     the workload turned off.
+         *     So `recommend` in a policy with a lower priority doesn't protect a workload.
+         * @enum {string}
+         */
+        PolicyMode: "recommend" | "write";
+        /**
+         * @description Workloads that match all of these. In names, `*` stands for any characters,
+         *     and what is left out matches everything.
+         */
+        WorkloadSelector: {
+            clusters?: string[];
+            namespaces?: string[];
+            /** @description As `Kind` or `Kind.group`. */
+            kinds?: string[];
+            names?: string[];
+        };
+        /** @description The workloads that match any of `include` and none of `exclude`. */
+        PolicyScope: {
+            /** @description Everything when it is left out. */
+            include?: components["schemas"]["WorkloadSelector"][];
+            exclude?: components["schemas"]["WorkloadSelector"][];
+            /** @description True when the policy also names clusters that the caller can't see. */
+            readonly otherClusters?: boolean;
+        };
+        /** @description How to size a workload. What is left out is decided by the next policy, or the Atelier. */
+        SizingSettings: {
+            /** @description A name from `/strategies`. Only for workloads without a Tailoring, because these have a Fit Profile. */
+            strategy?: string;
+            /** @description The parameters of `strategy`, which has to be set too. */
+            strategyParameters?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description `auto` uses the strategy that suits the usage of the workload, `recommend` only names it.
+             * @enum {string}
+             */
+            fitProfileMode?: "recommend" | "auto";
+            /**
+             * Format: int32
+             * @description The confidence, in percent, from which `auto` changes the strategy.
+             */
+            fitProfileMinConfidence?: number;
+            /** @description How much usage to analyze, such as `7d` or `36h`. */
+            analysisWindow?: string;
+            /** @description The containers to leave as they are. */
+            excludeContainers?: string[];
+            recommendationPolicy?: components["schemas"]["RecommendationPolicy"];
+            /**
+             * Format: int32
+             * @description How much a value has to change, in percent, before there is a pull request.
+             */
+            minChangePercent?: number;
+            /** @description The time between two pull requests for a workload, such as `7d`. */
+            cooldownPeriod?: string;
+        };
+        /** @description As `spec.recommendationPolicy` of a Tailoring. Each value is decided on its own. */
+        RecommendationPolicy: {
+            limits?: {
+                /** @enum {string} */
+                memory?: "limit-equals-request" | "request-plus-headroom";
+                /** Format: int32 */
+                memoryHeadroomPercent?: number;
+                /** @enum {string} */
+                cpu?: "no-limit" | "limit-ratio";
+                /** @description A multiple of the request, such as `1.5`. */
+                cpuLimitRatio?: string;
+            };
+            /** Format: int32 */
+            memoryRequestPercentile?: number;
+            runtimeMemoryCap?: {
+                enabled?: boolean;
+                /** Format: int32 */
+                overheadPercent?: number;
+                minOverhead?: string;
+            };
+        };
+        /**
+         * @description Limits for what Sartor recommends and writes. Those of all matching policies
+         *     apply, whatever their priority, and a Tailoring can't loosen them.
+         */
+        Guardrails: {
+            /** @description The lowest request of a container, such as `50m`. */
+            minCPU?: string;
+            minMemory?: string;
+            /** @description The highest request of a container. */
+            maxCPU?: string;
+            maxMemory?: string;
+            /**
+             * Format: int32
+             * @description How far one pull request can move a request, in percent of its value now.
+             */
+            maxChangePercent?: number;
+        };
+        PolicyInput: {
+            description?: string;
+            /**
+             * Format: int32
+             * @description The highest one wins. Each policy has another one.
+             */
+            priority: number;
+            /**
+             * @description A policy that isn't enabled does nothing.
+             * @default true
+             */
+            enabled: boolean;
+            scope?: components["schemas"]["PolicyScope"];
+            mode?: components["schemas"]["PolicyMode"];
+            /**
+             * @description A name from `/policy-presets`. It has the settings and guardrails that
+             *     the policy leaves out.
+             */
+            preset?: string;
+            settings?: components["schemas"]["SizingSettings"];
+            guardrails?: components["schemas"]["Guardrails"];
+        };
+        Policy: {
+            description?: string;
+            /**
+             * Format: int32
+             * @description The highest one wins. Each policy has another one.
+             */
+            priority: number;
+            /**
+             * @description A policy that isn't enabled does nothing.
+             * @default true
+             */
+            enabled: boolean;
+            scope: components["schemas"]["PolicyScope"];
+            mode?: components["schemas"]["PolicyMode"];
+            /**
+             * @description A name from `/policy-presets`. It has the settings and guardrails that
+             *     the policy leaves out.
+             */
+            preset?: string;
+            settings: components["schemas"]["SizingSettings"];
+            guardrails: components["schemas"]["Guardrails"];
+            name: string;
+            /**
+             * Format: int64
+             * @description The number in the `ETag`.
+             */
+            revision: number;
+            /**
+             * @description How many workloads the policy selects in the clusters that the caller
+             *     can see, whether it is enabled or not. Only in the list.
+             */
+            matching?: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            createdBy: components["schemas"]["AuditActor"];
+            updatedBy: components["schemas"]["AuditActor"];
+        };
+        PolicyList: {
+            items: components["schemas"]["Policy"][];
+        };
+        PolicyPreset: {
+            name: string;
+            description: string;
+            settings: components["schemas"]["SizingSettings"];
+            guardrails: components["schemas"]["Guardrails"];
+        };
+        PolicyPresetList: {
+            items: components["schemas"]["PolicyPreset"][];
+        };
+        PolicyPreviewInput: {
+            /** @description The policy to create, replace or delete. */
+            name: string;
+            /** @description What it would be. Leave it out to see what happens without the policy. */
+            policy?: components["schemas"]["PolicyInput"];
+        };
+        PolicyPreview: {
+            /** @description How many workloads the policy would apply to. */
+            matching: number;
+            /** @description How many workloads would get other settings, also those it no longer applies to. */
+            changed: number;
+            /** @description The first 200 workloads that would change, sorted by workload. */
+            items: {
+                workload: components["schemas"]["WorkloadIdentity"];
+                changes: components["schemas"]["SettingChange"][];
+            }[];
+        };
+        SettingChange: {
+            /**
+             * @description As in `EffectiveSettings`, with `guardrails.` before the name of a
+             *     guardrail, or `writes` for whether the settings allow pull requests.
+             */
+            name: string;
+            before?: components["schemas"]["SettingValue"];
+            after?: components["schemas"]["SettingValue"];
+        };
+        OverridePreviewInput: {
+            /** @description What it would be. Leave it out to see what happens without the override. */
+            override?: components["schemas"]["OverrideInput"];
+        };
+        OverridePreview: {
+            workload: components["schemas"]["WorkloadIdentity"];
+            /** @description The settings that would change, sorted by name. */
+            changes: components["schemas"]["SettingChange"][];
+        };
+        OverrideInput: {
+            /** @description Why the workload is different, for those who read it later. */
+            reason?: string;
+            /**
+             * @description True for no pull requests. False doesn't turn on what something else turned off.
+             * @default false
+             */
+            paused: boolean;
+            settings?: components["schemas"]["SizingSettings"];
+            writeBack?: components["schemas"]["WriteBack"];
+        };
+        Override: {
+            /** @description Why the workload is different, for those who read it later. */
+            reason?: string;
+            /**
+             * @description True for no pull requests. False doesn't turn on what something else turned off.
+             * @default false
+             */
+            paused: boolean;
+            settings: components["schemas"]["SizingSettings"];
+            writeBack?: components["schemas"]["WriteBack"];
+            workload: components["schemas"]["WorkloadIdentity"];
+            /**
+             * Format: int64
+             * @description The number in the `ETag`.
+             */
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            createdBy: components["schemas"]["AuditActor"];
+            updatedBy: components["schemas"]["AuditActor"];
+        };
+        OverrideList: {
+            items: components["schemas"]["Override"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        /**
+         * @description The file in Git that has the resources of the workload, as `spec.writeBack`
+         *     of a Tailoring. An override can only have it for a workload without a
+         *     Tailoring. The repository is without credentials.
+         */
+        WriteBack: {
+            /** @description Such as `github.com/org/repo`. */
+            repository: string;
+            /** @description The branch to merge into. By default that of the Atelier. */
+            branch?: string;
+            path: string;
+            /** @enum {string} */
+            type: "raw" | "helm" | "kustomize" | "flux-helmrelease" | "flux-kustomization";
+            helmValuePath?: string;
+            containers?: {
+                name: string;
+                valuePath: string;
+            }[];
+            flux?: {
+                name?: string;
+                namespace?: string;
+                /** @description The ConfigMap in the file that has the values, if the HelmRelease gets them with `valuesFrom`. */
+                valuesConfigMap?: {
+                    name: string;
+                    /** @default values.yaml */
+                    key: string;
+                };
+            };
+            includeInitContainers?: boolean;
+        };
+        /** @description Where a value comes from. */
+        SettingSource: {
+            /**
+             * @description `tailoring`, `fitProfile`, `override`, `policy`, `atelier`, `default` for
+             *     what is built into Sartor, or `workload` and `namespace` for an
+             *     annotation. There can be others.
+             */
+            type: string;
+            /** @description Of the Tailoring, Fit Profile, policy or Atelier. */
+            name?: string;
+            namespace?: string;
+            cluster?: string;
+            /** @description The preset of the policy, if the value is from there. */
+            preset?: string;
+        };
+        SettingValue: {
+            /**
+             * @description A string, number, boolean, list or object, as in `SizingSettings` or
+             *     `Guardrails`.
+             */
+            value: unknown;
+            source: components["schemas"]["SettingSource"];
+        };
+        EffectiveSetting: {
+            /**
+             * @description The name in `SizingSettings` or `Guardrails`, with dots for what is
+             *     nested, as in `recommendationPolicy.limits.cpu`.
+             */
+            name: string;
+            /** @description The value that applies. */
+            value: unknown;
+            source: components["schemas"]["SettingSource"];
+            /** @description The values that would apply without this one, the next first. */
+            overrode: components["schemas"]["SettingValue"][];
+        };
+        EffectiveSettings: {
+            workload: components["schemas"]["WorkloadIdentity"];
+            /** @description The Tailoring that decides. Absent when the workload has none. */
+            tailoring?: components["schemas"]["TailoringRef"];
+            /** @description The policies that apply to the workload, the highest priority first. */
+            policies: {
+                name: string;
+                /** Format: int32 */
+                priority: number;
+                mode?: components["schemas"]["PolicyMode"];
+            }[];
+            /** @description Whether Sartor opens pull requests for the workload. */
+            writes: {
+                enabled: boolean;
+                /** @description Everything that stops them. Empty when they are enabled. */
+                blockedBy: {
+                    /**
+                     * @description `optedOut` by an annotation of the workload or its namespace,
+                     *     `paused` by its Tailoring or override, `recommendOnly` by a
+                     *     policy, `guardrailConflict` when no value fits all guardrails,
+                     *     `noFile` when Sartor doesn't know the file in Git,
+                     *     `noTailoring` because only workloads with one are analyzed,
+                     *     `writesDisabled` for this server, `ignored` by the label
+                     *     of the last pull request, `clusterUnavailable`,
+                     *     or `controllerRunning` while a controller in a cluster does the
+                     *     analysis, which knows neither policies nor overrides. There
+                     *     can be others.
+                     */
+                    code: string;
+                    message: string;
+                    source?: components["schemas"]["SettingSource"];
+                }[];
+                writeBack?: components["schemas"]["WriteBack"];
+                writeBackSource?: components["schemas"]["SettingSource"];
+            };
+            /** @description All settings that have a value, sorted by name. */
+            settings: components["schemas"]["EffectiveSetting"][];
+            /** @description The guardrails that apply, sorted by name. `overrode` has those that are less strict. */
+            guardrails: components["schemas"]["EffectiveSetting"][];
         };
         /** @description The prices of the Atelier. Absent when it sets none. */
         Pricing: {
@@ -1900,7 +2654,7 @@ export interface components {
         };
         /** @description What it was done with, as it was called at that time. */
         AuditObject: {
-            /** @description `apiKey`, `argocdApplication`, `change`, `cluster`, `webhook` or `workload`. There can be others. */
+            /** @description `apiKey`, `argocdApplication`, `change`, `cluster`, `policy`, `webhook` or `workload`. There can be others. */
             type: string;
             id?: string;
             /** @description Absent for what isn't in a single cluster. */
@@ -1927,6 +2681,9 @@ export interface components {
              *     - `argocd.sync` and `argocd.refresh`: Argo CD was asked to do this.
              *     - `recommendation.apply`: A recommendation was written to Git with MCP.
              *     - `webhook.create`, `webhook.update`, `webhook.delete` and `webhook.test`
+             *     - `policy.create`, `policy.update` and `policy.delete`
+             *     - `override.create`, `override.update` and `override.delete`: the
+             *       override of a workload.
              *     - `change.opened`, `change.reopened`, `change.merged`, `change.closed`,
              *       `change.verified`, `change.regressed` and `change.inconclusive`:
              *       This happened to a pull or merge request that Sartor opened, or
@@ -2047,6 +2804,12 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
+        IfMatch: string;
+        /** @description Only `*`, which creates something new, and is answered with `412` if it exists. */
+        IfNoneMatch: string;
+        /** @description The name of the policy, of at most 63 lower case letters, digits and dashes. */
+        PolicyPath: string;
         /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
         WebhookPath: string;
         /** @description The name of the cluster. */
@@ -2080,7 +2843,7 @@ export interface components {
     };
     requestBodies: never;
     headers: {
-        /** @description Changes with every change of the webhook. */
+        /** @description Changes with every change of what is returned. */
         ETag: string;
     };
     pathItems: never;
@@ -2150,6 +2913,31 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    createCluster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCluster"];
+            };
+        };
+        responses: {
+            /** @description The cluster was added and waits for its agent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterRegistration"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     getCluster: {
         parameters: {
             query?: never;
@@ -2169,6 +2957,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Cluster"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createBootstrapToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewBootstrapToken"];
+            };
+        };
+        responses: {
+            /** @description The token was created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterRegistration"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -2256,6 +3072,217 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkloadDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getEffectiveSettings: {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectiveSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOverride: {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The override */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Override"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    putOverride: {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: {
+                /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description Only `*`, which creates something new, and is answered with `412` if it exists. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverrideInput"];
+            };
+        };
+        responses: {
+            /** @description The override was changed, or was like this already */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Override"];
+                };
+            };
+            /** @description The override was created */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Override"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteOverride: {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: {
+                /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The override is gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewOverride: {
+        parameters: {
+            query?: {
+                /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
+                component?: components["parameters"]["ComponentQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the workload. */
+                namespace: components["parameters"]["NamespacePath"];
+                /**
+                 * @description The kind of the workload, spelled as in Kubernetes. Add the API group when
+                 *     several have a kind of this name, as in `Cluster.postgresql.cnpg.io`.
+                 * @example Deployment
+                 */
+                kind: components["parameters"]["KindPath"];
+                /** @description The name of the workload. */
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverridePreviewInput"];
+            };
+        };
+        responses: {
+            /** @description What would change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverridePreview"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -2442,6 +3469,12 @@ export interface operations {
                 /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
                 component?: components["parameters"]["ComponentQuery"];
                 state?: components["schemas"]["ChangeState"];
+                /** @description How far the change is. Can be repeated. `all` is for every phase. */
+                phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn")[];
+                /** @description Only changes created at this time or later. */
+                since?: string;
+                /** @description Only changes created before this time. */
+                before?: string;
                 pageSize?: components["parameters"]["PageSize"];
                 /**
                  * @description `nextPageToken` of the page before. All other parameters except `pageSize`
@@ -2462,6 +3495,223 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangeList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the change. */
+                change: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All policies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the policy, of at most 63 lower case letters, digits and dashes. */
+                policy: components["parameters"]["PolicyPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    putPolicy: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description Only `*`, which creates something new, and is answered with `412` if it exists. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                /** @description The name of the policy, of at most 63 lower case letters, digits and dashes. */
+                policy: components["parameters"]["PolicyPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyInput"];
+            };
+        };
+        responses: {
+            /** @description The policy was changed, or was like this already */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            /** @description The policy was created */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deletePolicy: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description The name of the policy, of at most 63 lower case letters, digits and dashes. */
+                policy: components["parameters"]["PolicyPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy is gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description What would change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyPreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPolicyPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The presets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyPresetList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOverrides: {
+        parameters: {
+            query?: {
+                /** @description Only workloads in this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+                /** @description Only workloads in this namespace. Can be repeated. */
+                namespace?: components["parameters"]["NamespaceFilter"];
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the overrides, sorted by workload */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverrideList"];
                 };
             };
             default: components["responses"]["Problem"];

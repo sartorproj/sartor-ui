@@ -5,8 +5,10 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 ## Features
 
 - 📊 **Overview** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
-- 🖥️ **Clusters** - Every cluster the server knows, problems first: the state and version of its agent, the last contact, workloads, savings, open PRs and the last analysis. With several clusters, a switch in the header limits the other pages to one
+- 🖥️ **Clusters** - Every cluster the server knows, problems first: the state and version of its agent, the last contact, workloads, savings, open PRs and the last analysis. With several clusters, a switch in the header limits the other pages to one. With an admin key, the UI also adds clusters and shows the commands for the agent
 - ✂️ **Tailorings** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
+- 🔀 **Changes** - Every pull request that Sartor opened and what became of it, and the changes that wait for one with the reason
+- 🛡️ **Policies** - Settings, limits and whether there are pull requests, for many workloads at once, and the overrides of single workloads. Before a policy or an override is saved or deleted, the UI shows what changes for which workloads
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
 - 📈 **Analytics** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
 - 📡 **Discovery** - What right-sizing every workload of the cluster would save, with or without a Tailoring, and which GPU nodes could be removed or replaced by a smaller type
@@ -60,9 +62,13 @@ bun run preview
 
 The UI needs a Sartor server with the API v2, of the same release or newer. Parts of a page that the server has no data for are left out.
 
-- **Clusters**: the state, version and last contact are shown for clusters with an agent. The numbers of a cluster whose agent is away stay in all totals as the server last knew them, with a note that says how old they are. With one cluster, the switch, the page and the cluster columns are left out.
+- **Clusters**: the state, version and last contact are shown for clusters with an agent. The numbers of a cluster whose agent is away stay in all totals as the server last knew them, with a note that says how old they are. With one cluster, the switch and the cluster columns are left out, and so is the page unless the server accepts agents.
 - **Without a database** the server knows only the last 10 changes of each Tailoring. With one, the change history has all of them.
 - **Keys that are limited to some clusters** show only these. The costs need a key for all clusters and say so; the GPU part of Discovery is left out for such a key. The workloads, Tailorings, Fit Profiles and settings of its clusters are shown as usual.
+- **Pull requests of a workload**: the page of a workload says whether Sartor opens pull requests for it and names everything that stops them, for example an annotation, an override, a policy or a missing file. While the controller of a cluster writes the changes itself, policies and overrides don't count there, and the page says so. *Settings* shows where each value comes from and what it replaced. For settings, the first that has one wins: the Tailoring, the override, the policies from the highest priority down, then the Atelier. Of the guardrails of all matching policies, the strictest applies. Whether there are pull requests is decided by the matching policy with the highest priority, so one that only recommends protects nothing from a higher one that opens them.
+- **Changing things** is only possible when the key and `SARTOR_MAX_ROLE` allow it: overrides need `operator`, policies and clusters `admin`. Otherwise the UI shows the API call instead of a button. Policies, overrides and new clusters need a server with a database.
+- **When two people edit the same policy or override**, the second one is told what the other changed, and nothing is overwritten without asking. A key that is limited to some clusters can't change a policy that also names other clusters.
+- **The token of a new cluster** is shown only once. When it is lost or has expired, create another one from the Clusters page.
 - **Large fleets**: the UI reads at most 10,000 workloads. Beyond that the totals still cover all of them, but the lists are cut and the pages narrow the selection.
 
 - **CPU throttling and OOM kills** are shown as *Unknown* when the metrics source does not report them, never as zero. ClickHouse with the `otel` or `signoz` preset has no throttling data. *No CPU limit* means that the container cannot be throttled.
@@ -87,7 +93,7 @@ Container runtime (nginx image), read when the container starts:
 - `SARTOR_API_URL` - Upstream for `/api/`, as `scheme://host[:port]` with no path, for example `http://sartor-server.sartor-system.svc.cluster.local:8080`. There is no default. If it is unset, invalid, or the host does not resolve, nginx still starts and serves the UI, and `/api/` returns 502.
   Use a fully qualified host name: nginx resolves it per request through the DNS servers in the container's `/etc/resolv.conf`, and those lookups skip DNS search domains, so a short name such as `sartor-server` only works where the DNS server itself answers it (for example Docker's embedded DNS on a user-defined network).
 - `SARTOR_API_KEY` - Optional API key that nginx adds as `X-API-Key` on proxied requests; mount it from a Secret. Allowed characters: letters, digits and `._~+/=-`. When unset, no key is sent, and a key supplied by the browser is never forwarded.
-- `SARTOR_MAX_ROLE` - The most that visitors may do with that key: `viewer` (default), `operator` or `admin`. nginx sends it as `X-Sartor-Max-Role`, and the server lowers the rights of the key to it. A value from the browser is replaced. With anything but `viewer`, everyone who can reach the UI can use the API to change things.
+- `SARTOR_MAX_ROLE` - The most that visitors may do with that key: `viewer` (default), `operator` or `admin`. nginx sends it as `X-Sartor-Max-Role`, and the server lowers the rights of the key to it. A value from the browser is replaced. With anything but `viewer`, everyone who can reach the UI can use the API to change things: with `operator` the overrides of workloads, with `admin` also the policies for all workloads and new clusters, whose tokens let an agent connect. The server records these changes under the name of the key, not of the visitor. Keep `viewer` unless a proxy before the UI lets in only those who may do this.
 
 Deploy the UI on a private network or behind an authenticating proxy; the server-side key proxy gives the API to anyone who can reach the UI. Never expose it publicly.
 
@@ -132,11 +138,13 @@ src/
 │   ├── Dashboard.tsx
 │   ├── Clusters.tsx
 │   ├── Tailorings.tsx
+│   ├── Changes.tsx
+│   ├── Policies.tsx
 │   ├── FitProfiles.tsx
 │   └── Atelier.tsx
 ├── lib/            # Utilities and API clients
 │   ├── v2/         # API v2: generated types, client and queries
-│   └── api.ts      # API v1 client and types
+│   └── api.ts      # The types of the pages, and what makes them from answers
 ├── App.tsx         # Main app component
 └── main.tsx        # Entry point
 ```
@@ -145,19 +153,22 @@ src/
 
 The UI connects to the Sartor API server. Make sure the API server is running and accessible at the configured URL.
 
-Most pages use the API v2. `api/v2.yaml` is a copy of the server's specification, and the types in `src/lib/v2/schema.d.ts` are generated from it. To update both:
+All pages use the API v2. `api/v2.yaml` is a copy of the server's specification, and the types in `src/lib/v2/schema.d.ts` are generated from it. To update both:
 
 ```bash
 scripts/update-api.sh          # from the main branch of sartorproj/sartor
 scripts/update-api.sh v1.2.3   # from a tag, branch or commit
 ```
 
-API v2 endpoints used (`GET /api/v2/...`):
+API v2 endpoints used (`/api/v2/...`, `GET` where nothing else is said):
 - `server-info` - Version, database, missing features and what the API key allows
 - `clusters` - All clusters with the state of their agents
 - `workloads` - All workloads with a Tailoring: savings, state and the last pull request
 - `clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}` - One workload, with `/recommendation`, `/metrics` and `/forecast`
-- `changes` - What Sartor wrote to Git
+- `changes` and `changes/{change}` - What Sartor wrote or is about to write to Git, and what happened to one change
+- `policies`, `policies/{policy}` (also `PUT` and `DELETE`), `policy-presets` and `POST policies:preview` - The policies, and which workloads a change of one affects
+- `overrides`, and below a workload `/override` (also `PUT` and `DELETE`), `POST …/override:preview` and `/effective-settings` - The settings of single workloads, and where each value comes from
+- `POST clusters` and `POST clusters/{cluster}/bootstrap-tokens` - Adds a cluster, and creates a token for its agent
 - `analytics/fleet` - Total requests, limits, usage and recommendations over time, and merged changes
 - `analytics/verified-savings` - Savings of merged changes and what happened after each
 - `discovery` - The scan of each cluster: off, pending, failed or ready, with its totals
@@ -168,9 +179,6 @@ API v2 endpoints used (`GET /api/v2/...`):
 - `settings` - The configuration of the server: metrics source, Git provider, Argo CD, Flux and OpenCost
 - `costs` - What the pods cost in a window, by namespace or controller, highest first
 - `costs/current` - The hourly prices, capacity, use, nodes and top consumers of OpenCost
-
-API v1 endpoints still used (`GET /api/v1/...`), which only cover the server's own cluster:
-- `tailorings/{namespace}/{name}` - Measured percentiles, the signals before a merge and the write-back settings. The Tailoring page also works without it, with the values the API v2 has
 
 ## License
 

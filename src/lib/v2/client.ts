@@ -18,13 +18,16 @@ export class ProblemError extends Error {
   /** As in the specification, for example database_unavailable; undefined when a proxy answered. */
   readonly code?: string;
   readonly choices: string[];
+  /** The policy that has the priority already, with priority_taken. */
+  readonly policy?: string;
 
-  constructor(message: string, status: number, code?: string, choices: string[] = []) {
+  constructor(message: string, status: number, code?: string, choices: string[] = [], policy?: string) {
     super(message);
     this.name = 'ProblemError';
     this.status = status;
     this.code = code;
     this.choices = choices;
+    this.policy = policy;
   }
 }
 
@@ -32,7 +35,21 @@ export const isProblem = (error: unknown, code: string): error is ProblemError =
 
 /** Errors that the same request gets again. */
 export const isFinal = (error: unknown) =>
-  error instanceof EndpointUnavailableError || error instanceof BadRequestError || (error instanceof ProblemError && error.status < 500);
+  error instanceof EndpointUnavailableError || error instanceof BadRequestError || (error instanceof ProblemError && (error.status < 500 || error.status === 501));
+
+const NEEDS_SETUP = ['database_required', 'encryption_key_required', 'agents_required'];
+
+/** The server knows the endpoint only by name, or not at all. */
+export const isUnavailable = (error: unknown) =>
+  error instanceof EndpointUnavailableError || (error instanceof ProblemError && error.status === 501 && !NEEDS_SETUP.includes(error.code ?? ''));
+
+export const isMissing = (error: unknown) => error instanceof ProblemError && error.status === 404;
+
+/** Somebody else changed or deleted it since it was read. */
+export const isOutdated = (error: unknown) => isMissing(error) || (error instanceof ProblemError && (error.status === 412 || error.code === 'revision_mismatch'));
+
+/** The ETag of a policy or an override, whose number is its revision. */
+export const etagOf = ({ revision }: { revision: number }) => `"${revision}"`;
 
 export const retryUnlessFinal = (failures: number, error: unknown) => !isFinal(error) && failures < 2;
 
@@ -45,11 +62,12 @@ function problemOf(status: number, body: unknown): Error {
   if (!code) return new ProblemError(status === 502 || status === 503 || status === 504 ? `The Sartor server can't be reached (status ${status})` : `The request failed with status ${status}`, status);
   const choices = Array.isArray(raw.choices) ? raw.choices.filter((c): c is string => typeof c === 'string') : [];
   if (status === 400 && choices.length === 0) return new BadRequestError(detail);
-  return new ProblemError(detail ?? nonEmptyString(raw.title) ?? `The request failed with status ${status}`, status, code, choices);
+  return new ProblemError(detail ?? nonEmptyString(raw.title) ?? `The request failed with status ${status}`, status, code, choices, nonEmptyString(raw.policy));
 }
 
-/** The answer of a request, or an error with the server's message. */
-export async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
+type Result<T> = { data?: T; error?: unknown; response: Response };
+
+async function settle<T>(request: Promise<Result<T>>): Promise<Result<T>> {
   let result;
   try {
     result = await request;
@@ -58,8 +76,18 @@ export async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; re
     if (error instanceof SyntaxError) throw new ProblemError('The answer is not one of the Sartor API', 0);
     throw new ProblemError("The Sartor server can't be reached", 0);
   }
-  const { data, error, response } = result;
-  if (!response.ok) throw problemOf(response.status, error);
+  if (!result.response.ok) throw problemOf(result.response.status, result.error);
+  return result;
+}
+
+/** The answer of a request, or an error with the server's message. */
+export async function unwrap<T>(request: Promise<Result<T>>): Promise<T> {
+  const { data, response } = await settle(request);
   if (!data || typeof data !== 'object') throw new ProblemError('The server sent an empty answer', response.status);
   return data;
+}
+
+/** For requests that are answered without content. */
+export async function done(request: Promise<Result<unknown>>): Promise<void> {
+  await settle(request);
 }

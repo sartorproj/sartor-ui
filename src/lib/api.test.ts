@@ -1,33 +1,6 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-
-let lastPath: string | undefined;
-// Response for /api/v1/tailorings/{namespace}/{name}.
-let tailoringResponse: () => Response = () => Response.json({ success: true, data: {} });
-// Response for /api/v1/discovery/report.
-let discoveryResponse: () => Response = () => Response.json({ success: true, data: {} });
-const server = Bun.serve({
-  port: 0,
-  fetch(req) {
-    const url = new URL(req.url);
-    lastPath = url.pathname;
-    if (url.pathname === '/api/v1/discovery/report') return discoveryResponse();
-    if (url.pathname.startsWith('/api/v1/tailorings/')) return tailoringResponse();
-    return new Response('404 page not found', { status: 404 });
-  },
-});
-afterAll(() => {
-  server.stop(true);
-});
-
-// The API base URL is read when the module loads, so import it after the stub server is up.
-process.env.VITE_API_URL = server.url.origin;
-const {
-  default: axiosInstance,
-  apiClient,
-  DiscoveryOffError,
-  EndpointUnavailableError,
+import { describe, expect, test } from 'bun:test';
+import {
   embeddedExplanation,
-  NoDiscoveryReportError,
   normalizeDiscoveryReport,
   normalizeExplanation,
   normalizeFleet,
@@ -35,8 +8,9 @@ const {
   normalizePricing,
   normalizeUsageSeries,
   tailoringAnalysisState,
-} = await import('./api');
-const {
+  normalizeTailoring,
+} from './api';
+import {
   DISCOVERY_REPORT_RESPONSE,
   EMBEDDED_EXPLANATION,
   EXPLANATION_NOT_ANALYZED_RESPONSE,
@@ -48,9 +22,7 @@ const {
   USAGE_SERIES_MEMORY_RESPONSE,
   USAGE_SERIES_NO_SAMPLES_RESPONSE,
   USAGE_SERIES_RESPONSE,
-} = await import('./serverContract.fixtures');
-// Another test file may have loaded the module first, with the default base URL.
-axiosInstance.defaults.baseURL = server.url.origin;
+} from './serverContract.fixtures';
 
 // The responses below are the server's own (serverContract.fixtures.ts), so these prove the parsers against it.
 describe('server contract: usage time series', () => {
@@ -281,43 +253,30 @@ test('normalizePricing leaves out what has no value', () => {
   expect(normalizePricing({ ...pricing, memPricePerGiBHour: null, currency: '' })).toEqual(pricing);
 });
 
-describe('apiClient.getTailoring', () => {
-  test('returns the Tailoring with its status passed through', async () => {
+describe('normalizeTailoring', () => {
+  test('passes the status through', () => {
     const scaling = { autoscalers: ['HorizontalPodAutoscaler/example-app'], reason: 'r' };
-    tailoringResponse = () =>
-      Response.json({
-        success: true,
-        data: {
-          metadata: { name: 'example-app', namespace: 'example-namespace' },
-          spec: { target: { kind: 'Deployment', name: 'example-app' }, fitProfileRef: { name: 'balanced' } },
-          status: { scaling, autoscalers: [{ kind: 'HorizontalPodAutoscaler', name: 'example-app', minReplicas: 2 }] },
-        },
-      });
-    const t = await apiClient.getTailoring('example-namespace', 'example-app');
-    expect(lastPath).toBe('/api/v1/tailorings/example-namespace/example-app');
-    expect(t.status.scaling).toEqual(scaling);
+    const t = normalizeTailoring({
+      metadata: { name: 'example-app', namespace: 'example-namespace' },
+      spec: { target: { kind: 'Deployment', name: 'example-app' }, fitProfileRef: { name: 'balanced' } },
+      status: { scaling, autoscalers: [{ kind: 'HorizontalPodAutoscaler', name: 'example-app', minReplicas: 2 }] },
+    });
+    expect(t.status.scaling).toEqual(scaling as never);
     expect(t.status.autoscalers?.[0].minReplicas).toBe(2);
-    expect(t.spec.target).toEqual({ kind: 'Deployment', name: 'example-app', namespace: undefined, cluster: undefined });
+    expect(t.spec.target).toEqual({ kind: 'Deployment', name: 'example-app', namespace: undefined, cluster: undefined } as never);
   });
 
-  test('gives a malformed Tailoring the structure the detail page reads', async () => {
-    tailoringResponse = () =>
-      Response.json({
-        success: true,
-        data: {
-          metadata: { name: ['x'] },
-          spec: { target: 'nope', fitProfileRef: null },
-          status: {
-            conditions: 'x',
-            prState: { open: true },
-            prNumber: 'NaN',
-            lastAnalysis: {
-              containers: [null, 'x', { name: 'app', current: { requests: { cpu: 0.5, memory: { a: 1 } } }, recommended: 'x', p95CPU: [] }],
-            },
-          },
-        },
-      });
-    const t = await apiClient.getTailoring('example-namespace', 'example-app');
+  test('gives a malformed Tailoring the structure the detail page reads', () => {
+    const t = normalizeTailoring({
+      metadata: { name: ['x'] },
+      spec: { target: 'nope', fitProfileRef: null },
+      status: {
+        conditions: 'x',
+        prState: { open: true },
+        prNumber: 'NaN',
+        lastAnalysis: { containers: [null, 'x', { name: 'app', current: { requests: { cpu: 0.5, memory: { a: 1 } } }, recommended: 'x', p95CPU: [] }] },
+      },
+    });
     expect(t.metadata.name).toBe('');
     expect(t.spec.target.kind).toBe('');
     expect(t.spec.fitProfileRef.name).toBe('');
@@ -331,20 +290,9 @@ describe('apiClient.getTailoring', () => {
     expect(c.p95CPU).toBeUndefined();
   });
 
-  test('drops a lastAnalysis that is not an object and fills in a missing status', async () => {
-    tailoringResponse = () => Response.json({ success: true, data: { metadata: {}, spec: {}, status: { lastAnalysis: 'yesterday' } } });
-    expect((await apiClient.getTailoring('example-namespace', 'example-app')).status.lastAnalysis).toBeUndefined();
-    tailoringResponse = () => Response.json({ success: true, data: { metadata: {} } });
-    expect((await apiClient.getTailoring('example-namespace', 'example-app')).status.conditions).toEqual([]);
-  });
-
-  test.each([
-    ['no data', { success: true }],
-    ['a list', { success: true, data: [] }],
-    ['a string', { success: true, data: 'x' }],
-  ])('rejects %s', async (_, body) => {
-    tailoringResponse = () => Response.json(body);
-    await expect(apiClient.getTailoring('example-namespace', 'example-app')).rejects.toThrow('Tailoring not found');
+  test('drops a lastAnalysis that is not an object and fills in a missing status', () => {
+    expect(normalizeTailoring({ metadata: {}, spec: {}, status: { lastAnalysis: 'yesterday' } }).status.lastAnalysis).toBeUndefined();
+    expect(normalizeTailoring({ metadata: {} }).status.conditions).toEqual([]);
   });
 });
 
@@ -470,47 +418,14 @@ describe('normalizeFleet', () => {
 
 });
 
-describe('apiClient.getDiscoveryReport', () => {
-  const failure = async (response: () => Response) => {
-    discoveryResponse = response;
-    return apiClient.getDiscoveryReport().then(
-      () => undefined,
-      (err: unknown) => err,
-    );
-  };
-
-  test('reads the report', async () => {
-    discoveryResponse = () => Response.json(DISCOVERY_REPORT_RESPONSE);
-    const report = await apiClient.getDiscoveryReport();
+describe('normalizeDiscoveryReport', () => {
+  test('keeps what the server says', () => {
     const { totals, pricing, skipped, workloads } = DISCOVERY_REPORT_RESPONSE.data;
-    expect(lastPath).toBe('/api/v1/discovery/report');
+    const report = normalizeDiscoveryReport(DISCOVERY_REPORT_RESPONSE.data);
     expect(report).toMatchObject({ schemaVersion: 1, window: '168h', comparisonWindow: '720h', partial: false, warnings: [], totals, pricing, skipped });
     expect(report.workloads.map((w) => [w.name, w.provisioning, w.protected, w.cpuCores])).toEqual(workloads.map((w) => [w.name, w.provisioning, w.protected, w.cpuCores]));
   });
 
-  test('tells a server where discovery is off from an older one', async () => {
-    const off = await failure(() => Response.json({ success: false, error: 'Discovery is off; start the server with --auto-discover' }, { status: 404 }));
-    expect(off).toBeInstanceOf(DiscoveryOffError);
-    expect(await failure(() => new Response('404 page not found', { status: 404 }))).toBeInstanceOf(EndpointUnavailableError);
-  });
-
-  test('tells a first scan that is running from one that failed', async () => {
-    const running = await failure(() => Response.json({ success: false, error: 'the first scan has not finished yet' }, { status: 503 }));
-    expect(running).toBeInstanceOf(NoDiscoveryReportError);
-    expect(running).toMatchObject({ scanning: true });
-    const failed = await failure(() => Response.json({ success: false, error: 'the scan failed: connection refused' }, { status: 503 }));
-    expect(failed).toBeInstanceOf(NoDiscoveryReportError);
-    expect(failed).toMatchObject({ scanning: false, message: 'the scan failed: connection refused' });
-  });
-
-  test('a proxy error is neither', async () => {
-    const err = await failure(() => new Response('<html>503</html>', { status: 503 }));
-    expect(err).not.toBeInstanceOf(NoDiscoveryReportError);
-    expect((err as Error).message).toBe('Discovery report request failed with status 503');
-  });
-});
-
-describe('normalizeDiscoveryReport', () => {
   test('a malformed answer becomes an empty report', () => {
     for (const raw of [undefined, null, 'x', { totals: 1, workloads: {}, skipped: 'x', warnings: [1, '', null] }]) {
       expect(normalizeDiscoveryReport(raw)).toMatchObject({ partial: false, warnings: [], workloads: [], skipped: [], totals: { workloads: 0, cost: undefined, lowConfidence: { workloads: 0 } } });
