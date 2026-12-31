@@ -2,7 +2,7 @@ import { UserCog } from 'lucide-react';
 import type { Area } from '@/areas/types';
 import { keepsAccess, keepsAudit, mayManageAccess, mayReadAudit } from '@/lib/access';
 import type { ServerState } from '@/lib/server';
-import { groupAttention } from './attention';
+import { groupAttention, providerAttention } from './attention';
 
 const seesRules = ({ info }: ServerState) => mayManageAccess(info) && keepsAccess(info);
 const seesPeople = (server: ServerState) => seesRules(server) && !!server.signIn;
@@ -34,5 +34,5 @@ export const access: Area = {
     '/personal-tokens': () => import('./PersonalTokens'),
     '/audit': () => import('./AuditLog'),
   },
-  attention: [groupAttention],
+  attention: [groupAttention, providerAttention],
 };

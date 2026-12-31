@@ -106,8 +106,8 @@ export const SCENARIOS = {
   },
   certificate: {
     ...person,
-    description: 'An admin, and the certificate of a SAML provider expires soon',
-    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'partners' ? { ...p, problem: 'certificate_expiring' } : p)) },
+    description: 'An admin, and the certificate of a SAML provider has expired',
+    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'partners' ? { ...p, problem: 'certificate_expired' } : p)) },
   },
   signedout: { ...person, description: 'Nobody has signed in yet', server: 'signedOut' },
   down: { ...full, description: "The server doesn't answer", server: 'down' },

@@ -112,8 +112,16 @@ export const allChangesQuery = (filters: ChangeFilters) =>
     retry: retryUnlessFinal,
   });
 
+/** An approved change is written, or asked for again, within seconds. */
+const APPROVED_MS = 3_000;
+
 export const changeQuery = (id: string) =>
-  queryOptions({ queryKey: ['v2', 'change', id], queryFn: () => apiV2.getChange(id), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+  queryOptions({
+    queryKey: ['v2', 'change', id],
+    queryFn: () => apiV2.getChange(id),
+    refetchInterval: ({ state }) => (state.data?.approval?.state === 'approved' && !state.error ? APPROVED_MS : SERVER_MS),
+    retry: retryUnlessFinal,
+  });
 
 export const pendingApprovalsQuery = () =>
   queryOptions({ queryKey: ['v2', 'pending-approvals'], queryFn: apiV2.countPendingApprovals, refetchInterval: SERVER_MS, retry: retryUnlessFinal });

@@ -96,6 +96,9 @@ export function providerAdvice(provider: Provider): string | undefined {
   return providerProblem(provider);
 }
 
+/** Whether an admin should act now, and not only within the next 30 days. */
+export const needsAdmin = (provider: Provider): boolean => provider.problem === 'certificate_expired' || !!providerProblem(provider);
+
 /** Why nobody can sign in with this provider now. A problem from a newer server counts too. */
 export function providerProblem({ name, problem }: Provider): string | undefined {
   if (!problem || Object.hasOwn(CERTIFICATES, problem)) return undefined;

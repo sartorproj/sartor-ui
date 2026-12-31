@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { API_BASE } from './v2/client';
-import { identityOf, loginUrl, logoutTarget, needsSignIn, providerAdvice, providerProblem, safeReturn, signInError, signInPath } from './session';
+import { identityOf, loginUrl, logoutTarget, needsSignIn, needsAdmin, providerAdvice, providerProblem, safeReturn, signInError, signInPath } from './session';
 
 describe('the address to return to', () => {
   test('keeps pages of this UI', () => {
@@ -58,6 +58,7 @@ test('a provider that nobody can sign in with', () => {
     expect(signInError(problem, 'main', [{ ...provider, problem }])).toStartWith('Signing in with Example ID failed');
   }
   expect(providerAdvice(provider)).toBeUndefined();
+  expect([undefined, 'certificate_expiring', 'certificate_expired', 'metadata_expired', 'something_new'].map((problem) => needsAdmin({ ...provider, problem }))).toEqual([false, false, true, true, true]);
   expect(providerAdvice({ ...provider, problem: 'metadata_expired' })).toStartWith('Nobody can sign in');
 
   expect(signInError('metadata_expired', 'main', [provider])).toMatch(/^Signing in with Example ID failed.*administrator/);

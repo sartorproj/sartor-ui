@@ -1,5 +1,6 @@
 import type { AttentionItem, AttentionSource } from '@/areas/types';
 import { keepsAccess, mayManageAccess } from '@/lib/access';
+import { needsAdmin, providerAdvice, providerProblem } from '@/lib/session';
 import { apiV2 } from '@/lib/v2/api';
 
 const action = { label: 'Show the groups', to: '/groups' };
@@ -31,4 +32,21 @@ export const groupAttention: AttentionSource = {
         ),
     ];
   },
+};
+
+/** Identity providers that nobody can sign in with, or whose certificate has expired. One that expires soon can wait. */
+export const providerAttention: AttentionSource = {
+  id: 'identity-providers',
+  what: 'the identity providers',
+  shown: ({ info, signIn }) => mayManageAccess(info) && keepsAccess(info) && !!signIn?.providers.some(needsAdmin),
+  load: async () =>
+    (await apiV2.getSession()).signIn.providers.filter(needsAdmin).map(
+      (p): AttentionItem => ({
+        id: p.id,
+        title: providerProblem(p) ? `Nobody can sign in with ${p.name}` : `The certificate of ${p.name} has expired`,
+        text: providerAdvice(p)!,
+        tone: providerProblem(p) ? 'bad' : 'warn',
+        action: { label: 'Show the access rules', to: '/access' },
+      }),
+    ),
 };

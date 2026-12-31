@@ -56,6 +56,23 @@ test('says what is different when the change is another one by now', async ({ pa
   await expect(approve(page)).toBeEnabled();
 });
 
+test('an open page notices within seconds that an approved change waits again', async ({ page }) => {
+  let state = 'approved';
+  await page.route(CHANGE, async (route) => {
+    const response = await route.fetch();
+    const { approval, ...change } = (await response.json()) as Json;
+    const decided = { state, mayDecide: undefined, decision: { by: { kind: 'person', id: 'usr_bob', name: 'Bob Example' }, at: '2026-12-30T13:59:00Z' } };
+    return route.fulfill({ response, json: { ...change, approval: state === 'approved' ? { ...approval, ...decided } : { ...approval, digest: 'digest-new' } } });
+  });
+  await open(page, '/changes/chg_26', { scenario: 'person' });
+  await expect(panel(page)).toContainText('Bob Example');
+  await expect(approve(page)).toHaveCount(0);
+  state = 'pending';
+  await expect(panel(page)).toContainText('This was approved, but something changed before Sartor could write it.', { timeout: 10_000 });
+  await expect(approve(page)).toBeEnabled();
+  expect(await problems(page)).toEqual([]);
+});
+
 test('lists every value that changes in Git, and marks what else changes', async ({ page }) => {
   await open(page, '/changes/chg_26', { scenario: 'person' });
   const list = panel(page).getByRole('region', { name: 'Everything that changes in Git' });

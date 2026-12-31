@@ -67,7 +67,12 @@ function ChangePage({ id }: { id: string }) {
   const [version, setVersion] = useState(0);
   const [compared, setCompared] = useState(false);
   const other = !!latest && isOther(shown, latest);
-  if (latest && latest !== shown && !other) setShown(latest);
+  const [askedAgain, setAskedAgain] = useState(false);
+  if (latest && latest !== shown && !other) {
+    setShown(latest);
+    if (latest.approval?.state !== 'pending') setAskedAgain(false);
+    else if (shown?.approval?.state === 'approved') setAskedAgain(true);
+  }
   if (isFetchedAfterMount && !compared) setCompared(true);
   const change = shown;
   const all = withClusters('/changes', selected);
@@ -170,6 +175,7 @@ function ChangePage({ id }: { id: string }) {
           outdated={other || isMissing(error)}
           differences={other && !isMissing(error) ? differences(change, latest) : undefined}
           checking={!compared}
+          askedAgain={askedAgain}
           onNewest={() => {
             setShown(latest);
             setVersion((v) => v + 1);

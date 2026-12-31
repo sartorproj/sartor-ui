@@ -4,7 +4,7 @@ import type { ServerState } from '@/lib/server';
 import { handle } from '@/mocks/handle';
 import type { ScenarioName } from '@/mocks/scenarios';
 import { changes } from '../changes/area';
-import { groupAttention } from './attention';
+import { groupAttention, providerAttention } from './attention';
 
 const [approvals] = changes.attention!;
 const real = globalThis.fetch;
@@ -54,6 +54,13 @@ describe('changes that wait for an approval', () => {
   test('are not asked for without sign-in or the role', async () => {
     for (const scenario of ['full', 'viewer', 'nogroups'] as const) expect(await itemsOf(approvals, scenario)).toBeUndefined();
   });
+});
+
+test('an expired certificate of an identity provider needs an admin, and only when there is one', async () => {
+  const items = (await itemsOf(providerAttention, 'certificate'))!;
+  expect(items.map(({ id, tone, title, action }) => [id, tone, title, action.to])).toEqual([['partners', 'warn', 'The certificate of Partner login has expired', '/access']]);
+  expect(items[0].text).toContain('replace the metadata file');
+  for (const scenario of ['person', 'approver'] as const) expect(await itemsOf(providerAttention, scenario)).toBeUndefined();
 });
 
 describe('the groups of the identity provider', () => {

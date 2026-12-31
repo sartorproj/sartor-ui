@@ -111,6 +111,16 @@ const STATES: Array<[name: string, path: string, view: View]> = [
   ['missing-page', '/nothing-here', {}],
 ];
 
+test('Home tells an admin about an expired certificate, and the page for signing in does not', async ({ page }) => {
+  await open(page, '/', { scenario: 'certificate' });
+  await page.getByRole('button', { name: /^Show \d+ more$/ }).click();
+  await expect(page.getByText('The certificate of Partner login has expired', { exact: true })).toBeVisible();
+  expect(await problems(page)).toEqual([]);
+  await open(page, '/sign-in', { scenario: 'expired' });
+  await expect(page.getByRole('link', { name: 'Sign in with Partner login' })).toBeVisible();
+  await expect(page.getByText('certificate')).toHaveCount(0);
+});
+
 for (const [name, path, view] of STATES) {
   test(`${name}`, async ({ page }) => {
     await open(page, path, view);

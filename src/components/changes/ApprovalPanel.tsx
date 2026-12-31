@@ -392,7 +392,7 @@ function Decide({ change, approval, me, outdated, onDecided, onFailed }: { chang
 }
 
 /** What is approved, where it goes, who asked, and the decision or the buttons for it. */
-export function ApprovalPanel({ change, approval, total, outdated, differences = [], checking, onNewest, onStale }: { change: Change; approval: Approval; /** What it changes for all pods. */ total?: string; /** The server has something else by now, or nothing. */ outdated: boolean; /** What it has instead; empty when that isn't known. */ differences?: Difference[]; /** Not compared with the server yet. */ checking?: boolean; onNewest: () => void; /** Loads the change again. */ onStale: () => unknown }) {
+export function ApprovalPanel({ change, approval, total, outdated, differences = [], checking, askedAgain, onNewest, onStale }: { change: Change; approval: Approval; /** What it changes for all pods. */ total?: string; /** The server has something else by now, or nothing. */ outdated: boolean; /** What it has instead; empty when that isn't known. */ differences?: Difference[]; /** Not compared with the server yet. */ checking?: boolean; /** It was approved while the page was open, and waits again. */ askedAgain?: boolean; onNewest: () => void; /** Loads the change again. */ onStale: () => unknown }) {
   const client = useQueryClient();
   const { signIn, info } = useServer();
   const me = info?.caller.subject?.id;
@@ -411,6 +411,11 @@ export function ApprovalPanel({ change, approval, total, outdated, differences =
         {late && (
           <p role="alert" className={WARNING}>
             {late}
+          </p>
+        )}
+        {askedAgain && pending && (
+          <p role="status" className={WARNING}>
+            This was approved, but something changed before Sartor could write it. Nothing was written, and what is shown now needs another approval.
           </p>
         )}
         {hint && <p className="text-muted-foreground">{hint}</p>}
