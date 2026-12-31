@@ -1,3 +1,4 @@
+import { covers, meet } from './names';
 import { parseResource } from './resourceUnits';
 import { draftsOf, flatten, GUARDRAIL_FIELDS, parseDrafts, SETTING_FIELDS, settingLabel, settingValue, splitNames, type Drafts } from './sizing';
 import { omit } from './utils';
@@ -42,7 +43,7 @@ export interface PolicyDraft {
 
 /** A policy as it is written: without what only the server sets. */
 export function inputOf(policy: Policy): PolicyInput {
-  return { ...omit(policy, 'name', 'revision', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'), scope: omit(policy.scope, 'otherClusters') };
+  return { ...omit(policy, 'name', 'revision', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'), scope: omit(policy.scope, 'otherClusters', 'otherNamespaces') };
 }
 
 export function policyDraft(policy?: Policy, clusters?: string[]): PolicyDraft {
@@ -86,6 +87,7 @@ export function parsePolicy(draft: PolicyDraft, base: Policy | undefined, others
   const errors: PolicyErrors = { settings: settings.errors, guardrails: guardrails.errors };
   const include = draft.include.map(selectorOf);
   const exclude = draft.exclude.map(selectorOf);
+  const named = (cluster: string) => !clusters || clusters.some((c) => covers(c, cluster));
   const isEmpty = (s: Selector) => Object.keys(s).length === 0;
 
   if (!POLICY_NAME.test(draft.name.trim())) errors.name = 'At most 63 lower case letters, digits and dashes';
@@ -96,9 +98,9 @@ export function parsePolicy(draft: PolicyDraft, base: Policy | undefined, others
   if (draft.description.length > 1000) errors.description = 'At most 1000 characters';
   if (include.length > 1 && include.some(isEmpty)) errors.include = 'An empty row matches every workload. Fill it in or remove it.';
   if (exclude.some(isEmpty)) errors.exclude = 'An empty row leaves out every workload. Fill it in or remove it.';
-  if (clusters && (include.length === 0 || include.some((s) => !s.clusters?.every((c) => clusters.includes(c)))))
+  if (clusters && (include.length === 0 || include.some((s) => !s.clusters?.every((c) => named(c)))))
     errors.include = `The API key is limited to ${clusters.join(', ')}, so every row has to name only these clusters.`;
-  if (clusters && exclude.some((s) => s.clusters?.some((c) => !clusters.includes(c)))) errors.exclude ??= `The API key is limited to ${clusters.join(', ')}, so no other cluster can be named.`;
+  if (clusters && exclude.some((s) => s.clusters?.some((c) => !named(c)))) errors.exclude ??= `The API key is limited to ${clusters.join(', ')}, so no other cluster can be named.`;
 
   const kept: Partial<PolicyInput> = base ? omit(inputOf(base), 'mode', 'preset', 'description') : {};
   const input: PolicyInput = {
@@ -128,10 +130,11 @@ export function selectorText(s: Selector): string {
   return parts.length === 0 ? 'every workload' : parts.join(' · ');
 }
 
-export function scopeText({ include, exclude, otherClusters }: Schemas['PolicyScope']): string {
+export function scopeText({ include, exclude, otherClusters, otherNamespaces }: Schemas['PolicyScope']): string {
   const text = include?.length ? include.map(selectorText).join('; or ') : 'Every workload';
   const but = exclude?.length ? `, except ${exclude.map(selectorText).join('; ')}` : '';
-  return `${text[0].toUpperCase()}${text.slice(1)}${but}${otherClusters ? ', and other clusters' : ''}`;
+  const others = [otherClusters && 'clusters', otherNamespaces && 'namespaces'].filter(Boolean).join(' and ');
+  return `${text[0].toUpperCase()}${text.slice(1)}${but}${others ? `, and other ${others}` : ''}`;
 }
 
 /** What the policy sets, with the values of its preset. */
@@ -146,11 +149,6 @@ export function policyValues(policy: Pick<Policy, 'settings' | 'guardrails' | 'p
 
 export const modeText = (mode: string | undefined): string => (mode === 'write' ? 'Opens pull requests' : mode === 'recommend' ? 'Only recommends' : (mode ?? 'Left to others'));
 
-const pattern = (glob: string) => new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')}$`);
-
-/** Two patterns with `*` are taken to have a name in common. */
-const meet = (a: string, b: string) => (a.includes('*') && b.includes('*') ? true : a.includes('*') ? pattern(a).test(b) : b.includes('*') ? pattern(b).test(a) : a === b);
-
 type Scoped = Pick<Policy, 'scope'>;
 
 function mayMeet(a: Scoped, b: Scoped): boolean {
@@ -163,6 +161,12 @@ export const overruling = (policy: Pick<PolicyInput, 'priority' | 'mode' | 'enab
   policy.mode === 'recommend' && policy.enabled !== false
     ? others.filter((p) => p.enabled && p.mode === 'write' && p.priority > policy.priority && mayMeet(policy, p)).sort((a, b) => b.priority - a.priority)
     : [];
+
+/** The enabled policies that can match the same workloads, the highest priority first. */
+export function placeOf(policy: PolicyInput, others: Policy[]): { above: Policy[]; below: Policy[] } {
+  const rivals = others.filter((p) => p.enabled && mayMeet({ scope: policy.scope ?? {} }, p)).sort((a, b) => b.priority - a.priority);
+  return { above: rivals.filter((p) => p.priority > policy.priority), below: rivals.filter((p) => p.priority < policy.priority) };
+}
 
 export interface GuardrailConflict {
   low: Policy;

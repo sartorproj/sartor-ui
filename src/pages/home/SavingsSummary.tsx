@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { ErrorNote } from '@/components/AnalyticsNotes';
+import { CoverageNote } from '@/components/CoverageNote';
 import { useFleetReport } from '@/components/overview/useFleetOverview';
 import { Panel } from '@/components/Page';
 import { Loading, State } from '@/components/State';
@@ -96,6 +97,7 @@ export function SavingsSummary() {
           )}
           <Amount saving={possibleSaving(open)} saved="more is possible" spent="more is needed" />
         </div>
+        <CoverageNote coverage={done?.coverage ?? fleet.data?.coverage} />
         {fleet.data?.supported && <CPUChart report={fleet.data} />}
       </div>
     );

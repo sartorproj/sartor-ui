@@ -6,7 +6,7 @@ import { NodeTotals } from '@/components/nodes/NodeTotals';
 import { Page, Panel } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
-import { nodeBlockersMissing } from '@/lib/access';
+import { mayReadNodes, nodeBlockersMissing } from '@/lib/access';
 import { clusterNotes, totalsByCurrency, whyNoBlockers, type ClusterNodes } from '@/lib/consolidation';
 import { formatCount, pluralCount } from '@/lib/format';
 import { useSelectedClusters, useServer } from '@/lib/server';
@@ -28,11 +28,20 @@ export function NodesFrame({ title, children }: { title: string; children: (clus
   const { info, showClusters } = useServer();
   const [selected] = useSelectedClusters();
   const missing = nodeBlockersMissing(info);
-  const { data, error, refetch, dataUpdatedAt } = useQuery({ ...consolidationQuery(selected), enabled: missing === undefined });
-  const items = missing === undefined ? data?.items : undefined;
+  const allowed = !info || mayReadNodes(info);
+  const { data, error, refetch, dataUpdatedAt } = useQuery({ ...consolidationQuery(selected), enabled: allowed && missing === undefined });
+  const items = allowed && missing === undefined ? data?.items : undefined;
 
   let body;
-  if (missing !== undefined) {
+  if (!allowed) {
+    body = (
+      <Panel flush>
+        <State kind="forbidden" title="Nodes need access to a whole cluster">
+          Nodes are shared by all namespaces of a cluster. Your access rules are only for some namespaces.
+        </State>
+      </Panel>
+    );
+  } else if (missing !== undefined) {
     body = (
       <Panel flush>
         <State kind="off" title="This server can't check the nodes">

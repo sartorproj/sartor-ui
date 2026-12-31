@@ -14,7 +14,7 @@ export function ClusterSwitch() {
   const text = selected.length === 0 ? all : selected.length === 1 ? selected[0] : `${formatCount(selected.length)} clusters`;
   const names = [...new Set([...clusters.map((c) => c.name), ...selected])].sort((a, b) => a.localeCompare(b));
   const item = (key: string, label: string, checked: boolean, onSelect: () => void) => (
-    <DropdownMenuItem key={key} onSelect={onSelect} aria-current={checked || undefined} title={label} className="max-w-[24rem] gap-2 text-[12px]">
+    <DropdownMenuItem key={key} onSelect={onSelect} aria-current={checked || undefined} title={label} className="max-w-[24rem] gap-2 text-xs">
       <Check className={checked ? 'h-3.5 w-3.5 shrink-0' : 'invisible h-3.5 w-3.5 shrink-0'} />
       <span className="truncate">{label}</span>
     </DropdownMenuItem>
@@ -23,7 +23,7 @@ export function ClusterSwitch() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="h-7 max-w-[16rem] gap-1.5 text-xs" aria-label={`Cluster: ${text}`} title={text}>
-          <Server className="h-3.5 w-3.5 shrink-0 text-subtle" />
+          <Server className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">{text}</span>
           <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
         </Button>

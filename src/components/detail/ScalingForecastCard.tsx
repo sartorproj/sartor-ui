@@ -14,14 +14,14 @@ import { InlineNote, Section } from './primitives';
 import { ChecksChart, LoadChart } from './ScalingForecastCharts';
 import { errorMessage } from './usageQueries';
 
-const th = 'px-3 pb-2 text-left text-[11px] font-medium text-muted-foreground';
+const th = 'px-3 pb-2 text-left text-xs font-medium text-muted-foreground';
 const td = 'whitespace-nowrap px-3 py-1.5 align-baseline';
 
 function Part({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   return (
     <div className="mt-5 border-t border-border pt-4">
-      <h3 className="text-[13px] font-semibold">{title}</h3>
-      <p className="mb-3 mt-0.5 text-[12px] text-muted-foreground">{text}</p>
+      <h3 className="text-13 font-semibold">{title}</h3>
+      <p className="mb-3 mt-0.5 text-xs text-muted-foreground">{text}</p>
       {children}
     </div>
   );
@@ -30,9 +30,9 @@ function Part({ title, text, children }: { title: string; text: string; children
 function ChecksTable({ checks }: { checks: Schemas['ScalingForecastSeries']['checks'] }) {
   return (
     <details className="mt-3">
-      <summary className="cursor-pointer text-[12.5px] text-muted-foreground hover:text-foreground">All checks</summary>
+      <summary className="cursor-pointer text-13 text-muted-foreground hover:text-foreground">All checks</summary>
       <div tabIndex={0} role="group" aria-label="All checks" className="-mx-3 mt-3 max-h-80 overflow-auto">
-        <table className="w-full min-w-[40rem] text-[12.5px]">
+        <table className="w-full min-w-[40rem] text-13">
           <thead>
             <tr>
               {['Day (UTC)', 'Result', 'Error / limit', 'Too few pods', 'Extra pod hours / limit', 'Why'].map((h) => (
@@ -71,7 +71,7 @@ function Series({ target }: { target: WorkloadRef }) {
   if (!data) {
     if (isUnavailable(error)) return null;
     return (
-      <p role="alert" className="mt-5 flex flex-wrap items-center gap-3 text-[13px] text-bad [overflow-wrap:anywhere]">
+      <p role="alert" className="mt-5 flex flex-wrap items-center gap-3 text-13 text-bad [overflow-wrap:anywhere]">
         Could not load the forecast: {errorMessage(error)}
         <Button variant="outline" size="sm" onClick={() => refetch()}>
           Retry
@@ -88,7 +88,7 @@ function Series({ target }: { target: WorkloadRef }) {
           <LoadChart series={data} now={dataUpdatedAt} />
         </Part>
       ) : (
-        <p className="mt-5 text-[13px] text-muted-foreground">There is no forecast to show yet.</p>
+        <p className="mt-5 text-13 text-muted-foreground">There is no forecast to show yet.</p>
       )}
       {data.checks.length > 0 && (
         <Part title="Accuracy over time" text="Every day, Sartor replays the last week as if it had forecast it. Lower is better.">
@@ -115,9 +115,9 @@ export function ScalingForecastCard({ target, forecast, pullRequest }: { target:
     >
       {forecast.trigger && <ForecastTrigger trigger={forecast.trigger} pullRequest={pullRequest} />}
       {forecast.mode === 'show' && !forecast.trigger && <InlineNote className="mb-4">{NOTHING_SCALES}</InlineNote>}
-      {(over ?? state.text) && <p className="text-[13px]">{over ?? state.text}</p>}
+      {(over ?? state.text) && <p className="text-13">{over ?? state.text}</p>}
       {forecast.reasons.length > 0 && (
-        <ul aria-label="Reasons" className="mt-2 list-disc space-y-1 pl-5 text-[13px] text-muted-foreground">
+        <ul aria-label="Reasons" className="mt-2 list-disc space-y-1 pl-5 text-13 text-muted-foreground">
           {forecast.reasons.map((r, i) => (
             <li key={`${r.code}-${i}`} className="[overflow-wrap:anywhere]">
               {reasonText(r)}
@@ -129,14 +129,14 @@ export function ScalingForecastCard({ target, forecast, pullRequest }: { target:
         <dl className="mt-4 flex flex-wrap gap-px overflow-hidden rounded-md border border-border bg-border">
           {tiles.map((t) => (
             <div key={t.label} className="min-w-0 flex-1 basis-[8.5rem] bg-card px-3.5 py-2.5">
-              <dt className="text-[11px] text-muted-foreground">{t.label}</dt>
-              <dd className={cn('mt-0.5 font-mono text-[15px] tabular-nums', t.tone === 'good' ? 'text-good' : t.tone === 'warn' ? 'text-warn' : 'text-foreground')}>{t.value}</dd>
-              {t.note && <dd className="mt-0.5 text-[11px] text-muted-foreground">{t.note}</dd>}
+              <dt className="text-xs text-muted-foreground">{t.label}</dt>
+              <dd className={cn('mt-0.5 font-mono text-base tabular-nums', t.tone === 'good' ? 'text-good' : t.tone === 'warn' ? 'text-warn' : 'text-foreground')}>{t.value}</dd>
+              {t.note && <dd className="mt-0.5 text-xs text-muted-foreground">{t.note}</dd>}
             </div>
           ))}
         </dl>
       )}
-      {footnote && <p className="mt-2 text-[11.5px] text-muted-foreground">{footnote}</p>}
+      {footnote && <p className="mt-2 text-xs text-muted-foreground">{footnote}</p>}
       <Series target={target} />
     </Section>
   );

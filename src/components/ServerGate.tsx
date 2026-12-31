@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CloudOff, KeyRound, ServerCog } from 'lucide-react';
 import { Banner } from '@/components/Banner';
 import { EndpointUnavailableError } from '@/lib/api';
+import { seesNothing } from '@/lib/access';
 import { useServer } from '@/lib/server';
 import { ProblemError } from '@/lib/v2/client';
 import { serverInfoQuery } from '@/lib/v2/queries';
-import { EmptyState, PageBody, PageHeader, PageLoading } from './ops';
+import { Page, Panel } from './Page';
+import { Loading, State } from './State';
 import { Button } from './ui/button';
 
 const code = 'whitespace-nowrap rounded bg-muted px-1 font-mono text-foreground';
@@ -19,45 +20,43 @@ export function ServerProblem({ error, onRetry }: { error: unknown; onRetry?: ()
   let body;
   if (error instanceof EndpointUnavailableError) {
     body = (
-      <EmptyState icon={<ServerCog />} title="This Sartor server is too old for this UI">
+      <State kind="outdated" title="This Sartor server is too old for this UI">
         <p>
           The UI needs a server with the API v2, which came after v0.3.0. Update the server to the release of this UI, or use the UI of the server&apos;s release.
         </p>
-      </EmptyState>
+      </State>
     );
   } else if (status === 401) {
     body = (
-      <EmptyState icon={<KeyRound />} title="The server asks for an API key">
+      <State kind="forbidden" title="The server asks for an API key">
         <p className="[overflow-wrap:anywhere]">{message(error)}</p>
         <p className="mt-1">
           The UI sends the key set in <code className={code}>SARTOR_API_KEY</code>. Create one with <code className={code}>server keys create</code>.
         </p>
-      </EmptyState>
+      </State>
     );
   } else if (status === 403) {
     body = (
-      <EmptyState icon={<KeyRound />} title="This API key doesn't allow reading">
+      <State kind="forbidden" title="This API key doesn't allow reading">
         <p className="[overflow-wrap:anywhere]">{message(error)}</p>
-      </EmptyState>
+      </State>
     );
   } else {
     body = (
-      <EmptyState icon={<CloudOff />} title={status === 503 ? 'The Sartor server is not available right now' : "The Sartor server doesn't answer"}>
+      <State
+        kind="away"
+        title={status === 503 ? 'The Sartor server is not available right now' : "The Sartor server doesn't answer"}
+        action={onRetry && <Button onClick={onRetry}>Try now</Button>}
+      >
         <p className="[overflow-wrap:anywhere]">{message(error)}</p>
         <p className="mt-1">This page tries again by itself.</p>
-        {onRetry && (
-          <Button variant="outline" size="sm" className="mt-3" onClick={onRetry}>
-            Try now
-          </Button>
-        )}
-      </EmptyState>
+      </State>
     );
   }
   return (
-    <>
-      <PageHeader crumbs={[{ label: 'Sartor' }]} />
-      <PageBody>{body}</PageBody>
-    </>
+    <Page title="Sartor">
+      <Panel flush>{body}</Panel>
+    </Page>
   );
 }
 
@@ -65,8 +64,8 @@ export function ServerProblem({ error, onRetry }: { error: unknown; onRetry?: ()
 export function ServerGate({ children }: { children: ReactNode }) {
   const { data: info, error, refetch } = useQuery(serverInfoQuery());
   const { clusters, agentsUnavailable } = useServer();
-  if (!info) return error ? <ServerProblem error={error} onRetry={() => refetch()} /> : <PageLoading label="Connecting to the Sartor server" />;
-  if (info.caller.clusters?.length === 0) return <ServerProblem error={new ProblemError("The key isn't for any cluster.", 403)} />;
+  if (!info) return error ? <ServerProblem error={error} onRetry={() => refetch()} /> : <Page title="Sartor"><Loading what="the Sartor server" /></Page>;
+  if (seesNothing(info)) return <ServerProblem error={new ProblemError(info.caller.clusters?.length === 0 ? "The key isn't for any cluster." : 'It has no role anywhere.', 403)} />;
   return (
     <>
       {error ? (

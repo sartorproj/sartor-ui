@@ -16,7 +16,7 @@ export function FormField({ label, hint, error, children }: FieldProps) {
   const note = error ?? hint;
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={id} className="text-[13px]">
+      <Label htmlFor={id} className="text-13">
         {label}
       </Label>
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': note ? `${id}-note` : undefined })}
@@ -54,10 +54,10 @@ export function SelectField({ value, onChange, options, none, ...field }: Omit<F
           <SelectTrigger {...props} className="[&>span]:truncate">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className="max-w-[min(40rem,90vw)]">
             {none !== undefined && <SelectItem value={NONE}>{none}</SelectItem>}
             {[...options, ...(known ? [] : [{ value, label: value }])].map((o) => (
-              <SelectItem key={o.value} value={o.value}>
+              <SelectItem key={o.value} value={o.value} className="[overflow-wrap:anywhere]">
                 {o.label}
               </SelectItem>
             ))}

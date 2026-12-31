@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { PHASE_ORDER, phaseLabel } from '@/lib/verification';
 import { tailoringName } from '@/lib/paths';
 import { ErrorNote } from '../AnalyticsNotes';
+import { CoverageNote } from '../CoverageNote';
 import { PricingNote } from '../PricingNote';
 import { Segmented } from '../detail/primitives';
 import { Pill, StatTile } from '../ops';
@@ -180,6 +181,7 @@ export function VerifiedSavings({ query, clusters = [] }: { query: QueryView<Ver
         Merged changes of all workloads{clusters.length > 0 && ` in ${clusters.join(', ')}`}, whatever the filters above. Each workload is watched for OOM kills and CPU throttling for 3 days after the rollout, and only then counts as saved.
         {data && data.changes.length > 0 && ` ${pluralCount(data.changes.length, 'merged change')}; every workload keeps its last 10.`}
       </p>
+      <CoverageNote coverage={data?.coverage} className="mb-3" />
       {data ? (
         data.changes.length === 0 ? (
           <State kind="empty" title="No merged pull or merge requests yet" className="px-0">

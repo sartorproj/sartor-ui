@@ -27,7 +27,7 @@ function Saving({ row }: { row: GPURow }) {
   const { perMonth, currency } = row.workload;
   switch (row.saving) {
     case 'money':
-      return <span className={row.notCounted ? 'text-subtle' : 'text-good'}>{formatMoney(perMonth, currency)}</span>;
+      return <span className={row.notCounted ? 'text-muted-foreground' : 'text-good'}>{formatMoney(perMonth, currency)}</span>;
     case 'unknown':
       return <Unknown title="The metrics don't tell which nodes could be removed or replaced" />;
     case 'seeNodes':
@@ -39,7 +39,7 @@ function Saving({ row }: { row: GPURow }) {
         </span>
       );
     default:
-      return <span className="text-subtle">{DASH}</span>;
+      return <span className="text-muted-foreground">{DASH}</span>;
   }
 }
 
@@ -56,7 +56,7 @@ function WorkloadRow({ row, report, open, onToggle, withCluster, span }: { row: 
               aria-expanded={open}
               aria-label={`${open ? 'Hide' : 'Show'} GPU details of ${w.namespace}/${w.name}${withCluster ? ` in ${w.cluster}` : ''}`}
               onClick={onToggle}
-              className="grid h-5 w-5 shrink-0 place-items-center rounded text-subtle hover:bg-accent hover:text-foreground"
+              className="grid h-5 w-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-90')} />
             </button>
@@ -64,7 +64,7 @@ function WorkloadRow({ row, report, open, onToggle, withCluster, span }: { row: 
               <div className="max-w-[18rem] truncate font-medium" title={w.name}>
                 {w.name || DASH}
               </div>
-              <div className="max-w-[18rem] truncate text-xs text-subtle" title={`${w.namespace} · ${w.kind}`}>
+              <div className="max-w-[18rem] truncate text-xs text-muted-foreground" title={`${w.namespace} · ${w.kind}`}>
                 {w.namespace || DASH} · {w.kind || DASH}
               </div>
             </div>
@@ -73,11 +73,11 @@ function WorkloadRow({ row, report, open, onToggle, withCluster, span }: { row: 
         {withCluster && <td className={cn(td, 'whitespace-nowrap')}>{w.cluster ?? DASH}</td>}
         <td className={cn(td, number)}>
           {formatCount(w.pods)}
-          {w.pendingPods > 0 && <div className="text-[11px] text-warn">{formatCount(w.pendingPods)} pending</div>}
+          {w.pendingPods > 0 && <div className="text-xs text-warn">{formatCount(w.pendingPods)} pending</div>}
         </td>
         <td className={td}>
           <div className="whitespace-nowrap">{models ?? <Unknown />}</div>
-          <div className="whitespace-nowrap text-xs text-subtle">{w.gpusPerPod === undefined ? 'number per pod unknown' : `${formatCount(w.gpusPerPod)} per pod`}</div>
+          <div className="whitespace-nowrap text-xs text-muted-foreground">{w.gpusPerPod === undefined ? 'number per pod unknown' : `${formatCount(w.gpusPerPod)} per pod`}</div>
         </td>
         <td className={cn(td, number)}>{gpuBusy(w) ?? <Unknown />}</td>
         <td className={td}>{gpuRecommendationLabel(w.recommendation)}</td>
@@ -87,15 +87,15 @@ function WorkloadRow({ row, report, open, onToggle, withCluster, span }: { row: 
               {confidence.label} <span className="font-mono tabular-nums">{confidence.score}</span>
             </Pill>
           ) : (
-            <span className="text-subtle">{DASH}</span>
+            <span className="text-muted-foreground">{DASH}</span>
           )}
-          {row.notCounted && <div className="mt-1 text-[11px] text-warn">not counted</div>}
+          {row.notCounted && <div className="mt-1 text-xs text-warn">not counted</div>}
         </td>
         <td className={cn(td, number)}>
           <Saving row={row} />
         </td>
-        <td className={cn(td, number, row.notCounted && 'text-subtle')}>
-          {w.gpuHoursPerMonth > 0 ? formatCount(w.gpuHoursPerMonth) : row.hoursUnknown ? <Unknown title="The metrics don't tell how many GPUs it requests" /> : <span className="text-subtle">{DASH}</span>}
+        <td className={cn(td, number, row.notCounted && 'text-muted-foreground')}>
+          {w.gpuHoursPerMonth > 0 ? formatCount(w.gpuHoursPerMonth) : row.hoursUnknown ? <Unknown title="The metrics don't tell how many GPUs it requests" /> : <span className="text-muted-foreground">{DASH}</span>}
         </td>
       </tr>
       {open && (
@@ -116,7 +116,7 @@ function NodeRow({ node, withCluster }: { node: GPUNode; withCluster: boolean })
         <div className="max-w-[18rem] truncate font-medium" title={node.name}>
           {node.name || DASH}
         </div>
-        {node.nodePool && <div className="max-w-[18rem] truncate text-xs text-subtle">pool {node.nodePool}</div>}
+        {node.nodePool && <div className="max-w-[18rem] truncate text-xs text-muted-foreground">pool {node.nodePool}</div>}
       </td>
       {withCluster && <td className={cn(td, 'whitespace-nowrap')}>{node.cluster ?? DASH}</td>}
       <td className={cn(td, 'whitespace-nowrap')}>
@@ -126,16 +126,16 @@ function NodeRow({ node, withCluster }: { node: GPUNode; withCluster: boolean })
       <td className={cn(td, 'whitespace-nowrap')}>
         {node.machine ?? <Unknown />}
         {node.priceBasis === 'estimated' && (
-          <div className="text-[11px] text-warn" title="The machine type with the same GPUs and the closest CPUs and memory. Its price is used.">
+          <div className="text-xs text-warn" title="The machine type with the same GPUs and the closest CPUs and memory. Its price is used.">
             estimated
           </div>
         )}
-        {node.priceBasis === 'own' && <div className="text-[11px] text-subtle">your own GPU price</div>}
+        {node.priceBasis === 'own' && <div className="text-xs text-muted-foreground">your own GPU price</div>}
       </td>
       <td className={cn(td, 'w-full min-w-[16rem]')}>
         <div className={node.outcome === 'stays' ? undefined : 'font-medium'}>{gpuOutcome(node)}</div>
         {gpuNodeNotes(node).map((reason, i) => (
-          <div key={i} className="text-xs text-subtle [overflow-wrap:anywhere]">
+          <div key={i} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
             {reason}
           </div>
         ))}
@@ -146,7 +146,7 @@ function NodeRow({ node, withCluster }: { node: GPUNode; withCluster: boolean })
         ) : notCompared(node) ? (
           <Unknown title="It has no price" />
         ) : node.outcome === 'stays' ? (
-          <span className="text-subtle">{DASH}</span>
+          <span className="text-muted-foreground">{DASH}</span>
         ) : (
           <span className="text-warn">no price</span>
         )}
@@ -191,15 +191,15 @@ export function GPUTables({ report }: { report: GPUReport }) {
   );
   const table = (head: ReactNode, body: ReactNode, empty?: string) => (
     <Scroller>
-      <table className="w-full min-w-[60rem] text-[13px]">
+      <table className="w-full min-w-[60rem] text-13">
         <thead>
-          <tr className="border-b border-border bg-panel text-[10.5px] uppercase tracking-wider text-subtle">{head}</tr>
+          <tr className="border-b border-border bg-panel text-xs text-muted-foreground">{head}</tr>
         </thead>
         <tbody>
           {body}
           {empty && (
             <tr>
-              <td colSpan={span} className="px-3 py-8 text-center text-subtle">
+              <td colSpan={span} className="px-3 py-8 text-center text-muted-foreground">
                 {empty}
               </td>
             </tr>

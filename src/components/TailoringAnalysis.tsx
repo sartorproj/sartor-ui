@@ -39,7 +39,7 @@ export function AnalysisCell({ tailoring, now = new Date() }: { tailoring: Tailo
         </Pill>
       )}
       {(next || failures) && (
-        <div className="max-w-[15rem] text-[11px] text-subtle">{[next, failures].filter(Boolean).join(' · ')}</div>
+        <div className="max-w-[15rem] text-xs text-muted-foreground">{[next, failures].filter(Boolean).join(' · ')}</div>
       )}
     </div>
   );

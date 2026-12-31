@@ -20,7 +20,7 @@ export function GPUCard({ report, tailoring }: { report?: DiscoveryReport; tailo
     <Section
       id="gpus"
       title="GPUs"
-      description="From the last scan of Discovery. Sartor only reports this: it doesn't change GPU requests, and pull requests don't contain them."
+      description="From the last scan. Sartor only reports this: it doesn't change GPU requests, and pull requests don't contain them."
       bodyClassName="p-0"
       actions={
         <Link to="/discovery" className="text-xs text-primary hover:underline">
@@ -51,7 +51,7 @@ export function GPUCard({ report, tailoring }: { report?: DiscoveryReport; tailo
           label="Saved / month"
           value={
             row.saving === 'money' ? (
-              <span className={row.notCounted ? 'text-subtle' : 'text-good'}>{formatMoney(w.perMonth, w.currency)}</span>
+              <span className={row.notCounted ? 'text-muted-foreground' : 'text-good'}>{formatMoney(w.perMonth, w.currency)}</span>
             ) : row.saving === 'unknown' ? (
               <span className="text-warn">unknown</span>
             ) : row.saving === 'noPrice' || row.saving === 'seeNodes' ? (

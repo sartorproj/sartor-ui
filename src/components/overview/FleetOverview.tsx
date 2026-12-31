@@ -5,6 +5,7 @@ import { withClusters } from '@/lib/paths';
 import { useSelectedClusters } from '@/lib/server';
 import { listed } from '@/lib/words';
 import { Segmented } from '../detail/primitives';
+import { CoverageNote } from '../CoverageNote';
 import { Scroller } from '../Scroller';
 import { FleetHeadline } from './FleetHeadline';
 import { FleetSection } from './FleetSection';
@@ -49,6 +50,7 @@ export function FleetOverview() {
         </div>
       </div>
       {headline && <FleetHeadline report={report} pricing={pricing} />}
+      <CoverageNote coverage={report?.coverage} />
       <FleetSection report={report} error={fleet.error} onRetry={fleet.error instanceof BadRequestError ? undefined : () => fleet.refetch()} noTailorings={noTailorings} />
       {report?.supported && <TrendSection report={report} />}
     </section>

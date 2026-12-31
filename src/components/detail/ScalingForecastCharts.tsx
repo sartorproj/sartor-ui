@@ -8,9 +8,9 @@ import { LegendItem } from './primitives';
 
 const MEASURED = 'var(--color-chart-usage)';
 const FORECAST = 'var(--color-chart-4)';
-const EXTRA = 'var(--color-chart-3)';
+const EXTRA = 'var(--color-warn)';
 const MARGIN = { top: 10, right: 12, bottom: 0, left: 0 };
-const AXIS = { tickLine: false, axisLine: false, tick: { fontSize: 11, fill: 'var(--color-muted-foreground)' } } as const;
+const AXIS = { tickLine: false, axisLine: false, tick: { fontSize: 12, fill: 'var(--color-muted-foreground)' } } as const;
 const LINE = { dot: false, isAnimationActive: false, strokeWidth: 1.75 } as const;
 
 const timeText = (time: number) => new Date(time).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -52,7 +52,7 @@ export function LoadChart({ series, now }: { series: Schemas['ScalingForecastSer
   const highest = Math.max(1, ...pods, max ?? 0);
   const bounds = [...new Set([min, max].filter(isFiniteNumber))];
   const x = { dataKey: 'time', type: 'number', scale: 'time', domain, ticks } as const;
-  const nowLine = now > domain[0] && now < domain[1] && <ReferenceLine x={now} stroke="var(--color-muted-foreground)" label={{ value: 'now', position: 'insideTopRight', fontSize: 10.5, fill: 'var(--color-muted-foreground)' }} />;
+  const nowLine = now > domain[0] && now < domain[1] && <ReferenceLine x={now} stroke="var(--color-muted-foreground)" label={{ value: 'now', position: 'insideTopRight', fontSize: 12, fill: 'var(--color-muted-foreground)' }} />;
   const tooltip = ({ active, payload }: { active?: boolean; payload?: ReadonlyArray<{ payload?: LoadRow }> }) => {
     const row = payload?.[0]?.payload;
     if (!active || !row) return null;
@@ -70,7 +70,7 @@ export function LoadChart({ series, now }: { series: Schemas['ScalingForecastSer
   };
   return (
     <>
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground">
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <LegendItem color={MEASURED} label="Measured" />
         <LegendItem color={FORECAST} kind="dash" label="Forecast" />
       </div>
@@ -87,7 +87,7 @@ export function LoadChart({ series, now }: { series: Schemas['ScalingForecastSer
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-3 text-[11.5px] text-muted-foreground">
+      <div className="mt-3 text-xs text-muted-foreground">
         <span className="font-semibold text-foreground">Pods needed</span>
         {bounds.length > 0 && <span className="text-muted-foreground"> · {[isFiniteNumber(min) && `minimum ${min}`, isFiniteNumber(max) && `maximum ${max}`].filter(Boolean).join(', ')}</span>}
         <span className="text-muted-foreground"> · the forecast asks for them early, so that they are ready in time</span>
@@ -133,7 +133,7 @@ export function ChecksChart({ checks }: { checks: Schemas['ScalingForecastSeries
   const dot = (color: string) => (rows.length < 20 ? { r: 2, fill: color, strokeWidth: 0 } : false);
   return (
     <>
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground">
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <LegendItem color={FORECAST} label="Average error" />
         <LegendItem color={FORECAST} kind="dash" label="Its limit" />
         <LegendItem color={EXTRA} label="Extra pod hours" />

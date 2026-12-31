@@ -1,11 +1,27 @@
 import { describe, expect, test } from 'bun:test';
-import { layoutEvents, linePath, timelineEntries, timeTicks, valueTicks, visibleGaps, type TimelineEvent } from './timeline';
+import { layoutEvents, linePath, stepsWithin, timelineEntries, timeTicks, valueTicks, visibleGaps, type TimelineEvent } from './timeline';
 
 const HOUR = 3_600_000;
 const ev = (id: string, time: number, label = `Event ${id}`, tone?: TimelineEvent['tone']): TimelineEvent => ({ id, time, label, tone });
 const noOverlap = (marks: ReturnType<typeof layoutEvents>) => marks.every((m, i) => i === 0 || marks[i - 1].left + marks[i - 1].width <= m.left);
 
+test('steps start and end with the time shown', () => {
+  expect(stepsWithin([{ time: 1, value: 1 }, { time: 5, value: 2 }, { time: 12, value: 3 }, { time: 30, value: 4 }], 10, 20)).toEqual([{ time: 10, value: 2 }, { time: 12, value: 3 }, { time: 20, value: 3 }]);
+  expect(stepsWithin([], 10, 20)).toEqual([]);
+});
+
 describe('layoutEvents', () => {
+  test('is fast with many events, and loses none', () => {
+    const events = Array.from({ length: 50_000 }, (_, i) => ev(String(i), (i / 50_000) * 100, i % 7 ? 'Restarted' : 'Out of memory', i === 40_000 ? 'bad' : 'info'));
+    const start = performance.now();
+    const marks = layoutEvents(events, 0, 100, 900);
+    // It took many seconds when it copied the groups; this leaves room for a slow machine.
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(marks.flatMap((m) => m.events)).toHaveLength(50_000);
+    expect(marks.filter((m) => m.tone === 'bad')).toHaveLength(1);
+    expect(noOverlap(marks)).toBe(true);
+  });
+
   test('events far apart stay alone, in the order of time', () => {
     const marks = layoutEvents([ev('b', 80), ev('a', 10)], 0, 100, 900);
     expect(marks.map((m) => m.label)).toEqual(['Event a', 'Event b']);

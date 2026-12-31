@@ -4,8 +4,9 @@ import type { Schemas } from '@/lib/v2/client';
 import { agent, change, cluster, settingsOf } from '@/lib/v2/testFixtures';
 import type { AtelierSummary } from '@/lib/api';
 import { clusterItems } from '../clusters/attention';
-import { connectionItems, usageState, type Settings } from '../settings/attention';
-import { missingAtStart } from './firstStart';
+import type { Settings } from '@/lib/v2/settings';
+import { connectionItems, usageState } from '../settings/attention';
+import { besidesSteps, missingAtStart } from './firstStart';
 import { headline } from './headline';
 import { regressionItems } from './regressions';
 import { sortAttention } from './useAttention';
@@ -44,6 +45,12 @@ test('Git that does not work is before everything, and a token that expires soon
   expect(sortAttention([item('git', 'warn'), ...others]).map((i) => i.id)).toEqual(['timeless', 'new', 'git']);
 });
 
+test('what the first steps say about a connection is not said twice', () => {
+  const from = (source: string, id: string) => ({ id, source: { id: source } });
+  const items = [from('connections', 'git'), from('connections', 'metrics'), from('connections', 'none'), from('connections', 'opencost'), from('clusters', 'metrics')];
+  expect(besidesSteps(items).map((i) => `${i.source.id}/${i.id}`)).toEqual(['connections/opencost', 'clusters/metrics']);
+});
+
 describe('the connections', () => {
   const of = (over: Partial<AtelierSummary>, waiting = '') => connectionItems(settingsOf({ prometheusConnected: true, gitProviderType: 'gitlab', gitProviderConnected: true, ...over } as AtelierSummary), waiting);
 
@@ -80,7 +87,7 @@ describe('the connections', () => {
     expect(of({})).toEqual([]);
     // It asked the backend itself, so old usage doesn't outweigh it.
     expect(of({ checkedBy: 'server', connected: false, message: 'refused' }, 'current')).toMatchObject([{ tone: 'bad', title: "Sartor can't read the usage from Prometheus" }]);
-    expect(of({ checkedBy: 'agents', connected: false, clusters: [{ cluster: 'west', connected: false }] })).toEqual([]);
+    expect(of({ checkedBy: 'agents', connected: false, clusters: [{ source: 'agent', cluster: 'west', connected: false }] })).toEqual([]);
     expect(of({ checkedBy: 'agents', connected: false, message: "The metrics can't be read in: west" })).toHaveLength(1);
   });
 

@@ -2,6 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { AREAS } from '@/areas';
 import { tabsAt } from '@/areas/navigation';
+import { formatCount } from '@/lib/format';
 import { withClusters } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { useTitle } from '@/lib/useTitle';
@@ -34,7 +35,7 @@ export function PageTabs({ label, tabs }: { label: string; tabs: PageTab[] }) {
           }
         >
           {label}
-          {count !== undefined && <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground">{count}</span>}
+          {count !== undefined && <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground">{formatCount(count)}</span>}
         </NavLink>
       ))}
     </nav>
@@ -114,7 +115,7 @@ export function Page({
       </header>
       {clusters === 'switch' && <SwitchedNotes />}
       {tabs ?? <AreaTabs />}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-8 sm:px-6 [nav+&]:pt-4">{children}</div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-8 sm:px-6 [:not(header)+&]:pt-4">{children}</div>
     </>
   );
 }
@@ -134,7 +135,7 @@ export function Panel({
   flush?: boolean;
 }) {
   return (
-    <section aria-label={title} className={cn('min-w-0 rounded-lg border border-border bg-panel', className)} {...props}>
+    <section aria-label={title} className={cn('@container min-w-0 rounded-lg border border-border bg-panel', className)} {...props}>
       {title && (
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
           <h2 className="text-sm font-semibold">{title}</h2>

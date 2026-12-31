@@ -67,16 +67,16 @@ export function PageHeader({
               {i === last ? (
                 <h1 ref={title} className="truncate font-medium text-foreground">{crumb.label}</h1>
               ) : crumb.to ? (
-                <Link to={crumb.to} className="whitespace-nowrap text-subtle hover:text-foreground">
+                <Link to={crumb.to} className="whitespace-nowrap text-muted-foreground hover:text-foreground">
                   {crumb.label}
                 </Link>
               ) : (
-                <span className="whitespace-nowrap text-subtle">{crumb.label}</span>
+                <span className="whitespace-nowrap text-muted-foreground">{crumb.label}</span>
               )}
             </span>
           ))}
         </nav>
-        {description && <p className="hidden min-w-0 flex-1 truncate text-xs text-subtle xl:block">{description}</p>}
+        {description && <p className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground xl:block">{description}</p>}
         {children}
         <div className="ml-auto flex max-w-full items-center justify-end gap-2 text-xs max-sm:flex-wrap sm:shrink-0">
           {actions}
@@ -171,19 +171,9 @@ export function PageLoading({ label = 'Loading…' }: { label?: string }) {
 export function EmptyState({ icon, title, children }: { icon?: ReactNode; title: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-6 py-12 text-center">
-      {icon && <div className="text-subtle [&_svg]:size-10">{icon}</div>}
+      {icon && <div className="text-muted-foreground [&_svg]:size-10">{icon}</div>}
       <p className="text-sm font-medium text-foreground">{title}</p>
       {children && <div className="max-w-md text-xs text-muted-foreground">{children}</div>}
-    </div>
-  );
-}
-
-/** A label/value row for detail panels. */
-export function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2 last:border-0">
-      <dt className="shrink-0 text-xs text-subtle">{label}</dt>
-      <dd className="min-w-0 truncate text-right text-13 font-medium text-foreground">{children}</dd>
     </div>
   );
 }

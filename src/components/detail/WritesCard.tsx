@@ -12,7 +12,7 @@ import { SettingSource as Source } from './SettingSource';
 function Waiting({ change }: { change: Schemas['Change'] }) {
   const wait = change.waitingFor;
   return (
-    <li className="flex items-start gap-2 text-[13px]">
+    <li className="flex items-start gap-2 text-13">
       <Hourglass className="mt-0.5 h-4 w-4 shrink-0 text-info" />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         A change is ready but has no pull request yet. <span className="text-muted-foreground">{wait ? waitText(wait) : 'It comes within a few minutes.'}</span>
@@ -32,25 +32,25 @@ export function WritesCard({ settings, workload, beyond = [] }: { settings: Sche
   const file = writes.writeBack;
   return (
     <Section id="pull-requests" title="Pull requests">
-      <p className="flex items-start gap-2 text-[13.5px] font-medium">
+      <p className="flex items-start gap-2 text-sm font-medium">
         {writes.enabled ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-good" /> : <CircleSlash className="mt-0.5 h-4 w-4 shrink-0 text-warn" />}
         {writes.enabled ? 'Sartor opens pull requests for this workload.' : 'Sartor opens no pull requests for this workload.'}
       </p>
-      {writes.enabled && waiting.length === 0 && <p className="mt-1 pl-6 text-[13px] text-muted-foreground">{nextText(settings)}</p>}
+      {writes.enabled && waiting.length === 0 && <p className="mt-1 pl-6 text-13 text-muted-foreground">{nextText(settings)}</p>}
       {writes.enabled && beyond.length > 0 && (
-        <p className="mt-1 pl-6 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+        <p className="mt-1 pl-6 text-13 text-muted-foreground [overflow-wrap:anywhere]">
           {waiting.length ? 'One' : 'The next'} pull request goes only part of the way to the recommendation: {beyond.join(', ')}.
         </p>
       )}
-      {!writes.enabled && writes.blockedBy.length === 0 && <p className="mt-1 pl-6 text-[13px] text-muted-foreground">The server doesn&apos;t say why.</p>}
+      {!writes.enabled && writes.blockedBy.length === 0 && <p className="mt-1 pl-6 text-13 text-muted-foreground">The server doesn&apos;t say why.</p>}
       {writes.blockedBy.length > 0 && (
-        <ul className="mt-2 space-y-2 pl-6 text-[13px]">
+        <ul className="mt-2 space-y-2 pl-6 text-13">
           {blocksOf(writes.blockedBy, !!tailoring).map(({ why, help, ...block }, i) => {
             const message = block.code === 'noTailoring' || why.replace(/\.$/, '') === block.message.replace(/\.$/, '') ? '' : block.message;
             return (
               <li key={`${block.code}-${i}`} className="[overflow-wrap:anywhere]">
                 {why || block.message} {help && <span className="text-muted-foreground">{help}</span>}
-                <div className="text-xs text-subtle">
+                <div className="text-xs text-muted-foreground">
                   {why && message}
                   {block.source && (
                     <>
