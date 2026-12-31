@@ -30,6 +30,18 @@ test('a phone has a bar at the bottom, and all pages under More', async ({ page 
   await expect(page).toHaveURL('/policies');
 });
 
+test('pages fit on tablets, with the bar below and with the sidebar', async ({ page }) => {
+  for (const width of [768, 1023, 1024]) {
+    for (const path of ['/', '/workloads', '/savings', '/policies', WORKLOAD]) {
+      await open(page, path);
+      await page.setViewportSize({ width, height: 900 });
+      // Charts follow a moment after the window.
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} at ${width}`).toBeLessThanOrEqual(0);
+      expect.soft(await page.locator('main h1').evaluate((h) => h.getBoundingClientRect().width), `title of ${path} at ${width}`).toBeGreaterThan(30);
+    }
+  }
+});
+
 test('the end of a page is above the bar of a phone', async ({ page }) => {
   await open(page, '/settings', { size: 'phone' });
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));

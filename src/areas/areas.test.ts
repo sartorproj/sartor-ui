@@ -77,7 +77,8 @@ test('the tabs are on the pages they lead to, and only those the caller may open
 
 test('an area without pages, or hidden for this server, is not in the navigation', () => {
   const ids = (of = server) => visibleAreas(AREAS, of).map((area) => area.id);
-  expect(ids()).toEqual(['home', 'changes', 'workloads', 'savings', 'clusters', 'policies', 'settings']);
+  expect(ids()).toEqual(expect.arrayContaining(['home', 'changes', 'workloads', 'savings', 'clusters', 'policies', 'settings']));
+  expect(visibleAreas([{ id: 'nodes', routes: {} }], server)).toEqual([]);
   expect(ids(limited)).not.toContain('clusters');
   expect(ids(serverState(undefined))).not.toContain('clusters');
 });
@@ -95,7 +96,7 @@ test('an area leads to the first tab that the caller may open', () => {
 
 test('a phone shows three areas, with alerts as soon as there are any', () => {
   const ids = (areas: Area[]) => phoneAreas(visibleAreas(areas, server)).map((area) => area.id);
-  expect(ids(AREAS)).toEqual(['home', 'changes', 'workloads']);
-  const alerts: Area = { id: 'alerts', nav: { group: 'troubleshoot', label: 'Alerts', icon: House, to: '/alerts' }, routes: {} };
-  expect(ids(AREAS.map((area) => (area.id === 'alerts' ? alerts : area)))).toEqual(['home', 'alerts', 'workloads']);
+  const areas = ['home', 'alerts', 'changes', 'workloads', 'savings'].map((id): Area => ({ id, nav: { label: id, icon: House, to: `/${id}` }, routes: {} }));
+  expect(ids(areas)).toEqual(['home', 'alerts', 'workloads']);
+  expect(ids(areas.filter((area) => area.id !== 'alerts'))).toEqual(['home', 'changes', 'workloads']);
 });

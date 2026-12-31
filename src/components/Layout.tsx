@@ -81,7 +81,7 @@ function PhoneBar({ areas, current }: { areas: NavArea[]; current?: string }) {
   const [open, setOpen] = useState(false);
   const shown = phoneAreas(areas);
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex h-(--bottom-bar) border-t border-border bg-sunk md:hidden">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex h-(--bottom-bar) border-t border-border bg-sunk lg:hidden">
       {shown.map(({ id, nav: { icon: Icon, label, to } }) => (
         <Link key={id} to={withClusters(to, selected)} aria-current={id === current ? 'page' : undefined} className={phoneItem(id === current)}>
           <Icon aria-hidden className="size-5" />
@@ -152,7 +152,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         >
           Skip to the page
         </a>
-        <nav aria-label="Main" className="fixed inset-y-0 left-0 z-40 flex w-54 flex-col border-r border-border bg-sunk max-md:hidden">
+        <nav aria-label="Main" className="fixed inset-y-0 left-0 z-40 flex w-54 flex-col border-r border-border bg-sunk max-lg:hidden">
           <Link to={withClusters('/', selected)} className={cn('m-2 flex items-center gap-2.5 rounded-md p-1.5 font-semibold', FOCUS)}>
             <span className="grid size-7 place-items-center rounded-md bg-primary text-primary-foreground">
               <SartorMark className="size-4" />
@@ -166,7 +166,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <NavFoot />
           </div>
         </nav>
-        <main ref={main} id="main" tabIndex={-1} className="min-w-0 pb-(--bottom-bar) outline-none md:ml-54">
+        <main ref={main} id="main" tabIndex={-1} className="min-w-0 pb-(--bottom-bar) outline-none lg:ml-54">
           {children}
         </main>
         <PhoneBar areas={areas} current={current} />

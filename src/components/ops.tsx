@@ -59,7 +59,7 @@ export function PageHeader({
   const title = useTitle();
   return (
     <>
-      <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center gap-x-3 gap-y-2 border-b max-sm:flex-wrap max-sm:py-2 border-border bg-background/95 px-5 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <header className="sticky top-0 z-30 flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-2 bg-background/95 px-5 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
           {crumbs.map((crumb, i) => (
             <span key={i} className={cn('flex min-w-0 items-center gap-2', i < last && 'shrink-0')}>
@@ -76,7 +76,7 @@ export function PageHeader({
             </span>
           ))}
         </nav>
-        {description && <p className="hidden min-w-0 truncate text-xs text-subtle xl:block">{description}</p>}
+        {description && <p className="hidden min-w-0 flex-1 truncate text-xs text-subtle xl:block">{description}</p>}
         {children}
         <div className="ml-auto flex max-w-full items-center justify-end gap-2 text-xs max-sm:flex-wrap sm:shrink-0">
           {actions}
