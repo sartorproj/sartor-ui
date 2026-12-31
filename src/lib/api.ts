@@ -59,8 +59,6 @@ export interface TailoringSummary {
   provisioning?: string;
   /** Over the last analysis window, summed over the containers it is known for; absent when unknown for all. */
   oomKills?: number;
-  /** The count is only a minimum, because the metrics do not tell the kills of every pod or period. */
-  oomKillsAtLeast?: boolean;
   /** The highest of the containers it is known for; absent when unknown for all, 0 when no container has a CPU limit. */
   maxCpuThrottledPercent?: number;
   /** No container has a CPU limit, so none can be throttled. */

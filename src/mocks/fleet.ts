@@ -123,7 +123,7 @@ function makeWorkloads(clusters: string[], ago: (hours: number) => string): Sche
         autoscalerConflicts: name === 'query-api' ? 1 : 0,
         pullRequest: pullRequestOf(i, 300 + c * NAMES.length + i),
         gitOps: { owners: [{ tool: flux ? 'flux' : 'argocd', kind: flux ? 'HelmRelease' : 'Application', namespace: 'gitops', name, ready: true }] },
-        signals: { oomKills: name === 'fraud-scoring' ? 4 : 0, ...(name === 'fraud-scoring' && { oomKillsAtLeast: true }), maxCpuThrottledPercent: tooSmall ? 31 : 2 },
+        signals: { oomKills: name === 'fraud-scoring' ? 4 : 0, maxCpuThrottledPercent: tooSmall ? 31 : 2 },
         profileFit: { pattern: 'steady', strategy: 'percentile', confidence: 80, matchesActive: i % 3 !== 0 },
       };
     }),

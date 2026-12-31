@@ -2792,11 +2792,9 @@ export interface components {
         Signals: {
             /**
              * Format: int32
-             * @description Of all containers together. Absent when unknown.
+             * @description Of all containers together, or at least that many. Absent when unknown.
              */
             oomKills?: number;
-            /** @description True when the count of OOM kills is only a minimum, because the metrics do not tell the kills of every pod or period. */
-            oomKillsAtLeast?: boolean;
             /**
              * Format: int32
              * @description Of the container that is throttled the most. Absent when unknown.
@@ -3217,6 +3215,7 @@ export interface components {
             noCPULimit?: boolean;
             /** Format: int32 */
             oomKills?: number;
+            /** @description True when there can be more than `oomKills`. */
             oomKillsAtLeast?: boolean;
             /** Format: date-time */
             lastOOMKill?: string;

@@ -79,7 +79,7 @@ function workloadDetail(w: Schemas['Workload'], context: MockContext): Schemas['
     ...(open && { pullRequest: { provider: open.provider!, number: open.number!, url: open.url!, state: 'open' } }),
     conditions: [{ type: 'Ready', status: w.ready!.status, reason: w.ready!.reason!, message: w.ready!.message ?? '', lastTransitionTime: ago(30) }],
     autoscalerDetails: w.autoscalers.map((kind) => ({ kind: kind === 'HPA' ? 'HorizontalPodAutoscaler' : 'ScaledObject', name: w.name })),
-    containerSignals: [{ name: 'app', cpuThrottledPercent: w.signals?.maxCpuThrottledPercent, oomKills: w.signals?.oomKills, ...(w.signals?.oomKillsAtLeast && { oomKillsAtLeast: true }), restarts: w.signals?.oomKills, ...(w.signals?.oomKills && { lastOOMKill: ago(31) }) }],
+    containerSignals: [{ name: 'app', cpuThrottledPercent: w.signals?.maxCpuThrottledPercent, oomKills: w.signals?.oomKills, restarts: w.signals?.oomKills, ...(w.signals?.oomKills && { oomKillsAtLeast: true, lastOOMKill: ago(31) }) }],
     pricing: PRICING,
     autoscaling: autoscalingOf(w, context),
     writeBack: writeBackOf(w),
