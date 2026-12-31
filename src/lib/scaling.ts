@@ -223,11 +223,20 @@ export function scalingConflicts(scaling: ScalingSummaryView | undefined, condit
   return [{ autoscalers: [], message: condition.message ?? condition.reason ?? 'Autoscalers act on the same resource.' }];
 }
 
-/** The message of a true ScalingPointShifted condition. */
-export function scalingPointShift(conditions: ConditionView[]): string | undefined {
+export interface ScalingPointShift {
+  text: string;
+  /** The request was sized for the target, so this is no reason to act. */
+  expected: boolean;
+}
+
+/** What a true ScalingPointShifted condition says. */
+export function scalingPointShift(conditions: ConditionView[]): ScalingPointShift | undefined {
   const condition = findCondition(conditions, CONDITION_SCALING_POINT_SHIFTED);
   if (condition?.status !== 'True') return undefined;
-  return condition.message ?? condition.reason ?? 'The recommended requests shift the HPA scaling point.';
+  return {
+    text: condition.message ?? condition.reason ?? 'With the recommended requests, the HPA adds pods at a different usage than now.',
+    expected: condition.reason === 'SizedForUtilizationTarget',
+  };
 }
 
 const lookup = (labels: Record<string, string>, key: string | undefined): string | undefined =>

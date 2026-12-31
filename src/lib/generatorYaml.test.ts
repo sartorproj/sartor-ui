@@ -124,6 +124,14 @@ describe('write-back', () => {
     expect(spec({ repository: 'group/subgroup/project' })).toHaveProperty('writeBack.repository', 'group/subgroup/project');
   });
 
+  test('where the autoscaler is, with a path in the values only for Helm', () => {
+    const autoscaler = { autoscalerPath: 'apps/hpa.yaml', autoscalerValuePath: 'autoscaling.metrics' };
+    expect(spec(autoscaler).writeBack).toMatchObject({ autoscaler: { path: 'apps/hpa.yaml' } });
+    expect(spec(autoscaler)).not.toHaveProperty('writeBack.autoscaler.helmValuePath');
+    expect(spec({ ...autoscaler, autoscalerPath: '', writeBackType: 'helm', helmValuePath: 'resources' })).toHaveProperty('writeBack.autoscaler', { helmValuePath: 'autoscaling.metrics' });
+    expect(tailoringErrors({ ...tailoring, writeBackType: 'helm', helmValuePath: 'resources', autoscalerValuePath: 'autoscaling..metrics' })).toEqual({ autoscalerValuePath: expect.stringContaining('autoscaling.metrics') });
+  });
+
   test.each(['helm', 'flux-helmrelease'] as const)('%s asks for the value paths', (writeBackType) => {
     for (const patch of [{}, { ...several, containerPaths: [] }, { ...several, containerPaths: [{ name: 'app', valuePath: ' ' }] }, { ...several, containerPaths: [...several.containerPaths!, { name: '', valuePath: '' }] }]) {
       expect(tailoringYaml({ ...tailoring, writeBackType, ...patch })).toStartWith('# Please fill in');

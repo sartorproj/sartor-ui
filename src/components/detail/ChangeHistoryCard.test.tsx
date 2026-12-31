@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { Tailoring } from '@/lib/api';
 import { changeHistory } from '@/lib/changeHistory';
 import { CHANGE_RECORDS } from '@/lib/serverContract.fixtures';
+import { scalingTarget } from '@/lib/v2/testFixtures';
 import { ChangeHistoryCard } from './ChangeHistoryCard';
 
 const history = (changes: unknown) => changeHistory({ status: { changes } } as unknown as Pick<Tailoring, 'status'>);
@@ -25,6 +26,13 @@ describe('changeHistory', () => {
       ['Memory limit', '2Gi', '1Gi', '−1Gi', 'good'],
     ]);
     expect(c.total).toBe('CPU −1.5 cores · Memory −768Mi requested at 3 pods');
+  });
+
+  test('shows the scaling targets that a change converts', () => {
+    const change = { ...RECORD, autoscaling: { path: 'apps/hpa.yaml', liveAt: '2026-12-02T10:00:00Z', targets: [scalingTarget({ state: 'converted' }), null, { resource: 'cpu' }] } };
+    expect(history([change])[0].scaling?.targets).toHaveLength(1);
+    expect(text([change])).toMatch(/Scaling targets in apps\/hpa\.yaml .*in the cluster since .*CPU, HPA example-api 70% of 1000m → to 700m per pod/);
+    for (const bad of [undefined, null, 'x', {}, { targets: [] }]) expect(history([{ ...RECORD, autoscaling: bad }])[0].scaling).toBeUndefined();
   });
 
   test('a value that was not set before is new and not part of the total', () => {

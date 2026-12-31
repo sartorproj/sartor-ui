@@ -42,36 +42,48 @@ function Target({ target: t }: { target: TargetView }) {
           <Pill tone={t.state.tone}>{t.state.label}</Pill>
         </div>
         {t.reason && <p className="mt-1 text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">{t.reason}</p>}
-        {t.detail && <p className="mt-0.5 text-[12px] text-subtle [overflow-wrap:anywhere]">{t.detail}</p>}
       </div>
     </li>
   );
 }
 
-function Saving({ label, value, good, recommended }: { label: string; value: string; good: boolean; recommended?: string }) {
+function Saving({ label, value, good, note }: { label: string; value: string; good: boolean; note?: string }) {
   return (
     <div>
       <dt className="text-[11.5px] text-subtle">{label}</dt>
       <dd className={cn('font-mono text-[17px] tabular-nums', good ? 'text-good' : 'text-foreground')}>{value}</dd>
-      {recommended !== undefined && <dd className="text-[11.5px] text-subtle">instead of {recommended} with the recommendation</dd>}
+      {note && <dd className="text-[11.5px] text-subtle">{note}</dd>}
     </div>
   );
 }
 
 function Savings({ view: { savings, cost, replicas } }: { view: ScalingTargetsView }) {
+  const instead = (recommended?: string) => recommended && `instead of ${recommended} with the recommendation`;
+  const more = savings.some((s) => s.extra) || cost?.extra !== undefined;
   const compared = savings.some((s) => s.recommended !== undefined);
   return (
     <div className="shrink-0 lg:w-[17rem] lg:border-l lg:border-border lg:pl-6">
       <Eyebrow>Requests with the conversion</Eyebrow>
+      {more && <p className="mt-1 text-[12.5px] text-foreground">Converting requests more than the recommendation. In return, pods aren’t added earlier than now.</p>}
       <dl className="mt-1.5 flex flex-col gap-2">
         {savings.map((s) => (
-          <Saving key={s.resource} label={RESOURCE_LABELS[s.resource]} value={s.converted} good={s.lower} recommended={s.recommended} />
+          <Saving key={s.resource} label={RESOURCE_LABELS[s.resource]} value={s.converted} good={s.lower && !s.extra} note={s.extra ? `${s.recommended} with the recommendation, so ${s.extra}` : instead(s.recommended)} />
         ))}
-        {cost && <Saving label="Net savings a month, CPU and memory" value={cost.converted} good={false} recommended={cost.recommended} />}
+        {cost &&
+          (cost.extra ? (
+            <Saving label="Cost a month, CPU and memory" value={cost.extra} good={false} note="compared with the recommendation" />
+          ) : (
+            <Saving label="Net savings a month, CPU and memory" value={cost.converted} good={false} note={instead(cost.recommended)} />
+          ))}
       </dl>
       {replicas !== undefined && (
         <p className="mt-2 text-[11px] text-subtle">
-          Compared with now, for {pluralCount(replicas, 'pod')} together.{compared && ' This replaces what the recommendation saves and isn’t added to it.'}
+          Requests compared with now, for {pluralCount(replicas, 'pod')} together.{compared && ' This replaces the recommendation and isn’t added to it.'}
+        </p>
+      )}
+      {more && (
+        <p className="mt-1.5 text-[11px] text-subtle">
+          The recommendation keeps the percentage, so pods are then added earlier. What these pods request isn’t counted here.
         </p>
       )}
     </div>

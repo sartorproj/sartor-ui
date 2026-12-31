@@ -248,7 +248,7 @@ export function WorkloadExplorerMain({ explorer, after }: { explorer: WorkloadEx
         </Banner>
       )}
       <SavingsHeadline report={explorer.report} loading={!explorer.report && !explorer.page.error} />
-      <ConvertedTotals totals={explorer.convertedTotals} currency={explorer.report?.pricing?.currency} />
+      <ConvertedTotals totals={explorer.convertedTotals} normal={explorer.report?.totals} currency={explorer.report?.pricing?.currency} />
       <PricingNote pricing={explorer.report?.pricing} className="border-b border-border px-5 py-2" />
       <AttentionBanner explorer={explorer} />
       <div className={cn('grid shrink-0 grid-cols-1 gap-5 border-b border-border px-5 py-4', showClusters && 'lg:grid-cols-[minmax(0,1fr)_300px]')}>

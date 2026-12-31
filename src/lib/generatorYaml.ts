@@ -53,6 +53,9 @@ export interface WriteBackInput {
   fluxNamespace: string;
   valuesConfigMap: string;
   valuesKey: string;
+  /** Where the HPA or ScaledObject is, when it isn't in the file of the resources. */
+  autoscalerPath: string;
+  autoscalerValuePath: string;
 }
 
 export const EMPTY_WRITE_BACK: WriteBackInput = {
@@ -66,6 +69,8 @@ export const EMPTY_WRITE_BACK: WriteBackInput = {
   fluxNamespace: '',
   valuesConfigMap: '',
   valuesKey: '',
+  autoscalerPath: '',
+  autoscalerValuePath: '',
 };
 
 /** The limit of the CRD. */
@@ -88,7 +93,7 @@ export interface TailoringInput extends WriteBackInput {
 }
 
 export type WriteBackErrors = Partial<
-  Record<'helmValuePath' | 'containerPaths' | 'fluxName' | 'fluxNamespace' | 'valuesConfigMap' | 'valuesKey', string>
+  Record<'helmValuePath' | 'containerPaths' | 'fluxName' | 'fluxNamespace' | 'valuesConfigMap' | 'valuesKey' | 'autoscalerValuePath', string>
 >;
 export type TailoringErrors = WriteBackErrors & Partial<Record<'minConfidence' | 'analysisWindow', string>>;
 
@@ -98,10 +103,10 @@ const CONFIG_MAP_KEY = /^[A-Za-z0-9._-]{1,253}$/;
 const LIST_STEP = String.raw`[A-Za-z_-][A-Za-z0-9_-]*(\[name=[a-z0-9]([a-z0-9.-]*[a-z0-9])?\])?`;
 const LIST_PATH = new RegExp(String.raw`^${LIST_STEP}(\.${LIST_STEP})*$`);
 
-function valuePathError(path: string): string | undefined {
-  if (!path.includes('[')) return path.split('.').some((key) => !key) ? 'A path such as deployment.resources, without empty parts' : undefined;
+function valuePathError(path: string, example = 'deployment.resources'): string | undefined {
+  if (!path.includes('[')) return path.split('.').some((key) => !key) ? `A path such as ${example}, without empty parts` : undefined;
   if (!LIST_PATH.test(path)) return 'Select an item of a list by its name, as in nodeSets[name=data].resources';
-  return path.endsWith(']') ? 'Must end with the key of the resources, as in nodeSets[name=data].resources' : undefined;
+  return path.endsWith(']') ? 'Must end with a key, as in nodeSets[name=data].resources' : undefined;
 }
 
 function repeated(values: string[]): string | undefined {
@@ -132,6 +137,8 @@ export function writeBackErrors(input: WriteBackInput): WriteBackErrors {
     const path = input.helmValuePath.trim();
     if (input.severalContainers) check('containerPaths', containerPathsError(input.containerPaths));
     else check('helmValuePath', path ? valuePathError(path) : undefined);
+    const autoscaler = input.autoscalerValuePath.trim();
+    if (autoscaler) check('autoscalerValuePath', valuePathError(autoscaler, 'autoscaling.metrics'));
   }
   if (isFluxType(input.writeBackType)) {
     check('fluxName', objectName(input.fluxName));
@@ -176,6 +183,7 @@ export function writeBackOf(input: WriteBackInput): { [key: string]: YamlValue }
     namespace: input.fluxNamespace || undefined,
     valuesConfigMap: type === 'flux-helmrelease' && input.valuesConfigMap ? { name: input.valuesConfigMap, key: input.valuesKey || undefined } : undefined,
   };
+  const autoscaler = { path: input.autoscalerPath || undefined, helmValuePath: (hasHelmValues(type) && input.autoscalerValuePath) || undefined };
   return {
     repository: input.repository,
     path: input.filePath,
@@ -183,6 +191,7 @@ export function writeBackOf(input: WriteBackInput): { [key: string]: YamlValue }
     helmValuePath: hasHelmValues(type) && !several ? input.helmValuePath : undefined,
     containers: several ? input.containerPaths.map((c) => ({ name: c.name.trim(), valuePath: c.valuePath.trim() })) : undefined,
     flux: isFluxType(type) && Object.values(flux).some(Boolean) ? flux : undefined,
+    autoscaler: Object.values(autoscaler).some(Boolean) ? autoscaler : undefined,
   };
 }
 

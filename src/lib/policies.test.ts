@@ -152,7 +152,7 @@ describe('guardrails that contradict each other', () => {
 });
 
 describe('the override form', () => {
-  const writeBack = { repository: 'github.com/example/deployments', path: 'apps/api.yaml', type: 'flux-helmrelease', helmValuePath: 'resources', flux: { name: 'api', valuesConfigMap: { name: 'api-values', key: 'values.yaml' } }, branch: 'main', includeInitContainers: true } as const;
+  const writeBack = { repository: 'github.com/example/deployments', path: 'apps/api.yaml', type: 'flux-helmrelease', helmValuePath: 'resources', flux: { name: 'api', valuesConfigMap: { name: 'api-values', key: 'values.yaml' } }, branch: 'main', includeInitContainers: true, autoscaler: { path: 'apps/api-hpa.yaml', helmValuePath: 'autoscaling.metrics' } } as const;
 
   test('an override that nobody edits is written as it is', () => {
     const o = override({ reason: 'Load test', paused: true, settings: { minChangePercent: 25 }, writeBack });

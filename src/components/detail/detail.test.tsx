@@ -298,24 +298,34 @@ describe('TailoringDetail page', () => {
       expect(t).toMatch(/70% of 1000m → to 700m per pod Can be converted/);
       expect(t).toMatch(/CPU request 1000m 100m 250m/);
       expect(t).toMatch(/−1.5 cores instead of −1 core with the recommendation/);
-      expect(t).toContain('This replaces what the recommendation saves and isn’t added to it.');
-      expect(t).toContain('For now, this only shows what converting would allow.');
+      expect(t).toContain('This replaces the recommendation and isn’t added to it.');
+      expect(t).toContain('Percentages stay as they are until a policy or an override turns converting on.');
     });
 
-    test('say that nothing is written when converting is turned on', () => {
-      expect(withTargets({ utilizationTargets: 'convert' })).toContain('Converting is turned on for this workload, but for now the result is only shown here.');
+    test('do not call it a saving when the recommendation requests less', () => {
+      const cost = { reclaimablePerHour: 0, increasePerHour: 0, netPerHour: 0, reclaimablePerMonth: 0, increasePerMonth: 0, netPerMonth: 1 };
+      const t = withTargets({ savings: { replicas: 2, cpuCores: 0.6, cost } });
+      expect(t).toContain('Converting requests more than the recommendation.');
+      expect(t).toContain('−600m −1 core with the recommendation, so +400m');
     });
 
-    test('show the message of the server in place of our own', () => {
-      const t = withTargets({ utilizationTargets: 'convert', message: 'Only shown in this version.' });
-      expect(t).toContain('Only shown in this version.');
-      expect(t).not.toContain('Converting is turned on');
+    test('say that the recommendation includes converted targets', () => {
+      const t = withTargets({ utilizationTargets: 'convert', targets: [scalingTarget({ state: 'converted' })], containers: undefined, savings: undefined });
+      expect(t).toContain('700m per pod');
+      expect(t).toContain('The recommendation and its savings include the converted targets.');
+      expect(t).not.toMatch(/Requests with the conversion|undefined/);
+    });
+
+    test('show why the server converts nothing', () => {
+      const t = withTargets({ utilizationTargets: 'convert', message: 'Write-back to Git is off.' });
+      expect(t).toContain('Write-back to Git is off.');
+      expect(t).not.toContain('Percentages stay as they are');
     });
 
     test('say why a target stays', () => {
       const t = withTargets({ targets: [scalingTarget({ state: 'notConvertible', reason: 'NotLowered', after: undefined })], containers: undefined, savings: undefined });
       expect(t).toContain('Converting wouldn’t lower the request.');
-      expect(t).not.toMatch(/Requests with the conversion|For now|undefined/);
+      expect(t).not.toMatch(/Requests with the conversion|Percentages stay|undefined/);
     });
   });
 

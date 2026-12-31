@@ -71,17 +71,17 @@ export const SETTING_FIELDS: readonly SizingField[] = [
       { value: 'keep', label: 'Keep' },
       { value: 'convert', label: 'Convert to fixed values' },
     ],
-    hint: 'For HPA and KEDA. For now, converting is only calculated and shown for each workload. Recommendations and pull requests stay the same.',
+    hint: 'For HPA and KEDA. Converting changes the target in Git, in the same pull request as the requests. Where that isn’t possible, the percentage stays, and the page of the workload says why.',
   },
   {
     path: 'autoscaling.cpuRequestFloor',
-    label: 'Lowest CPU request after converting',
+    label: 'Lowest CPU request with a fixed target',
     kind: 'select',
     options: [
       { value: 'scalingPoint', label: 'The usage at which pods are added' },
       { value: 'usage', label: 'What the usage needs' },
     ],
-    hint: 'Never above the request now. For now, this only changes the values that are shown for a conversion.',
+    hint: 'For converted targets, and for those that were fixed before when it is set here. It never raises the request above the one now.',
   },
 ];
 

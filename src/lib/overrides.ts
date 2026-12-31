@@ -34,6 +34,8 @@ function fileDraft(w: Schemas['WriteBack'] | undefined): WriteBackInput {
     fluxNamespace: w.flux?.namespace ?? '',
     valuesConfigMap: w.flux?.valuesConfigMap?.name ?? '',
     valuesKey: w.flux?.valuesConfigMap?.key ?? '',
+    autoscalerPath: w.autoscaler?.path ?? '',
+    autoscalerValuePath: w.autoscaler?.helmValuePath ?? '',
   };
 }
 

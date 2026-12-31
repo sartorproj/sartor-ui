@@ -5,6 +5,8 @@ import { oomValue, parseSignals, throttlingValue } from './provisioning';
 import { formatResource, formatResourceChange, memoryUnitFor, parseResource, signedTotal, type Resource } from './resourceUnits';
 import { averagePods, formatRunningTime } from './runningTime';
 import { FIELDS, RESOURCE_LABELS, windowText, type ResourceField } from './tailoringDetail';
+import { targetView, type TargetView } from './scalingTargets';
+import type { Schemas } from './v2/client';
 import { phaseLabel } from './verification';
 
 export interface ChangedValue {
@@ -27,6 +29,13 @@ export interface ChangeVerificationView {
   baselinePeriod?: string;
 }
 
+/** The scaling targets that a change converts. */
+export interface ChangedTargets {
+  path?: string;
+  targets: TargetView[];
+  liveAt?: Date;
+}
+
 export interface ChangeView {
   key: string;
   /** For the page of the change; undefined when the server has none. */
@@ -44,6 +53,7 @@ export interface ChangeView {
   rolledOutAt?: Date;
   commit?: string;
   containers: Array<{ name: string; values: ChangedValue[] }>;
+  scaling?: ChangedTargets;
   /** "−1.5 cores CPU · −0.75 GiB memory requested at 3 pods"; undefined when nothing can be compared. */
   total?: string;
   /** Undefined before the merge and on servers that do not check. */
@@ -142,6 +152,15 @@ function verificationView(change: Record<string, unknown>, written: Iterable<str
   };
 }
 
+function changedTargets(raw: unknown): ChangedTargets | undefined {
+  const a = asRecord(raw);
+  const targets = asList(a.targets).filter((t) => {
+    const { autoscaler, before, resource } = asRecord(t);
+    return text(asRecord(autoscaler).kind) && before && typeof before === 'object' && (resource === 'cpu' || resource === 'memory');
+  }) as Schemas['AutoscalingTarget'][];
+  return targets.length === 0 ? undefined : { path: text(a.path), targets: targets.map(targetView), liveAt: date(a.liveAt) };
+}
+
 type HistoryOf = Pick<Tailoring, 'status'> & Partial<Pick<Tailoring, 'metadata' | 'spec'>>;
 
 /** Undefined for the current target, and for records that don't say what they changed. */
@@ -184,6 +203,7 @@ export function changeHistory(tailoring: HistoryOf): ChangeView[] {
           name,
           values: (Object.keys(FIELDS) as ResourceField[]).flatMap((field) => (values[field] === undefined ? [] : [changedValue(field, before.get(name)?.[field], values[field])])),
         })),
+        scaling: changedTargets(r.autoscaling),
         total: totalText(before, written, replicas, podSecondsPerDay),
         verification: verificationView(r, written.keys()),
       };

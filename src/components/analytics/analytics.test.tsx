@@ -205,6 +205,12 @@ test('the totals with converted targets replace the others', () => {
   const text = renderToStaticMarkup(<ConvertedTotals totals={totals} currency="USD" />).replace(/<[^>]+>/g, '');
   expect(text).toContain('−12.5 cores and +3.0 GiB, net savings of $420 a month');
   expect(text).toContain('isn’t added');
+  expect(text).not.toContain('Converting requests more');
+  const more = normalizeAmounts({ cpu: { netCores: 20 }, memory: { netGiB: -3 }, cost: { netPerMonth: 700 } });
+  const worse = renderToStaticMarkup(<ConvertedTotals totals={totals} normal={more} currency="USD" />).replace(/<[^>]+>/g, '');
+  expect(worse).toContain('which costs $280 a month more than the recommendations');
+  expect(worse).toContain('Converting requests more');
+  expect(worse).not.toContain('savings');
   expect(renderToStaticMarkup(<ConvertedTotals />)).toBe('');
 });
 

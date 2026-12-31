@@ -80,6 +80,17 @@ export function WritesCard({ settings, workload }: { settings: Schemas['Effectiv
               (<Source source={writes.writeBackSource} />)
             </>
           )}
+          {file.autoscaler && (
+            <>
+              . The scaling targets are in <span className="font-mono text-foreground">{file.autoscaler.path ?? file.path}</span>
+              {file.autoscaler.helmValuePath && (
+                <>
+                  {' at '}
+                  <span className="font-mono text-foreground">{file.autoscaler.helmValuePath}</span>
+                </>
+              )}
+            </>
+          )}
         </p>
       )}
     </Section>

@@ -1433,7 +1433,7 @@ export interface components {
         Autoscaling: {
             utilizationTargets: components["schemas"]["UtilizationTargetMode"];
             cpuRequestFloor: components["schemas"]["CPURequestFloor"];
-            /** @description Set when a setting is only shown and not applied, such as `convert` in this version. */
+            /** @description Why nothing is converted although it is turned on, such as when write-back to Git is off. */
             message?: string;
             targets: components["schemas"]["AutoscalingTarget"][];
             /**
@@ -1499,8 +1499,8 @@ export interface components {
             /**
              * @description `convertible` when converting would allow a lower request, `notConvertible`
              *     or `waiting` with a `reason`, `fixed` when it is a fixed value already, and
-             *     `converted` when the recommendation includes the conversion. This version
-             *     doesn't return `converted`, because it doesn't change autoscalers.
+             *     `converted` when the recommendation includes the conversion, which a pull
+             *     request then writes together with the requests.
              * @enum {string}
              */
             state: "converted" | "convertible" | "notConvertible" | "waiting" | "fixed";
@@ -1508,10 +1508,16 @@ export interface components {
              * @description Not convertible: `ContainerWithoutRequest`, `VPAActive`,
              *     `SeveralAutoscalers`, `OwnedByOtherTool`, `NotLowered` when the request
              *     wouldn't go down, `LimitTooLow` when a limit or guardrail leaves too little
-             *     room, `FixedReplicas`, `UnsupportedKind`, `AgentTooOld` or `MetricsOnly`.
-             *     Waiting: `RolloutInProgress`, `Paused`, `NoRunningPods` or
+             *     room, `FixedReplicas`, `UnsupportedKind` or `MetricsOnly`.
+             *     Only with `convert`, because of the file in Git: `AutoscalerNotInGit` when it
+             *     isn't known where the target is, `PercentageOnly` when the Helm chart only
+             *     takes a percentage, `ListNotInFile` when the file lacks the list of targets,
+             *     `OldAPIVersion`, `SharedFile` when other workloads get their target from the
+             *     same place, or `NotEditable`, such as for a value from a variable.
+             *     Waiting: `RolloutInProgress`, `Paused`, `NoRunningPods`,
              *     `RequestNotConfirmed` when the numbers of the autoscaler don't confirm
-             *     `requestBase`. There can be others.
+             *     `requestBase`, `GitDiffersFromCluster` when Git has another target than the
+             *     cluster, or `GitUnavailable`. There can be others.
              */
             reason?: string;
             message?: string;
@@ -1529,16 +1535,17 @@ export interface components {
         /**
          * @description `keep` leaves percentage targets of HPAs and ScaledObjects as they are.
          *     `convert` replaces them with the amount they stand for, so that lower requests
-         *     don't change when the workload scales. This version only shows what `convert`
-         *     would do: it changes neither the recommendation nor what is written to Git.
+         *     don't change when the workload scales. That happens in Git, in the same commit as
+         *     the requests. When it isn't possible, the workload is sized as with `keep`, and
+         *     `autoscaling` of the workload says why.
          * @enum {string}
          */
         UtilizationTargetMode: "keep" | "convert";
         /**
          * @description `scalingPoint` keeps the cpu request at or above the usage at which pods are
          *     added, but not above the request now. `usage` sizes it from the usage only.
-         *     This version only uses it for the values in `autoscaling` of a workload: it
-         *     changes neither the recommendation nor what is written to Git.
+         *     For targets that Sartor didn't convert, `scalingPoint` only applies when it is
+         *     set, or with `utilizationTargets: convert`.
          * @enum {string}
          */
         CPURequestFloor: "scalingPoint" | "usage";
@@ -1809,7 +1816,7 @@ export interface components {
             mergeCommit?: string;
             /**
              * Format: date-time
-             * @description When the new values were first seen in the cluster.
+             * @description When the new values were first seen in the cluster, including the scaling targets.
              */
             rolledOutAt?: string;
             /** Format: int32 */
@@ -1820,6 +1827,21 @@ export interface components {
             before: components["schemas"]["NamedResources"][];
             /** @description The resources that Sartor wrote. */
             written: components["schemas"]["NamedResources"][];
+            /**
+             * @description The scaling targets that the change converts, in the same commit as the
+             *     resources. Absent when it changes none.
+             */
+            autoscaling?: {
+                /** @description The file with the targets, which can be another one than that of the resources. */
+                path: string;
+                /** @description With `before` and `after`. The state is `converted`. */
+                targets: components["schemas"]["AutoscalingTarget"][];
+                /**
+                 * Format: date-time
+                 * @description When all of them were first seen in the cluster.
+                 */
+                liveAt?: string;
+            };
             /** @description The signals of the containers before the change, to compare with those in `verification`. */
             baseline?: components["schemas"]["ContainerSignals"][];
             /** @description The time that `baseline` covers, as a Go duration. */
@@ -2144,6 +2166,20 @@ export interface components {
                 };
             };
             includeInitContainers?: boolean;
+            /**
+             * @description Where the HorizontalPodAutoscaler or ScaledObject is, for
+             *     `utilizationTargets: convert`. Without it, it is looked for in the file at
+             *     `path`. For Helm values it is always needed.
+             */
+            autoscaler?: {
+                /** @description The file. By default that of the resources. */
+                path?: string;
+                /**
+                 * @description Where the Helm values have the list of metrics or triggers, such as
+                 *     `autoscaling.metrics`. Without it, the file has the manifest.
+                 */
+                helmValuePath?: string;
+            };
         };
         /** @description Where a value comes from. */
         SettingSource: {

@@ -23,7 +23,7 @@ test('nothing to show when nothing scales on CPU or memory, or before the first 
 
 describe('targets', () => {
   test('a percentage, what it refers to and the fixed value', () => {
-    expect(target({})).toMatchObject({ autoscaler: 'HPA example-api', before: '70%', base: 'of 1000m', after: '700m per pod', state: { label: 'Can be converted', tone: 'good' }, reason: undefined, detail: undefined });
+    expect(target({})).toMatchObject({ autoscaler: 'HPA example-api', before: '70%', base: 'of 1000m', after: '700m per pod', state: { label: 'Can be converted', tone: 'good' }, reason: undefined });
   });
 
   test('a target of one container, in memory, of a ScaledObject', () => {
@@ -39,13 +39,18 @@ describe('targets', () => {
     expect(target({ before: { averageValue: '700m' }, after: undefined, requestBase: undefined, state: 'fixed' })).toMatchObject({ before: '700m per pod', base: undefined, after: undefined, state: { label: 'Fixed value already' } });
   });
 
-  test('a known reason is explained, and the message adds to it', () => {
-    expect(target({ state: 'notConvertible', reason: 'VPAActive' })).toMatchObject({ reason: 'A VPA changes the requests of this workload.', detail: undefined });
-    expect(target({ state: 'notConvertible', reason: 'ContainerWithoutRequest', message: 'Container proxy has no cpu request' })).toMatchObject({ reason: expect.stringContaining('no request'), detail: 'Container proxy has no cpu request' });
+  test('the message explains a target, or else its reason', () => {
+    expect(target({ state: 'notConvertible', reason: 'VPAActive' }).reason).toBe('A VPA changes the requests of this workload.');
+    expect(target({ state: 'notConvertible', reason: 'ContainerWithoutRequest', message: 'Container proxy has no cpu request' }).reason).toBe('Container proxy has no cpu request');
+  });
+
+  test('a target that keeps its percentage shows no other value', () => {
+    expect(target({ state: 'notConvertible', reason: 'LimitTooLow' })).toMatchObject({ after: undefined, state: { label: 'Can’t be converted' } });
+    expect(target({ state: 'notConvertible', reason: 'NotLowered' })).toMatchObject({ after: undefined, state: { label: 'No need to convert' } });
   });
 
   test('an unknown reason is shown with its message, or as sent', () => {
-    expect(target({ state: 'waiting', reason: 'SomethingNew', message: 'Something new is going on' })).toMatchObject({ reason: 'Something new is going on', detail: undefined });
+    expect(target({ state: 'waiting', reason: 'SomethingNew', message: 'Something new is going on' }).reason).toBe('Something new is going on');
     expect(target({ state: 'waiting', reason: 'toString' }).reason).toBe('toString');
   });
 
@@ -69,9 +74,13 @@ describe('savings', () => {
     const v = view({ savings: { replicas: 2, cpuCores: 1.5, memoryGiB: 0 } });
     expect(v.replicas).toBe(2);
     expect(v.savings).toEqual([
-      { resource: 'cpu', converted: '−1.5 cores', lower: true, recommended: '−1 core' },
-      { resource: 'memory', converted: 'no change', lower: false, recommended: '−1 GiB' },
+      { resource: 'cpu', converted: '−1.5 cores', lower: true, recommended: '−1 core', extra: undefined },
+      { resource: 'memory', converted: 'no change', lower: false, recommended: '−1 GiB', extra: '+1 GiB' },
     ]);
+  });
+
+  test('can be less than with the recommendation', () => {
+    expect(view({ savings: { replicas: 2, cpuCores: 0.6 } }).savings[0]).toMatchObject({ converted: '−600m', recommended: '−1 core', extra: '+400m' });
   });
 
   test('stand alone when the workload is not in the totals', () => {
@@ -82,6 +91,7 @@ describe('savings', () => {
     const cost = (netPerMonth: number) => ({ reclaimablePerHour: 0, increasePerHour: 0, netPerHour: 0, reclaimablePerMonth: 0, increasePerMonth: 0, netPerMonth });
     const priced = workload({ autoscaling: autoscaling({ savings: { replicas: 2, cpuCores: 1.5, cost: cost(48) } }) });
     expect(scalingTargetsView({ ...priced, savings: { ...priced.savings, cost: cost(32) }, pricing: { currency: 'EUR' } }, [])?.cost).toEqual({ converted: '€48', recommended: '€32' });
+    expect(scalingTargetsView({ ...priced, savings: { ...priced.savings, cost: cost(60) }, pricing: { currency: 'EUR' } }, [])?.cost?.extra).toBe('+€12');
     expect(view().cost).toBeUndefined();
   });
 

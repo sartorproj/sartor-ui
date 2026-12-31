@@ -38,6 +38,7 @@ import {
   replicaSourceLabel,
   scalingConflicts,
   scalingPointShift,
+  type ScalingPointShift,
   shortKind,
   type ResourceScalingView,
   type ScalingSummaryView,
@@ -150,7 +151,7 @@ export interface AutoscalerContext {
   /** Set for a job, whose pods run to completion and are not counted in replicas. */
   job?: JobContext;
   conflicts: string[];
-  shift?: string;
+  shift?: ScalingPointShift;
 }
 
 /** With this many runs or more, there may be earlier ones that the server left out. */
