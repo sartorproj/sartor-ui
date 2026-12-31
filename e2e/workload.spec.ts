@@ -6,7 +6,7 @@ const WORKLOAD = '/clusters/prod-east/namespaces/shop/workloads/Deployment/check
 test('the tabs of a workload are addresses, and work with the keyboard', async ({ page }) => {
   await open(page, `${WORKLOAD}?cluster=prod-east`);
   const tabs = page.getByRole('navigation', { name: 'Workload' }).getByRole('link');
-  await expect(tabs).toHaveText(['Timeline', 'Sizing', 'Usage', 'Scaling', 'Settings']);
+  await expect(tabs).toHaveText(['Timeline', 'Sizing', 'Usage', 'Scaling', 'Recorded changes', 'Settings']);
   await tabs.first().focus();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
@@ -15,6 +15,14 @@ test('the tabs of a workload are addresses, and work with the keyboard', async (
   await expect(page.getByText('Recommendation confidence')).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('group', { name: 'Timeline of checkout-api' })).toBeVisible();
+});
+
+test('on a phone the current tab is in view', async ({ page }) => {
+  await open(page, `${WORKLOAD}/settings`, { size: 'phone' });
+  const tabs = page.getByRole('navigation', { name: 'Workload' }).getByRole('link');
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.95 });
+  await tabs.first().click();
+  await expect(tabs.first()).toBeInViewport({ ratio: 0.95 });
 });
 
 test('links to the sections of the earlier page lead to their tabs', async ({ page }) => {

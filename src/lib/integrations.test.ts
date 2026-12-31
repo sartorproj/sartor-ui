@@ -32,6 +32,7 @@ const settings = {
 test('settings say when a connection was not checked', () => {
   expect(settingsRows(settings).map((r) => [r.name, r.state])).toEqual([['GitLab', 'failed'], ['Argo CD', 'connected'], ['Flux', 'notChecked'], ['OpenCost', 'notConfigured']]);
   expect(settingsRows({ ...settings, gitProvider: { type: 'github' } })[0]).toMatchObject({ state: 'notChecked', text: undefined });
+  expect(settingsRows({ ...settings, gitProvider: { type: 'github', connected: false, message: 'the token expired. Replace it' } })[0].text).toBe('The token expired. Replace it.');
   expect(settingsRows(undefined)).toEqual([]);
 });
 

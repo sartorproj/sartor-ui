@@ -47,9 +47,12 @@ const GROUPS: Array<{ id: string; label: string; note: string; kinds: string[] }
 
 const LATEST = (i: Integration) => [i.checkedAt, i.lastSignalAt, ...(i.clusters ?? []).map((c) => c.lastContactAt)].filter((t): t is string => !!t).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
 
+/** A single sentence in a row has no full stop, and more than one do. */
+const rowText = (message: string) => sentence(/[.!?] /.test(message) && !/[.!?]$/.test(message) ? `${message}.` : message);
+
 /** One line about an integration: what is wrong, or when Sartor last heard of it. */
 export function contactText(i: Integration, now: number): string | undefined {
-  if (i.message) return sentence(i.message);
+  if (i.message) return rowText(i.message);
   if (i.state === 'failed') return 'Sartor could not reach it';
   if (i.state === 'notConfigured') return undefined;
   const latest = LATEST(i);
@@ -67,7 +70,7 @@ export function settingsRows(settings: Schemas['Settings'] | undefined): Row[] {
   const { gitProvider: git, argoCD, flux, openCost } = settings;
   const to = '/settings';
   return [
-    { id: 'git', name: git.type ? (GIT_NAMES[git.type] ?? git.type) : 'Git', state: connection({ enabled: !!git.type, connected: git.connected }), text: !git.type || git.connected !== false ? undefined : sentence(git.message || 'Sartor could not reach it'), to },
+    { id: 'git', name: git.type ? (GIT_NAMES[git.type] ?? git.type) : 'Git', state: connection({ enabled: !!git.type, connected: git.connected }), text: !git.type || git.connected !== false ? undefined : rowText(git.message || 'Sartor could not reach it'), to },
     { id: 'argocd', name: 'Argo CD', state: connection(argoCD), to },
     { id: 'flux', name: 'Flux', state: connection(flux), to },
     { id: 'opencost', name: 'OpenCost', state: connection(openCost), to },
