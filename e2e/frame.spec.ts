@@ -130,7 +130,7 @@ test('another page starts at its top, and Back goes to where one was', async ({ 
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await expect(page.locator('main')).toBeFocused();
   await page.goBack();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/need attention/);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
 });
 

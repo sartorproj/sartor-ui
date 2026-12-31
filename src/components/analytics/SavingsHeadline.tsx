@@ -11,14 +11,15 @@ import {
 } from '@/lib/format';
 import { formatMoney } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
-import { StatStrip, StatTile } from '../ops';
+import { StatTile } from '../ops';
+import { Tiles } from './Tiles';
 
 function Arrow() {
-  return <span className="px-1 text-subtle">→</span>;
+  return <span className="px-1 text-muted-foreground">→</span>;
 }
 
 function Unit({ children }: { children: string }) {
-  return <span className="ml-1 font-sans text-xs text-subtle">{children}</span>;
+  return <span className="ml-1 font-sans text-xs text-muted-foreground">{children}</span>;
 }
 
 function Delta({ change }: { change: number | null }) {
@@ -56,14 +57,14 @@ function RequestedTile({
       }
       detail={
         <>
-          <Delta change={requestChangePercent(netPercent)} /> change of requests
+          <Delta change={requestChangePercent(netPercent)} /> of the requests
         </>
       }
     />
   );
 }
 
-function NetTile({ label, net, freed, added, unit, loading }: { label: string; net: number; freed: number; added: number; unit: string; loading?: boolean }) {
+function NetTile({ label, net, freed, added, unit, loading }: { label: string; net?: number; freed?: number; added?: number; unit: string; loading?: boolean }) {
   const change = isFiniteNumber(net) ? -net : null;
   return (
     <StatTile
@@ -91,7 +92,7 @@ export function SavingsHeadline({ report, loading }: { report?: WorkloadSavingsR
   const total = report?.total;
   const included = report?.included;
   return (
-    <StatStrip aria-label="Savings totals">
+    <Tiles aria-label="Savings totals">
       <RequestedTile
         label="CPU requests"
         unit="cores"
@@ -108,8 +109,8 @@ export function SavingsHeadline({ report, loading }: { report?: WorkloadSavingsR
         net={memory?.netGiB ?? 0}
         netPercent={memory?.netPercent}
       />
-      <NetTile label="Net CPU" unit="cores" loading={pending} net={cpu?.netCores ?? 0} freed={cpu?.reclaimableCores ?? 0} added={cpu?.increaseCores ?? 0} />
-      <NetTile label="Net memory" unit="GiB" loading={pending} net={memory?.netGiB ?? 0} freed={memory?.reclaimableGiB ?? 0} added={memory?.increaseGiB ?? 0} />
+      <NetTile label="Net CPU" unit="cores" loading={pending} net={cpu?.netCores} freed={cpu?.reclaimableCores} added={cpu?.increaseCores} />
+      <NetTile label="Net memory" unit="GiB" loading={pending} net={memory?.netGiB} freed={memory?.reclaimableGiB} added={memory?.increaseGiB} />
       {cost && (
         <StatTile
           label="Net savings"
@@ -136,6 +137,6 @@ export function SavingsHeadline({ report, loading }: { report?: WorkloadSavingsR
         }
         detail={total !== undefined && included !== undefined ? `of ${formatCount(total)} · ${formatCount(total - included)} excluded` : 'matching'}
       />
-    </StatStrip>
+    </Tiles>
   );
 }

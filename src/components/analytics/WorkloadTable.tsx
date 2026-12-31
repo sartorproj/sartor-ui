@@ -14,6 +14,7 @@ import type { SortOrder } from '@/lib/workloadQuery';
 import { conflictCountLabel, excludedReasonText, netChange, workloadRowKey } from '@/lib/workloadDisplay';
 import { AutoscalerKindBadges } from '../AutoscalerIndicator';
 import { Eyebrow, Pill, Skeleton } from '../ops';
+import { Scroller } from '../Scroller';
 import { TailoringLink } from '../TailoringLink';
 
 interface Column {
@@ -24,7 +25,7 @@ interface Column {
   className?: string;
 }
 
-const columns = (showClusters: boolean): Column[] => [
+const columns = (showClusters: boolean, priced: boolean): Column[] => [
   { label: 'Workload', sort: 'workloadName', className: 'min-w-[12rem]' },
   showClusters ? { label: 'Cluster / NS', sort: 'cluster' } : { label: 'Namespace', sort: 'workloadNamespace' },
   { label: 'Kind', sort: 'workloadKind' },
@@ -35,12 +36,13 @@ const columns = (showClusters: boolean): Column[] => [
   { label: 'Mem GiB', sort: 'memory.totalRequestedGiB', align: 'right', title: 'Requested → recommended over all replicas' },
   { label: 'Δ Mem', sort: 'memory.netPercent', align: 'right', title: 'Change of the memory request' },
   { label: 'Δ cores', sort: 'cpu.netCores', align: 'right', title: 'Cores added (+) or freed (−) over all replicas' },
+  ...(priced ? [{ label: 'A month', sort: 'cost.netPerMonth', align: 'right' as const, title: 'What is possible in a month: the price of the requests freed minus those added' }] : []),
 ];
 
 function SortHeader({ column, sort, order, onSort }: { column: Column; sort: string; order: SortOrder; onSort: (sort: string) => void }) {
   const active = column.sort === sort;
   const base = cn(
-    'sticky top-0 z-10 h-8 whitespace-nowrap border-b border-border bg-panel px-3 text-[10.5px] font-semibold uppercase tracking-wider text-subtle',
+    'h-9 whitespace-nowrap border-b border-border bg-panel px-3 text-xs font-medium text-muted-foreground',
     column.align === 'right' ? 'text-right' : 'text-left',
     column.className,
   );
@@ -57,7 +59,7 @@ function SortHeader({ column, sort, order, onSort }: { column: Column; sort: str
       <button
         type="button"
         onClick={() => onSort(column.sort!)}
-        className={cn('inline-flex items-center gap-1 uppercase hover:text-foreground', active && 'text-foreground', column.align === 'right' && 'flex-row-reverse')}
+        className={cn('inline-flex items-center gap-1 hover:text-foreground', active && 'text-foreground', column.align === 'right' && 'flex-row-reverse')}
       >
         {column.label}
         <Icon className={cn('h-3 w-3', !active && 'invisible')} aria-hidden />
@@ -69,8 +71,8 @@ function SortHeader({ column, sort, order, onSort }: { column: Column; sort: str
 function Pair({ from, to }: { from: number | null | undefined; to: number | null | undefined }) {
   return (
     <span className="whitespace-nowrap font-mono tabular-nums">
-      <span className="text-subtle">{formatAmount(from)}</span>
-      <span className="px-1 text-subtle/70">→</span>
+      <span className="text-muted-foreground">{formatAmount(from)}</span>
+      <span className="px-1 text-muted-foreground">→</span>
       <span className="text-foreground">{formatAmount(to)}</span>
     </span>
   );
@@ -110,7 +112,7 @@ function DetailBlock({ title, children }: { title: string; children: ReactNode }
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-0.5 text-xs">
-      <span className="shrink-0 text-subtle">{label}</span>
+      <span className="shrink-0 text-muted-foreground">{label}</span>
       <span className="min-w-0 truncate text-right">{children}</span>
     </div>
   );
@@ -123,13 +125,13 @@ function AutoscalerDetail({ row }: { row: WorkloadSavingsRow }) {
   return (
     <DetailBlock title="Autoscalers">
       {row.autoscalerKinds.length === 0 ? (
-        <p className="text-xs text-subtle">No autoscaler targets this workload.</p>
+        <p className="text-xs text-muted-foreground">No autoscaler targets this workload.</p>
       ) : (
         <div className="flex flex-wrap gap-1">
           <AutoscalerKindBadges kinds={row.autoscalerKinds} />
         </div>
       )}
-      {overview && overview.names.length > 0 && <p className="mt-2 break-all font-mono text-[11px] text-subtle">{overview.names.join(', ')}</p>}
+      {overview && overview.names.length > 0 && <p className="mt-2 break-all font-mono text-xs text-muted-foreground">{overview.names.join(', ')}</p>}
       {row.convertible && <p className="mt-2 text-xs text-muted-foreground">A scaling target can be converted; open the workload for details.</p>}
       {row.autoscalerConflicts > 0 && (
         <div className="mt-2 space-y-1 text-xs text-warn">
@@ -149,7 +151,7 @@ function AutoscalerDetail({ row }: { row: WorkloadSavingsRow }) {
           )}
         </div>
       )}
-      {!!query.error && <p className="mt-2 text-[11px] text-subtle">Could not load the details.</p>}
+      {!!query.error && <p className="mt-2 text-xs text-muted-foreground">Could not load the details.</p>}
     </DetailBlock>
   );
 }
@@ -174,7 +176,7 @@ function WorkloadDetail({ row, currency }: { row: WorkloadSavingsRow; currency?:
             </DetailRow>
           </>
         ) : (
-          <p className="text-xs text-subtle">{DASH}</p>
+          <p className="text-xs text-muted-foreground">{DASH}</p>
         )}
       </DetailBlock>
       <DetailBlock title="Memory per pod">
@@ -193,7 +195,7 @@ function WorkloadDetail({ row, currency }: { row: WorkloadSavingsRow; currency?:
             </DetailRow>
           </>
         ) : (
-          <p className="text-xs text-subtle">{DASH}</p>
+          <p className="text-xs text-muted-foreground">{DASH}</p>
         )}
       </DetailBlock>
       <AutoscalerDetail row={row} />
@@ -252,13 +254,15 @@ export interface WorkloadTableProps {
 /** The workload rows of the current page; rows expand to per-pod sizing, autoscalers and conflicts. */
 export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, stale, currency }: WorkloadTableProps) {
   const { showClusters } = useServer();
-  const shown = columns(showClusters);
+  const priced = rows.some((r) => r.cost);
+  const shown = columns(showClusters, priced);
   const span = shown.length + 1;
   return (
-    <table className={cn('w-full border-separate border-spacing-0 text-[13px] transition-opacity', stale && 'opacity-60')} aria-busy={stale || undefined}>
+    <Scroller>
+    <table className={cn('w-full border-separate border-spacing-0 text-13 transition-opacity', stale && 'opacity-60')} aria-busy={stale || undefined}>
       <thead>
         <tr>
-          <th scope="col" className="sticky top-0 z-10 w-1 border-b border-border bg-panel p-0">
+          <th scope="col" className="w-1 border-b border-border bg-panel p-0">
             <span className="sr-only">Direction</span>
           </th>
           {shown.map((c) => (
@@ -287,7 +291,7 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
                       aria-expanded={open}
                       aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
                       onClick={() => onToggle(key)}
-                      className="grid h-5 w-5 shrink-0 place-items-center rounded text-subtle hover:bg-accent hover:text-foreground"
+                      className="grid h-5 w-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
                       <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-90')} />
                     </button>
@@ -306,10 +310,10 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
                   </div>
                 </td>
                 <td className={cn(cell, 'max-w-[13rem]')}>
-                  <span className="block truncate whitespace-nowrap font-mono text-[11.5px] text-muted-foreground" title={showClusters ? `${clusterLabel(row.cluster)} / ${ns || DASH}` : ns}>
+                  <span className="block truncate whitespace-nowrap font-mono text-xs text-muted-foreground" title={showClusters ? `${clusterLabel(row.cluster)} / ${ns || DASH}` : ns}>
                     {showClusters && (
                       <>
-                        {clusterLabel(row.cluster)} <span className="text-subtle/70">/</span>{' '}
+                        {clusterLabel(row.cluster)} <span className="text-muted-foreground">/</span>{' '}
                       </>
                     )}
                     {ns || DASH}
@@ -320,7 +324,7 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
                   {replicas.text}
                 </td>
                 <td className={cn(cell, 'whitespace-nowrap')}>
-                  <div className="flex gap-1">{row.autoscalerKinds.length > 0 ? <AutoscalerKindBadges kinds={row.autoscalerKinds} /> : <span className="text-subtle">{DASH}</span>}</div>
+                  <div className="flex gap-1">{row.autoscalerKinds.length > 0 ? <AutoscalerKindBadges kinds={row.autoscalerKinds} /> : <span className="text-muted-foreground">{DASH}</span>}</div>
                 </td>
                 {row.included ? (
                   <>
@@ -339,9 +343,14 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
                     <td className={cn(cell, 'whitespace-nowrap text-right font-mono font-medium tabular-nums', TONE_TEXT[changeTone(netChange(row.cpu?.netCores))])}>
                       {formatSignedAmount(netChange(row.cpu?.netCores))}
                     </td>
+                    {priced && (
+                      <td className={cn(cell, 'whitespace-nowrap text-right font-mono font-medium tabular-nums', row.cost && TONE_TEXT[changeTone(-row.cost.netPerMonth)])}>
+                        {row.cost ? formatMoney(row.cost.netPerMonth, currency) : DASH}
+                      </td>
+                    )}
                   </>
                 ) : (
-                  <td colSpan={5} className={cn(cell, 'text-right')}>
+                  <td colSpan={priced ? 6 : 5} className={cn(cell, 'text-right')}>
                     <Pill tone="neutral" title="Left out of the totals">
                       {row.excludedReason ? `Excluded · ${excludedReasonText(row)}` : 'Excluded'}
                     </Pill>
@@ -360,17 +369,6 @@ export function WorkloadTable({ rows, sort, order, onSort, expanded, onToggle, s
         })}
       </tbody>
     </table>
-  );
-}
-
-export function WorkloadTableSkeleton({ rows = 10 }: { rows?: number }) {
-  return (
-    <div role="status" aria-label="Loading workloads" className="space-y-1 p-3">
-      <Skeleton className="h-8" />
-      {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} className="h-7 opacity-70" />
-      ))}
-      <span className="sr-only">Loading workloads</span>
-    </div>
+    </Scroller>
   );
 }

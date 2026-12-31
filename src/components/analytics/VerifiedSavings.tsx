@@ -13,9 +13,13 @@ import { tailoringName } from '@/lib/paths';
 import { ErrorNote } from '../AnalyticsNotes';
 import { PricingNote } from '../PricingNote';
 import { Segmented } from '../detail/primitives';
-import { Pill, Skeleton, StatStrip, StatTile } from '../ops';
+import { Pill, StatTile } from '../ops';
+import { Panel } from '../Page';
+import { Scroller } from '../Scroller';
+import { Loading, State } from '../State';
 import { Button } from '../ui/button';
 import { TailoringLink } from '../TailoringLink';
+import { Tiles } from './Tiles';
 
 const FIRST_ROWS = 6;
 const MORE_ROWS = 50;
@@ -31,7 +35,7 @@ function Total({ label, value, text = formatCompactAmount(value), unit, title }:
       value={
         <span className={TONE_TEXT[changeTone(-value)]}>
           {text}
-          <span className="ml-1 font-sans text-xs text-subtle">{unit}</span>
+          <span className="ml-1 font-sans text-xs text-muted-foreground">{unit}</span>
         </span>
       }
       detail="still in place"
@@ -46,7 +50,7 @@ function Totals({ report }: { report: VerifiedSavingsReport }) {
   const regressed = count(changes, 'Regressed');
   const title = 'Decrease of the requests by the verified changes, times the replicas at the merge (for a job, its pods running on average), as far as it is still in place';
   return (
-    <StatStrip aria-label="Verified savings totals" className="rounded-md border">
+    <Tiles aria-label="Verified savings totals" className="rounded-md border">
       <Total label="CPU requests saved" value={totals.cpuCores} unit="cores" title={title} />
       <Total label="Memory requests saved" value={totals.memoryGiB} unit="GiB" title={title} />
       {totals.costPerMonth !== undefined && (
@@ -64,7 +68,7 @@ function Totals({ report }: { report: VerifiedSavingsReport }) {
         title="Merged changes followed by more OOM kills or CPU throttling than before"
         detail="short of CPU or memory"
       />
-    </StatStrip>
+    </Tiles>
   );
 }
 
@@ -73,7 +77,7 @@ function Saved({ change, value, unit }: { change: VerifiedChange; value: number 
   let title = counted ? 'What is still in place' : 'What was written; not part of the total';
   if (value === undefined) title = 'The size of this change is not known';
   return (
-    <td className={cn('whitespace-nowrap px-3 py-2 text-right align-top font-mono tabular-nums', counted && value !== undefined ? TONE_TEXT[changeTone(-value)] : 'text-subtle')} title={title}>
+    <td className={cn('whitespace-nowrap px-3 py-2 text-right align-top font-mono tabular-nums', counted && value !== undefined ? TONE_TEXT[changeTone(-value)] : 'text-muted-foreground')} title={title}>
       {value === undefined ? DASH : `${formatAmount(value)} ${unit}`}
     </td>
   );
@@ -82,9 +86,9 @@ function Saved({ change, value, unit }: { change: VerifiedChange; value: number 
 function ChangesTable({ changes, showCluster }: { changes: VerifiedChange[]; showCluster: boolean }) {
   const th = 'h-8 whitespace-nowrap px-3 font-semibold';
   return (
-    <table className="w-full min-w-[44rem] text-[13px]">
+    <table className="w-full min-w-[44rem] text-13">
       <thead>
-        <tr className="border-b border-border bg-panel text-left text-[10.5px] uppercase tracking-wider text-subtle">
+        <tr className="border-b border-border bg-panel text-left text-xs text-muted-foreground">
           <th className={th}>Merged</th>
           <th className={th}>Workload</th>
           {showCluster && <th className={th}>Cluster</th>}
@@ -111,7 +115,7 @@ function ChangesTable({ changes, showCluster }: { changes: VerifiedChange[]; sho
                 </TailoringLink>
               </td>
               {showCluster && <td className="whitespace-nowrap px-3 py-2 align-top text-muted-foreground">{clusterLabel(c.cluster)}</td>}
-              <td className="whitespace-nowrap px-3 py-2 align-top font-mono text-[12px]">
+              <td className="whitespace-nowrap px-3 py-2 align-top font-mono text-xs">
                 {url ? (
                   <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
                     {title}
@@ -123,7 +127,7 @@ function ChangesTable({ changes, showCluster }: { changes: VerifiedChange[]; sho
               </td>
               <td className="min-w-[16rem] px-3 py-2 align-top">
                 <Pill tone={phase.tone}>{phase.label}</Pill>
-                {c.message && <p className="mt-1 text-[12px] text-subtle [overflow-wrap:anywhere]">{c.message}</p>}
+                {c.message && <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{c.message}</p>}
               </td>
               <Saved change={c} value={c.cpuCores} unit="cores" />
               <Saved change={c} value={c.memoryGiB} unit="GiB" />
@@ -150,13 +154,13 @@ function Changes({ changes }: { changes: VerifiedChange[] }) {
   return (
     <div className="mt-4">
       {options.length > 2 && (
-        <div className="mb-3 overflow-x-auto">
+        <Scroller className="mb-3">
           <Segmented label="Result after the merge" options={options} value={selected} onChange={setPhase} />
-        </div>
+        </Scroller>
       )}
-      <div className={cn('overflow-x-auto rounded-md border border-border', limit > FIRST_ROWS && 'max-h-[32rem] overflow-y-auto')}>
+      <Scroller className="rounded-md border border-border">
         <ChangesTable changes={matching.slice(0, limit)} showCluster={showClusters && changes.some((c) => c.cluster)} />
-      </div>
+      </Scroller>
       {rest > 0 && (
         <Button variant="ghost" size="sm" className="mt-2" onClick={() => setLimit((n) => n + MORE_ROWS)}>
           Show {formatCount(Math.min(rest, MORE_ROWS))} more of {formatCount(rest)}
@@ -171,19 +175,16 @@ export function VerifiedSavings({ query, clusters = [] }: { query: QueryView<Ver
   const { data, error } = query;
   if (error instanceof EndpointUnavailableError) return null;
   return (
-    <section id="verified-savings" aria-labelledby="verified-savings-title" className="shrink-0 border-t border-border px-5 py-5">
-      <h2 id="verified-savings-title" className="text-[14px] font-semibold text-foreground">
-        Verified savings
-      </h2>
-      <p className="mb-4 mt-0.5 max-w-[60rem] text-[12px] text-subtle">
-        Merged changes of all workloads{clusters.length > 0 && ` in ${clusters.join(', ')}`}, whatever the other filters above. Each workload is watched for OOM kills and CPU throttling for 3 days after the rollout, and only then counts as saved.
+    <Panel id="verified-savings" title="Saved and verified" className="scroll-mt-4">
+      <p className="mb-4 max-w-[90ch] text-muted-foreground">
+        Merged changes of all workloads{clusters.length > 0 && ` in ${clusters.join(', ')}`}, whatever the filters above. Each workload is watched for OOM kills and CPU throttling for 3 days after the rollout, and only then counts as saved.
         {data && data.changes.length > 0 && ` ${pluralCount(data.changes.length, 'merged change')}; every workload keeps its last 10.`}
       </p>
       {data ? (
         data.changes.length === 0 ? (
-          <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-[13px] text-subtle">
-            No merged pull or merge requests yet. The controller only notices a merge with --track-pull-requests.
-          </p>
+          <State kind="empty" title="No merged pull or merge requests yet" className="px-0">
+            The controller only notices a merge with <code className="font-mono">--track-pull-requests</code>.
+          </State>
         ) : (
           <>
             <Totals report={data} />
@@ -194,8 +195,8 @@ export function VerifiedSavings({ query, clusters = [] }: { query: QueryView<Ver
       ) : error ? (
         <ErrorNote error={error} onRetry={query.refetch} what="verified savings" />
       ) : (
-        <Skeleton className="h-32" />
+        <Loading what="the verified savings" />
       )}
-    </section>
+    </Panel>
   );
 }
