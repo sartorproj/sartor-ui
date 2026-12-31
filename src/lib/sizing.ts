@@ -92,7 +92,7 @@ export const SETTING_FIELDS: readonly SizingField[] = [
       { value: 'show', label: 'Only show it' },
       { value: 'write', label: 'Let KEDA scale on it' },
     ],
-    hint: 'For workloads that KEDA scales on CPU. “Only show it” shows on the page of the workload whether pods could be started earlier. “Let KEDA scale on it” also proposes a trigger for the ScaledObject in a pull request, once the forecast has passed all checks. Nothing scales on the forecast before that is merged. It can only add pods. Needs write-back to Git and an agent with --forecast-bind-address.',
+    hint: 'For workloads that KEDA scales on CPU. “Only show it” shows on the page of the workload whether pods could be started earlier. “Let KEDA scale on it” also proposes a trigger for the ScaledObject in a pull request, once the forecast has passed all checks. Nothing scales on the forecast before that is merged. It can only add pods. Needs write-back to Git and an agent with --forecast-bind-address. To stop scaling on it, choose “Only show it” and merge the pull request that takes the trigger out. With “Off”, this page doesn’t show any more whether the trigger is still there.',
   },
 ];
 

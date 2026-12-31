@@ -74,9 +74,34 @@ describe('fallback', () => {
   });
 
   test('before the merge it is about the pull request, and without one there is nothing to say', () => {
-    expect(title('proposed', false)).toBe('Check the pull request for a fallback');
+    expect(title('proposed', false)).toBe('The ScaledObject has no fallback now');
+    expect(view({ state: 'proposed', fallback: false }).warning?.detail).toContain('KEDA 2.17 or newer');
+    expect(view({ state: 'read', fallback: false }).warning?.detail).toContain('older KEDA');
     expect(title('notAdded', false)).toBeUndefined();
     expect(title('removed', false)).toBeUndefined();
+  });
+
+  test('closed or merged pull requests are not waiting for the merge', () => {
+    expect(forecastTriggerView({ state: 'proposed', fallback: false }, { label: 'PR #3', state: 'closed' })).toMatchObject({ label: 'Pull request closed', warning: undefined });
+    expect(forecastTriggerView({ state: 'proposed', fallback: false }, { label: 'PR #3', state: 'merged' })).toMatchObject({ label: 'Merged', warning: undefined });
+  });
+
+  test('removed from Git still shows facts while KEDA recently read it', () => {
+    const now = Date.parse('2026-12-31T12:05:00Z');
+    const v = forecastTriggerView(
+      { state: 'removed', lastReadAt: '2026-12-31T12:04:00Z', answer: { pods: 3, reason: 'Forecast' }, url: 'http://a/v1/ns/web' },
+      undefined,
+      now,
+    );
+    expect(v.label).toBe('Removed from Git');
+    expect(v.text).toContain('cluster still has it');
+    expect(v.facts.length).toBe(3);
+  });
+
+  test('live trigger with KedaTooOld is warned, not green In use', () => {
+    const v = view({ state: 'read', reason: { code: 'KedaTooOld', message: '' }, answer: { pods: 3, reason: 'Forecast' } });
+    expect(v.label).toBe('Update KEDA');
+    expect(v.tone).toBe('warn');
   });
 
   test('explains KedaTooOld when the server sends no message', () => {

@@ -7,13 +7,16 @@ import { WarningList } from './primitives';
 
 /** Whether KEDA scales on the forecast, and what is missing for that. */
 export function ForecastTrigger({ trigger, pullRequest }: { trigger: Schemas['ForecastTrigger']; pullRequest?: OpenPullRequest }) {
-  const { label, tone, text, reason, facts, warning } = forecastTriggerView(trigger);
+  const { label, tone, text, reason, facts, warning } = forecastTriggerView(trigger, pullRequest);
+  const showPr =
+    !!pullRequest?.url &&
+    (trigger.state === 'proposed' || ((trigger.state === 'leftOver' || trigger.reason?.code === 'KedaTooOld') && (!pullRequest.state || pullRequest.state === 'open')));
   return (
     <section aria-label="Scaling on the forecast" className="mb-4 rounded-md border border-border px-3.5 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-13 font-semibold">Scaling on the forecast</h3>
         <Pill tone={tone}>{label}</Pill>
-        {trigger.state === 'proposed' && pullRequest?.url && (
+        {showPr && (
           <a href={pullRequest.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-13 text-primary hover:underline">
             {pullRequest.label}
             <ExternalLink aria-hidden className="size-3.5" />

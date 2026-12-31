@@ -11,7 +11,8 @@ import type { WorkloadView } from './view';
 /** There before the first analysis too, because it doesn't need one. */
 export function ScalingForecast({ view: { target, workload, tailoring: { status } } }: { view: WorkloadView }) {
   const forecast = workload.autoscaling?.forecast;
-  const pullRequest = status.prState === 'open' ? { label: statusChangeLabel(status), url: webUrl(status.prUrl) } : undefined;
+  const pullRequest =
+    status.prState && ['open', 'merged', 'closed'].includes(status.prState) ? { label: statusChangeLabel(status), url: webUrl(status.prUrl), state: status.prState } : undefined;
   return forecast && <ScalingForecastCard target={target} forecast={forecast} pullRequest={pullRequest} />;
 }
 
