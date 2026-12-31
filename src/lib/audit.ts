@@ -12,6 +12,23 @@ const ACTIONS: Record<string, string> = {
   'access_rule.update': 'Changed an access rule',
   'access_rule.delete': 'Deleted an access rule',
   'access.refused': 'Was refused',
+  'session.create': 'Signed in',
+  'session.end': 'Signed out',
+  'session.refused': 'Could not sign in',
+  'session.recover': 'Signed in with the recovery key',
+  'session.end_all': 'Ended all sessions and personal tokens',
+  'personal_token.create': 'Created a personal token',
+  'personal_token.revoke': 'Revoked a personal token',
+  'user.end_sessions': 'Ended the sessions and personal tokens of a person',
+  'user.create': 'Added a person',
+  'user.update': 'Changed a person',
+  'user.disable': 'Disabled a person',
+  'user.enable': 'Enabled a person',
+  'user.delete': 'Deleted a person',
+  'group.create': 'Added a group',
+  'group.update': 'Changed a group',
+  'group.delete': 'Deleted a group',
+  'scim.remove_members': 'Emptied the groups of an identity provider after a restore',
   'audit_log.export': 'Downloaded the audit log',
   'audit_log.prune': 'Deleted old audit events',
   'settings.update': 'Started the server with other settings',
@@ -34,6 +51,10 @@ const ACTIONS: Record<string, string> = {
   'override.create': 'Created an override',
   'override.update': 'Changed an override',
   'override.delete': 'Deleted an override',
+  'approval.requested': 'Asked for an approval',
+  'approval.approve': 'Approved a change',
+  'approval.reject': 'Rejected a change',
+  'approval.ended': 'An approval ended unused',
   'change.opening': 'Is writing a change to Git',
   'change.opened': 'Pull request opened',
   'change.reopened': 'Pull request reopened',
@@ -64,16 +85,22 @@ const GROUPS: Record<string, string> = {
   'access.refused': 'Refused requests',
   'access_rule.*': 'Access rules',
   'api_key.*': 'API keys',
+  'approval.*': 'Approvals',
   'argocd.*': 'Argo CD',
   'audit_log.*': 'Audit log',
   'change.*': 'Changes',
   'changes.*': 'Pauses and stops',
   'cluster.*': 'Clusters',
   'cluster_token.*': 'Tokens of clusters',
+  'group.*': 'Groups',
   'override.*': 'Overrides',
+  'personal_token.*': 'Personal tokens',
   'policy.*': 'Policies',
   'recommendation.*': 'Recommendations',
+  'scim.*': 'Sending people and groups',
+  'session.*': 'Signing in and out',
   'settings.*': 'Settings of the server',
+  'user.*': 'People',
   'webhook.*': 'Webhooks',
 };
 
@@ -84,9 +111,14 @@ const TYPES: Record<string, string> = {
   auditLog: 'Audit log',
   change: 'Change',
   cluster: 'Cluster',
+  group: 'Group',
   operation: 'Operation',
+  personalToken: 'Personal token',
   policy: 'Policy',
+  scimProvider: 'Identity provider',
+  session: 'Session',
   settings: 'Settings',
+  user: 'Person',
   webhook: 'Webhook',
   workload: 'Workload',
 };
@@ -192,7 +224,13 @@ export function valueText(value: unknown): string {
 /** A request that is refused again and again is recorded once a minute, with how often it came. */
 export function attempts({ action, details }: AuditEvent): number {
   const more = details?.attempts;
-  return action === 'access.refused' && typeof more === 'number' && more > 0 ? more : 0;
+  return (action === 'access.refused' || action === 'session.refused') && typeof more === 'number' && more > 0 ? more : 0;
+}
+
+/** After a restore of the database. Somebody in two groups counts twice. */
+export function removedMembers({ action, details }: AuditEvent): number | undefined {
+  const members = details?.members;
+  return action === 'scim.remove_members' && typeof members === 'number' ? members : undefined;
 }
 
 /** Without what is on two pages because new events came in between. */

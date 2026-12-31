@@ -45,6 +45,8 @@ export function blockText({ code, source }: Block, hasTailoring: boolean): { why
       };
     case 'writesDisabled':
       return { why: "This server doesn't make changes, for any workload.", help: 'It was started without --enable-git-writeback, which changes without Git need too.' };
+    case 'signInRequired':
+      return { why: `${policy} requires an approval, but nobody can sign in to this server to give one.`, help: 'Set up sign-in for the server, or change the policy.' };
     case 'ignored':
       return { why: 'The last pull request was closed with the label sartor-ignore.', help: 'Remove the label from it to get pull requests again.' };
     case 'controllerRunning':
@@ -59,14 +61,12 @@ export function blockText({ code, source }: Block, hasTailoring: boolean): { why
         why: 'Sartor doesn\'t analyze this workload: it has no Tailoring, and no policy applies to it.',
         help: 'Create a policy or a Tailoring for it.',
       };
-    case 'signInRequired':
-      return { why: 'A policy requires an approval, but nobody can sign in to this server.', help: 'Set up sign-in, or change the policy.' };
     case 'noApprover':
       return { why: 'Somebody has to approve what the agent applies, and nobody can do that for this workload.', help: 'An admin can give somebody the role approver, who then signs in once.' };
     case 'requesterUnknown':
       return {
-        why: 'Nobody knows who last saved the override of this workload, so nobody can approve its changes: it could be their own request.',
-        help: 'Save the override again while you are signed in, or with a personal token.',
+        why: 'Nobody knows who last changed a policy or the override behind it, so nobody can approve what comes from it: it could be their own request.',
+        help: 'Save it again while you are signed in, with a personal token, or with a key that a signed-in person created. A policy can also let people approve what they asked for.',
       };
     case 'agentCannotApply':
       return { why: "The agent of this cluster isn't allowed to change pods in this namespace, or misses something for it.", help: 'It is turned on where the agent is installed. A policy can also choose pull requests.' };

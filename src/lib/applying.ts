@@ -50,6 +50,9 @@ export function liveText(applied: Schemas['ChangeApplied'] | undefined): string 
   return `${formatCount(live)} of ${formatCount(wanted)} ${wanted === 1 ? 'pod has' : 'pods have'} the values`;
 }
 
+/** An annotation keeps the agent from going on, but takes nothing back. */
+export const isHeldUp = ({ over, reason }: Schemas['ChangeApplied']): boolean => !over && reason === 'OptedOut';
+
 const NOTICES: Record<string, string> = {
   MemoryWithNextPod: 'Less memory only with new pods',
   NeedsRestart: 'Only with a restart',
@@ -72,7 +75,7 @@ export function noticePods({ pods = [], count = pods.length }: Schemas['AppliedN
   return more > 0 ? `${pods.join(', ')} and ${formatCount(more)} more` : pods.join(', ');
 }
 
-const OVER: ReadonlySet<string | undefined> = new Set(['Undoing', 'Undone', 'Superseded']);
+const UNDOING: ReadonlySet<string | undefined> = new Set(['Undoing', 'Undone', 'Superseded']);
 /** Nothing was applied, or it doesn't count any more. */
 const NOTHING: ReadonlySet<string> = new Set(['proposed', 'withdrawn', 'rejected', 'superseded', 'undone'] satisfies Schemas['ChangePhase'][]);
 
@@ -81,7 +84,7 @@ export const undoAsked = (applied: Schemas['ChangeApplied'] | undefined): boolea
 
 /** Whether there is something to undo. The server decides in the end. */
 export const isUndoable = ({ applyWith, applied, phase }: Change): boolean =>
-  applyWith === 'agent' && !!applied && !NOTHING.has(phase) && !OVER.has(applied.phase) && !['Refused', 'Replaced'].includes(applied.reason ?? '') && !undoAsked(applied);
+  applyWith === 'agent' && !!applied && !applied.over && !NOTHING.has(phase) && !UNDOING.has(applied.phase) && !undoAsked(applied);
 
 const FOR_NEW_PODS: ReadonlySet<string | undefined> = new Set(['Batches', 'Waiting', 'Watching', 'Done']);
 

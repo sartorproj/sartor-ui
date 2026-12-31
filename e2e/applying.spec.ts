@@ -46,6 +46,9 @@ async function answer(page: Page, { refuse }: { refuse?: boolean } = {}): Promis
   return sent;
 }
 
+// The page asks again after an answer, and a test can end before that one is there.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 test('one change is undone after a question, and the page says who asked for it', async ({ page }) => {
   const sent = await answer(page);
   await open(page, '/changes/chg_2', { scenario: 'applying' });
@@ -111,6 +114,46 @@ test('says why there is no pull request with the values', async ({ page }) => {
   await page.getByRole('button', { name: 'Open a pull request' }).click();
   await expect(page.getByRole('alert')).toContainText('There is no pull request: The file of this workload is not known.');
   await expect(page.getByRole('button', { name: 'Open a pull request' })).toBeEnabled();
+});
+
+test('what the agent would apply is approved without anything about files', async ({ page }) => {
+  await open(page, '/changes/chg_7', { scenario: 'applying' });
+  const panel = page.getByRole('region', { name: 'Approval' });
+  await expect(panel).toContainText('The agent, without Git');
+  await expect(panel).toContainText('Nothing is written to Git');
+  await expect(panel).toContainText('CPU request');
+  for (const words of ['Everything that changes in Git', 'Pull request', 'Branch', 'Update the UI']) await expect(panel).not.toContainText(words);
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await page.route('**/api/v2/changes/chg_7/approve', (route) =>
+    route.fulfill({ status: 409, contentType: 'application/problem+json', json: { type: 'about:blank', title: 'Conflict', status: 409, code: 'requester_unknown', detail: 'x' } }),
+  );
+  await panel.getByRole('button', { name: 'Approve these values' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Nothing was approved: nobody knows who asked for this change.');
+  expect(await problems(page)).toEqual([]);
+});
+
+test('nobody can approve what somebody unknown asked the agent for', async ({ page }) => {
+  await page.route('**/api/v2/changes/chg_7', async (route) => {
+    const change: Schemas['ChangeDetail'] = await (await route.fetch()).json();
+    return route.fulfill({ json: { ...change, approval: { ...change.approval, requesterUnknown: true, mayDecide: { approve: false, reject: true, code: 'requester_unknown', message: 'x' } } } });
+  });
+  await open(page, '/changes/chg_7', { scenario: 'applying' });
+  const panel = page.getByRole('region', { name: 'Approval' });
+  await expect(panel).toContainText('It could be anybody who approves it, so nobody can.');
+  await expect(panel).toContainText('Somebody has to ask again, signed in or with a personal token.');
+  await expect(panel.getByRole('button', { name: 'Approve these values' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Reject' })).toBeEnabled();
+});
+
+test('an annotation holds a change up, and the page says that pods keep the values', async ({ page }) => {
+  await page.route('**/api/v2/changes/chg_2', async (route) => {
+    const change: Schemas['ChangeDetail'] = await (await route.fetch()).json();
+    return route.fulfill({ json: { ...change, applied: { ...change.applied, reason: 'OptedOut', message: 'The workload has the annotation sartor.sartorproj.io/write-back.' } } });
+  });
+  await open(page, '/changes/chg_2', { scenario: 'applying' });
+  await expect(page.getByText('Held up')).toBeVisible();
+  await expect(page.getByText(/Those that have the values keep them, and new pods still get them\. Undo the change/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 });
 
 test('a policy says how changes are applied only where an agent can', async ({ page }) => {

@@ -10,7 +10,7 @@ import { InlineNote, Section } from '@/components/detail/primitives';
 import { Page, Panel } from '@/components/Page';
 import { Loading } from '@/components/State';
 import { Button } from '@/components/ui/button';
-import { isSame, ruleSentence, type AccessRule } from '@/lib/accessRules';
+import { ruleSentence, type AccessRule } from '@/lib/accessRules';
 import { actorText } from '@/lib/changePhase';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
@@ -45,7 +45,7 @@ function DeleteRule({ rule, onCancel }: { rule: AccessRule; onCancel: () => void
   return (
     <Section id="delete-rule" title={`Delete ${rule.name}?`} description="It can't be brought back.">
       <div className="space-y-3">
-        <p className="text-13 text-muted-foreground [overflow-wrap:anywhere]">This goes away, unless another rule or the key itself gives it too: {ruleSentence(rule)}</p>
+        <p className="text-13 text-muted-foreground [overflow-wrap:anywhere]">This goes away, unless another rule{rule.subject.type === 'apiKey' && ' or the key itself'} gives it too: {ruleSentence(rule)}</p>
         {outdated ? (
           <p role="alert" className="text-13 text-bad">
             {isMissing(remove.error) ? 'Somebody else deleted it already.' : 'Somebody changed the rule after you opened it, so it was not deleted.'}
@@ -105,7 +105,7 @@ function Rule({ name }: { name: string }) {
           )}
         </span>
       </div>
-      {isSame(rule.subject, info?.caller.subject) && <OwnRule />}
+      <OwnRule subject={rule.subject} caller={info?.caller} />
       {deleting && <DeleteRule rule={rule} onCancel={() => setDeleting(false)} />}
       {rule.source === 'settings' ? (
         <>

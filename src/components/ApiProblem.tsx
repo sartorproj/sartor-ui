@@ -15,7 +15,7 @@ export function ApiProblem({ error, what, missing, onRetry }: { error: unknown; 
   if (missing && isMissing(error)) {
     return (
       <State kind="empty" title={missing}>
-        It was removed, or the API key doesn&apos;t allow it.
+        It was removed, or you may not see it.
       </State>
     );
   }

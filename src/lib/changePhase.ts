@@ -76,12 +76,16 @@ export interface ChangeFilter {
   label: string;
   /** None for everything that has a pull request. */
   phases?: Array<Phase | 'all'>;
+  /** Instead of phases. */
+  approval?: Array<'pending' | 'approved'>;
 }
 
 export const CHANGE_FILTERS: readonly ChangeFilter[] = [
   { value: '', label: 'All', phases: ['all'] },
   { value: 'pull-request', label: 'With a pull request' },
   { value: 'waiting', label: 'Waiting', phases: ['proposed'] },
+  { value: 'approval', label: 'Waiting for an approval', approval: ['pending'] },
+  { value: 'approved', label: 'Approved, not applied yet', approval: ['approved'] },
   { value: 'open', label: 'Open', phases: ['opened'] },
   { value: 'applying', label: 'Being applied without Git', phases: ['applying'] },
   { value: 'rollout', label: 'Merged or applied, being watched', phases: ['merged', 'rolledOut'] },
@@ -91,11 +95,13 @@ export const CHANGE_FILTERS: readonly ChangeFilter[] = [
   { value: 'closed', label: 'Closed without a merge', phases: ['closed', 'ignored'] },
   { value: 'undone', label: 'Undone or superseded', phases: ['undone', 'superseded'] },
   { value: 'failed', label: 'Failed', phases: ['failed'] },
-  { value: 'withdrawn', label: 'Withdrawn or rejected', phases: ['withdrawn', 'rejected'] },
+  { value: 'withdrawn', label: 'Withdrawn', phases: ['withdrawn'] },
+  { value: 'rejected', label: 'Rejected', phases: ['rejected'] },
 ];
 
 export function actorText({ kind, name }: Schemas['AuditActor']): string {
   if (kind === 'apiKey') return `API key ${name}`;
   if (kind === 'agent') return `agent ${name}`;
+  if (kind === 'recovery') return 'the recovery key';
   return name || kind;
 }

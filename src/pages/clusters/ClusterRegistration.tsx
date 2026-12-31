@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleDashed, TriangleAlert, X } from 'lucide-react';
-import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router';
 import { CodeBlock } from '@/components/CopyButton';
 import { errorMessage } from '@/components/detail/usageQueries';
@@ -11,6 +10,7 @@ import { SettingRow } from '@/components/SettingRow';
 import { State } from '@/components/State';
 import { StepPanel } from '@/components/Steps';
 import { Button } from '@/components/ui/button';
+import { useShownOnce } from '@/components/useShownOnce';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { BadRequestError } from '@/lib/api';
@@ -82,25 +82,7 @@ export function RegistrationResult({ registration: r, onAnother, first, metrics 
   const expired = Date.parse(r.tokenExpiresAt) <= useNow();
   const [way, setWay] = useState<'kubectl' | 'helm'>('kubectl');
   const { state, joined, agent, refusal } = useJoined(r.cluster);
-  useEffect(() => {
-    // A used token is worth nothing.
-    if (joined || expired) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [joined, expired]);
-  // Browsers keep a page they leave, and would show the token again on the way back.
-  const [left, setLeft] = useState(false);
-  useEffect(() => {
-    const leave = () => flushSync(() => setLeft(true));
-    const back = (event: PageTransitionEvent) => event.persisted && window.location.reload();
-    window.addEventListener('pagehide', leave);
-    window.addEventListener('pageshow', back);
-    return () => {
-      window.removeEventListener('pagehide', leave);
-      window.removeEventListener('pageshow', back);
-    };
-  }, []);
+  const left = useShownOnce(!joined && !expired);
   if (left) return null;
   const until = new Date(r.tokenExpiresAt).toLocaleString();
   const lost = expired && !joined;
@@ -367,7 +349,7 @@ export function NewCluster() {
       ) : mayAddClusters(info) ? (
         <NewClusterForm />
       ) : (
-        <NotHere title="Clusters can't be added here">This UI, or its API key, may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
+        <NotHere title="Clusters can't be added here">You may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
       )}
     </Page>
   );
@@ -383,7 +365,7 @@ export function NewBootstrapToken() {
       ) : mayRenewTokens(info, cluster) ? (
         <TokenForm key={cluster} cluster={cluster} />
       ) : (
-        <NotHere title="Tokens can't be created here">This UI, or its API key, may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
+        <NotHere title="Tokens can't be created here">You may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
       )}
     </Page>
   );

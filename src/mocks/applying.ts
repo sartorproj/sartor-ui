@@ -4,7 +4,7 @@ import type { Schemas } from './types.ts';
 
 type Ago = (hours: number) => string;
 type Change = Schemas['Change'];
-type Applied = Schemas['ChangeApplied'];
+type Applied = Omit<Schemas['ChangeApplied'], 'over'>;
 
 const SARTOR: Schemas['AuditActor'] = { kind: 'system', name: 'Sartor' };
 const PERSON: Schemas['AuditActor'] = { kind: 'person', name: 'Sam Rivera' };
@@ -62,18 +62,36 @@ const MADE: Record<string, Made> = {
   'staging/checkout-api': { phase: 'rolledOut', applied: (pods, ago) => ({ phase: 'Watching', since: ago(4), wanted: pods, live: pods }) },
 };
 
+/** Waits for an approval where somebody can give one. */
+const ASKS = 'prod-east/indexer';
+
 const OF_PULL_REQUESTS = ['provider', 'number', 'url', 'state', 'waitingFor', 'verification'] as const;
+
+/** Waits for an approval, like one that opens a pull request, but without anything about files. */
+function waitingForAgent(change: Change, { approval, waitingFor }: Change): Change {
+  const { state, requesters, requesterUnknown, allowSelf, policies, requestedAt, expiresAt, mayDecide, ruleChanges } = approval!;
+  return {
+    ...change,
+    phase: 'proposed',
+    applyWith: 'agent',
+    waitingFor,
+    approval: { state, digest: `digest-${change.id}`, requesters, requesterUnknown, allowSelf, policies, requestedAt, expiresAt, mayDecide, ruleChanges, applyWith: 'agent', fileChanges: [], hiddenFileChanges: false },
+  };
+}
 
 /** The same changes, but some were made by the agent. */
 export function withoutGit(changes: Change[], clusters: string[], ago: Ago): Change[] {
+  const waiting = changes.find((c) => c.approval && clusters.includes(c.workload.cluster));
   return changes.map((change) => {
     const { cluster, name } = change.workload;
     const made = clusters.includes(cluster) ? MADE[`${cluster}/${name}`] : undefined;
-    if (!made) return change;
+    const asks = waiting && `${cluster}/${name}` === ASKS && change.phase === 'opened';
+    if (!made && !asks) return change;
     const rest = { ...change };
     for (const field of OF_PULL_REQUESTS) delete rest[field];
+    if (!made) return waitingForAgent(rest, waiting!);
     const { phase } = made;
-    const applied = made.applied(change.replicas ?? 1, ago);
+    const applied = { ...made.applied(change.replicas ?? 1, ago), over: phase === 'undone' && made.applied(1, ago).phase === 'Undone' };
     if (phase === 'applying' || phase === 'failed') delete rest.mergedAt;
     if (phase !== 'verified' && phase !== 'rolledOut') delete rest.rolledOutAt;
     return { ...rest, phase, applyWith: 'agent', applied };

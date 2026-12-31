@@ -164,7 +164,7 @@ export default function PolicyDetail() {
         </ul>
         {(hidden || (mayWritePolicies(info) && !mayChange)) && (
           <p className="border-t border-border px-4 py-2 text-13 text-muted-foreground">
-            The policy {hidden ? `also names ${hidden}` : 'can also apply to clusters'} that the API key isn&apos;t for.{mayWritePolicies(info) && ' Only a key for all of its clusters can change it.'}
+            The policy {hidden ? `also names ${hidden}` : 'can also apply to clusters'} that you may not see.{mayWritePolicies(info) && ' Only an admin of all its clusters can change it.'}
           </p>
         )}
       </Panel>

@@ -1,4 +1,5 @@
 import { ACTOR, amountsOf, identity, PRICING, randomNumbers, REPOSITORY, resources } from '../fleet.ts';
+import { autoscalingOf, forecastSeries } from './forecast.ts';
 import { problem, type MockContext, type MockRoute, type Schemas } from '../types.ts';
 
 const WORKLOAD = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name';
@@ -37,19 +38,19 @@ export function serverInfo({ scenario }: MockContext): Schemas['ServerInfo'] {
     cluster: scenario.clusters[0],
     database: scenario.database,
     missing,
-    problems: [],
+    problems: scenario.problems ?? [],
     caller: scenario.caller,
   };
 }
 
-/** Newer servers say when an open pull request has values that may be too low. */
+/** One open pull request has values that may be too low. */
 const withWarning = (w: Schemas['Workload']): Schemas['Workload'] =>
   w.name === 'cart' && w.pullRequest?.state === 'open'
     ? {
         ...w,
         pullRequest: {
           ...w.pullRequest,
-          ...{ warning: `Check pull request #${w.pullRequest.number} before merging it: it lowers the memory request of container app from 2048Mi to 900Mi. Sartor can't tell now whether that is enough and doesn't raise it. The reason: the scaling target in Git is not the one in the cluster.` },
+          warning: `Check pull request #${w.pullRequest.number} before merging it: it lowers the memory request of container app from 2048Mi to 900Mi. Sartor can't tell now whether that is enough and doesn't raise it. The reason: the scaling target in Git is not the one in the cluster.`,
         },
       }
     : w;
@@ -65,7 +66,8 @@ function workloadList(context: MockContext): Schemas['WorkloadList'] {
   return { items: items.map(withWarning), total: items.length, totals: amountsOf(items), pricing: PRICING };
 }
 
-function workloadDetail(w: Schemas['Workload'], { fleet, ago }: MockContext): Schemas['WorkloadDetail'] {
+function workloadDetail(w: Schemas['Workload'], context: MockContext): Schemas['WorkloadDetail'] {
+  const { fleet, ago } = context;
   const open = fleet.changes.find((c) => c.phase === 'opened' && c.workload.cluster === w.cluster && c.workload.name === w.name);
   return {
     ...withWarning(w),
@@ -74,6 +76,7 @@ function workloadDetail(w: Schemas['Workload'], { fleet, ago }: MockContext): Sc
     autoscalerDetails: w.autoscalers.map((kind) => ({ kind: kind === 'HPA' ? 'HorizontalPodAutoscaler' : 'ScaledObject', name: w.name })),
     containerSignals: [{ name: 'app', cpuThrottledPercent: w.signals?.maxCpuThrottledPercent, oomKills: w.signals?.oomKills, restarts: w.signals?.oomKills, ...(w.signals?.oomKills && { lastOOMKill: ago(31) }) }],
     pricing: PRICING,
+    autoscaling: autoscalingOf(w, context),
     writeBack: writeBackOf(w),
   };
 }
@@ -181,12 +184,16 @@ function changeList(context: MockContext): Schemas['ChangeList'] {
   const { query } = context;
   const inCluster = picked(context);
   const phases = query.getAll('phase');
+  const approvals = query.getAll('approval');
   const is = (parameter: string, value: string) => !query.get(parameter) || query.get(parameter)!.split('.')[0] === value;
   const since = Date.parse(query.get('since') ?? '') || 0;
   const mine = allChanges(context).filter(
     ({ workload: w, createdAt }) => inCluster(w.cluster) && is('namespace', w.namespace) && is('kind', w.kind) && is('name', w.name) && Date.parse(createdAt) >= since,
   );
-  const items = mine.filter((c) => (phases.length === 0 ? c.phase !== 'proposed' : phases.includes('all') || phases.includes(c.phase)));
+  const items = mine.filter((c) => {
+    if (approvals.length > 0) return c.phase === 'proposed' && approvals.includes(c.approval?.state ?? '') && (phases.length === 0 || phases.includes(c.phase));
+    return phases.length === 0 ? c.phase !== 'proposed' : phases.includes('all') || phases.includes(c.phase);
+  });
   const counts: Record<string, number> = {};
   for (const { phase } of items) counts[phase] = (counts[phase] ?? 0) + 1;
   const start = Number(query.get('pageToken') ?? 0);
@@ -199,7 +206,7 @@ function changeDetail(context: MockContext): object {
   if (!change) return problem(404, 'not_found', 'There is no such change');
   const sartor: Schemas['AuditActor'] = { kind: 'system', name: 'Sartor' };
   const { applied } = change;
-  const events: Schemas['ChangeEvent'][] = [{ time: change.createdAt, phase: applied ? 'applying' : 'opened', actor: sartor }];
+  const events: Schemas['ChangeEvent'][] = [{ time: change.createdAt, phase: change.approval ? 'proposed' : applied ? 'applying' : 'opened', actor: sartor }];
   if (change.mergedAt) events.push({ time: change.mergedAt, phase: 'merged', actor: sartor });
   if (change.rolledOutAt) events.push({ time: change.rolledOutAt, phase: 'rolledOut', actor: sartor });
   if (applied && (change.phase === 'failed' || change.phase === 'undone')) events.push({ time: applied.since!, phase: change.phase, actor: applied.undo?.requestedBy ?? sartor, message: applied.undo?.message ?? applied.message });
@@ -221,6 +228,7 @@ export const fleetRoutes: MockRoute[] = [
   ofWorkload('/recommendation', recommendation),
   ofWorkload('/metrics', usage),
   ofWorkload('/forecast', () => ({ history: [], forecast: [], level: 0.9, model: 'none', sampleInterval: '1h', fallbackReason: 'there is not enough history.' }) satisfies Schemas['Forecast']),
+  ofWorkload('/scaling-forecast', forecastSeries),
   ofWorkload('/effective-settings', effectiveSettings),
   ofWorkload('/override', () => problem(404, 'not_found', 'The workload has no override')),
   { path: '/changes', answer: changeList },

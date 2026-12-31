@@ -149,7 +149,7 @@ export default function Policies() {
     });
     body = (
       <>
-        {limit && <p className="text-13 text-muted-foreground [overflow-wrap:anywhere]">The API key is limited to {limit}, so only policies that can apply there are listed.</p>}
+        {limit && <p className="text-13 text-muted-foreground [overflow-wrap:anywhere]">You may only see {limit}, so only policies that can apply there are listed.</p>}
         <Conflicts conflicts={conflicts} />
         {rows.length === 0 ? (
           <Panel>

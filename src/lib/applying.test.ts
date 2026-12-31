@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { mayResumeChanges, mayStopChanges } from './access';
-import { brakeFor, brakeNote, canApply, differsFromGit, isUndoable, liveText, namespaceState, noticePods, stageOf } from './applying';
+import { brakeFor, brakeNote, canApply, differsFromGit, isHeldUp, isUndoable, liveText, namespaceState, noticePods, stageOf } from './applying';
 import { changePhase } from './changePhase';
 import { blocksOf } from './effective';
 import { OVERRIDE_FIELDS } from './overrides';
@@ -14,7 +14,7 @@ type Brake = Schemas['Brake'];
 
 const AT = '2026-01-02T10:00:00Z';
 const PERSON: Schemas['AuditActor'] = { kind: 'person', name: 'Sam' };
-const applied = (phase: string, over: Partial<Applied> = {}) => change({ applyWith: 'agent', phase: 'merged', applied: { phase, ...over } });
+const applied = (phase: string, over: Partial<Applied> = {}) => change({ applyWith: 'agent', phase: 'merged', applied: { phase, over: false, ...over } });
 const namespace = (over: Partial<Namespace> = {}): Namespace => ({ name: 'shop', stopped: false, stoppedInCluster: false, paused: false, pausedByAgent: false, notices: [], changes: [], ...over });
 const brake = (level: Brake['level'], over: Partial<Brake> = {}): Brake => ({ level, by: PERSON, at: AT, ...over });
 const undo = { requestedAt: AT, requestedBy: PERSON, onlyMore: false, message: '' };
@@ -28,10 +28,10 @@ describe('changes that an agent applies', () => {
 
   test('how many pods have the values', () => {
     expect(liveText(undefined)).toBeUndefined();
-    expect(liveText({ phase: 'Waiting' })).toBeUndefined();
-    expect(liveText({ live: 0, wanted: 0 })).toBe('No pod runs now');
-    expect(liveText({ live: 0, wanted: 1 })).toBe('0 of 1 pod has the values');
-    expect(liveText({ live: 7, wanted: 10 })).toBe('7 of 10 pods have the values');
+    expect(liveText({ over: false, phase: 'Waiting' })).toBeUndefined();
+    expect(liveText({ over: false, live: 0, wanted: 0 })).toBe('No pod runs now');
+    expect(liveText({ over: false, live: 0, wanted: 1 })).toBe('0 of 1 pod has the values');
+    expect(liveText({ over: false, live: 7, wanted: 10 })).toBe('7 of 10 pods have the values');
   });
 
   test('stages of a newer agent keep their name', () => {
@@ -52,10 +52,18 @@ describe('changes that an agent applies', () => {
     for (const phase of ['Checking', 'First', 'Batches', 'Waiting', 'Watching', 'Done']) expect(isUndoable(applied(phase))).toBe(true);
     for (const phase of ['Undoing', 'Undone', 'Superseded']) expect(isUndoable(applied(phase))).toBe(false);
     expect(isUndoable(applied('Failed', { reason: 'FirstPodUnhealthy' }))).toBe(true);
-    for (const reason of ['Refused', 'Replaced']) expect(isUndoable(applied('Failed', { reason }))).toBe(false);
+    expect(isUndoable(applied('Failed', { reason: 'Refused', over: true }))).toBe(false);
+    expect(isUndoable(applied('Done', { over: true }))).toBe(false);
     expect(isUndoable({ ...applied('Done'), applyWith: 'pullRequest' })).toBe(false);
     expect(isUndoable({ ...applied('Done'), phase: 'undone' })).toBe(false);
     expect(isUndoable({ ...applied('Done'), applied: undefined })).toBe(false);
+  });
+
+  test('an annotation holds a change up until it is over', () => {
+    expect(isHeldUp({ over: false, phase: 'Batches', reason: 'OptedOut' })).toBe(true);
+    expect(isHeldUp({ over: true, phase: 'Undone', reason: 'OptedOut' })).toBe(false);
+    expect(isHeldUp({ over: false, phase: 'Batches' })).toBe(false);
+    expect(isUndoable(applied('Batches', { reason: 'OptedOut' }))).toBe(true);
   });
 
   test('an undo can be asked for again only when the agent refused it', () => {

@@ -14,7 +14,7 @@ test('open pull requests with a warning, in the picked clusters', async () => {
   const items = [
     workload({ ...ref, name: 'risky', pullRequest: pullRequest({ warning: ' Check it: <b>too low</b>. ' }) }),
     workload({ ...ref, name: 'fine', pullRequest: pullRequest({}) }),
-    workload({ ...ref, name: 'odd', pullRequest: pullRequest({ warning: 5 }) }),
+    workload({ ...ref, name: 'blank', pullRequest: pullRequest({ warning: ' ' }) }),
     workload({ ...ref, name: 'none', pullRequest: undefined }),
   ];
   const asked: string[] = [];

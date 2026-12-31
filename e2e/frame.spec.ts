@@ -30,6 +30,35 @@ test('a phone has a bar at the bottom, and all pages under More', async ({ page 
   await expect(page).toHaveURL('/policies');
 });
 
+for (const theme of ['light', 'dark'] as Theme[]) {
+  test(`the account of somebody who signed in, ${theme}`, async ({ page }) => {
+    await open(page, '/changes', { theme, scenario: 'person' });
+    // Not with the open menu: that hides the page from screen readers, which axe takes for a page without content.
+    expect(await problems(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Account of Alex Moreno' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
+    await expect.soft(page).toHaveScreenshot(`account-wide-${theme}.png`, { clip: { x: 0, y: 700, width: 400, height: 300 } });
+  });
+}
+
+test('the account is under More on a phone, and a page chosen there closes both', async ({ page }) => {
+  await open(page, '/changes', { size: 'phone', scenario: 'person' });
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Account of Alex Moreno' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
+  await expect.soft(page).toHaveScreenshot('account-phone.png');
+  await page.getByRole('menuitem', { name: 'Personal tokens' }).click();
+  await expect(page).toHaveURL('/personal-tokens');
+  await expect(page.getByRole('dialog', { name: 'All pages' })).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Personal tokens');
+});
+
+test('whoever has to sign in comes back to the page they opened', async ({ page }) => {
+  await open(page, '/changes?phase=approval', { scenario: 'signedout' });
+  await expect(page).toHaveURL('/sign-in?return=%2Fchanges%3Fphase%3Dapproval');
+  await expect(page.getByRole('link', { name: 'Sign in with Example ID' })).toHaveAttribute('href', /\/api\/v2\/auth\/login\/main\?return=%2Fchanges%3Fphase%3Dapproval$/);
+});
+
 test('pages fit on tablets, with the bar below and with the sidebar', async ({ page }) => {
   for (const width of [768, 1023, 1024]) {
     for (const path of ['/', '/workloads', '/savings', '/policies', WORKLOAD]) {
@@ -150,7 +179,7 @@ test('a key for one cluster has no clusters and no costs in the navigation, and 
   await expect(navigation(page).getByRole('link', { name: 'Clusters' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Costs' })).toHaveCount(0);
   await page.goto('/savings/costs');
-  await expect(page.locator('main')).toContainText('They need a key for all clusters');
+  await expect(page.locator('main')).toContainText('They need a role for all clusters and namespaces');
 });
 
 test('the navigation stays when a page can not be loaded', async ({ page }) => {

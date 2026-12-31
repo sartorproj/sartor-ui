@@ -7,17 +7,20 @@ import { Choice } from '@/components/Choice';
 import { DataTable, type TableColumn } from '@/components/DataTable';
 import { errorMessage } from '@/components/detail/usageQueries';
 import { FilterBar } from '@/components/FilterBar';
+import { Pill } from '@/components/ops';
 import { Page, Panel } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { Tailoring } from '@/lib/api';
 import { isInCluster, liveText } from '@/lib/applying';
+import { approvalState, isPullRequest, keepsApprovals } from '@/lib/approval';
 import { changeHistory, type ChangeView } from '@/lib/changeHistory';
 import { CHANGE_AGES, CHANGE_FILTERS, changePhase, phaseCounts, sinceDay, waitLabel } from '@/lib/changePhase';
 import { formatCount, pluralCount } from '@/lib/format';
 import { withClusters, workloadPath } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
+import { usePendingApprovals } from '@/lib/usePendingApprovals';
 import { changeRecord } from '@/lib/v2/adapters';
 import { isFinal, isUnavailable, type Schemas } from '@/lib/v2/client';
 import { allChangesQuery } from '@/lib/v2/queries';
@@ -62,6 +65,7 @@ function useColumns(): TableColumn<ChangeRow>[] {
         <div className="flex max-w-80 flex-col items-start gap-1">
           <PhasePill phase={c.phase} inCluster={isInCluster(c)} />
           {c.phase === 'applying' && liveText(c.applied) && <span className="text-xs text-muted-foreground">{liveText(c.applied)}</span>}
+          {c.approval?.state === 'approved' && c.phase === 'proposed' && <Pill tone="good">{approvalState('approved').label}</Pill>}
           {c.waitingFor && (
             <span className="line-clamp-2 min-w-28 text-xs text-muted-foreground [overflow-wrap:anywhere]" title={c.waitingFor.message}>
               {waitLabel(c.waitingFor.code) ?? c.waitingFor.message}
@@ -96,7 +100,7 @@ function useColumns(): TableColumn<ChangeRow>[] {
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         ) : (
-          <span className="whitespace-nowrap text-muted-foreground">{isInCluster(c) || c.number !== undefined ? c.view.title : c.phase === 'withdrawn' ? 'None' : 'None yet'}</span>
+          <span className="whitespace-nowrap text-muted-foreground">{isInCluster(c) || c.number !== undefined ? c.view.title : c.approval && !isPullRequest(c.approval) ? c.approval.applyWith : c.phase === 'withdrawn' || c.phase === 'rejected' ? 'None' : 'None yet'}</span>
         ),
     },
     { key: 'total', label: 'What changes', className: 'hidden lg:table-cell', render: (c) => <span className="block min-w-48 text-muted-foreground">{c.view.total ?? 'See the details'}</span> },
@@ -146,15 +150,18 @@ function NamespaceFilter({ value, onChange }: { value: string; onChange: (value:
 
 export default function Changes() {
   const navigate = useNavigate();
-  const { info } = useServer();
+  const { info, signIn } = useServer();
+  const pending = usePendingApprovals();
   const [selected] = useSelectedClusters();
   const [params, setParams] = useSearchParams();
   const namespace = params.get('namespace') ?? '';
   const search = params.get('q') ?? '';
   const filter = STATES.find((f) => f.value === (params.get('phase') ?? '')) ?? STATES[0];
+  // Older servers refuse what they don't know.
+  const states = STATES.filter((f) => f === filter || keepsApprovals(info, signIn) || !(f.approval || f.value === 'rejected'));
   const age = CHANGE_AGES.find((a) => a.value === (params.get('days') ?? '')) ?? CHANGE_AGES[0];
   const columns = useColumns();
-  const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery(allChangesQuery({ clusters: selected, namespace, phases: filter.phases, since: sinceDay(age.value) }));
+  const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery(allChangesQuery({ clusters: selected, namespace, phases: filter.phases, approval: filter.approval, since: sinceDay(age.value) }));
 
   const set = (values: Record<string, string>, replace = false) =>
     setParams(
@@ -169,7 +176,7 @@ export default function Changes() {
       { replace },
     );
 
-  const rows = data?.pages.flatMap((p) => p.items).filter((c) => !filter.phases || filter.phases.includes('all') || filter.phases.includes(c.phase)).map(rowOf);
+  const rows = data?.pages.flatMap((p) => p.items).filter((c) => (!filter.approval || filter.approval.some((state) => state === c.approval?.state)) && (!filter.phases || filter.phases.includes('all') || filter.phases.includes(c.phase))).map(rowOf);
   const words = search.trim().toLowerCase();
   const found = words ? rows?.filter((c) => matches(c, words)) : rows;
   const { total, phases } = data?.pages[0] ?? {};
@@ -187,9 +194,17 @@ export default function Changes() {
         result={rows && `${formatCount(found!.length)} of ${pluralCount(total ?? rows.length, 'change')}`}
       >
         <Input type="search" aria-label="Search the loaded changes" placeholder="Search the loaded changes" value={search} onChange={(e) => set({ q: e.target.value }, true)} className="w-full sm:w-64" />
-        <Choice label="State" value={filter.value} options={STATES} onChange={(v) => set({ phase: v })} />
+        <Choice label="State" value={filter.value} options={states} onChange={(v) => set({ phase: v })} />
         <Choice label="Created" value={age.value} options={CHANGE_AGES} onChange={(v) => set({ days: v })} />
       </FilterBar>
+      {pending > 0 && filter.value !== 'approval' && (
+        <p role="status" className="rounded-lg border border-warn/30 bg-warn/10 px-4 py-2.5 text-warn">
+          {pluralCount(pending, 'change')} {pending === 1 ? 'waits' : 'wait'} for an approval.{' '}
+          <Link to="/changes?phase=approval" className="underline underline-offset-2">
+            Show {pending === 1 ? 'it' : 'them'}
+          </Link>
+        </p>
+      )}
       {rows && !!error && !isUnavailable(error) && (
         <Panel flush>
           <State kind="away" title="The latest changes can't be loaded">

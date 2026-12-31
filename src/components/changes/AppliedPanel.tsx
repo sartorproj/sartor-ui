@@ -7,7 +7,7 @@ import { Panel } from '@/components/Page';
 import { State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { mayOverride, mayStopChanges } from '@/lib/access';
-import { differsFromGit, isUndoable, liveText, stageOf } from '@/lib/applying';
+import { differsFromGit, isHeldUp, isUndoable, liveText, stageOf } from '@/lib/applying';
 import { actorText } from '@/lib/changePhase';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
@@ -80,6 +80,7 @@ export function AppliedPanel({ change }: { change: Schemas['Change'] }) {
   const { applied, workload } = change;
   if (!applied) return null;
   const { label, tone, hint } = stageOf(applied.phase);
+  const held = isHeldUp(applied);
   const live = liveText(applied);
   const over = applied.phase === 'Undone';
   const undoable = isUndoable(change) && mayStopChanges(info, workload);
@@ -91,9 +92,15 @@ export function AppliedPanel({ change }: { change: Schemas['Change'] }) {
             <div className="min-w-0 max-w-[70ch]">
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Pill tone={tone}>{label}</Pill>
+                {held && <Pill tone="warn">Held up</Pill>}
                 {live && <span className="font-medium">{live}</span>}
               </p>
-              {hint && <p className="mt-2 text-muted-foreground">{hint}</p>}
+              {hint && !held && <p className="mt-2 text-muted-foreground">{hint}</p>}
+              {held && (
+                <p className="mt-2 text-warn">
+                  An annotation turns Sartor off here, so no other running pod is changed. Those that have the values keep them, and new pods still get them.{undoable && ' Undo the change to give them the values of the workload again.'}
+                </p>
+              )}
               {applied.message && <p className="mt-1 text-muted-foreground [overflow-wrap:anywhere]">The agent says: {sentence(applied.message)}</p>}
             </div>
             {undoable && <UndoButton change={change.id} workload={`${workload.namespace}/${workload.name}`} />}

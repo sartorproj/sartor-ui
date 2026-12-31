@@ -22,7 +22,7 @@ export function ClusterNotes({ clusters: selected }: { clusters: string[] }) {
         <Banner tone="warn">
           {agentsUnavailable
             ? `${unknown.join(', ')} can't be shown while the server can't use its database.`
-            : `There is no cluster ${unknown.join(', ')}, or the API key doesn't allow it.`}
+            : `There is no cluster ${unknown.join(', ')}, or you may not see it.`}
         </Banner>
       )}
       {away.length > 0 && (
