@@ -445,8 +445,8 @@ export interface paths {
         };
         /**
          * The forecast of the cpu load of all pods, and the pods it needs
-         * @description For workloads whose setting `autoscaling.forecast` isn't `off`. It is only
-         *     shown: nothing scales on it. `/forecast` is about one container instead.
+         * @description For workloads whose setting `autoscaling.forecast` isn't `off`. `/forecast` is
+         *     about one container instead.
          */
         get: operations["getScalingForecast"];
         put?: never;
@@ -1596,12 +1596,15 @@ export interface components {
         /**
          * @description `show` forecasts the cpu load of a workload that KEDA scales, and tests on
          *     past load whether pods would have been ready earlier. Nothing scales on it.
+         *     `write` also lets KEDA scale on it: once the forecast is `ready`, a pull request
+         *     adds a trigger to the ScaledObject. The forecast can only add pods.
          * @enum {string}
          */
-        ForecastMode: "off" | "show";
+        ForecastMode: "off" | "show" | "write";
         /**
          * @description Whether a forecast of the cpu load could start pods early enough. Absent while
-         *     the setting `autoscaling.forecast` is `off`. Nothing scales on it.
+         *     the setting `autoscaling.forecast` is `off`, unless the ScaledObject still has
+         *     the trigger. `trigger` says whether KEDA scales on it.
          */
         ScalingForecast: {
             mode: components["schemas"]["ForecastMode"];
@@ -1653,6 +1656,57 @@ export interface components {
              * @description When the last forecast was made. That happens once an hour.
              */
             forecastAt?: string;
+            trigger?: components["schemas"]["ForecastTrigger"];
+        };
+        /**
+         * @description The trigger `sartor-forecast` that lets KEDA scale on the forecast. Absent for
+         *     `show`, unless the ScaledObject or an open pull request still has it.
+         */
+        ForecastTrigger: {
+            /**
+             * @description - `notAdded`: Git doesn't have it. `reason` says why.
+             *     - `proposed`: the open pull request of the workload adds it.
+             *     - `starting`: the ScaledObject has it for less than 10 minutes, and KEDA hasn't read it yet.
+             *     - `read`: KEDA has read it in the last 10 minutes.
+             *     - `notRead`: the ScaledObject has it, but KEDA doesn't read it. `reason` says what to check.
+             *     - `removed`: somebody has removed it from Git, so Sartor doesn't add it again until
+             *       the setting was changed to `show` or `off` in between.
+             *     - `leftOver`: the setting isn't `write` any more. The agent answers 0, and a pull
+             *       request removes the trigger.
+             * @enum {string}
+             */
+            state: "notAdded" | "proposed" | "starting" | "read" | "notRead" | "removed" | "leftOver";
+            reason?: components["schemas"]["ForecastReason"];
+            /** @description The address in the cluster that KEDA reads. Absent when the agent has none. */
+            url?: string;
+            /**
+             * Format: date-time
+             * @description When KEDA last read it, at most 5 minutes late. Absent when it never did.
+             */
+            lastReadAt?: string;
+            /** @description What the agent answers KEDA now, as far as the server knows. Absent when it has no address. */
+            answer?: {
+                /**
+                 * Format: int32
+                 * @description 0 leaves the decision to the other triggers.
+                 */
+                pods: number;
+                /**
+                 * @description `Forecast`, or why it is 0: `NotReceived`, `Expired`, `Off`, `NotAccurate`,
+                 *     `TargetChanged` or `ClockWrong`. There can be new ones.
+                 */
+                reason: string;
+                /**
+                 * Format: date-time
+                 * @description Until when the agent uses this forecast without the server.
+                 */
+                validUntil?: string;
+            };
+            /**
+             * @description Whether the ScaledObject has a `fallback`. Without one, no pods are removed
+             *     while the agent is down. Absent until it is known.
+             */
+            fallback?: boolean;
         };
         /**
          * @description What the forecast has to keep to become `ready`. They come from the guardrails
@@ -1688,8 +1742,10 @@ export interface components {
              *     `ScalesToZero`, `HasFormula`, `Paused`, `SeveralAutoscalers`,
              *     `FixedReplicas`, `NoCPUTrigger`, `Constrained`, `NotEnoughHistory`,
              *     `NoRepeatingPattern`, `NotAccurate`, `NoGain`, `TooManyExtraPods`,
-             *     `StartsTooSlowly`, `RequestNotConfirmed` or `MetricsUnavailable`. There can
-             *     be new ones.
+             *     `StartsTooSlowly`, `RequestNotConfirmed` or `MetricsUnavailable`. Those of a
+             *     `trigger` are `ForecastNotReady`, `NoAddress`, `AgentTooOld`, `WriteBackOff`,
+             *     `NotInGit`, `NotEditable`, `SharedFile`, `PullRequestClosed`, `NotAnalyzed`,
+             *     `NeverRead` or `NotReadAnyMore`. There can be new ones.
              */
             code: string;
             message: string;
@@ -2324,6 +2380,12 @@ export interface components {
              *     percentage points above this, so above 25 without a policy.
              */
             maxForecastExtraPodHoursPercent?: number;
+            /**
+             * Format: int32
+             * @description How long KEDA uses a forecast when the server or the metrics are away. 24 when no
+             *     policy sets it. After that, the workload scales on live load alone.
+             */
+            maxForecastAgeHours?: number;
         };
         PolicyInput: {
             description?: string;

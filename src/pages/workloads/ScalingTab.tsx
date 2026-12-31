@@ -2,14 +2,17 @@ import { AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/A
 import { ScalingForecastCard } from '@/components/detail/ScalingForecastCard';
 import { ScalingTargetsCard } from '@/components/detail/ScalingTargetsCard';
 import { embeddedExplanation, EXPLANATION_NOT_RECORDED } from '@/lib/api';
+import { webUrl } from '@/lib/changeHistory';
+import { statusChangeLabel } from '@/lib/gitops';
 import { scalingTargetsView } from '@/lib/scalingTargets';
 import { autoscalingFitModel } from '@/lib/tailoringDetail';
 import type { WorkloadView } from './view';
 
 /** There before the first analysis too, because it doesn't need one. */
-export function ScalingForecast({ view: { target, workload } }: { view: WorkloadView }) {
+export function ScalingForecast({ view: { target, workload, tailoring: { status } } }: { view: WorkloadView }) {
   const forecast = workload.autoscaling?.forecast;
-  return forecast && <ScalingForecastCard target={target} forecast={forecast} />;
+  const pullRequest = status.prState === 'open' ? { label: statusChangeLabel(status), url: webUrl(status.prUrl) } : undefined;
+  return forecast && <ScalingForecastCard target={target} forecast={forecast} pullRequest={pullRequest} />;
 }
 
 /** How the autoscalers and the recommendation work together. */

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { OpenPullRequest } from '@/lib/forecastTrigger';
 import { isFiniteNumber } from '@/lib/format';
 import type { WorkloadRef } from '@/lib/paths';
 import { badMinutesText, checkRows, dayText, extraText, forecastFootnote, forecastState, forecastTiles, NOTHING_SCALES, overLimitText, percent, reasonText } from '@/lib/scalingForecast';
@@ -8,6 +9,7 @@ import { scalingForecastQuery } from '@/lib/v2/queries';
 import { cn } from '@/lib/utils';
 import { Pill } from '../ops';
 import { Button } from '../ui/button';
+import { ForecastTrigger } from './ForecastTrigger';
 import { InlineNote, Section } from './primitives';
 import { ChecksChart, LoadChart } from './ScalingForecastCharts';
 import { errorMessage } from './usageQueries';
@@ -99,7 +101,7 @@ function Series({ target }: { target: WorkloadRef }) {
 }
 
 /** Whether a forecast of the load could start pods early enough. */
-export function ScalingForecastCard({ target, forecast }: { target: WorkloadRef; forecast: Schemas['ScalingForecast'] }) {
+export function ScalingForecastCard({ target, forecast, pullRequest }: { target: WorkloadRef; forecast: Schemas['ScalingForecast']; pullRequest?: OpenPullRequest }) {
   const state = forecastState(forecast.state);
   const over = overLimitText(forecast);
   const tiles = forecastTiles(forecast);
@@ -111,7 +113,8 @@ export function ScalingForecastCard({ target, forecast }: { target: WorkloadRef;
       description="Could pods be started before the load arrives? Sartor forecasts the CPU load and tests the forecast on past load."
       actions={<Pill tone={state.tone}>{state.label}</Pill>}
     >
-      {forecast.mode === 'show' && <InlineNote className="mb-4">{NOTHING_SCALES}</InlineNote>}
+      {forecast.trigger && <ForecastTrigger trigger={forecast.trigger} pullRequest={pullRequest} />}
+      {forecast.mode === 'show' && !forecast.trigger && <InlineNote className="mb-4">{NOTHING_SCALES}</InlineNote>}
       {(over ?? state.text) && <p className="text-[13px]">{over ?? state.text}</p>}
       {forecast.reasons.length > 0 && (
         <ul aria-label="Reasons" className="mt-2 list-disc space-y-1 pl-5 text-[13px] text-muted-foreground">

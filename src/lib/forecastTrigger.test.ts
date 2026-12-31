@@ -1,0 +1,74 @@
+import { describe, expect, test } from 'bun:test';
+import { forecastTriggerView } from './forecastTrigger';
+import type { Schemas } from './v2/client';
+
+type Trigger = Schemas['ForecastTrigger'];
+
+const view = (trigger: Trigger) => forecastTriggerView(trigger);
+const live = { url: 'http://sartor-forecast.example.svc/v1/apps/example-api', lastReadAt: '2026-01-08T10:00:00Z', fallback: true };
+const forecast = { pods: 7, reason: 'Forecast', validUntil: '2026-01-09T10:00:00Z' };
+const fact = (trigger: Trigger, label: string) => view(trigger).facts.find((f) => f.label === label);
+
+describe('state of the trigger', () => {
+  test('in use only while the agent answers with the forecast', () => {
+    expect(view({ ...live, state: 'read', answer: forecast })).toMatchObject({ label: 'In use', tone: 'good', reason: undefined, warning: undefined });
+    const idle = view({ ...live, state: 'read', answer: { pods: 0, reason: 'ClockWrong' } });
+    expect(idle).toMatchObject({ label: 'Read, adds no pods', tone: 'warn' });
+    expect(idle.text).not.toContain('also scales');
+  });
+
+  test('nothing about reads before the ScaledObject has it', () => {
+    for (const state of ['notAdded', 'proposed', 'removed'] as const) expect(view({ ...live, state, answer: forecast }).facts).toEqual([]);
+  });
+
+  test('a state of a newer server stays readable', () => {
+    expect(view({ state: 'constructor' as Trigger['state'] })).toMatchObject({ label: 'constructor', tone: 'neutral', text: '' });
+  });
+});
+
+describe('reason', () => {
+  const reason = (code: string, message = '') => view({ state: 'notAdded', reason: { code, message } as Schemas['ForecastReason'] }).reason;
+
+  test('the message of the server, then the own text, then the code', () => {
+    expect(reason('NoAddress', 'Turn it on.')).toBe('Turn it on.');
+    expect(reason('NoAddress')).toContain('--forecast-bind-address');
+    expect(reason('NoKeda')).toBe('KEDA isn’t installed in the cluster.');
+    expect(reason('SomethingNew')).toBe('SomethingNew');
+    expect(reason('toString')).toBe('toString');
+  });
+});
+
+describe('answer', () => {
+  test('pods and how long they count', () => {
+    expect(fact({ ...live, state: 'read', answer: forecast }, 'The agent answers')).toMatchObject({ value: '7 pods', note: expect.stringMatching(/^at most until .*without a newer forecast$/) });
+    expect(fact({ ...live, state: 'read', answer: { pods: 1, reason: 'Forecast' } }, 'The agent answers')).toEqual({ label: 'The agent answers', value: '1 pod', note: undefined });
+  });
+
+  test('why it is 0', () => {
+    const note = (code: string) => fact({ ...live, state: 'leftOver', answer: { pods: 0, reason: code } }, 'The agent answers')?.note;
+    expect(note('Expired')).toBe('the last forecast is too old, so the other triggers decide');
+    expect(note('SomethingNew')).toBe('SomethingNew, so the other triggers decide');
+  });
+
+  test('never read', () => {
+    expect(fact({ state: 'notRead' }, 'Last read by KEDA')).toEqual({ label: 'Last read by KEDA', value: 'Never', note: undefined });
+  });
+});
+
+describe('fallback', () => {
+  const title = (state: Trigger['state'], fallback?: boolean) => view({ state, fallback }).warning?.title;
+
+  test('a warning only when it is known to be missing', () => {
+    for (const state of ['starting', 'read', 'notRead', 'leftOver'] as const) {
+      expect(title(state, false)).toBe('The ScaledObject has no fallback');
+      expect(title(state, true)).toBeUndefined();
+      expect(title(state)).toBeUndefined();
+    }
+  });
+
+  test('before the merge it is about the pull request, and without one there is nothing to say', () => {
+    expect(title('proposed', false)).toBe('Check the pull request for a fallback');
+    expect(title('notAdded', false)).toBeUndefined();
+    expect(title('removed', false)).toBeUndefined();
+  });
+});

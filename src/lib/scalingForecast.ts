@@ -6,7 +6,7 @@ type Forecast = Schemas['ScalingForecast'];
 type Series = Schemas['ScalingForecastSeries'];
 type Replay = Schemas['ForecastReplay'];
 
-export const NOTHING_SCALES = 'Nothing scales on this forecast yet. Sartor only shows what it would do; KEDA goes on as before.';
+export const NOTHING_SCALES = 'Nothing scales on this forecast. Sartor only shows what it would do; KEDA goes on as before. The setting “Forecast of the load” can let KEDA scale on it.';
 
 const STATES: Record<Schemas['ForecastState'], { label: string; tone: Tone; text: string }> = {
   checking: { label: 'First check to come', tone: 'info', text: 'Sartor hasn’t tested a forecast for this workload yet. That happens once a day.' },
@@ -44,7 +44,7 @@ const REASONS: Record<string, string> = {
 const METHODS: Record<Schemas['ForecastMethod'], string> = { sameTime: 'same time in the last two weeks', sarima: 'SARIMA' };
 
 /** Newer servers can have values that the UI doesn't know. */
-const known = <T>(map: Record<string, T>, key: string): T | undefined => (Object.hasOwn(map, key) ? map[key] : undefined);
+export const known = <T>(map: Record<string, T>, key: string): T | undefined => (Object.hasOwn(map, key) ? map[key] : undefined);
 
 /** A forecast that is ready can go over a limit by this many percentage points before it is paused. */
 const TOLERANCE = 10;

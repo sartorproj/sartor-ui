@@ -90,8 +90,9 @@ export const SETTING_FIELDS: readonly SizingField[] = [
     options: [
       { value: 'off', label: 'Off' },
       { value: 'show', label: 'Only show it' },
+      { value: 'write', label: 'Let KEDA scale on it' },
     ],
-    hint: 'For workloads that KEDA scales on CPU. The page of the workload then shows whether pods could be started earlier. Nothing scales on it yet.',
+    hint: 'For workloads that KEDA scales on CPU. “Only show it” shows on the page of the workload whether pods could be started earlier. “Let KEDA scale on it” also proposes a trigger for the ScaledObject in a pull request, once the forecast has passed all checks. Nothing scales on the forecast before that is merged. It can only add pods. Needs write-back to Git and an agent with --forecast-bind-address.',
   },
 ];
 
@@ -103,6 +104,7 @@ export const GUARDRAIL_FIELDS: readonly SizingField[] = [
   { path: 'maxChangePercent', label: 'Largest change per pull request', kind: 'integer', min: 1, max: 99, unit: '%', hint: 'Up or down. Without one, the limit of the strategy or the Atelier counts, or else 50%' },
   { path: 'maxForecastErrorPercent', label: 'Largest average error of a forecast', kind: 'integer', min: 1, max: 50, unit: '%', hint: 'Without one, 20%. A forecast that has passed pauses only when it is more than 10 percentage points above.' },
   { path: 'maxForecastExtraPodHoursPercent', label: 'Most extra pod hours of a forecast', kind: 'integer', min: 1, max: 100, unit: '%', hint: 'Without one, 15%. A forecast that has passed pauses only when it is more than 10 percentage points above.' },
+  { path: 'maxForecastAgeHours', label: 'How long KEDA uses a forecast', kind: 'integer', min: 1, max: 24, unit: ' h', hint: 'In hours, while the server or the metrics are away. Without one, 24 hours. After that, KEDA scales on the live load alone.' },
 ];
 
 const FIELDS = new Map([...SETTING_FIELDS, ...GUARDRAIL_FIELDS].map((f) => [f.path, f]));
