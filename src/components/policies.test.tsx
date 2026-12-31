@@ -264,6 +264,13 @@ describe('Changes', () => {
     const closed = page({ ...detail, phase: 'closed', state: 'closed', events: [detail.events[0]] });
     expect(closed).toContain('Closed: The pull request was closed without merging it');
     expect(closed).not.toContain('The pull request is open');
+    const at = (hour: number, phase: string) => ({ time: `2026-01-02T${hour}:00:00Z`, phase, actor: { kind: 'system', name: 'sartor' } });
+    const known = page({ ...detail, phase: 'closed', state: 'closed', events: [detail.events[0], at(11, 'closed')] });
+    expect(known).toMatch(/Closed.*noticed by sartor The pull request was closed without merging it/);
+    expect(known).not.toContain('Closed: ');
+    const again = page({ ...detail, phase: 'opened', state: 'open', events: [detail.events[0], at(11, 'closed'), at(12, 'opened')] });
+    expect(again).toMatch(/Open.*by sartor.*Closed.*noticed by sartor.*Open.*noticed by sartor The pull request was opened again/);
+    expect(page({ ...detail, phase: 'closed', state: 'closed', events: [detail.events[0], at(11, 'closed'), at(12, 'opened')] })).toContain('Closed: ');
     expect(page(new ProblemError('x', 404, 'not_found'))).toMatch(/There is no such change.*now part of that one/);
   });
 });

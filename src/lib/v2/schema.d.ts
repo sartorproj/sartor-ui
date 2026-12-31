@@ -1689,7 +1689,11 @@ export interface components {
             };
         };
         ChangeDetail: components["schemas"]["Change"] & {
-            /** @description What happened to it, the oldest first. Without a database only what its times tell. */
+            /**
+             * @description What happened to it, the oldest first. `closed`, `ignored` and an
+             *     `opened` after them have the time when Sartor noticed it, and are
+             *     missing without a database or if that was before it had audit events.
+             */
             events: components["schemas"]["ChangeEvent"][];
         };
         ChangeEvent: {
