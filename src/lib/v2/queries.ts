@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, queryOptions, skipToken } from '@tanstack/react-query';
 import type { WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
-import { apiV2, type ChangeFilters } from './api';
+import { apiV2, type BlockerFilters, type ChangeFilters, type NodeFilters } from './api';
 import { isMissing, retryUnlessFinal, type Schemas } from './client';
 
 const REFRESH_MS = 30_000;
@@ -130,6 +130,37 @@ export const skippedWorkloadsQuery = (clusters: string[] = []) =>
     queryFn: () => apiV2.listSkippedWorkloads(clusters),
     refetchInterval: SERVER_MS,
     staleTime: 10_000,
+    retry: retryUnlessFinal,
+  });
+
+export const consolidationQuery = (clusters: string[] = []) =>
+  queryOptions({
+    queryKey: ['v2', 'consolidation', clusters],
+    queryFn: () => apiV2.getConsolidation(clusters),
+    refetchInterval: (query) => (query.state.data?.items.some((item) => item.state === 'pending') ? DISCOVERY_PENDING_MS : SERVER_MS),
+    retry: retryUnlessFinal,
+  });
+
+export const blockersQuery = (filters: BlockerFilters) =>
+  infiniteQueryOptions({
+    queryKey: ['v2', 'consolidation-blockers', filters],
+    queryFn: ({ pageParam }) => apiV2.listBlockers(filters, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextPageToken,
+    refetchInterval: SERVER_MS,
+    retry: retryUnlessFinal,
+  });
+
+export const workloadBlockersQuery = (w: WorkloadRef) =>
+  queryOptions({ queryKey: ['v2', 'workload-blockers', w], queryFn: () => apiV2.listWorkloadBlockers(w), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const nodesQuery = (filters: NodeFilters) =>
+  infiniteQueryOptions({
+    queryKey: ['v2', 'consolidation-nodes', filters],
+    queryFn: ({ pageParam }) => apiV2.listNodes(filters, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextPageToken,
+    refetchInterval: SERVER_MS,
     retry: retryUnlessFinal,
   });
 

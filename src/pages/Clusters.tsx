@@ -9,15 +9,16 @@ import { DataTable, type TableColumn } from '@/components/DataTable';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { PricingNote } from '@/components/PricingNote';
 import { Button } from '@/components/ui/button';
-import { acceptsAgents, mayAddClusters } from '@/lib/access';
+import { acceptsAgents, mayAddClusters, nodeBlockersMissing } from '@/lib/access';
 import { agentState } from '@/lib/agent';
 import { clusterViews, type ClusterView } from '@/lib/clusters';
+import { age, clusterNotes, savingText, type ClusterNodes } from '@/lib/consolidation';
 import { changeTone, DASH, formatCompactAmount, formatCount, pluralCount, TONE_TEXT } from '@/lib/format';
 import { withClusters } from '@/lib/paths';
 import { formatMoney } from '@/lib/pricing';
 import { useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
-import { clustersQuery, savingsQuery, workloadsQuery } from '@/lib/v2/queries';
+import { clustersQuery, consolidationQuery, savingsQuery, workloadsQuery } from '@/lib/v2/queries';
 
 const ago = (date: Date, now: number) => formatDistance(date, now, { addSuffix: true });
 
@@ -59,6 +60,28 @@ function StatusCell({ cluster: c, now }: { cluster: ClusterView; now: number }) 
   );
 }
 
+/** The nodes that could go if their blockers were fixed. */
+function NodesCell({ cluster, nodes, now }: { cluster: string; nodes?: ClusterNodes; now: number }) {
+  const report = nodes?.report;
+  const note = nodes && clusterNotes([nodes], now)[0];
+  const saving = report && report.autoscalers.length > 0 ? savingText(report.totals.removable, report.pricing.currency) : undefined;
+  const to = withClusters('/node-blockers', [cluster]);
+  const title = [report && `Read ${age(report.collectedAt, now)}`, ...(note?.texts ?? [])].filter(Boolean).join('\n');
+  return (
+    <Link to={to} onClick={(e) => e.stopPropagation()} title={title || undefined} className="flex flex-col items-end whitespace-nowrap hover:underline">
+      {saving ? (
+        <>
+          {saving.amount && <span className="font-mono tabular-nums">{saving.amount}</span>}
+          <span className="text-xs text-subtle">{saving.nodes}</span>
+        </>
+      ) : (
+        <span className="text-xs text-subtle">{report?.autoscalers.length ? 'None could go' : (note?.label ?? 'Not checked')}</span>
+      )}
+      {saving && nodes?.state !== 'ready' && <span className="text-xs text-warn">{note?.label}</span>}
+    </Link>
+  );
+}
+
 /** What the table sorts by. */
 interface ClusterRow extends ClusterView {
   order: number;
@@ -69,6 +92,8 @@ interface ClusterRow extends ClusterView {
   version?: string;
   seenAt?: number;
   metricsSource?: string;
+  nodes?: ClusterNodes;
+  removableNodes?: number;
 }
 
 export default function Clusters() {
@@ -79,25 +104,27 @@ export default function Clusters() {
   const clusters = useQuery(clustersQuery());
   const savings = useQuery(savingsQuery());
   const { data: scan, error: scanError, refetch: refetchScan, dataUpdatedAt } = useQuery(workloadsQuery());
+  const nodes = useQuery({ ...consolidationQuery(), enabled: !!info && nodeBlockersMissing(info) === undefined }).data;
   const pricing = savings.data?.pricing ?? scan?.pricing;
   const now = Math.max(dataUpdatedAt, clusters.dataUpdatedAt);
-  const rows = useMemo(
-    () =>
-      clusterViews(clusters.data?.items ?? [], scan, now, savings.data).map(
-        (c, order): ClusterRow => ({
-          ...c,
-          order,
-          cpu: c.totals?.cpu.netCores,
-          memory: c.totals?.memory.netGiB,
-          perMonth: c.totals?.cost?.netPerMonth,
-          analyzedAt: c.lastAnalysis?.getTime(),
-          version: c.agent?.version,
-          seenAt: c.agent?.lastSeenAt ? Date.parse(c.agent.lastSeenAt) : undefined,
-          metricsSource: c.agent?.metrics?.source,
-        }),
-      ),
-    [clusters.data, scan, savings.data, now],
-  );
+  const rows = useMemo(() => {
+    const nodesOf = new Map(nodes?.items.map((n) => [n.cluster, n]));
+    return clusterViews(clusters.data?.items ?? [], scan, now, savings.data).map(
+      (c, order): ClusterRow => ({
+        ...c,
+        order,
+        cpu: c.totals?.cpu.netCores,
+        memory: c.totals?.memory.netGiB,
+        perMonth: c.totals?.cost?.netPerMonth,
+        analyzedAt: c.lastAnalysis?.getTime(),
+        version: c.agent?.version,
+        seenAt: c.agent?.lastSeenAt ? Date.parse(c.agent.lastSeenAt) : undefined,
+        metricsSource: c.agent?.metrics?.source,
+        nodes: nodesOf.get(c.name),
+        removableNodes: nodesOf.get(c.name)?.report?.totals.removable.nodes,
+      }),
+    );
+  }, [clusters.data, scan, savings.data, nodes, now]);
   const problems = rows.filter((c) => c.problem).length;
   const right = 'text-right [&>div]:justify-end';
 
@@ -202,6 +229,17 @@ export default function Clusters() {
             render: (c: ClusterRow) => (
               <span className={cn('whitespace-nowrap font-mono tabular-nums', TONE_TEXT[changeTone(c.perMonth && -c.perMonth)])}>{formatMoney(c.perMonth, pricing?.currency)}</span>
             ),
+          },
+        ]
+      : []),
+    ...(rows.some((c) => c.nodes?.report)
+      ? [
+          {
+            key: 'removableNodes',
+            label: 'Node blockers',
+            sortable: true,
+            className: right,
+            render: (c: ClusterRow) => <NodesCell cluster={c.name} nodes={c.nodes} now={now} />,
           },
         ]
       : []),
