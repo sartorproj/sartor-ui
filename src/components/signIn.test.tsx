@@ -238,6 +238,7 @@ describe('approvals', () => {
     requesters: [],
     requesterUnknown: false,
     fileChanges: [],
+    hiddenFileChanges: false,
     ruleChanges: [],
     allowSelf: false,
     policies: [{ name: 'careful', updatedAt: '2026-01-01T00:00:00Z', updatedBy: { kind: 'person', name: 'Kim' } }],
@@ -362,7 +363,26 @@ describe('approvals', () => {
     ])
       expect(t).toContain(part);
     expect(t).not.toContain('101m Also changes');
-    expect(panel(change())).toContain('Nothing: Git has all these values already.');
+    expect(panel(change())).toContain("This request is from a version of the server that didn't list it.");
+    expect(panel(c)).not.toContain('Something else changes too');
+
+    const other = { ...c.approval!.fileChanges[0], field: 'x', otherObject: { kind: 'Deployment', name: 'worker', namespace: 'batch' } };
+    const shared = change({ approval: approval({ ...c.approval, fileChanges: [...c.approval!.fileChanges, other, { ...other, otherObject: { name: 'jobs' } }] }) });
+    expect(panel(shared)).toContain('For Deployment worker in batch');
+    expect(panel(shared)).toContain('something other than this workload: Deployment worker in batch; Something jobs.');
+    expect(panel(shared)).toContain('for the whole cluster where the file has no namespace');
+    expect(differences(c, shared).map((d) => d.what)).toContain('apps/api.yaml, Deployment api, x, for Deployment worker in batch');
+
+    const mayDecide = { approve: false, reject: true, code: 'forbidden' };
+    const hidden = change({ approval: approval({ ...c.approval, hiddenFileChanges: true, mayDecide }) });
+    const text = panel(hidden);
+    expect(text).toContain('Something else changes too, in a namespace that you can');
+    expect(text).not.toContain('Sartor writes nothing else');
+    expect(text).toContain('You can reject this, but not approve it');
+    expect(text).not.toContain('Approve these values');
+    expect(text).toContain('Reject');
+    expect(differences(c, hidden)).toHaveLength(1);
+    expect(panel(change({ approval: approval({ hiddenFileChanges: true, mayDecide }) }))).toContain('Something else changes too');
 
     const more = { ...c, approval: approval({ ...c.approval, digest: 'd2', fileChanges: [{ ...c.approval!.fileChanges[0], from: '2' }, ...c.approval!.fileChanges.slice(1)] }) };
     expect(differences(c, more)).toEqual([{ what: 'apps/api.yaml, Deployment api, spec.template.spec.containers[name=app].resources.requests.cpu', before: 'replaces 1', after: 'replaces 2' }]);

@@ -1,6 +1,6 @@
 import { approvalState, exactTarget, exactValues, isPullRequest, requestersText, RESOURCES, rulesThatChanged, when, type Approval } from './approval';
 import { actorText } from './changePhase';
-import { editValue, isCalculated, partLabel } from './fileChanges';
+import { editValue, isCalculated, otherLabel, partLabel } from './fileChanges';
 import type { Schemas } from './v2/client';
 
 type Change = Schemas['Change'];
@@ -84,7 +84,8 @@ const APPROVAL: Record<keyof Approval, Shape> = {
   ruleChanges: { policy: true, deleted: true, at: true, by: true },
   scalingTargets: { kind: true, name: true, resource: true, container: true, from: TARGET_VALUE, to: TARGET_VALUE },
   verticalPodAutoscalers: { name: true, container: true, minAllowed: true, maxAllowed: true },
-  fileChanges: { path: true, object: { kind: true, name: true, namespace: true }, document: true, field: true, from: true, to: true, openPullRequest: true },
+  fileChanges: { path: true, object: { kind: true, name: true, namespace: true }, document: true, field: true, from: true, to: true, openPullRequest: true, otherObject: { kind: true, name: true, namespace: true } },
+  hiddenFileChanges: true,
   alignedResources: true,
   provider: true,
   headBranch: true,
@@ -135,12 +136,13 @@ function content(change: Change): Map<string, string> {
     }
   }
   for (const e of a.fileChanges) {
-    const where = [e.path, partLabel(e), e.field].filter(Boolean).join(', ');
+    const where = [e.path, partLabel(e), e.field, e.otherObject && `for ${otherLabel(e.otherObject)}`].filter(Boolean).join(', ');
     const from = e.from === undefined ? 'nothing' : editValue(e.from);
     // The new value of a calculated one is compared above.
     const what = isCalculated(change, e) ? `replaces ${from}` : `from ${from} to ${e.to === undefined ? 'nothing' : editValue(e.to)}`;
     add(`${where}${e.openPullRequest ? ', in the open pull request' : ''}`, what);
   }
+  if (a.hiddenFileChanges) add('Something that you can\u2019t see', 'changes too');
   if (a.alignedResources?.length) add('Calculated for a target in percent', a.alignedResources.map(resourceName).join(', '));
   add('Applied with', isPullRequest(a) ? 'A pull request' : a.applyWith);
   for (const p of places(change)) add(p.label, p.value);

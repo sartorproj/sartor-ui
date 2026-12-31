@@ -82,6 +82,11 @@ export const SCENARIOS = {
   limited: { ...full, description: 'A key for one of the clusters', clusters: ['prod-west'], caller: caller('admin', ['prod-west']) },
   person,
   approver: { ...person, description: 'Someone who can approve changes in one of the clusters', caller: session([{ role: 'viewer' }, { role: 'approver', clusters: ['prod-east'] }], [SHOP]) },
+  partial: {
+    ...person,
+    description: 'Someone who can approve in one namespace, and only reject a change that is also about another one',
+    caller: session([{ role: 'approver', clusters: ['prod-west'], namespaces: ['search'] }], [SHOP]),
+  },
   norights: { ...person, description: 'Someone who signed in, but whom no access rule is about', caller: session([], [SHOP], { noAccess: { code: 'no_matching_rule', message: 'No access rule is about you or one of your groups.' } }) },
   restored: { ...person, description: 'An admin with a rule of their own after the database was restored from a backup', restored: true, problems: [{ code: 'adminGroupMissing', message: noAdmins }], caller: session([{ role: 'admin' }], [], { syncNeeded: true }) },
   nogroups: {

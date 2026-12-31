@@ -67,6 +67,15 @@ describe('calculated values', () => {
   });
 });
 
+test('what is for another workload never counts as calculated', () => {
+  const own = edit('spec.template.spec.containers[name=app].resources.requests.cpu', '100m', { object: deployment });
+  const label = (otherObject: FileChange['otherObject']) => editedFiles(change(), [{ ...own, otherObject }])[0].parts[0].edits[0];
+  expect(isCalculated(change(), { ...own, otherObject: { name: 'worker' } })).toBe(false);
+  expect(label({ kind: 'Deployment', name: 'worker', namespace: 'batch' })).toMatchObject({ follows: true, other: 'Deployment worker in batch' });
+  expect(label({})).toMatchObject({ follows: true, other: 'Something without a name' });
+  expect(label(undefined).other).toBeUndefined();
+});
+
 test('nothing is left out or merged', () => {
   const edits = [edit('a', '1'), edit('a', '1', { path: 'b.yaml' }), edit('a', '1'), edit('b', undefined, { document: 2 }), edit('c', '', { object: deployment })];
   const files = editedFiles(change(), edits);

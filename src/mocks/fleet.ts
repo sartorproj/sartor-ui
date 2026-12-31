@@ -135,8 +135,8 @@ const PHASES: Schemas['ChangePhase'][] = ['opened', 'merged', 'rolledOut', 'veri
 const byAlex: Schemas['AuditActor'] = { kind: 'person', id: PERSON.id, name: PERSON.name, origin: 'ui' };
 
 /** What the caller can do about a change that waits for an approval, as the server would answer. */
-function mayDecide({ grants, credential }: Scenario['caller'], cluster: string, own: boolean): Schemas['MayDecide'] {
-  const role = credential === 'session' && grants.some((g) => ['approver', 'admin'].includes(g.role) && (!g.clusters || g.clusters.includes(cluster)));
+function mayDecide({ grants, credential }: Scenario['caller'], { cluster, namespace }: Schemas['Workload'], own: boolean): Schemas['MayDecide'] {
+  const role = credential === 'session' && grants.some((g) => ['approver', 'admin'].includes(g.role) && (!g.clusters || g.clusters.includes(cluster)) && (!g.namespaces || g.namespaces.includes(namespace)));
   if (!role) return { approve: false, reject: false, code: 'forbidden' };
   return own ? { approve: false, reject: true, code: 'own_request' } : { approve: true, reject: true };
 }
@@ -185,6 +185,7 @@ function fileChanges(w: Schemas['Workload'], own: boolean, all: boolean): Schema
   return [
     ...requests,
     { path, field: 'worker.resources.requests.cpu', from: from.cpu, to: to.cpu },
+    { path: 'apps/shared.yaml', object: { kind: 'Deployment', name: 'report-worker', namespace: 'reports' }, field: 'spec.template.spec.containers[name=worker].resources.requests.cpu', from: from.cpu, to: to.cpu, otherObject: { kind: 'Deployment', name: 'report-worker', namespace: 'reports' } },
     { path: `apps/${w.name}/autoscaling.yaml`, field: 'autoscaling.metrics[type=Resource,name=cpu].resource.target.averageUtilization', from: '70', to: '85' },
     { ...vpa, field: `${policy}.minAllowed.cpu`, from: '250m', to: '100m' },
     { ...vpa, field: `${policy}.minAllowed.memory`, from: '4Gi', to: '256Mi' },
@@ -196,11 +197,15 @@ function fileChanges(w: Schemas['Workload'], own: boolean, all: boolean): Schema
 function waiting({ caller, signIn }: Scenario, w: Schemas['Workload'], i: number, ago: (hours: number) => string): Partial<Schemas['Change']> {
   if (!signIn) return { waitingFor: { code: 'cooldown', message: 'The last change of this workload was less than 24 hours ago.', until: ago(-9) } };
   const own = i % 20 === 16;
+  const may = mayDecide(caller, w, own);
+  // It also changes a workload in another namespace, which not everybody can see.
+  const hidden = i === 26 && may.approve && !caller.grants.some((g) => g.role === 'admin');
   return {
     waitingFor: { code: 'approval', message: 'Somebody has to approve these values.' },
     approval: {
       ...written(w, i, own, ago),
-      fileChanges: fileChanges(w, own, i === 26),
+      fileChanges: fileChanges(w, own, i === 26).filter((e) => !hidden || !e.otherObject),
+      hiddenFileChanges: hidden,
       state: 'pending',
       digest: `digest-${i}`,
       applyWith: 'pullRequest',
@@ -213,7 +218,7 @@ function waiting({ caller, signIn }: Scenario, w: Schemas['Workload'], i: number
       requestedAt: ago(3 + i * 6),
       // Within 7 days.
       expiresAt: ago(3 + i * 6 - 168),
-      mayDecide: mayDecide(caller, w.cluster, own),
+      mayDecide: hidden ? { approve: false, reject: true, code: 'forbidden' } : may,
     },
   };
 }

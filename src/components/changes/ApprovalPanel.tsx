@@ -6,7 +6,7 @@ import { APPROVAL_DOCS, approvalState, decisionProblem, exactValues, isPullReque
 import { places, resourceName, scalingTargets, targetLabel, unknownFields, type Difference } from '@/lib/approvalContent';
 import { webUrl } from '@/lib/changeHistory';
 import { actorText } from '@/lib/changePhase';
-import { editedFiles, editValue, type EditedFile } from '@/lib/fileChanges';
+import { editedFiles, editValue, otherLabel, type EditedFile } from '@/lib/fileChanges';
 import { pluralCount } from '@/lib/format';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
@@ -203,17 +203,23 @@ function Files({ files }: { files: EditedFile[] }) {
           {label && <p className="px-3 pt-2 text-13 font-medium [overflow-wrap:anywhere]">{label}</p>}
           <ul className="py-1">
             {edits.map((e, i) => (
-              <li key={i} className={`grid gap-x-4 gap-y-0.5 px-3 py-1 text-13 lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] ${e.follows ? 'bg-warn/10' : ''}`}>
+              <li key={i} className={`grid gap-x-4 gap-y-0.5 px-3 py-1 text-13 lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] ${e.other ? 'bg-bad/10' : e.follows ? 'bg-warn/10' : ''}`}>
                 <span className="min-w-0 font-mono text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{e.field}</span>
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-mono [overflow-wrap:anywhere]">
                     <span className="text-muted-foreground">{e.from === undefined ? <span className="font-sans">not set</span> : editValue(e.from)}</span> <ArrowRight aria-label="to" className="inline h-3 w-3 text-muted-foreground" />{' '}
                     <span className="font-semibold">{e.to === undefined ? <span className="font-sans">removed</span> : editValue(e.to)}</span>
                   </span>
-                  {e.follows && (
-                    <Pill tone="warn">
-                      <AlertTriangle aria-hidden /> Also changes
+                  {e.other ? (
+                    <Pill tone="bad" className="whitespace-normal [overflow-wrap:anywhere]">
+                      <AlertTriangle aria-hidden /> For {e.other}
                     </Pill>
+                  ) : (
+                    e.follows && (
+                      <Pill tone="warn">
+                        <AlertTriangle aria-hidden /> Also changes
+                      </Pill>
+                    )
                   )}
                 </span>
               </li>
@@ -230,7 +236,9 @@ function InGit({ change, approval: a }: { change: Change; approval: Approval }) 
   if (!isPullRequest(a) && a.fileChanges.length === 0) return null;
   const [certain, otherwise] = [false, true].map((open) => editedFiles(change, a.fileChanges.filter((e) => !!e.openPullRequest === open)));
   const count = a.fileChanges.filter((e) => !e.openPullRequest).length;
-  const along = [...certain, ...otherwise].flatMap((f) => f.parts.flatMap((p) => p.edits)).filter((e) => e.follows).length;
+  const along = [...certain, ...otherwise].flatMap((f) => f.parts.flatMap((p) => p.edits)).filter((e) => e.follows && !e.other).length;
+  const objects = a.fileChanges.flatMap((e) => e.otherObject ?? []);
+  const others = [...new Set(objects.map(otherLabel))];
   return (
     <section aria-labelledby="in-git" className="space-y-3 border-t border-border pt-4">
       <div className="space-y-1">
@@ -239,17 +247,25 @@ function InGit({ change, approval: a }: { change: Change; approval: Approval }) 
         </h3>
         <p className="text-13 text-muted-foreground">
           {a.fileChanges.length === 0
-            ? 'Nothing: Git has all these values already.'
-            : `${pluralCount(count, 'value')} in ${pluralCount(certain.length, 'file')}. Sartor writes nothing else. What is above and not in this list stays in Git as it is.`}
+            ? !a.hiddenFileChanges && "This request is from a version of the server that didn't list it. Sartor asks again with the list."
+            : `${pluralCount(count, 'value')} in ${pluralCount(certain.length, 'file')}${a.hiddenFileChanges ? ', and more that you can\u2019t see' : '. Sartor writes nothing else'}. What is above and not in this list stays in Git as it is.`}
         </p>
       </div>
+      {a.hiddenFileChanges && (
+        <Note tone="bad">
+          Something else changes too, in a namespace that you can&rsquo;t see. It isn&apos;t in this list. Somebody with the role approver or admin there as well has to approve this.
+        </Note>
+      )}
+      {others.length > 0 && (
+        <Note tone="bad">
+          This also changes something other than this workload: {others.join('; ')}. Whoever approves needs the role approver or admin there too
+          {objects.some((o) => !o.namespace) && ', and for the whole cluster where the file has no namespace'}.
+        </Note>
+      )}
       {along > 0 && (
-        <p className={`flex items-start gap-2 ${WARNING}`}>
-          <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            {along === 1 ? "1 value also changes, but isn't" : `${along} values also change, but aren't`} among the calculated ones above. {along === 1 ? 'It is' : 'They are'} marked in the list.
-          </span>
-        </p>
+        <Note>
+          {along === 1 ? "1 value also changes, but isn't" : `${along} values also change, but aren't`} among the calculated ones above. {along === 1 ? 'It is' : 'They are'} marked in the list.
+        </Note>
       )}
       <Files files={certain} />
       {otherwise.length > 0 && (
@@ -264,7 +280,17 @@ function InGit({ change, approval: a }: { change: Change; approval: Approval }) 
   );
 }
 
-const WARNING = 'rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-13 text-warn';
+const BOX = 'rounded-md border px-3 py-2 text-13';
+const WARNING = `${BOX} border-warn/30 bg-warn/10 text-warn`;
+
+function Note({ tone = 'warn', children }: { tone?: 'warn' | 'bad'; children: React.ReactNode }) {
+  return (
+    <p className={`flex items-start gap-2 ${tone === 'bad' ? `${BOX} border-bad/30 bg-bad/10 text-bad` : WARNING}`}>
+      <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+    </p>
+  );
+}
 
 /** A newer server can write something that this page has no place for. Whoever approves has to know that. */
 function Unknown({ change }: { change: Change }) {
@@ -314,7 +340,9 @@ function Decide({ change, approval, me, outdated, onDecided, onFailed }: { chang
     decide.mutate({ doing, digest: approval.digest, comment: text });
   };
   const own = !approve && code === 'own_request';
-  const why = own ? ownReason(change, me) : !approve ? ((code && Object.hasOwn(WHY_NOT, code) ? WHY_NOT[code] : message) ?? 'You may not approve this change.') : undefined;
+  // The role for the workload is enough to reject, but not for what else changes with it.
+  const elsewhere = !approve && reject && code === 'forbidden';
+  const why = elsewhere ? 'You can reject this, but not approve it: it also changes something where you aren\u2019t approver or admin. Somebody who is has to approve it.' : own ? ownReason(change, me) : !approve ? ((code && Object.hasOwn(WHY_NOT, code) ? WHY_NOT[code] : message) ?? 'You may not approve this change.') : undefined;
   const tooLong = text.length > MAX_COMMENT ? `At most ${MAX_COMMENT} characters` : undefined;
   return (
     <div className="space-y-3">
@@ -416,7 +444,7 @@ export function ApprovalPanel({ change, approval, total, outdated, differences =
             {approval.requesterUnknown && (
               <p role="status" className={`mb-3 flex items-start gap-2 ${WARNING}`}>
                 <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-                Somebody asked for this change{approval.ruleChanges.length > 0 ? ', or changed a rule behind it,' : ''} with an API key or another credential whose person Sartor doesn&apos;t know. It could be you, and nothing keeps you from approving it.
+                Somebody asked for this change{approval.ruleChanges.length > 0 ? ', or changed a rule behind it,' : ''} with an API key or another credential whose person Sartor doesn&apos;t know.{approval.mayDecide?.approve && ' It could be you, and nothing keeps you from approving it.'}
               </p>
             )}
             {!signIn && <p className="text-13 text-muted-foreground">Nobody can sign in to this server, so nobody can decide.</p>}

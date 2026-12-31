@@ -10,6 +10,8 @@ export interface ShownEdit {
   to?: string;
   /** It isn't one of the values that Sartor calculated, but comes with them. */
   follows: boolean;
+  /** The other workload that it is for, for example because both use the same YAML anchor. */
+  other?: string;
 }
 
 /** What changes in one manifest, or in one document of a file. */
@@ -91,7 +93,11 @@ function isBound({ approval }: Change, { object, field, to }: FileChange): boole
 }
 
 /** Only what is surely one of the values above counts. Everything else has to be noticed. */
-export const isCalculated = (change: Change, edit: FileChange): boolean => isWritten(change, edit) || isTarget(change, edit) || isBound(change, edit);
+export const isCalculated = (change: Change, edit: FileChange): boolean => !edit.otherObject && (isWritten(change, edit) || isTarget(change, edit) || isBound(change, edit));
+
+/** The file can leave out any part of it. */
+export const otherLabel = ({ kind, name, namespace }: NonNullable<FileChange['otherObject']>): string =>
+  `${kind ?? 'Something'} ${name ?? 'without a name'}${namespace ? ` in ${namespace}` : ''}`;
 
 export const partLabel = ({ object, document }: Pick<FileChange, 'object' | 'document'>): string | undefined =>
   [object && `${object.kind} ${object.name}${object.namespace ? ` in ${object.namespace}` : ''}`, document !== undefined && `document ${document}`].filter(Boolean).join(', ') || undefined;
@@ -105,7 +111,7 @@ export function editedFiles(change: Change, edits: FileChange[]): EditedFile[] {
     const label = partLabel(e);
     const part = parts.get(label ?? '') ?? { label, edits: [] };
     parts.set(label ?? '', part);
-    part.edits.push({ field: e.field, from: e.from, to: e.to, follows: !isCalculated(change, e) });
+    part.edits.push({ field: e.field, from: e.from, to: e.to, follows: !isCalculated(change, e), ...(e.otherObject && { other: otherLabel(e.otherObject) }) });
   }
   return [...files].map(([path, parts]) => ({ path, parts: [...parts.values()] }));
 }

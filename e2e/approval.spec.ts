@@ -59,10 +59,23 @@ test('says what is different when the change is another one by now', async ({ pa
 test('lists every value that changes in Git, and marks what else changes', async ({ page }) => {
   await open(page, '/changes/chg_26', { scenario: 'person' });
   const list = panel(page).getByRole('region', { name: 'Everything that changes in Git' });
-  await expect(list.getByRole('listitem')).toHaveCount(7);
+  await expect(list.getByRole('listitem')).toHaveCount(8);
   await expect(list.getByRole('listitem').filter({ hasText: 'Also changes' })).toHaveCount(2);
   await expect(list).toContainText("2 values also change, but aren't among the calculated ones above.");
+  await expect(list.getByRole('listitem').filter({ hasText: 'For Deployment report-worker in reports' })).toHaveCount(1);
+  await expect(list).toContainText('This also changes something other than this workload: Deployment report-worker in reports.');
   expect(await problems(page)).toEqual([]);
+});
+
+test('somebody who can\'t see everything that changes can only reject it', async ({ page }) => {
+  await open(page, '/changes/chg_26', { scenario: 'partial' });
+  await expect(panel(page)).toContainText('Something else changes too, in a namespace that you can\u2019t see.');
+  await expect(panel(page)).not.toContainText('report-worker');
+  await expect(panel(page)).toContainText('You can reject this, but not approve it');
+  await expect(approve(page)).toHaveCount(0);
+  await expect(panel(page).getByRole('button', { name: 'Reject' })).toBeEnabled();
+  expect(await problems(page)).toEqual([]);
+  await expect(panel(page)).toHaveScreenshot('approval-partial.png');
 });
 
 test('says so when only the person who asked is another one', async ({ page }) => {

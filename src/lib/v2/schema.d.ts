@@ -512,9 +512,9 @@ export interface paths {
         /**
          * Approve a change that waits for it
          * @description Lets Sartor apply exactly these values once, in exactly the way that was shown. Only somebody who
-         *     signed in with a browser and has the role `approver` or `admin` for the workload can
-         *     do it. API keys, personal tokens, the recovery key and MCP never can, and get `403` and
-         *     `session_required`. Whoever asked for the change gets `403` and `own_request`, unless
+         *     signed in with a browser and has the role `approver` or `admin` for the workload, and for
+         *     the namespaces of everything else in `fileChanges`, can do it. API keys, personal tokens,
+         *     the recovery key and MCP never can, and get `403` and `session_required`. Whoever asked for the change gets `403` and `own_request`, unless
          *     `allowSelf` is true.
          *
          *     `409` means that nothing was decided:
@@ -3493,9 +3493,15 @@ export interface components {
              * @description Every value that changes in Git, in all files, also those that follow from the others,
              *     such as the bounds of a VerticalPodAutoscaler that would otherwise be in the way. Sartor
              *     writes nothing else. When the files change so that it would, it asks again. Comments
-             *     and formatting aren't in it. Empty when Git has all values already.
+             *     and formatting aren't in it. Nobody is asked when Git has all values already, so this
+             *     is only empty for a request of a version without it, or with `hiddenFileChanges`.
              */
             fileChanges: components["schemas"]["FileChange"][];
+            /**
+             * @description True when `fileChanges` leaves out values of something else than the workload, which are
+             *     in a namespace that the caller can't see. The `digest` stands for them too.
+             */
+            hiddenFileChanges: boolean;
             /** @description `github` or `gitlab`. */
             provider?: string;
             /** @description The branch that Sartor writes to. */
@@ -3596,6 +3602,17 @@ export interface components {
              *     can't be closed. Then it gets the change, and its branch has the value `from`.
              */
             openPullRequest?: boolean;
+            /**
+             * @description Set when the value isn't for the workload of the change or its autoscalers, for example
+             *     because another workload uses the same YAML anchor. Somebody who approves the change
+             *     needs the role for the namespace of this one too.
+             */
+            otherObject?: {
+                kind?: string;
+                name?: string;
+                /** @description Absent when the file doesn't say it. Then the role has to be for the whole cluster. */
+                namespace?: string;
+            };
         };
         ScalingTargetEdit: {
             /** @description `HorizontalPodAutoscaler` or `ScaledObject`. */
@@ -5170,7 +5187,10 @@ export interface components {
                 /** @description The new value. Absent when it was removed. */
                 to?: unknown;
             }[];
-            /** @description More about it, depending on the action. */
+            /**
+             * @description More about it, depending on the action. A webhook that is limited to some clusters gets no
+             *     `fileChanges` that are for something else than the object, and `hiddenFileChanges` is true then.
+             */
             details?: {
                 [key: string]: unknown;
             };
