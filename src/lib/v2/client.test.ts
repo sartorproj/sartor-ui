@@ -246,6 +246,25 @@ describe('writing policies', () => {
     expect(sent.every((r) => new URL(r.url).searchParams.get('cluster') === 'a')).toBe(true);
   });
 
+  test('what the caller may approve is counted by the server, or from the newest ones by an older server', async () => {
+    const mine = { id: 'mine', state: 'open', approval: { mayDecide: { approve: true, reject: true } } };
+    const own = { id: 'own', state: 'open', approval: { mayDecide: { approve: false, reject: true } } };
+    let knows = true;
+    server((request) =>
+      !new URL(request.url).searchParams.has('mayApprove')
+        ? Response.json({ items: [mine, own], total: 2 })
+        : knows
+          ? Response.json({ items: [mine], total: 73 })
+          : Response.json({ title: 'Bad Request', status: 400, code: 'invalid_parameter', detail: 'There is no parameter "mayApprove" here' }, { status: 400 }),
+    );
+    expect(await apiV2.countMyApprovals(['a'])).toBe(73);
+    expect(new URL(sent[0].url).search).toBe('?cluster=a&mayApprove=true&pageSize=1');
+    knows = false;
+    expect(await apiV2.countMyApprovals([])).toBe(1);
+    expect((await apiV2.listMyApprovals([])).map((c) => c.id)).toEqual(['mine']);
+    expect(sent.map((r) => new URL(r.url).searchParams.get('approval'))).toEqual([null, null, 'pending', 'pending']);
+  });
+
   test('a phase that the server refuses for another reason stays an error', async () => {
     const now = Date.now;
     Date.now = () => now() + 3_600_000;

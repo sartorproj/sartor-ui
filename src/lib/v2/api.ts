@@ -122,9 +122,10 @@ export type AuditFilters = Omit<NonNullable<operations['listAuditEvents']['param
 export type ExportFormat = 'jsonl' | 'csv';
 
 const NO_SIGN_IN: Schemas['Session'] = { signIn: { enabled: false, providers: [], recovery: false } };
-/** How long a server that refused `phase` isn't asked with it. It can be updated while the page is open. */
+/** How long a server that refused a parameter isn't asked with it. It can be updated while the page is open. */
 const REFUSED_MS = 10 * 60_000;
 let refusedPhaseAt = -Infinity;
+let refusedMayApproveAt = -Infinity;
 
 /** Older servers refuse `phase` and answer with all changes that have a pull request. The caller has to filter them. */
 async function getChanges(query: NonNullable<operations['listChanges']['parameters']['query']>): Promise<Schemas['ChangeList']> {
@@ -142,6 +143,22 @@ async function getChanges(query: NonNullable<operations['listChanges']['paramete
     refusedPhaseAt = Date.now();
     return get(rest);
   }
+}
+
+/** The newest changes that the caller may approve, and how many there are. Older servers can't pick them, so only their newest pending ones count. */
+async function getMine(clusters: string[], pageSize: number): Promise<{ items: Schemas['Change'][]; total: number }> {
+  const cluster = clusters.length > 0 ? clusters : undefined;
+  if (Date.now() - refusedMayApproveAt >= REFUSED_MS) {
+    try {
+      const { items, total } = await getChanges({ cluster, mayApprove: true, pageSize });
+      return { items, total };
+    } catch (error) {
+      if (!(error instanceof BadRequestError) || !error.message.includes('no parameter "mayApprove"')) throw error;
+      refusedMayApproveAt = Date.now();
+    }
+  }
+  const items = (await getChanges({ cluster, approval: ['pending'], pageSize: 50 })).items.filter((c) => c.approval?.mayDecide?.approve);
+  return { items, total: items.length };
 }
 
 type BlockerQuery = NonNullable<operations['listConsolidationBlockers']['parameters']['query']>;
@@ -262,6 +279,11 @@ export const apiV2 = {
     getChanges({ cluster: clusters, namespace: namespace || undefined, phase: phases, approval, since, pageSize: 50, pageToken }),
 
   getChange: async (change: string) => withPhase(await unwrap(v2.GET('/changes/{change}', { params: { path: { change } } }))),
+
+  /** What waits for the approval of the caller, newest first. Own requests, which they can only reject, wait for somebody else. */
+  listMyApprovals: async (clusters: string[]) => (await getMine(clusters, 50)).items,
+
+  countMyApprovals: async (clusters: string[]) => (await getMine(clusters, 1)).total,
 
   /** How many changes wait for an approval. */
   countPendingApprovals: async () => ({ total: (await unwrap(v2.GET('/changes', { params: { query: { approval: ['pending'], pageSize: 1 } } }))).total }),

@@ -505,6 +505,11 @@ paths:
               type: string
               enum: [pending, approved]
               x-enum-varnames: [OnlyPendingApproval, OnlyApproved]
+        - name: mayApprove
+          in: query
+          description: |
+            Only changes that the caller may approve. API keys and tokens get an empty list.
+          schema: {type: boolean}
         - name: phase
           in: query
           description: How far the change is. Can be repeated. `all` is for every phase.

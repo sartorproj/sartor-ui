@@ -6819,6 +6819,8 @@ export interface operations {
                  *     `phase`. Can be repeated.
                  */
                 approval?: ("pending" | "approved")[];
+                /** @description Only changes that the caller may approve. API keys and tokens get an empty list. */
+                mayApprove?: boolean;
                 /** @description How far the change is. Can be repeated. `all` is for every phase. */
                 phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn" | "rejected")[];
                 /** @description Only changes created at this time or later. */

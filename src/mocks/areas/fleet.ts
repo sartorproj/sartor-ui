@@ -192,6 +192,7 @@ function changeList(context: MockContext): Schemas['ChangeList'] {
     ({ workload: w, createdAt }) => inCluster(w.cluster) && is('namespace', w.namespace) && is('kind', w.kind) && is('name', w.name) && Date.parse(createdAt) >= since,
   );
   const items = mine.filter((c) => {
+    if (query.get('mayApprove') === 'true') return c.phase === 'proposed' && !!c.approval?.mayDecide?.approve;
     if (approvals.length > 0) return c.phase === 'proposed' && approvals.includes(c.approval?.state ?? '') && (phases.length === 0 || phases.includes(c.phase));
     return phases.length === 0 ? c.phase !== 'proposed' : phases.includes('all') || phases.includes(c.phase);
   });
