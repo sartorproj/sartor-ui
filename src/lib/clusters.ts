@@ -1,6 +1,6 @@
 import { isFiniteNumber } from './format';
 import { sumSavings } from './workloadReport';
-import type { SavingsAmounts, WorkloadScan } from './api';
+import { normalizeAmounts, type SavingsAmounts, type WorkloadScan } from './api';
 import { agentState, type Agent } from './agent';
 import type { Schemas } from './v2/client';
 
@@ -43,9 +43,15 @@ function newest(values: Array<string | null | undefined>): number | undefined {
 const severity = (c: ClusterView) => Math.min(c.agent ? agentState(c.agent).rank : 3, c.lateSince ? 0 : 3);
 
 /** The clusters with what their workloads say about them, problems first. */
-export function clusterViews(clusters: Schemas['Cluster'][], scan: Pick<WorkloadScan, 'items' | 'rows'> | undefined, now: number): ClusterView[] {
+export function clusterViews(
+  clusters: Schemas['Cluster'][],
+  scan: Pick<WorkloadScan, 'items' | 'rows'> | undefined,
+  now: number,
+  savings?: Schemas['Savings'],
+): ClusterView[] {
   const items = byCluster(scan?.items);
   const rows = byCluster(scan?.rows);
+  const savingsByCluster = new Map(savings?.byCluster.map((g) => [g.cluster, normalizeAmounts(g)]));
   return clusters
     .map((c): ClusterView => {
       const workloads = items.get(c.name) ?? [];
@@ -58,13 +64,13 @@ export function clusterViews(clusters: Schemas['Cluster'][], scan: Pick<Workload
         name: c.name,
         own: c.own,
         workloads: c.workloads,
-        openPRs: workloads.filter((w) => w.pullRequest?.state === 'open').length,
+        openPRs: c.openPullRequests,
         failing,
-        totals: scan && sumSavings(rows.get(c.name) ?? []),
+        totals: savings ? savingsByCluster.get(c.name) : scan && sumSavings(rows.get(c.name) ?? []),
         lastAnalysis: c.lastAnalysis ? new Date(c.lastAnalysis) : undefined,
         lateSince: late ? new Date(due) : undefined,
         agent: c.agent,
-        problem: late || failing > 0 || (!!c.agent && (agentState(c.agent).rank < 2 || c.agent.problems.length > 0)),
+        problem: late || failing > 0 || (!!c.agent && (agentState(c.agent).rank < 2 || c.agent.problems.length > 0 || !!c.agent.metrics?.error)),
       };
     })
     .sort((a, b) => severity(a) - severity(b) || Number(b.problem) - Number(a.problem) || a.name.localeCompare(b.name));

@@ -377,9 +377,14 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
     body = <div className="h-[300px] animate-pulse rounded-md bg-muted/60" aria-label="Loading usage" />;
   } else if (viewError) {
     body = (
-      <p role="alert" className="flex h-[160px] items-center justify-center text-[13px] text-bad">
-        Could not load the {USAGE_VIEW_LABELS[activeView].toLowerCase()} series: {errorMessage(viewError)}
-      </p>
+      <div role="alert" className="flex h-[160px] flex-col items-center justify-center gap-2 text-[13px]">
+        <p className="text-bad [overflow-wrap:anywhere]">
+          Could not load the {USAGE_VIEW_LABELS[activeView].toLowerCase()} series: {errorMessage(viewError)}
+        </p>
+        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => (activeView === 'sum' ? sumQ.refetch() : avgQ.refetch())}>
+          Retry
+        </Button>
+      </div>
     );
   } else if (main.length === 0) {
     body = (

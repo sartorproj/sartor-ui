@@ -59,15 +59,19 @@ describe('clusterViews', () => {
   });
 
   test('counts only the workloads of the cluster', () => {
-    const open = { state: 'open', number: 1 };
     const [east, west] = views(
-      [cluster('example-east'), cluster('example-west')],
-      [workload({ pullRequest: open }), workload({ name: 'b', pullRequest: { state: 'merged' } }), workload({ cluster: 'example-west', consecutiveFailures: 2 })],
+      [cluster('example-east', { openPullRequests: 1 }), cluster('example-west')],
+      [workload(), workload({ name: 'b' }), workload({ cluster: 'example-west', consecutiveFailures: 2 })],
     ).sort((a, b) => a.name.localeCompare(b.name));
     expect(east).toMatchObject({ openPRs: 1, failing: 0, problem: false });
     expect(east.totals?.cpu.netCores).toBe(2);
     expect(west).toMatchObject({ openPRs: 0, failing: 1, problem: true });
     expect(west.totals?.cpu.netCores).toBe(1);
+  });
+
+  test('flags a metrics error on an agent as a problem', () => {
+    const [c] = views([cluster('north', { agent: agent('connected', { metrics: { source: 'agent', configured: 'auto', label: 'north', error: 'timeout' } }) })]);
+    expect(c.problem).toBe(true);
   });
 
   test('is overdue only when every planned analysis is, by more than an hour', () => {

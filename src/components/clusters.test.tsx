@@ -11,7 +11,6 @@ import Tailorings from '@/pages/Tailorings';
 import TailoringRedirect from '@/pages/TailoringRedirect';
 import { ClusterSwitch } from './ClusterSwitch';
 import Layout from './Layout';
-import { OwnClusterPage } from './OwnClusterPage';
 import { ServerGate, ServerProblem } from './ServerGate';
 import { ServerProvider } from './ServerProvider';
 
@@ -191,14 +190,11 @@ describe('ServerGate', () => {
 describe('keys limited to some clusters', () => {
   const info = serverInfo({ caller: { role: 'viewer', authenticated: true, clusters: ['example-west'] } });
 
-  test('pages of the API v1 say what they need, and leave the navigation', () => {
-    const page = <OwnClusterPage title="Discovery">report</OwnClusterPage>;
-    expect(text(page, { info })).toContain('needs an API key for all clusters');
-    expect(text(page).trim()).toBe('report');
+  test('keys limited to some clusters keep every page in the navigation', () => {
     const nav = (server: Server) => html(<Layout>x</Layout>, server);
-    expect(nav({ info })).not.toContain('href="/discovery"');
-    expect(nav({ info })).toContain('href="/analytics"');
-    expect(nav({})).toContain('href="/discovery"');
+    for (const path of ['/discovery', '/fitprofiles', '/costs', '/generator', '/atelier', '/analytics']) {
+      expect(nav({ info })).toContain(`href="${path}"`);
+    }
     expect(nav({})).not.toContain('href="/clusters"');
     expect(nav({ clusters: two })).toContain('href="/clusters"');
   });

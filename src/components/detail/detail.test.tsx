@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { normalizeExplanation, normalizeUsageSeries, type FitProfile, type Tailoring } from '@/lib/api';
+import { normalizeExplanation, normalizeUsageSeries, type Tailoring } from '@/lib/api';
 import {
   autoscalerContext,
   autoscalingFitModel,
@@ -367,21 +367,27 @@ describe('TailoringDetail page', () => {
 });
 
 describe('FitProfileDetail page', () => {
-  const fitProfile: FitProfile = {
-    metadata: { name: 'conservative-percentile', namespace: 'sartor' },
-    spec: { strategy: 'percentile', displayName: 'Conservative Percentile' },
-    status: { strategyValid: true, parametersValid: true },
+  const fitProfile: Schemas['FitProfile'] = {
+    cluster: 'example-east',
+    namespace: 'sartor',
+    name: 'conservative-percentile',
+    strategy: 'percentile',
+    displayName: 'Conservative Percentile',
+    priority: 0,
+    workloads: 0,
+    validation: { strategyValid: true, parametersValid: true, checkedAt: '2026-01-05T00:00:00Z' },
   };
 
   test('the breadcrumb is Fit Profiles / name, and the namespace is shown on the page', () => {
     const t = text(
       withClient(
-        <MemoryRouter initialEntries={['/fitprofiles/sartor/conservative-percentile']}>
+        <MemoryRouter initialEntries={['/clusters/example-east/namespaces/sartor/fit-profiles/conservative-percentile']}>
           <Routes>
-            <Route path="/fitprofiles/:namespace/:name" element={<FitProfileDetail />} />
+            <Route path="/clusters/:cluster/namespaces/:namespace/fit-profiles/:name" element={<FitProfileDetail />} />
           </Routes>
         </MemoryRouter>,
-        (c) => c.setQueryData(['fitprofile', 'sartor', 'conservative-percentile'], fitProfile),
+        (c) =>
+          c.setQueryData(['v2', 'fit-profile', { cluster: 'example-east', namespace: 'sartor', name: 'conservative-percentile' }], fitProfile),
       ),
     );
     expect(t).toContain('Fit Profiles / Conservative Percentile');

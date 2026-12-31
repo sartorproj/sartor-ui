@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { normalizeFleet, normalizeWorkloadRow } from '@/lib/api';
+import { normalizeFleet, normalizeWorkloadRow, type AtelierSummary } from '@/lib/api';
 import { fleetQueryFor, parseFleetView } from '@/lib/fleet';
 import { FLEET_RESPONSE, FLEET_UNSUPPORTED_RESPONSE } from '@/lib/serverContract.fixtures';
 import { RUNNING_TIME_NOTE } from '@/lib/runningTime';
 import { exampleRow, increaseRow, jobRow } from '@/lib/testFixtures';
-import { scanOf, scanOfRows, workload } from '@/lib/v2/testFixtures';
+import { scanOf, scanOfRows, settingsOf, workload } from '@/lib/v2/testFixtures';
 import Dashboard from '@/pages/Dashboard';
 import { FleetHeadline } from './FleetHeadline';
 import { FleetSection } from './FleetSection';
@@ -39,7 +39,7 @@ describe('Overview page', () => {
     const client = new QueryClient();
     client.setQueryData(['v2', 'fleet', fleetQueryFor(view)], report());
     client.setQueryData(['v2', 'workloads', {}], scanOf([workload(), workload({ name: 'example-web', paused: true })]));
-    client.setQueryData(['atelier'], { prometheusConnected: true, gitProviderConnected: false, managedTailorings: 42 });
+    client.setQueryData(['v2', 'settings'], settingsOf({ prometheusConnected: true, gitProviderConnected: false, managedTailorings: 42 } as AtelierSummary));
     const html = page(client);
     expect(html).toContain('Workloads with a Tailoring (142)');
     expect(html).toContain('CPU requested went from 121 cores');
@@ -53,7 +53,7 @@ describe('Overview page', () => {
   test('names the metrics source in use, with its own status', () => {
     const client = new QueryClient();
     const shown = (atelier: Record<string, unknown>) => {
-      client.setQueryData(['atelier'], { gitProviderConnected: true, managedTailorings: 2, ...atelier });
+      client.setQueryData(['v2', 'settings'], settingsOf({ gitProviderConnected: true, managedTailorings: 2, ...atelier } as AtelierSummary));
       return text(page(client));
     };
     const clickhouse = { type: 'clickhouse', url: 'https://clickhouse.example.com:8443', preset: 'otel' };

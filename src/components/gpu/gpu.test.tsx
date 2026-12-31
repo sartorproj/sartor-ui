@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { normalizeDiscoveryReport, type Tailoring } from '@/lib/api';
 import { DISCOVERY_REPORT_RESPONSE, GPU_REPORT, GPU_REPORT_PARTIAL, GPU_REPORT_WITHOUT_PRICES } from '@/lib/serverContract.fixtures';
 import { DiscoveryView } from '../discovery/DiscoveryView';
@@ -8,8 +9,46 @@ import { GPUCard } from './TailoringGPUs';
 
 const report = (gpu?: object, changes: object = {}) => normalizeDiscoveryReport({ ...DISCOVERY_REPORT_RESPONSE.data, cluster: 'east', ...changes, gpu });
 const plain = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
-const render = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
-const page = (gpu?: object) => render(<DiscoveryView query={{ isLoading: false, data: report(gpu) }} now={new Date('2026-12-29T02:08:14Z')} />);
+const render = (node: React.ReactNode) =>
+  renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>{node}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+const { data } = DISCOVERY_REPORT_RESPONSE;
+const page = (gpu?: object) =>
+  render(
+    <DiscoveryView
+      scans={[
+        {
+          cluster: 'east',
+          state: 'ready',
+          generatedAt: data.generatedAt,
+          window: data.window,
+          comparisonWindow: data.comparisonWindow,
+          metricsSource: data.metricsSource,
+          totals: data.totals,
+          pricing: data.pricing,
+          gpu: gpu as { [key: string]: unknown } | undefined,
+        },
+      ]}
+      workloads={data.workloads.map((w) => ({
+        cluster: 'east',
+        group: 'apps',
+        namespace: w.namespace,
+        kind: w.kind,
+        name: w.name,
+        replicas: w.replicas,
+        containers: w.containers,
+        provisioning: w.provisioning,
+        protected: w.protected,
+        notes: w.notes,
+        savings: { cpuCores: w.cpuCores, memoryGiB: w.memoryGiB, requestedCpuCores: w.requestedCpuCores, requestedMemoryGiB: w.requestedMemoryGiB, cost: w.cost },
+      }))}
+      skipped={[]}
+      now={new Date('2026-12-29T02:08:14Z')}
+    />,
+  );
 const rowText = (markup: string, name: string) => plain(markup.split('<tr').find((tr) => tr.includes(`>${name}<`)) ?? '');
 
 describe('Discovery', () => {

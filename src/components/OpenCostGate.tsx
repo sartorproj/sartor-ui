@@ -1,15 +1,12 @@
 import type { ReactNode } from 'react';
 import { AlertCircle } from 'lucide-react';
-import type { OpenCostHealthStatus } from '@/lib/api';
-import { openCostProblem, type QueryView } from '@/lib/analytics';
 
-/** Renders children only when OpenCost is enabled and connected; otherwise explains why not. */
-export function OpenCostGate({ health, children }: { health: QueryView<OpenCostHealthStatus>; children: ReactNode }) {
-  if (health.isLoading && !health.data) {
+/** Renders children only when the current costs could be read; otherwise explains why not. */
+export function OpenCostGate({ ready, loading, problem, children }: { ready: boolean; loading: boolean; problem?: string; children: ReactNode }) {
+  if (!ready && loading) {
     return <p className="py-6 text-center text-[13px] text-subtle">Checking OpenCost…</p>;
   }
-  const problem = openCostProblem(health);
-  if (!problem) return <>{children}</>;
+  if (ready) return <>{children}</>;
   return (
     <div role="status" className="flex items-start gap-3 rounded-md border border-warn/30 bg-warn/10 px-4 py-3 text-[13px]">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warn" />

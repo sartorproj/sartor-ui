@@ -126,7 +126,7 @@ function Details({ row }: { row: DiscoveryRow }) {
   );
 }
 
-function Row({ row, open, onToggle, priced, currency, linked, span }: { row: DiscoveryRow; open: boolean; onToggle: () => void; priced: boolean; currency?: string; linked: boolean; span: number }) {
+function Row({ row, open, onToggle, priced, currency, linked, showCluster, span }: { row: DiscoveryRow; open: boolean; onToggle: () => void; priced: boolean; currency?: string; linked: boolean; showCluster?: boolean; span: number }) {
   const { workload: w, confidence } = row;
   const replicas = replicasOrTime(w);
   const td = 'px-3 py-2 align-top';
@@ -154,6 +154,13 @@ function Row({ row, open, onToggle, priced, currency, linked, span }: { row: Dis
             </div>
           </div>
         </td>
+        {showCluster && (
+          <td className={cn(td, 'whitespace-nowrap font-mono text-xs text-muted-foreground')}>
+            <span className="block max-w-[12rem] truncate" title={row.cluster}>
+              {row.cluster}
+            </span>
+          </td>
+        )}
         <td className={cn(td, 'whitespace-nowrap text-right font-mono tabular-nums')} title={replicas.title}>
           {replicas.text}
         </td>
@@ -203,7 +210,7 @@ function Row({ row, open, onToggle, priced, currency, linked, span }: { row: Dis
 }
 
 /** Every analyzed workload, largest saving first; a row opens to its containers, signals, confidence and notes. */
-export function DiscoveryWorkloads({ rows, priced, currency, linked }: { rows: DiscoveryRow[]; priced: boolean; currency?: string; /** The Tailorings are known, so a workload can be said to have none. */ linked: boolean }) {
+export function DiscoveryWorkloads({ rows, priced, currency, linked, showCluster }: { rows: DiscoveryRow[]; priced: boolean; currency?: string; /** The Tailorings are known, so a workload can be said to have none. */ linked: boolean; showCluster?: boolean }) {
   const [view, setView] = useState<DiscoveryView>('all');
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(PAGE);
@@ -220,7 +227,7 @@ export function DiscoveryWorkloads({ rows, priced, currency, linked }: { rows: D
   const selected = views.some((v) => v.value === view) ? view : 'all';
   const matching = useMemo(() => filterRows(rows, selected, search), [rows, selected, search]);
   const rest = matching.length - limit;
-  const span = 6 + Number(priced) + Number(linked);
+  const span = 6 + Number(priced) + Number(linked) + Number(showCluster);
   const th = 'h-8 whitespace-nowrap px-3 text-left font-semibold';
   const toggle = (key: string) =>
     setOpen((before) => {
@@ -253,6 +260,7 @@ export function DiscoveryWorkloads({ rows, priced, currency, linked }: { rows: D
           <thead>
             <tr className="border-b border-border bg-panel text-[10.5px] uppercase tracking-wider text-subtle">
               <th className={cn(th, 'w-full')}>Workload</th>
+              {showCluster && <th className={th}>Cluster</th>}
               <th className={cn(th, 'text-right')}>Replicas</th>
               <th className={th}>Sizing</th>
               <th className={th}>Confidence</th>
@@ -264,7 +272,7 @@ export function DiscoveryWorkloads({ rows, priced, currency, linked }: { rows: D
           </thead>
           <tbody>
             {matching.slice(0, limit).map((row) => (
-              <Row key={row.key} row={row} open={open.has(row.key)} onToggle={() => toggle(row.key)} priced={priced} currency={currency} linked={linked} span={span} />
+              <Row key={row.key} row={row} open={open.has(row.key)} onToggle={() => toggle(row.key)} priced={priced} currency={currency} linked={linked} showCluster={showCluster} span={span} />
             ))}
             {matching.length === 0 && (
               <tr>

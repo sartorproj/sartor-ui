@@ -18,8 +18,38 @@ import { workloadRow } from './adapters';
 import { unwrap, v2, type Schemas } from './client';
 import type { operations } from './schema';
 
-const PAGE = 200;
+const PAGE = 1000;
 export const MAX_WORKLOADS = 10_000;
+
+export interface DiscoveredFilters {
+  clusters?: string[];
+  namespaces?: string[];
+  kinds?: string[];
+  search?: string;
+  managed?: boolean;
+  sort?: 'workload' | 'cpu' | 'memory' | 'cost';
+  order?: 'asc' | 'desc';
+}
+
+interface Page<T> {
+  items: T[];
+  nextPageToken?: string;
+  total: number;
+}
+
+/** Every page of an answer, up to `max`, without repeats when an item moves between pages. */
+async function allPages<T>(read: (pageToken?: string) => Promise<Page<T>>, keyOf: (item: T) => string, max = MAX_WORKLOADS): Promise<{ items: T[]; total: number; truncated: boolean }> {
+  const items = new Map<string, T>();
+  let page: Page<T>;
+  let pageToken: string | undefined;
+  do {
+    page = await read(pageToken);
+    for (const item of page.items) items.set(keyOf(item), item);
+    pageToken = page.nextPageToken;
+  } while (pageToken && page.items.length > 0 && items.size < max);
+  const kept = [...items.values()].slice(0, max);
+  return { items: kept, total: Math.max(page.total, kept.length), truncated: !!pageToken };
+}
 
 const workloadParams = (w: WorkloadRef) => ({
   path: { cluster: w.cluster, namespace: w.namespace, kind: kindSelector(w), name: w.name },
@@ -99,6 +129,60 @@ export const apiV2 = {
         params: { query: { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, pageSize: 20, pageToken } },
       }),
     ),
+
+  /** The last scan of each cluster, or of the given ones. */
+  getDiscovery: (clusters: string[] = []) => unwrap(v2.GET('/discovery', { params: { query: { cluster: clusters } } })),
+
+  listDiscoveredWorkloads: (filters: DiscoveredFilters = {}, max = MAX_WORKLOADS) =>
+    allPages(
+      (pageToken) =>
+        unwrap(
+          v2.GET('/discovery/workloads', {
+            params: {
+              query: {
+                cluster: filters.clusters,
+                namespace: filters.namespaces,
+                kind: filters.kinds,
+                search: filters.search?.trim() || undefined,
+                managed: filters.managed,
+                sort: filters.sort,
+                order: filters.order,
+                pageSize: PAGE,
+                pageToken,
+              },
+            },
+          }),
+        ),
+      (w) => [w.cluster, w.namespace, w.group, w.kind, w.name, w.component].join('\0'),
+      max,
+    ),
+
+  listSkippedWorkloads: (clusters: string[] = [], max = MAX_WORKLOADS) =>
+    allPages(
+      (pageToken) => unwrap(v2.GET('/discovery/skipped', { params: { query: { cluster: clusters, pageSize: PAGE, pageToken } } })),
+      (s) => [s.workload.cluster, s.workload.namespace, s.workload.group, s.workload.kind, s.workload.name, s.workload.component, s.reason].join('\0'),
+      max,
+    ),
+
+  listFitProfiles: (clusters: string[] = [], namespaces: string[] = []) =>
+    unwrap(v2.GET('/fit-profiles', { params: { query: { cluster: clusters, namespace: namespaces } } })),
+
+  getFitProfile: (cluster: string, namespace: string, name: string) =>
+    unwrap(v2.GET('/clusters/{cluster}/namespaces/{namespace}/fit-profiles/{name}', { params: { path: { cluster, namespace, name } } })),
+
+  listStrategies: () => unwrap(v2.GET('/strategies')),
+
+  getStrategy: (name: string) => unwrap(v2.GET('/strategies/{name}', { params: { path: { name } } })),
+
+  getSettings: () => unwrap(v2.GET('/settings')),
+
+  /** What the pods cost in a window, grouped by namespace or controller, highest first. */
+  getCosts: (window: string, groupBy: 'namespace' | 'controller', namespaces: string[] = []) =>
+    unwrap(v2.GET('/costs', { params: { query: { window, groupBy, namespace: namespaces } } })),
+
+  getCurrentCosts: () => unwrap(v2.GET('/costs/current')),
+
+  getSavings: (clusters: string[] = []) => unwrap(v2.GET('/analytics/savings', { params: { query: { cluster: clusters } } })),
 
   getVerifiedSavings: async (clusters: string[] = []): Promise<VerifiedSavingsReport> =>
     normalizeVerifiedSavings(await unwrap(v2.GET('/analytics/verified-savings', { params: { query: { cluster: clusters } } }))),

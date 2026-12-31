@@ -322,13 +322,13 @@ describe('Analytics page', () => {
     expectClean(html);
   });
 
-  test('a key for some clusters gets no OpenCost, which only the API v1 has', () => {
+  test('a key for some clusters still gets the page, and OpenCost is checked', () => {
     const client = new QueryClient();
     loaded(client);
     const info = serverInfo({ caller: { role: 'viewer', authenticated: true, clusters: ['example-east'] } });
     const html = wrap(<ServerContext value={serverState(info)}><Analytics /></ServerContext>, client);
     expect(html).toContain('example-api');
-    expect(html).not.toContain('OpenCost');
+    expect(html).toContain('Checking OpenCost');
     expect(html).not.toContain('Per cluster');
   });
 

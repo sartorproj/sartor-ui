@@ -13,20 +13,18 @@ interface NavItem {
   label: string;
   icon: typeof Server;
   description: string;
-  /** Uses the API v1, so not for keys that are limited to some clusters. */
-  v1?: boolean;
 }
 
 const navItems: NavItem[] = [
   { path: '/', label: 'Overview', icon: LayoutDashboard, description: 'Requests, usage and system status' },
   { path: '/clusters', label: 'Clusters', icon: Server, description: 'State and savings of each cluster' },
   { path: '/tailorings', label: 'Tailorings', icon: Scissors, description: 'Workload optimizations' },
-  { path: '/discovery', label: 'Discovery', icon: Radar, description: 'What every workload of the cluster could save', v1: true },
-  { path: '/fitprofiles', label: 'Fit Profiles', icon: Sparkles, description: 'Optimization strategies', v1: true },
+  { path: '/discovery', label: 'Discovery', icon: Radar, description: 'What every workload of the clusters could save' },
+  { path: '/fitprofiles', label: 'Fit Profiles', icon: Sparkles, description: 'Optimization strategies' },
   { path: '/analytics', label: 'Analytics', icon: BarChart3, description: 'Right-sizing savings and resource metrics' },
-  { path: '/costs', label: 'Cost Analysis', icon: DollarSign, description: 'OpenCost cost visibility', v1: true },
-  { path: '/generator', label: 'YAML Generator', icon: FileCode, description: 'Generate FitProfile & Tailoring YAML', v1: true },
-  { path: '/atelier', label: 'Atelier', icon: Settings, description: 'Global configuration', v1: true },
+  { path: '/costs', label: 'Cost Analysis', icon: DollarSign, description: 'OpenCost cost visibility' },
+  { path: '/generator', label: 'YAML Generator', icon: FileCode, description: 'Generate FitProfile & Tailoring YAML' },
+  { path: '/atelier', label: 'Atelier', icon: Settings, description: 'Global configuration' },
 ];
 
 function SartorMark({ className }: { className?: string }) {
@@ -41,12 +39,12 @@ function SartorMark({ className }: { className?: string }) {
 
 export default function Layout({ children }: LayoutProps) {
   const location = useLocation();
-  const { info, showClusters, v1 } = useServer();
+  const { info, showClusters } = useServer();
   const [selected] = useSelectedClusters();
   // The page of a workload is at /clusters/…, but belongs to the Tailorings.
   const section = /^\/clusters\/./.test(location.pathname) ? '/tailorings' : location.pathname;
   const isActive = (path: string) => (path === '/' ? section === '/' : section.startsWith(path));
-  const items = navItems.filter((item) => (item.path !== '/clusters' || (info && showClusters)) && (!item.v1 || v1 || !info));
+  const items = navItems.filter((item) => item.path !== '/clusters' || (info && showClusters));
 
   return (
     <div className="min-h-screen bg-background text-foreground">

@@ -1197,6 +1197,7 @@ export interface FleetReport {
   eventsFrom?: number;
   savings?: FleetSavings;
   errors: FleetSeriesError[];
+  notCovered?: string[];
 }
 
 function unixSeconds(value: unknown): number | undefined {
@@ -1295,6 +1296,8 @@ export function normalizeFleet(raw: unknown): FleetReport {
       .sort((a, b) => a.time - b.time);
   }
   setIfDefined(report, 'savings', normalizeFleetSavings(r.savings, timestamps.length));
+  const notCovered = asList(r.notCovered).filter((c): c is string => typeof c === 'string' && c.length > 0);
+  if (notCovered.length > 0) report.notCovered = notCovered;
   return report;
 }
 
@@ -1402,6 +1405,12 @@ export interface DiscoveryWorkload extends DiscoverySavings, JobTime {
   notes: string[];
   /** provisioning, containers, signals and confidence where a Tailoring has them, for the helpers that read one. */
   status: Tailoring['status'];
+  /** From the API v2, where a workload belongs to a cluster; the report of the API v1 has none. */
+  cluster?: string;
+  group?: string;
+  component?: string;
+  /** The Tailoring the API v2 already names for this workload. */
+  tailoringRef?: { namespace: string; name: string };
 }
 
 export interface DiscoverySkipped {
@@ -1411,6 +1420,7 @@ export interface DiscoverySkipped {
   /** noMetrics, scaledToZero, suspended, timeout or failed; other values as sent. */
   reason: string;
   message?: string;
+  cluster?: string;
 }
 
 /** A code with its text. */
@@ -1652,6 +1662,8 @@ export interface DiscoveryReport {
   skipped: DiscoverySkipped[];
   /** undefined without GPUs in the metrics, and on older servers. */
   gpu?: GPUReport;
+  /** When the last scan failed and this report is from the one before; only from the API v2. */
+  failedAt?: string;
 }
 
 export function normalizeDiscoveryReport(raw: unknown): DiscoveryReport {

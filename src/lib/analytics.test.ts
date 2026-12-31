@@ -10,6 +10,7 @@ import {
   UNNAMED_CLUSTER_LABEL,
 } from './analytics';
 import type { TailoringSummary } from './api';
+import { ProblemError, type Schemas } from './v2/client';
 
 describe('formatPercent', () => {
   test.each([
@@ -200,20 +201,20 @@ describe('analysisHealth', () => {
 });
 
 describe('OpenCost health', () => {
-  test('is ready only when enabled and connected', () => {
-    expect(isOpenCostReady({ enabled: true, connected: true })).toBe(true);
-    expect(isOpenCostReady({ enabled: true, connected: false })).toBe(false);
-    expect(isOpenCostReady({ enabled: false, connected: true })).toBe(false);
+  const CURRENT = {} as Schemas['CurrentCosts'];
+
+  test('is ready only with current costs', () => {
+    expect(isOpenCostReady(CURRENT)).toBe(true);
     expect(isOpenCostReady(undefined)).toBe(false);
   });
 
   test.each([
-    ['healthy', { isLoading: false, data: { enabled: true, connected: true } }, undefined],
-    ['not enabled', { isLoading: false, data: { enabled: false, connected: false } }, 'OpenCost integration is not enabled. Configure it in your Atelier resource.'],
-    ['disconnected', { isLoading: false, data: { enabled: true, connected: false, error: 'connection refused' } }, 'Unable to connect to OpenCost: connection refused'],
-    ['disconnected without an error', { isLoading: false, data: { enabled: true, connected: false } }, 'Unable to connect to OpenCost: Unknown error'],
-    ['health request failed', { isLoading: false, error: new Error('Request failed with status code 502') }, 'Unable to check OpenCost status: Request failed with status code 502'],
-  ])('%s', (_, health, expected) => {
-    expect(openCostProblem(health)).toBe(expected);
+    ['healthy', CURRENT, undefined, undefined],
+    ['not enabled', undefined, new ProblemError('no OpenCost', 404, 'opencost_not_found'), 'OpenCost integration is not enabled. Configure it in your Atelier resource.'],
+    ['limited key', undefined, new ProblemError('forbidden', 403, 'forbidden'), "This key can't read the costs of OpenCost, which can be of any cluster. They need a key for all clusters."],
+    ['request failed', undefined, new Error('Request failed with status code 502'), 'Unable to check OpenCost status: Request failed with status code 502'],
+  ])('%s', (_, current, error, expected) => {
+    expect(openCostProblem(current, error)).toBe(expected);
   });
 });
+;

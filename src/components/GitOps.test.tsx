@@ -14,7 +14,7 @@ import { WriteBackFields } from './generator/WriteBackFields';
 import { EMPTY_ATELIER } from '@/lib/atelierYaml';
 import { EMPTY_WRITE_BACK } from '@/lib/generatorYaml';
 import type { Schemas } from '@/lib/v2/client';
-import { scanOf, setTailoring, workload, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
+import { scanOf, settingsOf, setTailoring, workload, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
 import { DeployedBy, GitOpsCell } from './GitOps';
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
@@ -212,7 +212,7 @@ describe('TailoringDetail page', () => {
 
 describe('Atelier', () => {
   const atelier = { gitProviderType: 'gitlab', gitProviderConnected: true, prometheusConnected: true, argoCDEnabled: false, argoCDConnected: false } as AtelierSummary;
-  const show = (patch: Partial<AtelierSummary>) => text(page(<Atelier />, [[['atelier'], { ...atelier, ...patch }]]));
+  const show = (patch: Partial<AtelierSummary>) => text(page(<Atelier />, [[['v2', 'settings'], settingsOf({ ...atelier, ...patch })]]));
 
   test('the name of the provider, and where the reason of a failure is', () => {
     expect(show({})).toContain('GitLab');
@@ -264,7 +264,8 @@ describe('Atelier', () => {
 
   test('the overview counts merge requests on GitLab', () => {
     const pullRequest = { state: 'open', number: 12 };
-    const overview = (gitProviderType?: string) => text(page(<Dashboard />, [[['atelier'], { ...atelier, gitProviderType }], [['v2', 'workloads', {}], scanOf([workload({ pullRequest })])]]));
+    const overview = (gitProviderType?: string) =>
+      text(page(<Dashboard />, [[['v2', 'settings'], settingsOf({ ...atelier, gitProviderType } as AtelierSummary)], [['v2', 'workloads', {}], scanOf([workload({ pullRequest })])]]));
     expect(overview('gitlab')).toContain('Open MRs');
     expect(overview('github')).toContain('Open PRs');
     expect(overview(undefined)).toContain('Open PRs');

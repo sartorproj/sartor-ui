@@ -80,7 +80,7 @@ describe('listWorkloads', () => {
     expect(scan.rows).toHaveLength(3);
     expect(scan).toMatchObject({ total: 3, truncated: false });
     expect(requests).toHaveLength(2);
-    expect(requests[0].searchParams.get('pageSize')).toBe('200');
+    expect(requests[0].searchParams.get('pageSize')).toBe('1000');
   });
 
   test('stops at the maximum and says so', async () => {
@@ -109,5 +109,61 @@ describe('listWorkloads', () => {
     await apiV2.getWorkload({ cluster: 'eu/1', namespace: 'apps', group: 'postgresql.cnpg.io', kind: 'Cluster', name: 'db', component: 'hot' });
     expect(requests[0].pathname).toEndWith('/api/v2/clusters/eu%2F1/namespaces/apps/workloads/Cluster.postgresql.cnpg.io/db');
     expect(requests[0].searchParams.get('component')).toBe('hot');
+  });
+});
+
+describe('discovery, settings and costs', () => {
+  test('the discovery of several clusters, and its workloads in one read each', async () => {
+    answer((url) =>
+      url.pathname.endsWith('/discovery/workloads')
+        ? Response.json({ items: [], total: 0, totals: {} })
+        : Response.json({ items: [{ cluster: 'example-east', state: 'off' }, { cluster: 'example-west', state: 'ready' }] }),
+    );
+    const discovery = await apiV2.getDiscovery(['example-east', 'example-west']);
+    expect(discovery.items.map((i) => i.cluster)).toEqual(['example-east', 'example-west']);
+    expect(requests[0].searchParams.getAll('cluster')).toEqual(['example-east', 'example-west']);
+    await apiV2.listDiscoveredWorkloads({ clusters: ['example-east'], search: ' api ' });
+    expect(requests[1].pathname).toContain('/discovery/workloads');
+    expect(requests[1].searchParams.get('search')).toBe('api');
+    expect(requests[1].searchParams.get('cluster')).toBe('example-east');
+    expect(requests[1].searchParams.get('pageSize')).toBe('1000');
+  });
+
+  test('a missing Atelier and a missing OpenCost keep their codes', async () => {
+    answer(() => problem(404, 'atelier_not_found'));
+    const settingsError = await apiV2.getSettings().then(
+      () => undefined,
+      (e: unknown) => e as Error,
+    );
+    expect(isProblem(settingsError, 'atelier_not_found')).toBe(true);
+    answer(() => problem(404, 'opencost_not_found'));
+    const costsError = await apiV2.getCosts('7d', 'namespace', ['apps']).then(
+      () => undefined,
+      (e: unknown) => e as Error,
+    );
+    expect(isProblem(costsError, 'opencost_not_found')).toBe(true);
+    expect(requests[0].searchParams.get('window')).toBe('7d');
+    expect(requests[0].searchParams.get('groupBy')).toBe('namespace');
+    expect(requests[0].searchParams.get('namespace')).toBe('apps');
+    answer(() => problem(403, 'forbidden'));
+    const currentError = await apiV2.getCurrentCosts().then(
+      () => undefined,
+      (e: unknown) => e as Error,
+    );
+    expect(isProblem(currentError, 'forbidden')).toBe(true);
+  });
+
+  test('the fit profiles of clusters, one profile, and the strategies', async () => {
+    answer(() => Response.json({ items: [] }));
+    await apiV2.listFitProfiles(['example-east'], ['sartor']);
+    expect(requests[0].pathname).toContain('/fit-profiles');
+    expect(requests[0].searchParams.get('cluster')).toBe('example-east');
+    expect(requests[0].searchParams.get('namespace')).toBe('sartor');
+    await apiV2.getFitProfile('example-east', 'sartor', 'balanced');
+    expect(requests[1].pathname).toContain('/clusters/example-east/namespaces/sartor/fit-profiles/balanced');
+    await apiV2.listStrategies();
+    expect(requests[2].pathname).toContain('/strategies');
+    await apiV2.getStrategy('percentile');
+    expect(requests[3].pathname).toContain('/strategies/percentile');
   });
 });

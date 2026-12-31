@@ -354,6 +354,313 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What is known about all workloads of each cluster, also those without a Tailoring
+         * @description The result of the last scan of each cluster. A scan reads the workloads and
+         *     their usage, and changes nothing.
+         */
+        get: operations["getDiscovery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/discovery/workloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The workloads that the last scans analyzed */
+        get: operations["listDiscoveredWorkloads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/discovery/skipped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The workloads that the last scans could not analyze, and why */
+        get: operations["listSkippedWorkloads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fit-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Fit Profiles */
+        get: operations["listFitProfiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clusters/{cluster}/namespaces/{namespace}/fit-profiles/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One Fit Profile */
+        get: operations["getFitProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The strategies that a Fit Profile can choose, with their parameters */
+        get: operations["listStrategies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategies/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One strategy */
+        get: operations["getStrategy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The settings that apply to all clusters
+         * @description What the Atelier says, and whether Sartor reaches what is connected with it.
+         *     It never has credentials. Without an Atelier the answer is `404` with the
+         *     code `atelier_not_found`.
+         */
+        get: operations["getSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the pods cost in a time window, from OpenCost
+         * @description `404` with the code `opencost_not_found` without OpenCost. It names clusters
+         *     in its own way, so keys that are limited to clusters can't read its costs.
+         */
+        get: operations["getCosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/costs/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the nodes cost now, and what is allocated on them, from OpenCost
+         * @description `404` with the code `opencost_not_found` without OpenCost. Keys that are
+         *     limited to clusters can't read it.
+         */
+        get: operations["getCurrentCosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who did what
+         * @description Needs a database and the role `admin`. API keys that are limited to some
+         *     clusters see only the events in these, and not those that aren't in a
+         *     single cluster, such as the ones about API keys.
+         *
+         *     What happens to pull requests is found by looking at them, so such an
+         *     event can appear some minutes after its `time`.
+         */
+        get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where events are sent to
+         * @description Webhooks need a database and the role `admin`. API keys that are limited to
+         *     some clusters see and change only the webhooks for no other clusters.
+         */
+        get: operations["listWebhooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{webhook}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        /** One webhook */
+        get: operations["getWebhook"];
+        /**
+         * Create or change a webhook
+         * @description What is left out gets its default, except `url` and `secret`: these stay as
+         *     they are, and only a new webhook needs them. Sending the same again changes
+         *     nothing.
+         */
+        put: operations["putWebhook"];
+        post?: never;
+        /** Delete a webhook, and what still waits to be sent to it */
+        delete: operations["deleteWebhook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{webhook}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test event
+         * @description Sends an event with the action `webhook.test`, whatever actions the webhook
+         *     has. The deliveries tell how it went.
+         */
+        post: operations["testWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{webhook}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What was and will be sent to a webhook
+         * @description Finished deliveries are removed after 14 days.
+         */
+        get: operations["listWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -364,9 +671,11 @@ export interface components {
             /**
              * @description What went wrong: `invalid_parameter`, `invalid_page_token`,
              *     `ambiguous_workload`, `api_key_required`, `api_key_invalid`,
-             *     `forbidden`, `not_found`, `atelier_not_found`, `not_analyzed`,
-             *     `method_not_allowed`, `database_unavailable`, `timeout` or
-             *     `internal_error`. There can be others.
+             *     `forbidden`, `not_found`, `atelier_not_found`, `opencost_not_found`, `not_analyzed`,
+             *     `method_not_allowed`, `database_unavailable`, `agent_unavailable`, `metrics_unavailable`, `timeout`,
+             *     `internal_error`, `database_required`, `encryption_key_required`,
+             *     `request_too_large`, `revision_mismatch`, `webhook_disabled` or
+             *     `too_many_webhooks`. There can be others.
              */
             code: string;
             detail: string;
@@ -388,7 +697,7 @@ export interface components {
          */
         DatabaseState: "none" | "ready" | "unavailable";
         MissingFeature: {
-            /** @description `apiKeys`, `longHistory` or `agents`. */
+            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents` or `webhooks`. */
             feature: string;
             reason: string;
         };
@@ -406,6 +715,8 @@ export interface components {
             own: boolean;
             /** @description How many workloads in it have a Tailoring. */
             workloads: number;
+            /** @description How many of these workloads have an open pull request. */
+            openPullRequests: number;
             /**
              * Format: date-time
              * @description When the last one of them was analyzed.
@@ -433,12 +744,12 @@ export interface components {
             connectedAt?: string;
             /**
              * Format: date-time
-             * @description When the server last heard from the agent. The data of the cluster is as old as this, except for what `missingCollectors` lists.
+             * @description When the server last heard from the agent. A connected agent sends changes within seconds or minutes, so after a new connection the data can be older than this for a short time.
              */
             lastSeenAt?: string;
             /**
              * Format: date-time
-             * @description When the agent last sent everything there is in the cluster. Afterwards it only sends changes, so this is not the age of the data: that is `lastSeenAt`.
+             * @description When the agent last sent everything there is in the cluster. Afterwards it only sends changes, so this is not the age of the data.
              */
             snapshotAt?: string;
             /**
@@ -453,6 +764,25 @@ export interface components {
             tokenExpiresAt?: string;
             /** @description How many objects of the cluster the server has. */
             objects: number;
+            /** @description Where the usage of the workloads comes from when this server analyzes them. */
+            metrics?: {
+                /**
+                 * @description `agent` for the backend that the agent asks, `central` for that of the Atelier.
+                 * @enum {string}
+                 */
+                source: "agent" | "central";
+                /** @description `auto`, `agent` or `central`. With `auto` it is that of the agent if it has one. */
+                configured: string;
+                /** @description What the central metrics call the cluster. */
+                label: string;
+                /**
+                 * Format: date-time
+                 * @description When the backend was last asked through the agent.
+                 */
+                checkedAt?: string;
+                /** @description What went wrong then. Absent when all was well. */
+                error?: string;
+            };
             /** @description What somebody should look at, the latest first. */
             problems: components["schemas"]["AgentProblem"][];
             /** @description The kinds that the agent can't read completely. */
@@ -464,7 +794,7 @@ export interface components {
          */
         AgentState: "waiting" | "connected" | "disconnected" | "unreachable" | "tooOld" | "certificateRevoked" | "certificateExpired";
         AgentProblem: {
-            /** @description `tokenReused`, `otherCluster`, `clusterRegistered`, `duplicateAgents` or `agentTooOld`. */
+            /** @description `tokenReused`, `otherCluster`, `clusterRegistered`, `duplicateAgents`, `agentTooOld`, `controllerRunning` when a controller in the cluster keeps the server from analyzing it, or `controllerUnknown` when the agent can't tell whether there is one. */
             code: string;
             message: string;
             /** Format: int64 */
@@ -502,6 +832,8 @@ export interface components {
             component?: string;
         };
         TailoringRef: {
+            /** @description The cluster the Tailoring is in, which can be another one than that of the workload. */
+            cluster?: string;
             namespace: string;
             name: string;
         };
@@ -523,10 +855,12 @@ export interface components {
         Resource: "cpu" | "memory";
         Workload: components["schemas"]["WorkloadIdentity"] & {
             tailoring: components["schemas"]["TailoringRef"];
-            /** @description Other Tailorings of the same workload. What is shown here is of the oldest one. */
+            /** @description Other Tailorings of the same workload. What is shown here is of the one in the cluster of the workload, and among several of the oldest one. */
             otherTailorings?: components["schemas"]["TailoringRef"][];
             /** @description The name of the FitProfile it is analyzed with. */
             fitProfile: string;
+            /** @description The namespace of the FitProfile, which can be another one than that of the Tailoring. */
+            fitProfileNamespace: string;
             paused: boolean;
             /** @description Whether the last analysis found the workload. Absent before that. */
             targetFound?: boolean;
@@ -696,6 +1030,26 @@ export interface components {
                 [key: string]: unknown;
             };
             pricing?: components["schemas"]["Pricing"];
+            writeBack?: components["schemas"]["WriteBack"];
+            /**
+             * @description `recommend` when `profileRecommendation` is only reported, or `auto` when
+             *     the workload is sized with it once its confidence is high enough.
+             */
+            fitProfileMode?: string;
+            /**
+             * Format: int32
+             * @description The confidence that `auto` needs.
+             */
+            fitProfileMinConfidence?: number;
+        };
+        /** @description Where the values are in Git, as in `spec.writeBack` of the Tailoring. The repository is without credentials. */
+        WriteBack: {
+            type: string;
+            repository: string;
+            branch?: string;
+            path: string;
+        } & {
+            [key: string]: unknown;
         };
         Condition: {
             type: string;
@@ -738,8 +1092,14 @@ export interface components {
             /** @description A summary of the explanation. */
             reason: string;
             confidence?: components["schemas"]["Confidence"];
+            /** @description The usage of each container over `analysisWindow`, or its highest usage in `runs`. */
+            usage?: components["schemas"]["ContainerUsage"][];
+            /** @description The usage that the confidence compared, over `analysisWindow` and a longer window. */
+            confidenceWindows?: components["schemas"]["WindowUsage"][];
+            runs?: components["schemas"]["Runs"];
             /** @description Whether it can be written to Git now. */
             applicable: boolean;
+            /** @description Such as `paused`, or `recommendOnly` when the server analyzes the cluster, which doesn't write to Git yet. */
             notApplicableReason?: string;
             notApplicableMessage?: string;
             pullRequest?: components["schemas"]["PullRequest"];
@@ -763,6 +1123,45 @@ export interface components {
                 message: string;
             }[];
             warnings?: string[];
+        };
+        /** @description Kubernetes quantities. One that is missing is unknown. */
+        ContainerUsage: {
+            name: string;
+            p95CPU?: string;
+            p99CPU?: string;
+            p95Memory?: string;
+            p99Memory?: string;
+        };
+        WindowUsage: {
+            /** @description Its length, as a Go duration. */
+            window: string;
+            /**
+             * Format: date-time
+             * @description The first sample, of the container whose usage starts last.
+             */
+            dataFrom?: string;
+            containers?: components["schemas"]["ContainerUsage"][];
+        };
+        /** @description The runs that were analyzed, for workloads whose pods end by themselves. */
+        Runs: {
+            /** Format: int32 */
+            considered: number;
+            /**
+             * Format: int32
+             * @description How many were measured from their start until they succeeded.
+             */
+            complete: number;
+            /** Format: int32 */
+            withoutSamples?: number;
+            /** Format: int32 */
+            failed?: number;
+            /** Format: int32 */
+            unfinished?: number;
+            /**
+             * Format: date-time
+             * @description When the oldest started.
+             */
+            from?: string;
         };
         ContainerResources: {
             requests?: components["schemas"]["ResourceValues"];
@@ -894,6 +1293,10 @@ export interface components {
             before: components["schemas"]["NamedResources"][];
             /** @description The resources that Sartor wrote. */
             written: components["schemas"]["NamedResources"][];
+            /** @description The signals of the containers before the change, to compare with those in `verification`. */
+            baseline?: components["schemas"]["ContainerSignals"][];
+            /** @description The time that `baseline` covers, as a Go duration. */
+            baselineWindow?: string;
             /** @description What was seen after the rollout, as in `status.changes` of the Tailoring. */
             verification?: {
                 phase: string;
@@ -1087,6 +1490,8 @@ export interface components {
                 series: string;
                 message: string;
             }[];
+            /** @description The clusters that are left out, because their metrics come from their agents. Ask for one of them alone with `cluster` to get its totals. */
+            notCovered?: string[];
         };
         /** @description One value for each timestamp. */
         FleetResource: {
@@ -1098,6 +1503,537 @@ export interface components {
             containersWithoutLimit?: number;
         };
         Series: (number | null)[];
+        Discovery: {
+            items: components["schemas"]["ClusterDiscovery"][];
+        };
+        /** @description All but `cluster`, `state`, `message` and `failedAt` are absent until a scan has finished. */
+        ClusterDiscovery: {
+            cluster: string;
+            state: components["schemas"]["DiscoveryState"];
+            /** @description Why there is no scan, or why the last one failed. */
+            message?: string;
+            /**
+             * Format: date-time
+             * @description When the last scan failed. Absent when it didn't. The rest is then from the scan before.
+             */
+            failedAt?: string;
+            /** Format: date-time */
+            generatedAt?: string;
+            /** @description How much usage was analyzed, such as `168h`. */
+            window?: string;
+            /** @description The longer window that the confidence compares the usage with. */
+            comparisonWindow?: string;
+            /** @description True when workloads are missing because the time ran out or a query failed. */
+            partial?: boolean;
+            /** @description Where the usage was read from. */
+            metricsSource?: string;
+            totals?: components["schemas"]["DiscoveryTotals"];
+            pricing?: components["schemas"]["Pricing"];
+            /** @description Problems that affect the whole scan. */
+            warnings?: string[];
+            /**
+             * @description The use of GPUs, as in `gpu` of the report of the API v1. The metrics can
+             *     cover other clusters too, so it is absent for keys that are limited to
+             *     clusters.
+             */
+            gpu?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * @description `off` when the cluster isn't scanned, `pending` until the first scan has
+         *     finished, `failed` when none ever finished, and `ready` when there is a result.
+         * @enum {string}
+         */
+        DiscoveryState: "off" | "pending" | "failed" | "ready";
+        /**
+         * @description The sums of the analyzed workloads. Requests that would go down although the
+         *     confidence is low are in `lowConfidence` only.
+         */
+        DiscoveryTotals: {
+            /** @description How many workloads were found. */
+            workloads: number;
+            analyzed: number;
+            /** @description How many have too little. */
+            underProvisioned: number;
+            /** @description How many of those were OOM-killed or throttled. */
+            protected: number;
+            /** @description Of how many it isn't known whether they were. */
+            signalsUnknown: number;
+            /** @description What the requests would shrink by. Negative when they grow. */
+            cpuCores: number;
+            memoryGiB: number;
+            requestedCpuCores: number;
+            requestedMemoryGiB: number;
+            cost?: components["schemas"]["Cost"];
+            lowConfidence: {
+                workloads: number;
+                cpuCores: number;
+                memoryGiB: number;
+                cost?: components["schemas"]["Cost"];
+            };
+        };
+        DiscoveredWorkload: {
+            cluster: string;
+            namespace: string;
+            /** @description The API group of the kind. Empty for the core group. */
+            group: string;
+            kind: string;
+            name: string;
+            /** @description The part of the workload, for kinds with several. */
+            component?: string;
+            tailoring?: components["schemas"]["TailoringRef"];
+            /**
+             * Format: int32
+             * @description 0 for pods that run to completion.
+             */
+            replicas: number;
+            /**
+             * Format: int64
+             * @description How long pods that run to completion ran per day. The savings count only this time.
+             */
+            podSecondsPerDay?: number;
+            /** @description The current and recommended resources of one pod. */
+            containers: components["schemas"]["ContainerRecommendation"][];
+            /** @description `ok`, `overProvisioned`, `underProvisioned` or `unknown`. */
+            provisioning: string;
+            /** @description Why the workload has too little. */
+            reason?: string;
+            message?: string;
+            /** @description Whether a container was OOM-killed or throttled. Then nothing goes down. */
+            protected: boolean;
+            signals?: components["schemas"]["ContainerSignals"][];
+            confidence?: components["schemas"]["Confidence"];
+            savings: components["schemas"]["DiscoverySavings"];
+            notes: string[];
+        };
+        /** @description For all replicas. Positive when the requests go down, negative when they go up. */
+        DiscoverySavings: {
+            cpuCores: number;
+            memoryGiB: number;
+            requestedCpuCores: number;
+            requestedMemoryGiB: number;
+            cost?: components["schemas"]["Cost"];
+        };
+        DiscoveredWorkloadList: {
+            items: components["schemas"]["DiscoveredWorkload"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+            /** @description How many workloads there are on all pages. */
+            total: number;
+        };
+        SkippedWorkload: {
+            workload: components["schemas"]["WorkloadIdentity"];
+            /** @description `noMetrics`, `scaledToZero`, `suspended`, `timeout`, `noPermission`, `notSupported` or `failed`. */
+            reason: string;
+            message?: string;
+        };
+        SkippedWorkloadList: {
+            items: components["schemas"]["SkippedWorkload"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+            /** @description How many there are on all pages. */
+            total: number;
+        };
+        FitProfileList: {
+            items: components["schemas"]["FitProfile"][];
+        };
+        FitProfile: {
+            cluster: string;
+            namespace: string;
+            name: string;
+            /** Format: date-time */
+            createdAt?: string;
+            strategy: string;
+            displayName?: string;
+            description?: string;
+            /** Format: int32 */
+            priority: number;
+            /** @description The labels in its `spec`. */
+            labels?: {
+                [key: string]: string;
+            };
+            /** @description The parameters of the strategy. `parametersSchema` of the strategy describes them. */
+            parameters?: {
+                [key: string]: unknown;
+            };
+            safetyRails?: components["schemas"]["SafetyRails"];
+            /** @description How many workloads use it, of those that the caller can see. */
+            workloads: number;
+            /** @description Absent until it was checked. In the cluster that Sartor runs in the controller does that, and in others the server with each request. */
+            validation?: {
+                strategyValid: boolean;
+                parametersValid: boolean;
+                /** @description What is wrong. */
+                message?: string;
+                /** Format: date-time */
+                checkedAt: string;
+            };
+        };
+        /** @description The requests that recommendations stay between, as Kubernetes quantities. */
+        SafetyRails: {
+            minCPU?: string;
+            minMemory?: string;
+            maxCPU?: string;
+            maxMemory?: string;
+        };
+        StrategyList: {
+            items: components["schemas"]["Strategy"][];
+        };
+        Strategy: {
+            /** @description What a Fit Profile has in `spec.strategy`. */
+            name: string;
+            displayName: string;
+            description: string;
+            /** @description The parameters by name, with their type, default and meaning. */
+            parametersSchema: {
+                [key: string]: unknown;
+            };
+            exampleParameters: {
+                [key: string]: unknown;
+            };
+        };
+        Settings: {
+            /** @description The name of the Atelier. */
+            name: string;
+            metricsSource: {
+                /** @description `prometheus` or `clickhouse`. */
+                type: string;
+                /** @description Without credentials. */
+                url: string;
+                connected: boolean;
+                /** @description Why the last check of the connection failed. */
+                message?: string;
+                /** @description The queries that are used with ClickHouse. */
+                preset?: string;
+            };
+            gitProvider: {
+                /** @description Such as `github` or `gitlab`. */
+                type: string;
+                connected: boolean;
+                reason?: string;
+                /** @description Why it isn't connected, or what needs attention although it is. */
+                message?: string;
+            };
+            argoCD: components["schemas"]["Integration"];
+            flux: components["schemas"]["Integration"];
+            openCost: components["schemas"]["Integration"];
+            /** @description How much usage is analyzed by default, such as `168h`. */
+            analysisWindow?: string;
+            safetyRails?: components["schemas"]["SafetyRails"];
+            /** @description The defaults for limits and memory, as in `spec.recommendationPolicy` of the Atelier. */
+            recommendationPolicy?: {
+                [key: string]: unknown;
+            };
+            /** @description As in `spec.prSettings` of the Atelier. */
+            pullRequests?: {
+                cooldownPeriod?: string;
+                /** Format: int32 */
+                minChangePercent?: number;
+                baseBranch?: string;
+                branchPrefix?: string;
+                labels?: string[];
+            };
+            /**
+             * @description The kinds besides Deployment, StatefulSet and DaemonSet that can have a
+             *     Tailoring, and whether the cluster Sartor runs in has them. Absent for a
+             *     caller who can't see that cluster.
+             */
+            targetKinds?: {
+                definition: string;
+                preset?: boolean;
+                group: string;
+                kind: string;
+                version?: string;
+                state: string;
+                message?: string;
+            }[];
+        };
+        Integration: {
+            enabled: boolean;
+            /** @description Whether the last check succeeded. Absent when it isn't enabled or never checked. */
+            connected?: boolean;
+            /** @description Without credentials. */
+            url?: string;
+        };
+        Costs: {
+            window: string;
+            totals: components["schemas"]["CostAmounts"];
+            items: components["schemas"]["CostItem"][];
+        };
+        CostItem: {
+            /** @description The name of the namespace or controller, or `__unallocated__` for what belongs to none. */
+            name: string;
+            /** @description The cluster as OpenCost calls it. */
+            openCostCluster?: string;
+            namespace?: string;
+            /** @description The kind of the controller as OpenCost writes it, such as `deployment`. */
+            kind?: string;
+            costs: components["schemas"]["CostAmounts"];
+        };
+        /**
+         * @description The costs of the whole window, in the currency OpenCost is set to. An
+         *     efficiency is usage divided by requests, 1 for 100 %, and weighted by cost
+         *     where several are combined. It is absent when there is no cost to weight it by.
+         */
+        CostAmounts: {
+            /** Format: double */
+            total: number;
+            /** Format: double */
+            cpu: number;
+            /** Format: double */
+            memory: number;
+            /** Format: double */
+            gpu: number;
+            /** Format: double */
+            storage: number;
+            /** Format: double */
+            network: number;
+            /** Format: double */
+            loadBalancer: number;
+            /** Format: double */
+            shared: number;
+            /** Format: double */
+            external: number;
+            /**
+             * Format: double
+             * @description Average over the window.
+             */
+            cpuCores: number;
+            /**
+             * Format: double
+             * @description Average over the window.
+             */
+            memoryGiB: number;
+            /** Format: double */
+            efficiency?: number;
+            /** Format: double */
+            cpuEfficiency?: number;
+            /** Format: double */
+            memoryEfficiency?: number;
+        };
+        CurrentCosts: {
+            /** @description `cpu`, `memory` and `gpu` are of the nodes. `total` has everything. */
+            hourly: {
+                /** Format: double */
+                total: number;
+                /** Format: double */
+                cpu: number;
+                /** Format: double */
+                memory: number;
+                /** Format: double */
+                gpu: number;
+                /** Format: double */
+                storage: number;
+                /** Format: double */
+                loadBalancer: number;
+                /**
+                 * Format: double
+                 * @description What the provider charges for the cluster itself.
+                 */
+                management: number;
+            };
+            /**
+             * Format: double
+             * @description `hourly.total` for 730 hours.
+             */
+            perMonth: number;
+            capacity: components["schemas"]["ResourceAmounts"];
+            allocatable: components["schemas"]["ResourceAmounts"];
+            allocated: components["schemas"]["ResourceAmounts"];
+            pods: number;
+            containers: number;
+            /** @description The most expensive first. */
+            nodes: components["schemas"]["NodeCost"][];
+            /** @description The most expensive first. What nobody uses of the nodes belongs to none. */
+            namespaces: components["schemas"]["NamespaceCost"][];
+            /** @description The 10 containers with the most CPU. */
+            topCPU: components["schemas"]["ContainerAllocation"][];
+            /** @description The 10 containers with the most memory. */
+            topMemory: components["schemas"]["ContainerAllocation"][];
+        };
+        ResourceAmounts: {
+            /** Format: double */
+            cpuCores: number;
+            /** Format: double */
+            memoryGiB: number;
+            /** Format: double */
+            gpus?: number;
+        };
+        NodeCost: {
+            name: string;
+            /** Format: double */
+            hourly: number;
+            capacity: components["schemas"]["ResourceAmounts"];
+        };
+        NamespaceCost: {
+            name: string;
+            /** Format: double */
+            hourly: number;
+            allocated: components["schemas"]["ResourceAmounts"];
+        };
+        ContainerAllocation: {
+            namespace: string;
+            pod: string;
+            container: string;
+            /**
+             * Format: double
+             * @description Cores or GiB.
+             */
+            amount: number;
+            /**
+             * Format: double
+             * @description Of everything that is allocated.
+             */
+            percent: number;
+        };
+        /** @description Who did it, as they were called at that time. */
+        AuditActor: {
+            /** @description `apiKey` for who used an API key, `agent` for the agent of a cluster, or `system` for Sartor itself, the commands of the server and requests without a key. There can be others. */
+            kind: string;
+            id?: string;
+            name: string;
+            /** @description The id of the API key or bootstrap token. Keys in the Secret have none. */
+            credentialId?: string;
+            /** @description `api`, `mcp`, `command`, `controller` or `agent`. */
+            origin?: string;
+        };
+        /** @description What it was done with, as it was called at that time. */
+        AuditObject: {
+            /** @description `apiKey`, `argocdApplication`, `change`, `cluster`, `webhook` or `workload`. There can be others. */
+            type: string;
+            id?: string;
+            /** @description Absent for what isn't in a single cluster. */
+            cluster?: string;
+            namespace?: string;
+            group?: string;
+            kind?: string;
+            name?: string;
+            component?: string;
+        };
+        AuditEvent: {
+            id: string;
+            /** Format: date-time */
+            time: string;
+            actor: components["schemas"]["AuditActor"];
+            /**
+             * @description What was done. What stands before the dot is its group.
+             *
+             *     - `api_key.create` and `api_key.revoke`
+             *     - `cluster.create`, `cluster.update`, `cluster.revoke`, `cluster.remove` and
+             *       `cluster_token.create`: what the command `server clusters` does.
+             *     - `cluster.register`: An agent registered its cluster, or was refused,
+             *       for example because its bootstrap token was used already.
+             *     - `argocd.sync` and `argocd.refresh`: Argo CD was asked to do this.
+             *     - `recommendation.apply`: A recommendation was written to Git with MCP.
+             *     - `webhook.create`, `webhook.update`, `webhook.delete` and `webhook.test`
+             *     - `change.opened`, `change.reopened`, `change.merged`, `change.closed`,
+             *       `change.verified`, `change.regressed` and `change.inconclusive`:
+             *       This happened to a pull or merge request that Sartor opened, or
+             *       was seen after it was merged.
+             *
+             *     There can be others.
+             */
+            action: string;
+            object: components["schemas"]["AuditObject"];
+            /**
+             * @description `succeeded`, `failed`, or `started` before something is changed outside
+             *     of the database. The result then follows with the same `operationId`.
+             *     If it doesn't, the server stopped in between, and nobody knows it.
+             */
+            result: string;
+            /** @description Why it failed. */
+            reason?: string;
+            operationId?: string;
+            /** @description More about it, depending on the action. */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        AuditEventList: {
+            items: components["schemas"]["AuditEvent"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        Webhook: {
+            name: string;
+            /**
+             * @description The URL up to the host. The rest can be secret, so it is never shown.
+             * @example https://hooks.example.com
+             */
+            endpoint: string;
+            /** @description The only actions, or groups of them, that are sent. Absent when all are. */
+            actions?: string[];
+            /** @description The only clusters whose events are sent. Absent when all events are, also those that aren't in a cluster. */
+            clusters?: string[];
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description The number in the `ETag`.
+             */
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            createdBy: components["schemas"]["AuditActor"];
+        };
+        WebhookList: {
+            items: components["schemas"]["Webhook"][];
+        };
+        WebhookSettings: {
+            /**
+             * @description Where to send events, with `https://`. Addresses that aren't on the
+             *     public internet are refused, unless the server allows them.
+             */
+            url?: string;
+            /**
+             * @description What the events are signed with: `whsec_` and 24 to 64 random bytes in
+             *     base64.
+             */
+            secret?: string;
+            /** @description The only actions to send, or groups of them such as `change.*`. All by default. */
+            actions?: string[];
+            /** @description The only clusters whose events to send. By default all events are sent, also those that aren't in a cluster. */
+            clusters?: string[];
+            /**
+             * @description Disabling a webhook also gives up on what still waits to be sent to it.
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /**
+         * @description `failed` means that Sartor has given up.
+         * @enum {string}
+         */
+        WebhookDeliveryState: "pending" | "delivered" | "failed";
+        WebhookDelivery: {
+            /** Format: int64 */
+            id: number;
+            /** @description The id of the event, which the receiver gets in the header `webhook-id`. */
+            eventId: string;
+            action: string;
+            state: components["schemas"]["WebhookDeliveryState"];
+            /** @description How often it was tried. */
+            attempts: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            nextAttemptAt?: string;
+            /** Format: date-time */
+            lastAttemptAt?: string;
+            /** @description The HTTP status of the last answer, if there was one. */
+            lastStatus?: number;
+            /** @description What went wrong the last time. What the receiver answered is not kept. */
+            lastError?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        WebhookDeliveryList: {
+            items: components["schemas"]["WebhookDelivery"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
     };
     responses: {
         /** @description The request failed */
@@ -1111,6 +2047,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+        WebhookPath: string;
         /** @description The name of the cluster. */
         ClusterPath: string;
         /** @description The namespace of the workload. */
@@ -1141,7 +2079,10 @@ export interface components {
         PageToken: string;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Changes with every change of the webhook. */
+        ETag: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -1630,6 +2571,477 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Fleet"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDiscovery: {
+        parameters: {
+            query?: {
+                /** @description Only workloads in this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scans, sorted by cluster */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discovery"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDiscoveredWorkloads: {
+        parameters: {
+            query?: {
+                /** @description Only workloads in this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+                /** @description Only workloads in this namespace. Can be repeated. */
+                namespace?: components["parameters"]["NamespaceFilter"];
+                /** @description Only workloads of this kind, as `Kind` or `Kind.group`. Can be repeated. */
+                kind?: components["parameters"]["KindFilter"];
+                /** @description Part of the name of the workload, in upper or lower case. */
+                search?: string;
+                /** @description Whether the workload has a Tailoring. */
+                managed?: boolean;
+                /**
+                 * @description `workload` sorts by cluster, namespace, kind, name and component. The
+                 *     others sort by the saving; workloads without one come last.
+                 */
+                sort?: "workload" | "cpu" | "memory" | "cost";
+                order?: "asc" | "desc";
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the workloads */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveredWorkloadList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSkippedWorkloads: {
+        parameters: {
+            query?: {
+                /** @description Only workloads in this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+                /** @description Only workloads in this namespace. Can be repeated. */
+                namespace?: components["parameters"]["NamespaceFilter"];
+                /** @description Only workloads of this kind, as `Kind` or `Kind.group`. Can be repeated. */
+                kind?: components["parameters"]["KindFilter"];
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of them, sorted by cluster, namespace, kind, name and component */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkippedWorkloadList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listFitProfiles: {
+        parameters: {
+            query?: {
+                /** @description Only workloads in this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+                /** @description Only Fit Profiles in this namespace. Can be repeated. */
+                namespace?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All of them, sorted by cluster, namespace and name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FitProfileList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getFitProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the cluster. */
+                cluster: components["parameters"]["ClusterPath"];
+                /** @description The namespace of the Fit Profile. */
+                namespace: string;
+                /** @description The name of the Fit Profile. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Fit Profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FitProfile"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listStrategies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All of them, sorted by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the strategy. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The strategy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Strategy"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCosts: {
+        parameters: {
+            query?: {
+                /**
+                 * @description A number of minutes, hours or days such as `90m`, `24h` or `7d`, or `today`,
+                 *     `yesterday`, `week`, `month`, `lastweek` or `lastmonth`.
+                 */
+                window?: string;
+                groupBy?: "namespace" | "controller";
+                /** @description Only the costs of this namespace. Can be repeated. */
+                namespace?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The costs, the highest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Costs"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCurrentCosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current costs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentCosts"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description Only events in this cluster. Can be repeated. */
+                cluster?: string[];
+                /** @description An action, or a group of them such as `change.*`. */
+                action?: string;
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the events, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All webhooks, sorted by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhook, without its URL and secret */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    putWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` of the webhook to change. If it is another one by now, nothing is changed. */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookSettings"];
+            };
+        };
+        responses: {
+            /** @description The webhook was changed, or was like this already */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            /** @description The webhook was created */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhook is gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    testWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event waits to be sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDelivery"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWebhookDeliveries: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["WebhookDeliveryState"];
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path: {
+                /** @description The name of the webhook, of at most 63 lower case letters, digits and dashes. */
+                webhook: components["parameters"]["WebhookPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the deliveries, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryList"];
                 };
             };
             default: components["responses"]["Problem"];

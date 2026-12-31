@@ -62,14 +62,15 @@ The UI needs a Sartor server with the API v2, of the same release or newer. Part
 
 - **Clusters**: the state, version and last contact are shown for clusters with an agent. The numbers of a cluster whose agent is away stay in all totals as the server last knew them, with a note that says how old they are. With one cluster, the switch, the page and the cluster columns are left out.
 - **Without a database** the server knows only the last 10 changes of each Tailoring. With one, the change history has all of them.
-- **Keys that are limited to some clusters** show only these. Discovery, Fit Profiles, Atelier, the YAML generator and OpenCost need a key for all clusters.
+- **Keys that are limited to some clusters** show only these. The costs need a key for all clusters and say so; the GPU part of Discovery is left out for such a key. The workloads, Tailorings, Fit Profiles and settings of its clusters are shown as usual.
+- **Large fleets**: the UI reads at most 10,000 workloads. Beyond that the totals still cover all of them, but the lists are cut and the pages narrow the selection.
 
 - **CPU throttling and OOM kills** are shown as *Unknown* when the metrics source does not report them, never as zero. ClickHouse with the `otel` or `signoz` preset has no throttling data. *No CPU limit* means that the container cannot be throttled.
 - **Two confidence values**: the confidence of a recommendation says how much usage data is behind its numbers; the confidence of a pattern says how clearly the usage fits the recommended FitProfile. One can be high while the other is low.
 - **Verified savings** count a merged change only after its rollout was watched for 3 days without more OOM kills or throttling than before.
 - **Running time of jobs**: a CronJob, Job or ScaledJob has no replicas, so its row shows how long all its pods run together per day, for example `8h 20m/day`. Savings count only this time, and a large job that runs briefly saves little. The time is an average over the analysis window, so it is too low for a job that is newer than the window.
 - **Deployed by** names the Flux or Argo CD resource that deploys a workload, and warns when a merge may not reach it, for example because a HelmRelease is suspended. *None found* means that Sartor looked and found no tool; *Not checked* means that it did not look. Whether a resource of Flux is suspended or ready is shown only when the Atelier has `flux.enabled`.
-- **Discovery** needs a server that runs with `--auto-discover`, and with `--auto-discover-cluster` when the Atelier sets `prometheus.clusterLabel` or, for ClickHouse, `metricsSource.clickhouse.clusterAttribute`. Decreases with a low confidence are shown apart and are not part of the net savings.
+- **Discovery** needs a server that runs with `--auto-discover`, and with `--auto-discover-cluster` when the Atelier sets `prometheus.clusterLabel` or, for ClickHouse, `metricsSource.clickhouse.clusterAttribute`. Decreases with a low confidence are shown apart and are not part of the net savings. With several clusters, the page combines the scans of the clusters the switch shows in one list, and a cluster without a scan is named next to the ones with a report.
 - **GPU savings** are only shown for whole nodes that can be removed or replaced by a smaller type. GPUs that become free on a node that stays are shown as GPU hours, because the bill stays the same. *Unknown* means that the metrics or missing prices don't allow an answer, *None* that Sartor looked and found nothing. The amounts cover all clusters in the metrics and overlap with the CPU and memory savings, so don't add them up. Without GPU metrics, and with a server that doesn't report GPUs, these parts are left out. Sartor changes no GPU request or node.
 - **URLs** of the metrics source and OpenCost are shown as the server sends them, without credentials. The YAML generator does not fill them in.
 
@@ -159,12 +160,17 @@ API v2 endpoints used (`GET /api/v2/...`):
 - `changes` - What Sartor wrote to Git
 - `analytics/fleet` - Total requests, limits, usage and recommendations over time, and merged changes
 - `analytics/verified-savings` - Savings of merged changes and what happened after each
+- `discovery` - The scan of each cluster: off, pending, failed or ready, with its totals
+- `discovery/workloads` - Every workload a scan analysed, with or without a Tailoring
+- `discovery/skipped` - The workloads a scan left out, and why
+- `fit-profiles` and `clusters/{cluster}/namespaces/{namespace}/fit-profiles/{name}` - The Fit Profiles of the clusters shown, and one of them
+- `strategies` and `strategies/{name}` - The strategies a FitProfile can use
+- `settings` - The configuration of the server: metrics source, Git provider, Argo CD, Flux and OpenCost
+- `costs` - What the pods cost in a window, by namespace or controller, highest first
+- `costs/current` - The hourly prices, capacity, use, nodes and top consumers of OpenCost
 
 API v1 endpoints still used (`GET /api/v1/...`), which only cover the server's own cluster:
-- `tailorings/{namespace}/{name}` - Measured percentiles, the signals before a merge and the write-back settings
-- `fitprofiles`, `strategies`, `atelier` - The pages of the same names
-- `discovery/report` - The last scan of all workloads (Discovery explains how to turn it on when there is none)
-- `opencost/...` - Capacity, utilisation and cost
+- `tailorings/{namespace}/{name}` - Measured percentiles, the signals before a merge and the write-back settings. The Tailoring page also works without it, with the values the API v2 has
 
 ## License
 
