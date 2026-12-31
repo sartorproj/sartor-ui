@@ -14,7 +14,7 @@ export const chartTooltipLabelStyle: CSSProperties = {
   color: 'var(--color-card-foreground)',
 };
 
-export const chartAxisTick = { fill: 'var(--color-muted-foreground)', fontSize: 11 };
+export const chartAxisTick = { fill: 'var(--color-muted-foreground)', fontSize: 12 };
 
 export const chartAxisStroke = 'var(--color-border)';
 

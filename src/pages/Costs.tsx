@@ -71,7 +71,7 @@ export default function Costs() {
 
   const windowSelect = (
     <Select value={timeWindow} onValueChange={setTimeWindow}>
-      <SelectTrigger className="h-8 w-[160px] text-xs">
+      <SelectTrigger aria-label="Time window" className="h-8 w-[160px] text-xs">
         <SelectValue placeholder="Select time window" />
       </SelectTrigger>
       <SelectContent>
@@ -324,7 +324,7 @@ export default function Costs() {
                     <CardDescription>Detailed breakdown of costs per workload (controller)</CardDescription>
                   </div>
                   <Select value={selectedNamespace || 'all'} onValueChange={(v) => setSelectedNamespace(v === 'all' ? null : v)}>
-                    <SelectTrigger className="h-8 w-[200px] text-xs">
+                    <SelectTrigger aria-label="Namespace" className="h-8 w-[200px] text-xs">
                       <SelectValue placeholder="Filter by namespace" />
                     </SelectTrigger>
                     <SelectContent>

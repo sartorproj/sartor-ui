@@ -24,7 +24,7 @@ export function Pill({ tone = 'neutral', className, ...props }: HTMLAttributes<H
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-semibold leading-4 tracking-wide [&_svg]:size-3 [&_svg]:shrink-0',
+        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium leading-4 [&_svg]:size-3 [&_svg]:shrink-0',
         PILL_TONES[tone],
         className,
       )}
@@ -76,7 +76,7 @@ export function PageHeader({
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
           {crumbs.map((crumb, i) => (
             <span key={i} className={cn('flex min-w-0 items-center gap-2', i < last && 'shrink-0')}>
-              {i > 0 && <span aria-hidden className="text-border">/</span>}
+              {i > 0 && <span aria-hidden className="text-line">/</span>}
               {i === last ? (
                 <h1 className="truncate font-medium text-foreground">{crumb.label}</h1>
               ) : crumb.to ? (
@@ -108,9 +108,9 @@ export function PageBody({ className, ...props }: HTMLAttributes<HTMLDivElement>
   return <div className={cn('space-y-4 p-5', className)} {...props} />;
 }
 
-/** Uppercase section label. */
+/** A small label above a value or a group. */
 export function Eyebrow({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('text-[11px] font-semibold uppercase tracking-wider text-subtle', className)} {...props} />;
+  return <div className={cn('text-xs font-medium text-muted-foreground', className)} {...props} />;
 }
 
 export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
@@ -149,7 +149,7 @@ export function StatTile({
             <span className="truncate font-mono text-xl tabular-nums text-foreground">{value}</span>
             {delta}
           </div>
-          {detail !== undefined && <div className="truncate whitespace-nowrap font-mono text-[11px] text-subtle">{detail}</div>}
+          {detail !== undefined && <div className="truncate whitespace-nowrap font-mono text-xs text-muted-foreground">{detail}</div>}
         </>
       )}
     </div>
@@ -198,7 +198,7 @@ export function Field({ label, children }: { label: ReactNode; children: ReactNo
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2 last:border-0">
       <dt className="shrink-0 text-xs text-subtle">{label}</dt>
-      <dd className="min-w-0 truncate text-right text-[13px] font-medium text-foreground">{children}</dd>
+      <dd className="min-w-0 truncate text-right text-13 font-medium text-foreground">{children}</dd>
     </div>
   );
 }
