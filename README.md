@@ -47,7 +47,17 @@ cp .env.example .env
 bun run dev
 ```
 
-The UI will be available at http://localhost:5173
+The UI will be available at http://localhost:3001.
+
+Without a Sartor server, start it with invented data:
+
+```bash
+bun run dev:mock
+```
+
+`?mock=<name>` in the address of any page switches to another state of the server, until the browser is closed: `full` (three clusters), `one` (one cluster), `empty` (just installed), `nodb` (no database), `viewer` (may only look), `limited` (a key for one cluster), `down` and `old` (without the API v2). The data is in `src/mocks`, typed by the API; nothing can be changed there, and it is not part of a production build. A new endpoint is one more entry in the list of routes of its area in `src/mocks/areas`.
+
+`/dev/components` shows every shared component in all its states, in development only.
 
 ### Build
 
@@ -58,6 +68,18 @@ bun run build
 # Preview production build
 bun run preview
 ```
+
+### Tests
+
+```bash
+bun run lint
+bun run test       # unit tests
+bun run test:e2e   # browser tests, need Docker
+```
+
+The browser tests open every kind of page with the invented data, light and dark, wide and on a phone. They look for problems with accessibility (axe), for pages wider than the screen, and compare pictures with those in `e2e/pictures`. They always run in the Playwright container, because fonts look different on each system.
+
+When a change of the look is wanted, take the pictures again with `bun run test:e2e --update-snapshots`, look at them, and commit them. Without Docker, download `new-pictures` from the failed run of CI and copy its files to `e2e/pictures`.
 
 ## Reading the Signals
 
@@ -124,7 +146,8 @@ The image runs as UID 101 and supports `readOnlyRootFilesystem: true` when `/tmp
 - **Tailwind CSS 4** - Styling
 - **shadcn/ui** - Component library (Radix UI primitives)
 - **Recharts** - Resource usage charts and visualizations
-- **Axios** - HTTP client
+- **openapi-fetch** - HTTP client with the types of the API
+- **Playwright** and **axe** - Browser tests
 - **Lucide React** - Icons
 - **next-themes** - Dark/light mode support
 - **date-fns** - Date formatting
@@ -138,7 +161,11 @@ If you prefer to use npm instead of Bun, you can replace `bun` with `npm` in all
 ```
 src/
 ├── components/     # Reusable components
-│   └── Layout.tsx  # Main layout with sidebar
+│   ├── Layout.tsx  # Main layout with sidebar
+│   ├── Page.tsx    # Title, panels and facts: what a page is made of
+│   ├── State.tsx   # Loading, empty, no right and all other reasons why something isn't there
+│   ├── Timeline.tsx # Events of several kinds on one axis of time, and as a list
+│   └── ui/         # Buttons, fields, dialogs
 ├── pages/          # Page components
 │   ├── Dashboard.tsx
 │   ├── Clusters.tsx
@@ -150,6 +177,8 @@ src/
 ├── lib/            # Utilities and API clients
 │   ├── v2/         # API v2: generated types, client and queries
 │   └── api.ts      # The types of the pages, and what makes them from answers
+├── mocks/          # Invented answers of the API, for development and tests
+├── dev/            # The page with all components
 ├── App.tsx         # Main app component
 └── main.tsx        # Entry point
 ```

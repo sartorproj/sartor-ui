@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { Scroller } from '@/components/Scroller';
 import { settingLabel, settingValue } from '@/lib/sizing';
 import type { Schemas } from '@/lib/v2/client';
 import { Section } from './primitives';
@@ -7,7 +8,7 @@ import { SettingSource as Source } from './SettingSource';
 function Table({ caption, rows, overrode }: { caption: string; rows: Schemas['EffectiveSetting'][]; overrode: string }) {
   if (rows.length === 0) return null;
   return (
-    <div className="overflow-x-auto">
+    <Scroller>
       <table className="w-full min-w-[34rem] text-left text-[12.5px]">
         <caption className="px-5 pb-1 pt-3 text-left text-[11px] font-semibold uppercase tracking-wider text-subtle">{caption}</caption>
         <thead className="text-[11px] text-subtle">
@@ -37,7 +38,7 @@ function Table({ caption, rows, overrode }: { caption: string; rows: Schemas['Ef
           ))}
         </tbody>
       </table>
-    </div>
+    </Scroller>
   );
 }
 
@@ -59,7 +60,7 @@ export function EffectiveSettingsCard({ settings }: { settings: Schemas['Effecti
             {settings.policies.map((p, i) => (
               <span key={p.name} className="[overflow-wrap:anywhere]">
                 {i > 0 && ', '}
-                <Link to={`/policies/${encodeURIComponent(p.name)}`} className="text-primary hover:underline">
+                <Link to={`/policies/${encodeURIComponent(p.name)}`} className="text-primary underline underline-offset-2">
                   {p.name}
                 </Link>{' '}
                 <span className="text-subtle">({p.priority})</span>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { Scroller } from '@/components/Scroller';
 import type { WorkloadScan } from '@/lib/api';
 import { clusterLabel, type QueryView } from '@/lib/analytics';
 import { FLEET_RESOURCE_LABELS, serializeFleetView, topMovers, type FleetResourceName, type FleetViewState } from '@/lib/fleet';
@@ -66,7 +67,7 @@ export function TopMovers({ scan, view }: TopMoversProps) {
         </p>
       ) : (
         <>
-          <div className="overflow-x-auto">
+          <Scroller>
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="border-b border-border text-[10.5px] uppercase tracking-wider text-subtle">
@@ -109,7 +110,7 @@ export function TopMovers({ scan, view }: TopMoversProps) {
                 })}
               </tbody>
             </table>
-          </div>
+          </Scroller>
           {scan.data.truncated && <p className="border-t border-border px-5 py-2.5 text-xs text-subtle">There are too many workloads to compare all of them.</p>}
           <RunningTimeNote rows={movers.map((m) => m.row)} className="border-t border-border px-5 py-2.5 text-xs text-subtle" />
         </>

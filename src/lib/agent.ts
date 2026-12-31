@@ -18,7 +18,7 @@ const STATES: Record<Schemas['AgentState'], StateView> = {
   certificateRevoked: { label: 'Certificate revoked', tone: 'bad', rank: 0, hint: 'The server refuses this agent. It can only connect again with a new bootstrap token.' },
   certificateExpired: { label: 'Certificate expired', tone: 'bad', rank: 0, hint: 'The agent was away for too long to renew its certificate. It can only connect again with a new bootstrap token.' },
   unreachable: { label: 'Unreachable', tone: 'bad', rank: 0, hint: 'The agent has been away for more than 15 minutes. Check that it runs and reaches the server.' },
-  disconnected: { label: 'Disconnected', tone: 'warn', rank: 1, hint: 'The agent lost its connection a few minutes ago, as during an update.' },
+  disconnected: { label: 'Disconnected', tone: 'warn', rank: 1, hint: 'The agent lost its connection. During an update that is normal for a few minutes.' },
   waiting: { label: 'Waiting for the agent', tone: 'info', rank: 2, hint: 'No agent has registered yet.' },
   connected: { label: 'Connected', tone: 'good', rank: 3, hint: 'The agent is connected.' },
 };

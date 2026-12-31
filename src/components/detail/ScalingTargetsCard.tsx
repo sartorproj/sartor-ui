@@ -1,3 +1,4 @@
+import { Scroller } from '@/components/Scroller';
 import type { ScalingTargetsView, TargetView } from '@/lib/scalingTargets';
 import { RESOURCE_LABELS } from '@/lib/tailoringDetail';
 import { pluralCount } from '@/lib/format';
@@ -109,7 +110,7 @@ export function ScalingTargetsCard({ view }: { view: ScalingTargetsView }) {
         {savings.length > 0 && <Savings view={view} />}
       </div>
       {values.length > 0 && (
-        <div className="-mx-3 mt-4 overflow-x-auto border-t border-border pt-3">
+        <Scroller className="-mx-3 mt-4 border-t border-border pt-3">
           <table className="w-full min-w-[30rem] text-[13px]">
             <thead>
               <tr>
@@ -132,7 +133,7 @@ export function ScalingTargetsCard({ view }: { view: ScalingTargetsView }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </Scroller>
       )}
       {note && <InlineNote className="mt-4">{note}</InlineNote>}
     </Section>
