@@ -23,7 +23,7 @@
   --color-secondary: #eef0f3;
   --color-accent: #e3e6eb;
 
-  /* Two levels of text. "subtle" is the older name of the second one. */
+  /* Two levels of text. "subtle" is the older name of the second one, for the pages of access rules and signing in. */
   --color-foreground: #14171c;
   --color-card-foreground: #14171c;
   --color-popover-foreground: #14171c;
@@ -57,10 +57,7 @@
   --color-busiest: #9a1fae;
 
   --color-chart-1: #1c5bc7;
-  --color-chart-2: #10704a;
-  --color-chart-3: #b06a00;
   --color-chart-4: #6236c4;
-  --color-chart-5: #b8286f;
   --color-chart-usage: #1c5bc7;
 
   --radius: 0.5rem;
@@ -119,10 +116,7 @@
   --color-busiest: #e79af5;
 
   --color-chart-1: #86b4ff;
-  --color-chart-2: #62cf9c;
-  --color-chart-3: #f0b454;
   --color-chart-4: #c3aefb;
-  --color-chart-5: #f59ac4;
   --color-chart-usage: #86b4ff;
 }
 
@@ -141,32 +135,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/*
- * Pages that are not redesigned yet name their own sizes, some as small as 9 px, and capitals for labels. This
- * brings them to the look of the others without touching these pages. Goes away with the last of them.
- */
-[class*="text-[9px]"],
-[class*="text-[10px]"],
-[class*="text-[10.5px]"],
-[class*="text-[11px]"],
-[class*="text-[11.5px]"],
-svg text:is([font-size="10"], [font-size="10.5"], [font-size="11"]) {
+/* The number at Changes that comes with signing in names 9 px. Goes away with it. */
+[class*="text-[9px]"] {
   font-size: 0.75rem;
-}
-.uppercase {
-  text-transform: none;
-}
-.tracking-wide,
-.tracking-wider {
-  letter-spacing: normal;
-}
-[class*="text-[12.5px]"] {
-  font-size: 0.8125rem;
-}
-[class*="text-[13.5px]"] {
-  font-size: 0.875rem;
-}
-[class*="text-[15px]"],
-[class*="text-[17px]"] {
-  font-size: 1rem;
 }

@@ -57,7 +57,19 @@ const CONNECTION_TITLES: Record<string, string> = {
   ConnectionFailed: 'Connection failed',
   SecretNamespaceNotAllowed: 'Secret in another namespace',
   TokenExpiresSoon: 'Token expires soon',
+  TokenExpired: 'The token expired',
+  TokenRefused: 'The token is invalid, expired or revoked',
+  TokenNotAllowed: 'The token lacks a right that pull requests need',
+  Unreachable: "It can't be reached or has a problem",
+  RepositoryNotAllowed: "The token doesn't work for all repositories",
+  RateLimited: 'It wants fewer requests for now',
+  WriteBackDisabled: 'This server opens no pull requests',
 };
+
+/** Another token helps. */
+export const TOKEN_REASONS = new Set(['TokenExpired', 'TokenRefused', 'TokenExpiresSoon']);
+/** Nobody has to do anything: the requests go on by themselves, or this server opens no pull requests. */
+export const NOTHING_TO_DO = new Set(['RateLimited', 'WriteBackDisabled']);
 
 /**
  * Why Git is not connected, or what needs attention although it is. Undefined when there is nothing to tell,

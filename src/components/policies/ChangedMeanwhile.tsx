@@ -20,7 +20,7 @@ interface Props {
 /** Said instead of overwriting what somebody else did since the form was opened. */
 export function ChangedMeanwhile({ what, current, changes, onKeep, onDiscard }: Props) {
   return (
-    <div role="alert" className="rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-[13px]">
+    <div role="alert" className="rounded-lg border border-warn bg-panel px-4 py-3">
       <p className="flex items-start gap-2 font-medium text-warn">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
         <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -28,7 +28,7 @@ export function ChangedMeanwhile({ what, current, changes, onKeep, onDiscard }: 
         </span>
       </p>
       {changes.length > 0 && (
-        <ul className="mt-2 space-y-0.5 pl-6 text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">
+        <ul className="mt-2 space-y-0.5 pl-6 text-13 text-muted-foreground [overflow-wrap:anywhere]">
           {changes.map((c) => (
             <li key={c.name}>
               {c.label}: {c.before} → <span className="text-foreground">{c.after}</span>

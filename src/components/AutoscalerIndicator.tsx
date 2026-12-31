@@ -34,7 +34,7 @@ export function AutoscalerIndicator({ overview, conflictCount = 0, loading, fail
   const conflicts = overview?.conflicts ?? [];
   if (loading && kinds.length === 0) {
     return (
-      <span className="text-sm text-subtle" aria-label="Loading autoscalers">
+      <span className="text-sm text-muted-foreground" aria-label="Loading autoscalers">
         …
       </span>
     );
@@ -55,7 +55,7 @@ export function AutoscalerIndicator({ overview, conflictCount = 0, loading, fail
         : undefined;
   return (
     <div className="flex items-center gap-1 whitespace-nowrap" title={title}>
-      {kinds.length === 0 && <span className="text-sm text-subtle">{failed ? '?' : '-'}</span>}
+      {kinds.length === 0 && <span className="text-sm text-muted-foreground">{failed ? '?' : '-'}</span>}
       <AutoscalerKindBadges kinds={kinds} />
       {conflictLabel && (
         <span

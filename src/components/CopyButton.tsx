@@ -40,7 +40,7 @@ export function CodeBlock({ text, what }: { text: string; what: string }) {
       <div className="flex justify-end px-2 pt-2 empty:hidden">
         <CopyButton text={text} what={what} />
       </div>
-      <pre tabIndex={0} aria-label={what} className="max-h-96 overflow-auto p-3 font-mono text-[12px] leading-5 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+      <pre tabIndex={0} aria-label={what} className="max-h-96 overflow-auto p-3 font-mono text-xs leading-5 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
         {text}
       </pre>
     </div>

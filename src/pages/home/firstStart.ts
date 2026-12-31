@@ -12,3 +12,10 @@ export function missingAtStart(counts: Schemas['SavingsCounts'] | undefined): Mi
   if (counts.total === 0) return 'workloads';
   return counts.total === counts.skippedNoAnalysis ? 'data' : undefined;
 }
+
+/** What the steps say about the connections, so that the list of problems doesn't repeat it. */
+const IN_STEPS = new Set(['none', 'metrics', 'git']);
+
+export function besidesSteps<T extends { id: string; source: { id: string } }>(items: T[]): T[] {
+  return items.filter(({ id, source }) => source.id !== 'connections' || !IN_STEPS.has(id));
+}

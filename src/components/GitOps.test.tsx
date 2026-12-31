@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AtelierSummary, Tailoring } from '@/lib/api';
 import { gitOpsText, gitOpsTools, gitOpsView, gitProviderLabel, statusChangeLabel, summaryChangeLabel } from '@/lib/gitops';
-import Atelier from '@/pages/Atelier';
+import Atelier from '@/pages/settings/Settings';
 import Workload from '@/pages/workloads/Workload';
 import { AtelierForm } from './generator/AtelierForm';
 import { WriteBackFields } from './generator/WriteBackFields';
@@ -183,18 +183,22 @@ describe('Atelier', () => {
   const atelier = { gitProviderType: 'gitlab', gitProviderConnected: true, prometheusConnected: true, argoCDEnabled: false, argoCDConnected: false } as AtelierSummary;
   const show = (patch: Partial<AtelierSummary>) => text(page(<Atelier />, [[['v2', 'settings'], settingsOf({ ...atelier, ...patch })]]));
 
-  test('the name of the provider, and where the reason of a failure is', () => {
-    expect(show({})).toContain('GitLab');
-    expect(show({})).not.toContain('GitProviderConnected');
-    expect(show({ gitProviderType: 'github', gitProviderConnected: false })).toMatch(/GitHub.*GitProviderConnected condition/);
+  test('the name of the provider', () => {
+    expect(show({})).toMatch(/Git: GitLab.*accepts the token.*Works/);
+    expect(show({ gitProviderType: 'github', gitProviderConnected: false })).toContain('Git: GitHub');
+  });
+
+  test('without a reason nobody looked, so nothing is said to be broken', () => {
+    const t = show({ gitProviderConnected: false });
+    expect(t).toMatch(/Nothing is known to be wrong\. GitLab was not checked/);
+    expect(t).not.toMatch(/Failed|doesn't work/);
   });
 
   test('why Git is not connected', () => {
     const failed = 'Failed to connect to Git provider: the token is expired or revoked';
     for (const [gitProviderType, label] of [['github', 'GitHub'], ['gitlab', 'GitLab']]) {
       const out = show({ gitProviderType, gitProviderConnected: false, gitProviderReason: 'ConnectionFailed', gitProviderMessage: failed });
-      for (const part of [label, 'Disconnected', 'Connection failed', failed]) expect(out).toContain(part);
-      expect(out).not.toContain('GitProviderConnected');
+      for (const part of [`${label} doesn't work`, 'Failed', `Connection failed: ${failed}`, 'How to change it']) expect(out).toContain(part);
     }
     const disconnected = (gitProviderReason?: unknown, gitProviderMessage?: unknown) =>
       show({ gitProviderConnected: false, gitProviderReason, gitProviderMessage } as Partial<AtelierSummary>);
@@ -209,9 +213,9 @@ describe('Atelier', () => {
     const connected = (gitProviderReason?: unknown, gitProviderMessage?: unknown) =>
       show({ gitProviderReason, gitProviderMessage } as Partial<AtelierSummary>);
     const out = connected('TokenExpiresSoon', 'the token expires on 2030-01-02');
-    expect(out).toMatch(/Connected.*Token expires soon.*the token expires on 2030-01-02/);
-    expect(out).not.toContain('Disconnected');
-    expect(connected('SomethingNew', 'new')).toMatch(/Connected.*SomethingNew.*new/);
+    expect(out).toMatch(/Token expires soon: the token expires on 2030-01-02.*Look at it/);
+    expect(out).not.toContain('Failed');
+    expect(connected('SomethingNew', 'new')).toMatch(/SomethingNew: new/);
     expect(connected('Connected', 'all is well')).toBe(show({}));
     expect(connected(undefined, 'all is well')).toBe(show({}));
   });
@@ -219,7 +223,6 @@ describe('Atelier', () => {
   test('without a usable reason and message the page stays as on older servers', () => {
     for (const gitProviderConnected of [true, false]) {
       const before = show({ gitProviderConnected });
-      expect(before.includes('GitProviderConnected condition')).toBe(!gitProviderConnected);
       for (const value of [null, '', '  ', 5, {}, ['x']] as unknown as string[]) {
         expect(show({ gitProviderConnected, gitProviderReason: value, gitProviderMessage: value })).toBe(before);
       }

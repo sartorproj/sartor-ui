@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Panel } from '@/components/Page';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -64,12 +64,8 @@ export function AtelierForm({ value, onChange }: { value: AtelierInput; onChange
   const gitlab = value.gitProvider === 'gitlab';
   const row = 'grid grid-cols-1 gap-4 md:grid-cols-2';
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Atelier Configuration</CardTitle>
-        <CardDescription>Connect Sartor to your metrics and your Git provider</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <Panel title="Atelier" note="Where the metrics are, and how Sartor opens pull requests">
+      <div className="space-y-4">
         <div className={row}>
           {field('name', 'Name *', 'default', 'Cluster-wide; Sartor uses one Atelier')}
           {select('source', 'Metrics Source *', [{ value: 'prometheus', label: 'Prometheus' }, { value: 'clickhouse', label: 'ClickHouse' }], value.source === 'clickhouse' ? 'Needs a Sartor version with ClickHouse support' : undefined)}
@@ -154,7 +150,7 @@ export function AtelierForm({ value, onChange }: { value: AtelierInput; onChange
         </div>
 
         <PriceFields value={value} onChange={set} errors={errors} />
-      </CardContent>
-    </Card>
+      </div>
+    </Panel>
   );
 }

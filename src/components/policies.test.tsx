@@ -9,11 +9,12 @@ import { workloadsQuery } from '@/lib/v2/queries';
 import { sinceDay } from '@/lib/changePhase';
 import ChangeDetail from '@/pages/changes/ChangeDetail';
 import Changes from '@/pages/changes/Changes';
-import { NewBootstrapToken, NewCluster, RegistrationResult } from '@/pages/ClusterRegistration';
-import Overrides from '@/pages/Overrides';
-import Policies from '@/pages/Policies';
-import PolicyDetail from '@/pages/PolicyDetail';
-import { NewPolicy } from '@/pages/PolicyEdit';
+import { NewBootstrapToken, NewCluster, RegistrationResult } from '@/pages/clusters/ClusterRegistration';
+import Overrides from '@/pages/policies/Overrides';
+import Policies from '@/pages/policies/Policies';
+import PolicyDetail from '@/pages/policies/PolicyDetail';
+import { NewPolicy } from '@/pages/policies/PolicyEdit';
+import Settings from '@/pages/settings/Settings';
 import Workload from '@/pages/workloads/Workload';
 import { beyondOneChange } from '@/lib/effective';
 import { GIB } from '@/lib/resourceUnits';
@@ -142,6 +143,8 @@ describe('Policies page', () => {
 
   test('says that a limited key does not see all of them', () => {
     expect(strip(page([], serverInfo({ caller: { role: 'admin', authenticated: true, clusters: ['example-west'] } })))).toContain('limited to example-west');
+    const grants = [{ role: 'viewer' as const, clusters: ['example-west'], namespaces: ['shop'] }];
+    expect(strip(page([], serverInfo({ caller: { role: 'viewer', authenticated: true, clusters: ['example-west'], grants } })))).toContain('limited to namespace shop in cluster example-west');
   });
 });
 
@@ -154,6 +157,9 @@ describe('a policy', () => {
     const shared = page(policy('p', { scope: { include: [{ clusters: ['example-west'] }], otherClusters: true } }), serverInfo({ caller: { role: 'admin', authenticated: true, clusters: ['example-west'] } }));
     expect(shared).not.toContain('/edit');
     expect(strip(shared)).toContain('Only a key for all of its clusters can change it');
+    const hidden = strip(page(policy('p', { scope: { include: [{ clusters: ['example-west'] }], otherNamespaces: true } }), VIEWER));
+    expect(hidden).toMatch(/also names namespaces that the API key isn.{1,6}t for/);
+    expect(hidden).not.toContain('Change or delete this policy');
   });
 
   test('the API calls carry the revision, and nothing that only the server sets', () => {
@@ -360,12 +366,16 @@ describe('Changes', () => {
   });
 });
 
+test('the settings without an Atelier lead to the first start', () => {
+  expect(text(<Settings />, { data: [[['settings'], new ProblemError('no', 404, 'atelier_not_found')]] })).toMatch(/There is no Atelier yet.*Set up Sartor/);
+});
+
 describe('adding a cluster', () => {
   const registration = (tokenExpiresAt: string, servers = ['https://sartor.example.com']): Schemas['ClusterRegistration'] => ({ cluster: 'example-north', token: 'secret-token', tokenExpiresAt, caHash: 'sha256:abc', servers, commands: [{ description: 'Install the agent.', command: 'helm install secret-token' }] });
   const later = new Date(Date.now() + 3_600_000).toISOString();
 
   test('needs an admin for all clusters, and a server that takes agents', () => {
-    expect(text(<NewCluster />)).toContain('New cluster');
+    expect(text(<NewCluster />)).toMatch(/1\. Name the cluster.*2\. Install the agent.*3\. Check the connection/);
     expect(text(<NewCluster />, { info: VIEWER })).toContain("Clusters can't be added here");
     expect(text(<NewCluster />, { info: serverInfo({ caller: { role: 'admin', authenticated: true, clusters: ['example-west'] } }) })).toContain("can't be added here");
     expect(text(<NewCluster />, { info: serverInfo({ ...ADMIN, missing: [{ feature: 'agents', reason: 'x' }] }) })).toContain("Agents can't connect");
@@ -373,16 +383,25 @@ describe('adding a cluster', () => {
 
   test('a new token', () => {
     const page = (info: Schemas['ServerInfo']) => text(<NewBootstrapToken />, { info, url: '/clusters/example-west/bootstrap-token', path: '/clusters/:cluster/bootstrap-token' });
-    expect(page(ADMIN)).toContain('New token for example-west');
+    expect(page(ADMIN)).toMatch(/Lets the agent of example-west connect again.*1\. Create a token/);
     expect(page(VIEWER)).toContain("Tokens can't be created here");
   });
 
   test('the token with the commands, until it expires', () => {
-    const t = text(<RegistrationResult registration={registration(later)} />);
-    expect(t).toMatch(/shown only once.*1\. Install the agent\. helm install secret-token/);
-    expect(text(<RegistrationResult registration={registration(later, [])} />)).toContain("doesn't know its own address");
-    const old = text(<RegistrationResult registration={registration('2020-01-01T00:00:00Z')} onAnother={() => {}} />);
+    const t = text(<RegistrationResult first={2} registration={registration(later)} />);
+    expect(t).toMatch(/2\. Install the agent in example-north.*shown only once.*Install the agent\. helm install secret-token.*3\. Check the connection Waiting for the agent/);
+    expect(text(<RegistrationResult first={2} registration={registration(later, [])} />)).toContain("doesn't know its own address");
+    const old = text(<RegistrationResult first={2} registration={registration('2020-01-01T00:00:00Z')} onAnother={() => {}} />);
     expect(old).toMatch(/expired.*Get another token/);
     expect(old).not.toContain('secret-token');
+  });
+
+  test('the token stays until the agent has used it', () => {
+    const show = (over: Parameters<typeof agent>[1], state: Schemas['AgentState'] = 'connected') =>
+      text(<RegistrationResult first={2} registration={registration(later)} />, { data: [[['clusters'], { items: [cluster('example-north', { agent: agent(state, over) })] }]] });
+    // Only the time of the last connection tells an agent that was here before from one that used the token.
+    expect(show({ connectedAt: '2026-01-05T12:00:00Z' })).toContain('secret-token');
+    expect(show({ tokenExpiresAt: later }, 'waiting')).toContain('Waiting for the agent');
+    expect(show({ version: '0.1.0' }, 'tooOld')).toMatch(/Needs you.*refuses this agent.*Failed/);
   });
 });
