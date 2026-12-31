@@ -1,8 +1,8 @@
 import { listConfidence } from '@/lib/confidence';
 import { gitOpsTools, gitOpsView } from '@/lib/gitops';
 import { provisioningBadge } from '@/lib/provisioning';
-import type { TailoringSummary } from '@/lib/api';
-import type { SortOrder } from '@/lib/workloadQuery';
+import { AUTOSCALER_FILTERS, normalizeAutoscalerKinds, type TailoringSummary } from '@/lib/api';
+import type { SortOrder, WorkloadFilters } from '@/lib/workloadQuery';
 import { ATTENTION_STATES, STATE_LABELS, workloadState, type WorkloadState, type WorkloadStateId } from '@/lib/workloadState';
 import { workloadPath } from '@/lib/paths';
 import { workloadSummary } from '@/lib/v2/adapters';
@@ -45,9 +45,11 @@ interface FilterDefinition {
   name: string;
   label: string;
   all: string;
-  /** The value of a workload in the address; undefined when it has none. */
-  value: (place: Place) => string | undefined;
+  /** The value of a workload in the address, or several; undefined when it has none. */
+  value: (place: Place) => string | string[] | undefined;
   text?: (value: string) => string;
+  /** The server can look for these in all workloads, also in those that it didn't list. */
+  onServer?: readonly string[];
 }
 
 const provided = (value: string | undefined) => value?.trim() || undefined;
@@ -63,7 +65,15 @@ export const FILTERS: FilterDefinition[] = [
   { name: 'change', label: 'Last change', all: 'All', value: ({ summary }) => provided(summary.prState) ?? NONE, text: (value) => (value === NONE ? 'No change yet' : value[0].toUpperCase() + value.slice(1)) },
   { name: 'deployedBy', label: 'Deployed by', all: 'All', value: ({ summary }) => gitOpsTools(gitOpsView(summary.gitOps)) },
   { name: 'kind', label: 'Kind', all: 'All', value: ({ workload }) => workload.kind },
-  { name: 'convertible', label: 'Scaling target', all: 'All', value: ({ summary }) => (summary.convertible ? 'true' : undefined), text: () => 'Can be converted' },
+  {
+    name: 'autoscalerKind',
+    label: 'Autoscaler',
+    all: 'All',
+    value: ({ workload }) => (workload.autoscalers?.length ? normalizeAutoscalerKinds(workload.autoscalers) : NONE),
+    text: (value) => (value === NONE ? 'None found' : value),
+    onServer: AUTOSCALER_FILTERS,
+  },
+  { name: 'convertible', label: 'Scaling target', all: 'All', value: ({ summary }) => (summary.convertible ? 'true' : undefined), text: () => 'Can be converted', onServer: ['true'] },
 ];
 
 const SORTS = ['name', 'state', 'cpu', 'memory', 'saving'] as const;
@@ -97,8 +107,23 @@ export const identityOf = (w: Pick<Schemas['WorkloadIdentity'], 'cluster' | 'nam
 export const placesOf = (workloads: Schemas['Workload'][]): Place[] =>
   workloads.map((workload) => ({ key: identityOf(workload), workload, summary: workloadSummary(workload), state: workloadState(workload), path: workloadPath(workload) }));
 
+const valuesOf = (place: Place, filter: FilterDefinition): string[] => [filter.value(place) ?? []].flat();
+
+/** The filters that are set and that the server applies to all workloads, with its own names. */
+export function serverFilters({ filters }: Pick<FollowedView, 'filters'>): Pick<WorkloadFilters, 'namespaces' | 'autoscalers' | 'convertible'> {
+  return {
+    namespaces: filters.namespace ? [filters.namespace] : [],
+    autoscalers: AUTOSCALER_FILTERS.filter((k) => k === filters.autoscalerKind),
+    convertible: filters.convertible === 'true' ? true : undefined,
+  };
+}
+
+/** The labels of the filters that are set and only cover what is listed. */
+export const localFilters = ({ filters }: Pick<FollowedView, 'filters'>): string[] =>
+  FILTERS.filter((f) => filters[f.name] !== undefined && f.name !== 'namespace' && !f.onServer?.includes(filters[f.name])).map((f) => f.label);
+
 const matchesFilter = (place: Place, filter: FilterDefinition, wanted: string) =>
-  filter.name === 'state' && wanted === ATTENTION ? ATTENTION_STATES.includes(place.state.id) : filter.value(place) === wanted;
+  filter.name === 'state' && wanted === ATTENTION ? ATTENTION_STATES.includes(place.state.id) : valuesOf(place, filter).includes(wanted);
 
 export function matchingPlaces(places: Place[], { search, filters }: Pick<FollowedView, 'search' | 'filters'>): Place[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -117,15 +142,14 @@ export interface FilterOption {
   label: string;
 }
 
-/** What each filter can be set to, with how many workloads have it. A value from the address stays, also when none has it. */
-export function filterOptions(places: Place[], view: FollowedView): Record<string, FilterOption[]> {
+/** What each filter can be set to, with how many workloads have it. A value from the address stays, also when none has it. When the list is only a part, there are no counts. */
+export function filterOptions(places: Place[], view: FollowedView, partial = false): Record<string, FilterOption[]> {
   return Object.fromEntries(
     FILTERS.map((filter) => {
       const text = filter.text ?? ((value: string) => value);
       const counts = new Map<string, number>();
       for (const place of places) {
-        const value = filter.value(place);
-        if (value !== undefined) counts.set(value, (counts.get(value) ?? 0) + 1);
+        for (const value of valuesOf(place, filter)) counts.set(value, (counts.get(value) ?? 0) + 1);
       }
       const values = [...counts.keys()].sort((a, b) => (filter.name === 'state' ? severity(a as WorkloadStateId) - severity(b as WorkloadStateId) : text(a).localeCompare(text(b))));
       if (filter.name === 'state') {
@@ -135,9 +159,10 @@ export function filterOptions(places: Place[], view: FollowedView): Record<strin
           values.unshift(ATTENTION);
         }
       }
+      if (partial) values.push(...(filter.onServer ?? []).filter((v) => !counts.has(v)));
       const set = view.filters[filter.name];
-      if (set !== undefined && !counts.has(set)) values.push(set);
-      return [filter.name, values.map((value) => ({ value, label: `${text(value)} (${counts.get(value) ?? 0})` }))];
+      if (set !== undefined && !values.includes(set)) values.push(set);
+      return [filter.name, values.map((value) => ({ value, label: partial ? text(value) : `${text(value)} (${counts.get(value) ?? 0})` }))];
     }),
   );
 }

@@ -123,18 +123,12 @@ describe('changes that made it worse', () => {
 
 describe('the first start', () => {
   const counts = (total: number, skippedNoAnalysis = 0) => ({ total, included: total - skippedNoAnalysis, skippedNoAnalysis, skippedTargetNotFound: 0, skippedNoReplicas: 0, skippedNoCurrentRequest: 0 });
-  const info = (caller: Partial<Schemas['Caller']> = {}, over: Partial<Schemas['ServerInfo']> = {}): Schemas['ServerInfo'] => ({ version: '1', cluster: 'east', database: 'ready', missing: [], caller: { role: 'admin', authenticated: true, ...caller }, ...over });
 
-  test('stays until there is data and a policy', () => {
-    expect(missingAtStart(info(), counts(0), 0)).toBe('workloads');
-    expect(missingAtStart(info(), counts(3, 3), 1)).toBe('data');
-    expect(missingAtStart(info(), counts(3, 1), 0)).toBe('policy');
-    expect(missingAtStart(info(), counts(3, 1), 1)).toBeUndefined();
+  test('stays until workloads are followed and one is analyzed, by a policy or a Tailoring', () => {
+    expect(missingAtStart(counts(0))).toBe('workloads');
+    expect(missingAtStart(counts(3, 3))).toBe('data');
+    expect(missingAtStart(counts(3, 1))).toBeUndefined();
   });
 
-  test('claims nothing that is unknown, and asks nobody for a policy who cannot write one', () => {
-    expect(missingAtStart(info(), undefined, undefined)).toBeUndefined();
-    expect(missingAtStart(info(), counts(3), undefined)).toBeUndefined();
-    for (const server of [info({ role: 'viewer' }), info({ clusters: ['east'] }), info({ authenticated: false }), info({}, { database: 'none' })]) expect(missingAtStart(server, counts(3), 0)).toBeUndefined();
-  });
+  test('is not shown when the counts are unknown', () => expect(missingAtStart(undefined)).toBeUndefined());
 });

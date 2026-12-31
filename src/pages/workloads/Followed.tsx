@@ -11,11 +11,12 @@ import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { formatCount, pluralCount } from '@/lib/format';
 import { withParams } from '@/lib/params';
+import { listed as listOf } from '@/lib/words';
 import { inClusters, useSelectedClusters } from '@/lib/server';
-import { EMPTY_FILTERS } from '@/lib/workloadQuery';
+import { EMPTY_FILTERS, hasActiveFilters } from '@/lib/workloadQuery';
 import { ATTENTION_STATES } from '@/lib/workloadState';
 import { workloadsQuery } from '@/lib/v2/queries';
-import { defaultOrder, filterOptions, FILTERS, matchingPlaces, parseFollowedView, placesOf, rowsOf, sortFollowed, type Place, type Sort } from './followedRows';
+import { defaultOrder, filterOptions, FILTERS, localFilters, matchingPlaces, parseFollowedView, placesOf, rowsOf, serverFilters, sortFollowed, type Place, type Sort } from './followedRows';
 import { FollowedTable } from './FollowedTable';
 import { NothingFollowed } from './NothingFollowed';
 import { WorkloadTabs } from './Tabs';
@@ -41,16 +42,18 @@ export default function Followed() {
   const [selected] = useSelectedClusters();
   const view = useMemo(() => parseFollowedView(params), [params]);
   const all = useQuery(workloadsQuery());
-  // What the list of all leaves out can still be found by its name or namespace.
-  const search = { ...EMPTY_FILTERS, clusters: selected, namespaces: view.filters.namespace ? [view.filters.namespace] : [], search: view.search };
-  const narrowed = all.data?.truncated === true && (selected.length > 0 || search.namespaces.length > 0 || view.search !== '');
+  // What the list of all leaves out can still be found with the filters that the server knows.
+  const search = { ...EMPTY_FILTERS, ...serverFilters(view), clusters: selected, search: view.search };
+  const partial = all.data?.truncated === true;
+  const narrowed = partial && hasActiveFilters(search);
   const found = useQuery({ ...workloadsQuery(search), enabled: narrowed, placeholderData: keepPreviousData });
   const scan = narrowed && found.data ? found.data : all.data;
 
   const places = useMemo(() => scan && placesOf(scan.items.filter((w) => inClusters(selected, w.cluster))), [scan, selected]);
   const matching = useMemo(() => places && matchingPlaces(places, view), [places, view]);
   const rows = useMemo(() => matching && sortFollowed(rowsOf(matching), view.sort, view.order), [matching, view.sort, view.order]);
-  const options = useMemo(() => filterOptions(places ?? [], view), [places, view]);
+  const listed = useMemo(() => (partial && all.data ? placesOf(all.data.items.filter((w) => inClusters(selected, w.cluster))) : places), [partial, all.data, selected, places]);
+  const options = useMemo(() => filterOptions(listed ?? [], view, partial), [listed, view, partial]);
 
   const set = (change: Record<string, string | undefined>) => setParams((current) => withParams(current, change), { replace: true });
   const onSort = (sort: Sort) => {
@@ -60,10 +63,12 @@ export default function Followed() {
 
   const active = Object.keys(view.filters).length + Number(view.search !== '');
   const clear = () => set({ search: undefined, ...Object.fromEntries(FILTERS.map((f) => [f.name, undefined])) });
-  const more = FILTERS.slice(VISIBLE).filter((f) => view.filters[f.name] !== undefined || options[f.name].length > (f.name === 'convertible' ? 0 : 1));
+  const more = FILTERS.slice(VISIBLE).filter((f) => view.filters[f.name] !== undefined || options[f.name].length > (partial || f.name === 'convertible' ? 0 : 1));
   const select = (filter: (typeof FILTERS)[number], labelled: boolean) => (
     <FilterSelect key={filter.name} label={filter.label} all={filter.all} value={view.filters[filter.name]} options={options[filter.name]} onChange={(value) => set({ [filter.name]: value })} labelled={labelled} />
   );
+
+  const local = localFilters(view);
 
   let body;
   if (!places || !matching || !rows) {
@@ -79,7 +84,7 @@ export default function Followed() {
           more={more.length > 0 && more.map((f) => select(f, true))}
           moreActive={FILTERS.slice(VISIBLE).filter((f) => view.filters[f.name] !== undefined).length}
           onClear={active > 0 ? clear : undefined}
-          result={active > 0 ? `${formatCount(matching.length)} of ${pluralCount(places.length, 'workload')}` : undefined}
+          result={active > 0 ? (partial ? pluralCount(matching.length, 'workload') : `${formatCount(matching.length)} of ${pluralCount(places.length, 'workload')}`) : undefined}
         >
           <SearchField label="Search workloads" value={view.search} onChange={(value) => set({ search: value })} />
           {FILTERS.slice(0, VISIBLE).map((f) => select(f, false))}
@@ -87,7 +92,7 @@ export default function Followed() {
         <Panel flush className="overflow-hidden">
           {scan?.truncated && (
             <State kind="partial" title={`Only ${formatCount(scan.items.length)} of ${formatCount(scan.total)} workloads are listed`} className="border-b border-border">
-              Search for a name or pick a namespace to find the others.
+              {local.length > 0 ? `${listOf(local)} only ${local.length === 1 ? 'covers' : 'cover'} those. ` : ''}The search and the filters for the namespace, the autoscaler and the scaling target cover all.
             </State>
           )}
           {rows.length > 0 ? (
@@ -102,7 +107,7 @@ export default function Followed() {
                 </Button>
               }
             >
-              {pluralCount(places.length, 'workload')} {places.length === 1 ? 'is' : 'are'} hidden by the filters.
+              {partial ? 'Another filter may find more.' : `${pluralCount(places.length, 'workload')} ${places.length === 1 ? 'is' : 'are'} hidden by the filters.`}
             </State>
           )}
         </Panel>
@@ -110,8 +115,11 @@ export default function Followed() {
     );
   }
 
+  // Of a part, only how many there are is certain.
+  const whole = partial && selected.length === 0 && all.data ? `Sartor follows ${pluralCount(all.data.total, 'workload')}.` : undefined;
+  const sentence = partial ? whole : places && places.length > 0 ? sentenceOf(places) : undefined;
   return (
-    <Page title="Workloads" sentence={places && places.length > 0 ? sentenceOf(places) : undefined} clusters="switch" tabs={<WorkloadTabs />}>
+    <Page title="Workloads" sentence={sentence} clusters="switch" tabs={<WorkloadTabs />}>
       <ComingWorkloads />
       {body}
     </Page>

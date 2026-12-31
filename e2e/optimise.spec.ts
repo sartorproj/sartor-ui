@@ -88,6 +88,21 @@ for (const [from, to] of OLD) {
   });
 }
 
+test('More filters finds the workloads of an autoscaler', async ({ page }) => {
+  await open(page, '/workloads');
+  await page.getByRole('button', { name: /More filters/ }).click();
+  await page.getByRole('combobox', { name: 'Autoscaler' }).click();
+  await page.getByRole('option', { name: /^KEDA/ }).click();
+  await expect.poll(() => params(page).get('autoscalerKind')).toBe('KEDA');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  expect(await problems(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'More filters 1 in use' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /of \d+ workloads/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Show details of/ }).first().click();
+  await expect(page.getByText('KEDA', { exact: true }).first()).toBeVisible();
+});
+
 test('one click on Savings shows the largest first, and the filters and the window keep each other', async ({ page }) => {
   await open(page, '/savings');
   await page.getByRole('group', { name: 'Window' }).getByRole('button', { name: '30d' }).click();

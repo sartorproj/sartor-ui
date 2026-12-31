@@ -7,7 +7,7 @@ import type { Schemas } from '@/lib/v2/client';
 import { scanOf, serverInfo, workload } from '@/lib/v2/testFixtures';
 import { workloadState } from '@/lib/workloadState';
 import { workloadItems } from './attention';
-import { filterOptions, matchingPlaces, parseFollowedView, placesOf, rowsOf, sortFollowed } from './followedRows';
+import { filterOptions, localFilters, matchingPlaces, parseFollowedView, placesOf, rowsOf, serverFilters, sortFollowed } from './followedRows';
 import Followed from './Followed';
 
 type Over = Partial<Schemas['Workload']>;
@@ -91,6 +91,27 @@ describe('the followed workloads', () => {
     expect(names(rows, 'sort=__proto__&order=sideways')).toEqual(['a', 'b', 'c']);
   });
 
+  test('the autoscaler and what can be converted', () => {
+    const convertible = { targets: [{ state: 'convertible' }] } as never;
+    const rows: Over[] = [{ name: 'a', autoscalers: ['HPA', 'VPA'], autoscaling: convertible }, { name: 'b', autoscalers: ['KEDA'] }, { name: 'c', autoscalers: [] }, { name: 'd', autoscalers: ['Other'] }];
+    expect(names(rows, 'autoscalerKind=HPA')).toEqual(['a']);
+    expect(names(rows, 'autoscalerKind=VPA')).toEqual(['a']);
+    expect(names(rows, 'autoscalerKind=none')).toEqual(['c']);
+    expect(names(rows, 'autoscalerKind=Other')).toEqual(['d']);
+    expect(names(rows, 'autoscalerKind=HPA&convertible=true')).toEqual(['a']);
+    expect(filterOptions(placesOf(rows.map(workload)), view('')).autoscalerKind.map((o) => o.label)).toEqual(['HPA (1)', 'KEDA (1)', 'None found (1)', 'Other (1)', 'VPA (1)']);
+  });
+
+  test('of more workloads than are listed, the server filters what it can', () => {
+    expect(serverFilters(view('autoscalerKind=KEDA&convertible=true&namespace=data&state=memory'))).toEqual({ namespaces: ['data'], autoscalers: ['KEDA'], convertible: true });
+    expect(serverFilters(view('autoscalerKind=Other'))).toMatchObject({ autoscalers: [], convertible: undefined });
+    expect(localFilters(view('autoscalerKind=KEDA&convertible=true&namespace=data&state=memory'))).toEqual(['State']);
+    expect(localFilters(view('autoscalerKind=Other'))).toEqual(['Autoscaler']);
+    const options = filterOptions(placesOf([workload({ autoscalers: ['HPA'] })]), view(''), true);
+    expect(options.autoscalerKind.map((o) => o.label)).toEqual(['HPA', 'KEDA', 'VPA', 'None found']);
+    expect(options.convertible.map((o) => o.label)).toEqual(['Can be converted']);
+  });
+
   test('without an amount a row is last in both directions', () => {
     const rows: Over[] = [{ name: 'a', savings: { included: false } }, { name: 'b' }];
     for (const order of ['asc', 'desc']) expect(names(rows, `sort=cpu&order=${order}`)).toEqual(['b', 'a']);
@@ -122,6 +143,9 @@ describe('the page', () => {
 
   test('says when the server has more than it listed', () => {
     expect(text(page([{}], '/', serverInfo(), { truncated: true, total: 20_000 }))).toContain('Only 1 of 20,000 workloads are listed');
+    const filtered = text(page([{}], '/?state=fine', serverInfo(), { truncated: true, total: 20_000 }));
+    expect(filtered).toContain('Sartor follows 20,000 workloads.');
+    expect(filtered).toContain('State only covers those. The search and the filters for the namespace, the autoscaler and the scaling target cover all.');
   });
 
   test('thousands of workloads stay short', () => {
