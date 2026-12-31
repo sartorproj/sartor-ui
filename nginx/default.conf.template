@@ -53,6 +53,16 @@ server {
             }
             proxy_pass $sartor_api_upstream;
         }
+
+        # The answer of a SAML provider is up to 1 MiB, which is also what nginx takes by
+        # default. With more room here, the server refuses a longer one and can say why.
+        location ~ ^/api/v2/saml/[^/]+/acs$ {
+            client_max_body_size 2m;
+            if ($sartor_api_upstream = "") {
+                return 502;
+            }
+            proxy_pass $sartor_api_upstream;
+        }
     }
 
     # What other programs call when people sign in to the server: identity providers that

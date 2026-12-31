@@ -97,6 +97,7 @@ export function signInError(code: string | null, provider: string | null, provid
   if (known?.problem && known.problem === code) return undefined;
   const name = known?.name;
   if (code === 'expired') return 'The sign-in took longer than 10 minutes, or began in another browser. Try again.';
+  if (code === 'busy') return 'The server is busy. Try again.';
   if (code === 'metadata_expired') return `Signing in${name ? ` with ${name}` : ''} failed: ${METADATA_EXPIRED}`;
   return Object.hasOwn(ERRORS, code) ? `${name ?? 'The identity provider'} ${ERRORS[code]}` : `Signing in${name ? ` with ${name}` : ''} failed. The log of the server has the reason.`;
 }

@@ -38,7 +38,7 @@ fi
 # The stub is nginx from the image under test; it echoes the request URI, API key and highest role.
 STUB_CONF="pid /tmp/stub.pid; error_log /dev/stderr; events {}
 http {
-  access_log off;
+  access_log off; client_max_body_size 0;
   client_body_temp_path /tmp/cb; proxy_temp_path /tmp/pt; fastcgi_temp_path /tmp/ft;
   uwsgi_temp_path /tmp/ut; scgi_temp_path /tmp/st;
   server {
@@ -167,6 +167,15 @@ expect /mcp 200 "stub uri=/mcp key= authorization=Bearer mcp-token" -H 'Authoriz
 expect /.well-known/oauth-protected-resource 200 "stub uri=/.well-known/oauth-protected-resource key= authorization="
 expect /.well-known/oauth-protected-resource/mcp 200 "stub uri=/.well-known/oauth-protected-resource/mcp key= authorization="
 expect /mcpx 200
+answer=$(mktemp)
+head -c 1500000 /dev/zero | tr '\0' a > "$answer"
+expect /api/v2/saml/example/acs 200 "stub uri=/api/v2/saml/example/acs key= role=" -H 'X-API-Key: from-browser' --data-binary "@$answer"
+expect /api/v2/saml/example/metadata 413 "" --data-binary "@$answer"
+expect /api/v2/saml/example/acs/x 413 "" --data-binary "@$answer"
+expect /api/v2/access-rules 413 "" --data-binary "@$answer"
+truncate -s 1048576 "$answer"
+expect /api/v2/saml/example/acs 200 "" --data-binary "@$answer"
+rm -f "$answer"
 if docker logs "${PREFIX}-signin" 2>&1 | grep -q smoke-code; then fail "$CASE: a sign-in code is in the log"; else pass "$CASE: no sign-in code in the log"; fi
 if docker logs "${PREFIX}-signin" 2>&1 | grep -q 'not sending SARTOR_API_KEY'; then pass "$CASE: warns about the unused key"; else fail "$CASE: no warning about the unused key"; fi
 stop_ui signin

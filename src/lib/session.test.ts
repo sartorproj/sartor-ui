@@ -36,6 +36,7 @@ test('why signing in failed, without text from the address', () => {
   expect(signInError('denied', 'main', providers)).toStartWith('Example ID refused');
   expect(signInError('not_provisioned', 'main', providers)).toStartWith("Example ID hasn't given you access");
   expect(signInError('expired', null, providers)).toContain('10 minutes');
+  expect(signInError('busy', 'main', providers)).toBe('The server is busy. Try again.');
   for (const code of ['<b>x</b>', 'constructor', 'failed']) {
     const text = signInError(code, 'call 555-0100', providers)!;
     expect(text).toStartWith('Signing in failed');
