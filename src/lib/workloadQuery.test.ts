@@ -22,7 +22,7 @@ describe('parseWorkloadViewState', () => {
   test('reads every filter, sort and page parameter', () => {
     const { state, invalid } = parse(
       'cluster=example-cluster-a&cluster=example-cluster-b&namespace=example-namespace&kind=StatefulSet' +
-        '&direction=under,mixed&autoscalerKind=HPA&autoscalerKind=none&conflicts=true&included=false' +
+        '&direction=under,mixed&autoscalerKind=HPA&autoscalerKind=none&conflicts=true&included=false&convertible=true' +
         '&search=example-app&sort=workloadName&order=asc&limit=100&offset=200',
     );
     expect(invalid).toEqual([]);
@@ -34,6 +34,7 @@ describe('parseWorkloadViewState', () => {
       autoscalers: ['HPA', 'none'],
       conflicts: true,
       included: false,
+      convertible: true,
       search: 'example-app',
       sort: 'workloadName',
       order: 'asc',
@@ -102,6 +103,7 @@ describe('serializeWorkloadViewState', () => {
       search: 'example app',
       sort: 'memory.netGiB',
       order: 'asc',
+      convertible: false,
       limit: 25,
       offset: 75,
     };
@@ -115,7 +117,7 @@ describe('state changes', () => {
     const state = withFilters({ ...DEFAULT_VIEW_STATE, offset: 100 }, { clusters: ['example-cluster-a'] });
     expect(state.offset).toBe(0);
     expect(hasActiveFilters(state)).toBe(true);
-    expect(activeFilterCount({ ...state, conflicts: false, search: 'x' })).toBe(3);
+    expect(activeFilterCount({ ...state, conflicts: false, convertible: true, search: 'x' })).toBe(4);
   });
 
   test('sorting flips the order of the same column and starts a new one with its default', () => {

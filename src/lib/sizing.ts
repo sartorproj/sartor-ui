@@ -63,6 +63,26 @@ export const SETTING_FIELDS: readonly SizingField[] = [
   { path: 'recommendationPolicy.runtimeMemoryCap.enabled', label: 'Respect the memory cap of the runtime', kind: 'select', options: YES_NO },
   { path: 'recommendationPolicy.runtimeMemoryCap.overheadPercent', label: 'Overhead above that cap', kind: 'integer', min: 0, max: 1000, unit: '%' },
   { path: 'recommendationPolicy.runtimeMemoryCap.minOverhead', label: 'Least overhead above that cap', kind: 'quantity', example: '64Mi' },
+  {
+    path: 'autoscaling.utilizationTargets',
+    label: 'Percentage targets of autoscalers',
+    kind: 'select',
+    options: [
+      { value: 'keep', label: 'Keep' },
+      { value: 'convert', label: 'Convert to fixed values' },
+    ],
+    hint: 'For HPA and KEDA. For now, converting is only calculated and shown for each workload. Recommendations and pull requests stay the same.',
+  },
+  {
+    path: 'autoscaling.cpuRequestFloor',
+    label: 'Lowest CPU request after converting',
+    kind: 'select',
+    options: [
+      { value: 'scalingPoint', label: 'The usage at which pods are added' },
+      { value: 'usage', label: 'What the usage needs' },
+    ],
+    hint: 'Never above the request now. For now, this only changes the values that are shown for a conversion.',
+  },
 ];
 
 export const GUARDRAIL_FIELDS: readonly SizingField[] = [

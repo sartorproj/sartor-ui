@@ -65,6 +65,25 @@ export const scanOfRows = (rows: WorkloadSavingsRow[], over: Partial<WorkloadSca
   ...over,
 });
 
+export const scalingTarget = (over: Partial<Schemas['AutoscalingTarget']> = {}): Schemas['AutoscalingTarget'] => ({
+  autoscaler: { kind: 'HorizontalPodAutoscaler', name: 'example-api' },
+  resource: 'cpu',
+  before: { averageUtilization: 70 },
+  after: { averageValue: '700m' },
+  requestBase: '1',
+  state: 'convertible',
+  ...over,
+});
+
+export const autoscaling = (over: Partial<Schemas['Autoscaling']> = {}): Schemas['Autoscaling'] => ({
+  utilizationTargets: 'keep',
+  cpuRequestFloor: 'scalingPoint',
+  targets: [scalingTarget()],
+  containers: [{ name: 'app', recommended: { requests: { cpu: '250m' } } }],
+  savings: { replicas: 2, cpuCores: 1.5 },
+  ...over,
+});
+
 /** Puts a workload in the cache as the API v2 answers for this Tailoring, and returns the page of it. */
 export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'example-east'): string {
   const { target } = t.spec;

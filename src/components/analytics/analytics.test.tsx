@@ -15,6 +15,7 @@ import { workloadReport, type WorkloadSavingsReport } from '@/lib/workloadReport
 import Analytics from '@/pages/Analytics';
 import { RunningTimeNote } from '../RunningTimeNote';
 import { ClusterBars } from './ClusterBars';
+import { ConvertedTotals } from './ConvertedTotals';
 import { FilterSidebar } from './FilterSidebar';
 import { SavingsHeadline } from './SavingsHeadline';
 import { SavingsMap } from './SavingsMap';
@@ -199,6 +200,14 @@ describe('WorkloadTable', () => {
   });
 });
 
+test('the totals with converted targets replace the others', () => {
+  const totals = normalizeAmounts({ cpu: { netCores: 12.5 }, memory: { netGiB: -3 }, cost: { netPerMonth: 420 } });
+  const text = renderToStaticMarkup(<ConvertedTotals totals={totals} currency="USD" />).replace(/<[^>]+>/g, '');
+  expect(text).toContain('−12.5 cores and +3.0 GiB, net savings of $420 a month');
+  expect(text).toContain('isn’t added');
+  expect(renderToStaticMarkup(<ConvertedTotals />)).toBe('');
+});
+
 describe('FilterSidebar', () => {
   const rows = [exampleRow(), excludedRow(), increaseRow('example-grower', 1, 0.5, { cluster: 'example-cluster-b' }), exampleRow({ cluster: '', tailoring: 'example-unset' })];
   const props = { searchValue: '', onSearch: () => {}, onChange: () => {}, onReset: () => {} };
@@ -213,6 +222,13 @@ describe('FilterSidebar', () => {
     expect(html).toMatch(/checked=""[^>]*>[\s\S]*?example-cluster-a/);
     expect(html).toContain('1 filter active');
     expectClean(html);
+  });
+
+  test('offers workloads whose scaling target can be converted only when there are some', () => {
+    const html = (list: WorkloadSavingsRow[], filters = EMPTY_FILTERS) => renderToStaticMarkup(<FilterSidebar {...props} filters={filters} facets={workloadFacets(list, filters)} />);
+    expect(html(rows)).not.toContain('Target can be converted');
+    expect(html(rows, { ...EMPTY_FILTERS, convertible: true })).toContain('Target can be converted');
+    expect(html([...rows, exampleRow({ convertible: true })])).toContain('Target can be converted');
   });
 
   test('an unset cluster cannot be filtered on', () => {

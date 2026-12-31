@@ -16,6 +16,8 @@ export interface WorkloadFilters {
   autoscalers: AutoscalerFilter[];
   conflicts?: boolean;
   included?: boolean;
+  /** Whether a percentage target of an autoscaler can become a fixed value. */
+  convertible?: boolean;
   search: string;
 }
 
@@ -191,6 +193,7 @@ export function parseWorkloadViewState(params: URLSearchParams): ParsedViewState
     autoscalers: list('autoscalerKind', (v) => enumMatch(v, AUTOSCALER_FILTERS)),
     conflicts: bool('conflicts'),
     included: bool('included'),
+    convertible: bool('convertible'),
     search: search.trim(),
     sort,
     order,
@@ -208,6 +211,7 @@ function appendFilters(params: URLSearchParams, f: WorkloadFilters) {
   for (const v of f.autoscalers) params.append('autoscalerKind', v);
   if (f.conflicts !== undefined) params.set('conflicts', String(f.conflicts));
   if (f.included !== undefined) params.set('included', String(f.included));
+  if (f.convertible !== undefined) params.set('convertible', String(f.convertible));
   const search = f.search.trim();
   if (search) params.set('search', search.slice(0, MAX_SEARCH_LENGTH));
 }
@@ -231,6 +235,7 @@ export function hasActiveFilters(f: WorkloadFilters): boolean {
     f.clusters.length + f.namespaces.length + f.kinds.length + f.directions.length + f.autoscalers.length > 0 ||
     f.conflicts !== undefined ||
     f.included !== undefined ||
+    f.convertible !== undefined ||
     f.search.trim() !== ''
   );
 }
@@ -244,13 +249,14 @@ export function activeFilterCount(f: WorkloadFilters): number {
     f.autoscalers.length +
     (f.conflicts !== undefined ? 1 : 0) +
     (f.included !== undefined ? 1 : 0) +
+    (f.convertible !== undefined ? 1 : 0) +
     (f.search.trim() ? 1 : 0)
   );
 }
 
 /** Only the filters of a view, as a key for what depends on nothing else. */
-export function filtersOf({ clusters, namespaces, kinds, directions, autoscalers, conflicts, included, search }: WorkloadFilters): WorkloadFilters {
-  return { clusters, namespaces, kinds, directions, autoscalers, conflicts, included, search };
+export function filtersOf({ clusters, namespaces, kinds, directions, autoscalers, conflicts, included, convertible, search }: WorkloadFilters): WorkloadFilters {
+  return { clusters, namespaces, kinds, directions, autoscalers, conflicts, included, convertible, search };
 }
 
 /** Applies a filter change and goes back to the first page. */

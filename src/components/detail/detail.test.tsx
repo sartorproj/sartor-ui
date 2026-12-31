@@ -23,7 +23,7 @@ import { SummaryCard } from './SummaryCard';
 import { LEGACY_USAGE_NOTE, UsageSection } from './UsageSection';
 import { ServerContext, serverState } from '@/lib/server';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
-import { agent, cluster, serverInfo, setTailoring, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
+import { agent, autoscaling, cluster, scalingTarget, serverInfo, setTailoring, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
 import { CompactSelect } from './primitives';
 import { errorMessage, USAGE_WINDOWS, usageQueryOptions } from './usageQueries';
 import { EMBEDDED_EXPLANATION, EXPLANATION_NOT_RECORDED_RESPONSE, USAGE_SERIES_RESPONSE } from '@/lib/serverContract.fixtures';
@@ -281,6 +281,42 @@ describe('TailoringDetail page', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(t).toContain('780m ÷ 20 replicas = 39m');
     expect(t).toContain(ADVICE_ONLY);
+  });
+
+  describe('scaling targets', () => {
+    const withTargets = (over: Partial<Schemas['Autoscaling']> = {}) =>
+      page(tailoring(HPA_STATUS), (client) => {
+        client.setQueriesData<Schemas['WorkloadDetail']>({ queryKey: ['v2', 'workload'] }, (w) => w && { ...w, autoscaling: autoscaling(over) });
+      });
+
+    test('are left out when the server sends none', () => {
+      expect(page(tailoring(HPA_STATUS))).not.toContain('Scaling targets');
+    });
+
+    test('show the target before and after, the values and the possible saving', () => {
+      const t = withTargets();
+      expect(t).toMatch(/70% of 1000m → to 700m per pod Can be converted/);
+      expect(t).toMatch(/CPU request 1000m 100m 250m/);
+      expect(t).toMatch(/−1.5 cores instead of −1 core with the recommendation/);
+      expect(t).toContain('This replaces what the recommendation saves and isn’t added to it.');
+      expect(t).toContain('For now, this only shows what converting would allow.');
+    });
+
+    test('say that nothing is written when converting is turned on', () => {
+      expect(withTargets({ utilizationTargets: 'convert' })).toContain('Converting is turned on for this workload, but for now the result is only shown here.');
+    });
+
+    test('show the message of the server in place of our own', () => {
+      const t = withTargets({ utilizationTargets: 'convert', message: 'Only shown in this version.' });
+      expect(t).toContain('Only shown in this version.');
+      expect(t).not.toContain('Converting is turned on');
+    });
+
+    test('say why a target stays', () => {
+      const t = withTargets({ targets: [scalingTarget({ state: 'notConvertible', reason: 'NotLowered', after: undefined })], containers: undefined, savings: undefined });
+      expect(t).toContain('Converting wouldn’t lower the request.');
+      expect(t).not.toMatch(/Requests with the conversion|For now|undefined/);
+    });
   });
 
   test('a Tailoring that was never analysed', () => {

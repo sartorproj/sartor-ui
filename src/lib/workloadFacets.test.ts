@@ -35,6 +35,13 @@ describe('matchesWorkloadFilters', () => {
     expect(matchesWorkloadFilters(plain, filters({ autoscalers: ['HPA'] }))).toBe(false);
   });
 
+  test('a target that can be converted', () => {
+    const some = [exampleRow({ convertible: true }), exampleRow({ convertible: false }), exampleRow()];
+    expect(some.map((r) => matchesWorkloadFilters(r, filters({ convertible: true })))).toEqual([true, false, false]);
+    expect(some.map((r) => matchesWorkloadFilters(r, filters({ convertible: false })))).toEqual([false, true, true]);
+    expect(workloadFacets(some, filters({ convertible: true })).convertible).toEqual({ yes: 1, no: 2 });
+  });
+
   test('search matches the Tailoring or the workload name', () => {
     const row = exampleRow({ tailoring: 'example-tailoring', workloadName: 'example-target' });
     expect(matchesWorkloadFilters(row, filters({ search: 'tailoring' }))).toBe(true);

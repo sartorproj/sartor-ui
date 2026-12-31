@@ -1261,6 +1261,7 @@ export interface components {
             autoscalers: string[];
             /** @description How many conflicts there are between its autoscalers and the recommendation. */
             autoscalerConflicts: number;
+            autoscaling?: components["schemas"]["Autoscaling"];
             pullRequest?: components["schemas"]["PullRequest"];
             gitOps?: components["schemas"]["GitOps"];
             signals?: components["schemas"]["Signals"];
@@ -1379,6 +1380,11 @@ export interface components {
             total: number;
             /** @description The savings on all pages. */
             totals: components["schemas"]["Amounts"];
+            /**
+             * @description What `totals` would be with every `convertible` target converted. Only with
+             *     the filter `convertible=true`.
+             */
+            convertedTotals?: components["schemas"]["Amounts"];
             pricing?: components["schemas"]["Pricing"];
         };
         WorkloadDetail: components["schemas"]["Workload"] & {
@@ -1419,6 +1425,123 @@ export interface components {
             reason: string;
             message: string;
         };
+        /**
+         * @description What replacing the percentage targets for cpu and memory with fixed values
+         *     would allow, whether that is turned on or not. Absent when no HPA or
+         *     ScaledObject scales the workload on cpu or memory, and before the first analysis.
+         */
+        Autoscaling: {
+            utilizationTargets: components["schemas"]["UtilizationTargetMode"];
+            cpuRequestFloor: components["schemas"]["CPURequestFloor"];
+            /** @description Set when a setting is only shown and not applied, such as `convert` in this version. */
+            message?: string;
+            targets: components["schemas"]["AutoscalingTarget"][];
+            /**
+             * @description The values that the containers would get with the conversion, only for the
+             *     resources whose targets are `convertible`. The recommendation has those
+             *     without it.
+             */
+            containers?: {
+                name: string;
+                recommended: components["schemas"]["ContainerResources"];
+            }[];
+            /**
+             * @description What the workload would save with the conversion, for all replicas
+             *     together. It replaces `savings` of the workload and isn't added to it.
+             *     All containers that count there count here: those in `containers` with
+             *     the values from there, the others with their recommendation. Negative
+             *     when the requests go up in total. Absent when nothing is `convertible`,
+             *     or when the workload isn't included in the savings.
+             */
+            savings?: {
+                /**
+                 * Format: int32
+                 * @description The same number as `replicas` of the workload.
+                 */
+                replicas: number;
+                /**
+                 * Format: double
+                 * @description Replaces `savings.cpu.netCores` of the workload. Absent when no cpu
+                 *     target is `convertible`, so that number stays.
+                 */
+                cpuCores?: number;
+                /**
+                 * Format: double
+                 * @description Replaces `savings.memory.netGiB` of the workload. Absent when no memory
+                 *     target is `convertible`, so that number stays.
+                 */
+                memoryGiB?: number;
+                /**
+                 * @description Replaces `savings.cost` of the workload, for cpu and memory together. A
+                 *     resource without a `convertible` target counts with its recommendation.
+                 *     Absent when there is no price.
+                 */
+                cost?: components["schemas"]["Cost"];
+            };
+        };
+        /** @description A cpu or memory target of an HPA or ScaledObject. */
+        AutoscalingTarget: {
+            /** @description The object that has the target. For the HPA that KEDA generates, that is the ScaledObject. */
+            autoscaler: {
+                /** @description `HorizontalPodAutoscaler` or `ScaledObject`. */
+                kind: string;
+                name: string;
+            };
+            /** @enum {string} */
+            resource: "cpu" | "memory";
+            /** @description Set when the target is for one container. Otherwise it is for the whole pod. */
+            container?: string;
+            before: components["schemas"]["AutoscalingTargetValue"];
+            /** @description The fixed value that stands for the same usage. Absent when it isn't known, and for `fixed`. */
+            after?: components["schemas"]["AutoscalingTargetValue"];
+            /** @description The request that the percentage refers to, of a whole running pod with its sidecars or of `container`. */
+            requestBase?: string;
+            /**
+             * @description `convertible` when converting would allow a lower request, `notConvertible`
+             *     or `waiting` with a `reason`, `fixed` when it is a fixed value already, and
+             *     `converted` when the recommendation includes the conversion. This version
+             *     doesn't return `converted`, because it doesn't change autoscalers.
+             * @enum {string}
+             */
+            state: "converted" | "convertible" | "notConvertible" | "waiting" | "fixed";
+            /**
+             * @description Not convertible: `ContainerWithoutRequest`, `VPAActive`,
+             *     `SeveralAutoscalers`, `OwnedByOtherTool`, `NotLowered` when the request
+             *     wouldn't go down, `LimitTooLow` when a limit or guardrail leaves too little
+             *     room, `FixedReplicas`, `UnsupportedKind`, `AgentTooOld` or `MetricsOnly`.
+             *     Waiting: `RolloutInProgress`, `Paused`, `NoRunningPods` or
+             *     `RequestNotConfirmed` when the numbers of the autoscaler don't confirm
+             *     `requestBase`. There can be others.
+             */
+            reason?: string;
+            message?: string;
+        };
+        /** @description One of the two is set. */
+        AutoscalingTargetValue: {
+            /**
+             * Format: int32
+             * @description In percent of the request.
+             */
+            averageUtilization?: number;
+            /** @description The usage per pod, such as `700m`. */
+            averageValue?: string;
+        };
+        /**
+         * @description `keep` leaves percentage targets of HPAs and ScaledObjects as they are.
+         *     `convert` replaces them with the amount they stand for, so that lower requests
+         *     don't change when the workload scales. This version only shows what `convert`
+         *     would do: it changes neither the recommendation nor what is written to Git.
+         * @enum {string}
+         */
+        UtilizationTargetMode: "keep" | "convert";
+        /**
+         * @description `scalingPoint` keeps the cpu request at or above the usage at which pods are
+         *     added, but not above the request now. `usage` sizes it from the usage only.
+         *     This version only uses it for the values in `autoscaling` of a workload: it
+         *     changes neither the recommendation nor what is written to Git.
+         * @enum {string}
+         */
+        CPURequestFloor: "scalingPoint" | "usage";
         Autoscaler: {
             kind: string;
             name?: string;
@@ -1793,6 +1916,7 @@ export interface components {
             /** @description The containers to leave as they are. */
             excludeContainers?: string[];
             recommendationPolicy?: components["schemas"]["RecommendationPolicy"];
+            autoscaling?: components["schemas"]["AutoscalingSettings"];
             /**
              * Format: int32
              * @description How much a value has to change, in percent, before there is a pull request.
@@ -1800,6 +1924,11 @@ export interface components {
             minChangePercent?: number;
             /** @description The time between two pull requests for a workload, such as `7d`. */
             cooldownPeriod?: string;
+        };
+        /** @description As `spec.autoscaling` of a Tailoring. Each value is decided on its own. */
+        AutoscalingSettings: {
+            utilizationTargets?: components["schemas"]["UtilizationTargetMode"];
+            cpuRequestFloor?: components["schemas"]["CPURequestFloor"];
         };
         /** @description As `spec.recommendationPolicy` of a Tailoring. Each value is decided on its own. */
         RecommendationPolicy: {
@@ -3040,6 +3169,8 @@ export interface operations {
                 autoscaler?: components["schemas"]["AutoscalerFilter"][];
                 /** @description Whether its autoscalers conflict with the recommendation. */
                 conflicts?: boolean;
+                /** @description Whether at least one of its scaling targets is `convertible`. */
+                convertible?: boolean;
                 /** @description Whether it counts in the savings. */
                 included?: boolean;
                 /**

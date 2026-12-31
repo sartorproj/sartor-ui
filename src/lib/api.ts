@@ -50,6 +50,8 @@ export interface TailoringSummary {
   consecutiveFailures?: number;
   /** HPA, KEDA and VPA, in that order; older servers omit it. Read it through listAutoscalers(). */
   autoscalerKinds?: string[];
+  /** A percentage target of an autoscaler can become a fixed value. */
+  convertible?: boolean;
   /** Number of status.scaling.conflicts entries; older servers omit it. */
   autoscalerConflicts?: number;
   /** underProvisioned, overProvisioned, ok or unknown; older servers omit this and the fields below. */
@@ -858,6 +860,8 @@ export interface WorkloadSavingsRow extends JobTime {
   cost?: CostSavings;
   autoscalerKinds: string[];
   autoscalerConflicts: number;
+  /** A percentage target of an autoscaler can become a fixed value. */
+  convertible?: boolean;
 }
 
 function nullableNumber(value: unknown): number | null {
@@ -1554,6 +1558,8 @@ export interface WorkloadScan {
   truncated: boolean;
   /** Over all matching workloads, also when truncated. */
   totals: SavingsAmounts;
+  /** The totals with every convertible target converted; only when the server filtered by convertible. */
+  convertedTotals?: SavingsAmounts;
   pricing?: SavingsPricing;
 }
 
