@@ -180,7 +180,7 @@ const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.
 
 function sentenceOf(rows: Row[]): string {
   const failed = rows.filter((r) => r.state === 'failed');
-  if (failed.length > 0) return `${list(failed.map((r) => r.label))} ${failed.length === 1 ? "doesn't" : "don't"} work. ${failed.length === rows.length ? '' : 'The rest is fine.'}`;
+  if (failed.length > 0) return `${list(failed.map((r) => r.label))} ${failed.length === 1 ? "doesn't" : "don't"} work. ${failed.length === rows.length ? '' : rows.some((r) => r.warning) ? 'Something else needs a look.' : 'The rest is fine.'}`.trim();
   if (rows.some((r) => r.warning)) return 'Sartor can work, but something needs a look.';
   const unknown = rows.filter((r) => r.state === 'unchecked');
   if (unknown.length > 0) return `Nothing is known to be wrong. ${list(unknown.map((r) => r.label))} ${unknown.length === 1 ? 'was' : 'were'} not checked.`;

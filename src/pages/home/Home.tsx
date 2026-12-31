@@ -29,7 +29,10 @@ export default function Home() {
 
   const attention = start.steps && missing ? { ...all, items: besidesSteps(all.items), loading: false } : all;
   const quiet = attention.items.length === 0 && attention.failed.length === 0;
-  const head = start.steps && missing && quiet ? { title: 'Set up Sartor', sentence: startSentence(start.steps) } : headline(attention, info?.problems?.length ?? 0);
+  const head =
+    start.steps && missing
+      ? { title: 'Set up Sartor', sentence: quiet ? startSentence(start.steps) : 'Look at what needs attention first, then go on with the steps.' }
+      : headline(attention, info?.problems?.length ?? 0);
   return (
     <Page {...head} clusters="switch">
       <ComingWorkloads />

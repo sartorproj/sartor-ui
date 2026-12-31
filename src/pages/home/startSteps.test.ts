@@ -69,7 +69,7 @@ describe('the first start', () => {
     const south = cluster('south', { workloads: 0, agent: agent('connected', { metrics: { source: 'central', configured: 'auto', label: 'south', error: 'no such cluster' } }) });
     const { states, steps, next } = start({ clusters: [south, local()], scans: [ready(14, 13), { cluster: 'south', state: 'failed', message: 'no such cluster' }] });
     expect(states).toMatchObject({ metrics: 'done', workloads: 'next' });
-    expect(steps[0]).toMatchObject({ text: "The metrics of south can't be read: no such cluster", link: { to: '/clusters' } });
+    expect(steps[0]).toMatchObject({ text: "Sartor reads the usage from Prometheus. It doesn't work for every cluster yet.", link: { to: '/clusters' } });
     expect(next?.text).toContain('Sartor found 14');
   });
 

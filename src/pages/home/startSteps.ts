@@ -39,7 +39,7 @@ function metricsStep({ settings, clusters, scans }: StartFacts): Omit<StartStep,
       run: { label: 'Set the address with Helm', commands: [upgrade('metrics.url=http://prometheus.monitoring.svc:9090')], note: 'Use the address of your metrics.' },
     };
   const { label, state, text, warning } = metricsConnection(settings, { clusters, scans });
-  if (state === 'works') return { state: 'done', text: warning ?? text, link: warning ? { to: '/clusters', label: 'Look at the clusters' } : undefined };
+  if (state === 'works') return { state: 'done', text: warning ? `${text} It doesn't work for every cluster yet.` : text, link: warning ? { to: '/clusters', label: 'Look at the clusters' } : undefined };
   if (state === 'failed') return { state: 'problem', text: `Sartor can't read from ${label}: ${text}`, link: { to: '/settings', label: 'Look at the settings' } };
   return { state: 'running', text: `Sartor has the address of ${label} and checks it in the first minutes.` };
 }

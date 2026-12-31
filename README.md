@@ -102,11 +102,12 @@ export const alerts: Area = {
 1. **Put the page into the folder of its area** and its address into `routes`. `App.tsx` and `Layout.tsx` stay as they are. An area without `nav` isn't in the navigation. Pages load when they are opened, so an area never imports one at its top.
 2. **Hide with `shown`, explain on the page.** `shown` decides about the navigation and the search: whether the server has the feature, and whether the caller may use it. The address keeps working, because people share links, and the page says with `State` what is missing.
 3. **Pages beside each other are `nav.tabs`**, the first at the address of the area. The frame draws them, and leaves out those whose `shown` says no. When an address changes, the old one goes into `redirects`; its query and hash stay.
-4. **Start with `Page`**, also while it loads or fails: a title, and one sentence about what is the case now. It brings the search, the cluster switch (`clusters="switch"`), the name of the browser tab and the tabs of the area.
-5. **Show every state that can occur** with `Loading` and `State`: nothing yet, filters that match nothing, only a part, no right, server away, not set up, not recorded, server too old. "Nobody was watching" is never shown as "nothing happened".
-6. **Keep filters in the address**, so that a link shows the same. Links to other pages go through `withClusters`, which keeps the picked clusters.
-7. **Add invented answers** for its endpoints to the file of the area in `src/mocks/areas`, for all scenarios that matter.
-8. **Add it to the browser tests**: to `PAGES` in `e2e/pages.spec.ts`, and its states to `STATES`. That takes the pictures (light, dark, phone) and looks for problems with accessibility.
+4. **A number that waits for this person is `nav.count`**, for example changes that wait for an approval. The area loads it with `load`, says with `what` what screen readers read after the number ("waiting for your approval"), and leaves it out with `shown`. The frame draws it at the link, and on phones at *More* when the link is in there. Nothing is shown at 0, while it loads and when it fails, and more than 99 is "99+". It is asked again every minute. After an action that changes it, invalidate `['v2', 'nav-count', '<id of the area>']`.
+5. **Start with `Page`**, also while it loads or fails: a title, and one sentence about what is the case now. It brings the search, the cluster switch (`clusters="switch"`), the name of the browser tab and the tabs of the area.
+6. **Show every state that can occur** with `Loading` and `State`: nothing yet, filters that match nothing, only a part, no right, server away, not set up, not recorded, server too old. "Nobody was watching" is never shown as "nothing happened".
+7. **Keep filters in the address**, so that a link shows the same. Links to other pages go through `withClusters`, which keeps the picked clusters.
+8. **Add invented answers** for its endpoints to the file of the area in `src/mocks/areas`, for all scenarios that matter.
+9. **Add it to the browser tests**: to `PAGES` in `e2e/pages.spec.ts`, and its states to `STATES`. That takes the pictures (light, dark, phone) and looks for problems with accessibility.
 
 An area can also add to pages of others. It gives data and never draws there: `attention` for what needs a person on Home, `timeline` for a row on the timeline of a workload, and `workloadTabs` for a tab on its page. Each has its own `shown`, which leaves it out when the server doesn't have the feature or the caller may not use it.
 

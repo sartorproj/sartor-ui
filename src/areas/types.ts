@@ -37,6 +37,21 @@ export interface AreaNav {
    * where it hides all, the area isn't in the navigation.
    */
   tabs?: AreaTab[];
+  /** How much waits for this person, at the link and on phones also at "More". */
+  count?: AreaCount;
+}
+
+/** Only for what somebody has to do. A number that is just large belongs on the page. */
+export interface AreaCount {
+  /** What follows the number for screen readers: "waiting for your approval". */
+  what: string;
+  /** When there is nothing to ask for: the server is too old, or the caller may not do it. */
+  shown?: (server: ServerState) => boolean;
+  /**
+   * For the picked clusters; none means all. Asked every minute, and again after something invalidates
+   * `['v2', 'nav-count', <id of the area>]`. Nothing is shown at 0, while it loads and when it fails.
+   */
+  load: (clusters: string[]) => Promise<number>;
 }
 
 /** Something that needs a person, on Home. */
