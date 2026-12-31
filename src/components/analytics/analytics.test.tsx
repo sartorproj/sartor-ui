@@ -302,7 +302,7 @@ describe('Analytics page', () => {
   const loaded = (c: QueryClient) => c.setQueryData(scanKey, scanOf([workload(), workload({ name: 'example-worker', savings: { included: false, excludedReason: 'noReplicas' } })]));
 
   test('shows the sidebar, KPIs, map and table', () => {
-    const html = renderPage('/analytics', loaded);
+    const html = renderPage('/savings', loaded);
     expect(html).toContain('aria-label="Filters"');
     expect(html).toContain('Savings map');
     expect(html).toContain('Per cluster');
@@ -313,31 +313,31 @@ describe('Analytics page', () => {
   });
 
   test('a page past the end offers the last page', () => {
-    const html = renderPage('/analytics?offset=500', loaded);
+    const html = renderPage('/savings?offset=500', loaded);
     expect(html).toContain('This page is past the last row');
     expect(html).toContain('Go to the last page');
   });
 
   test('no matches with filters offers to clear them', () => {
-    const html = renderPage('/analytics?search=example-nothing', loaded);
+    const html = renderPage('/savings?search=example-nothing', loaded);
     expect(html).toContain('No workloads match these filters');
     expect(html).toContain('Clear filters');
     expect(html).toContain('example-nothing');
   });
 
   test('a failure shows the error and offers a retry', () => {
-    const html = renderPage('/analytics', (c) => {
+    const html = renderPage('/savings', (c) => {
       c.getQueryCache().build(c, { queryKey: scanKey }).setState({ status: 'error', error: new Error('HTTP 500'), fetchStatus: 'idle' });
     });
     expect(html).toContain('HTTP 500');
     expect(html).toContain('Retry');
   });
 
-  test('is one page: no sub-tabs, the breadcrumb is just Analytics, Resources & cost is a section', () => {
-    const html = renderPage('/analytics?namespaces=apps', loaded);
+  test('is one page: no sub-tabs, the title is just Savings, Resources & cost is a section', () => {
+    const html = renderPage('/savings?namespaces=apps', loaded);
     expect(html).not.toContain('role="tablist"');
     expect(html).not.toContain('role="tab"');
-    expect(html).toMatch(/<h1[^>]*>Analytics<\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Savings<\/h1>/);
     expect(html).toContain('id="resources"');
     expect(html).toContain('Resources &amp; cost');
     expect(html).toContain('example-api');
@@ -355,7 +355,7 @@ describe('Analytics page', () => {
   });
 
   test.each(['gains', 'resources', 'savings', 'unknown'])('an old ?view=%s link still shows the single page', (view) => {
-    const html = renderPage(`/analytics?view=${view}`, loaded);
+    const html = renderPage(`/savings?view=${view}`, loaded);
     expect(html).toContain('Savings map');
     expect(html).toContain('id="resources"');
     expect(html).not.toContain('role="tablist"');

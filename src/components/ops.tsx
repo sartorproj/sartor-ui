@@ -1,10 +1,10 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useSelectedClusters, useServer } from '@/lib/server';
+import { useTitle } from '@/lib/useTitle';
 import { cn } from '@/lib/utils';
 import type { Tone } from '@/lib/format';
-import { ClusterNotes } from './ClusterNotes';
-import { ClusterSwitch } from './ClusterSwitch';
+import { AreaTabs } from './Page';
+import { PageTools, SwitchedNotes, type PageClusters } from './PageTools';
 
 const PILL_TONES: Record<Tone | 'hpa' | 'keda' | 'vpa', string> = {
   good: 'border-good/30 bg-good/10 text-good',
@@ -38,23 +38,10 @@ export interface Crumb {
   to?: string;
 }
 
-/** For pages that only know the cluster Sartor runs in. */
-function OwnCluster() {
-  const { info, showClusters } = useServer();
-  if (!info || !showClusters) return null;
-  return (
-    <Pill title={`This page only shows ${info.cluster}, the cluster Sartor runs in`} className="max-w-[16rem]">
-      <span className="truncate">Only {info.cluster}</span>
-    </Pill>
-  );
-}
-
-function SwitchedNotes() {
-  const [selected] = useSelectedClusters();
-  return <ClusterNotes clusters={selected} />;
-}
-
-/** The 56px page bar: breadcrumb (the last crumb is the page title), optional chips, the clusters the page is about and actions. */
+/**
+ * The page bar of pages that have no `Page` yet: breadcrumb (the last crumb is the page title), optional
+ * chips, the clusters the page is about and actions.
+ */
 export function PageHeader({
   crumbs,
   description,
@@ -63,13 +50,13 @@ export function PageHeader({
   children,
 }: {
   crumbs: Crumb[];
-  /** `switch` when the page follows the cluster switch, `own` when it only has the cluster Sartor runs in. */
-  clusters?: 'switch' | 'own';
+  clusters?: PageClusters;
   description?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
 }) {
   const last = crumbs.length - 1;
+  const title = useTitle();
   return (
     <>
       <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center gap-x-3 gap-y-2 border-b max-sm:flex-wrap max-sm:py-2 border-border bg-background/95 px-5 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -78,7 +65,7 @@ export function PageHeader({
             <span key={i} className={cn('flex min-w-0 items-center gap-2', i < last && 'shrink-0')}>
               {i > 0 && <span aria-hidden className="text-line">/</span>}
               {i === last ? (
-                <h1 className="truncate font-medium text-foreground">{crumb.label}</h1>
+                <h1 ref={title} className="truncate font-medium text-foreground">{crumb.label}</h1>
               ) : crumb.to ? (
                 <Link to={crumb.to} className="whitespace-nowrap text-subtle hover:text-foreground">
                   {crumb.label}
@@ -91,14 +78,12 @@ export function PageHeader({
         </nav>
         {description && <p className="hidden min-w-0 truncate text-xs text-subtle xl:block">{description}</p>}
         {children}
-        {(actions || clusters) && (
-          <div className="ml-auto flex max-w-full items-center justify-end gap-2 text-xs max-sm:flex-wrap sm:shrink-0">
-            {actions}
-            {clusters === 'switch' && <ClusterSwitch />}
-            {clusters === 'own' && <OwnCluster />}
-          </div>
-        )}
+        <div className="ml-auto flex max-w-full items-center justify-end gap-2 text-xs max-sm:flex-wrap sm:shrink-0">
+          {actions}
+          <PageTools clusters={clusters} />
+        </div>
       </header>
+      <AreaTabs />
       {clusters === 'switch' && <SwitchedNotes />}
     </>
   );

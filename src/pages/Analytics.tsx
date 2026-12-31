@@ -90,7 +90,7 @@ export default function Analytics() {
   });
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-[calc(100dvh-var(--bottom-bar))] overflow-hidden">
         <FilterSidebar
           className="hidden md:flex"
           filters={explorer.state}
@@ -105,7 +105,7 @@ export default function Analytics() {
         />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <PageHeader
-          crumbs={[{ label: 'Analytics' }]}
+          crumbs={[{ label: 'Savings' }]}
           clusters="switch"
           actions={
             <>

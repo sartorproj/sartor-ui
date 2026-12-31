@@ -4,16 +4,19 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 
 ## Features
 
-- 📊 **Overview** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
+- 📊 **Home** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
 - 🖥️ **Clusters** - Every cluster the server knows, problems first: the state and version of its agent, the last contact, workloads, savings, open PRs and the last analysis. With several clusters, a switch in the header limits the other pages to one. With an admin key, the UI also adds clusters and shows the commands for the agent
 - ✂️ **Workloads** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
 - 🔀 **Changes** - Every pull request that Sartor opened and what became of it, and the changes that wait for one with the reason
 - 🛡️ **Policies** - Settings, limits and whether there are pull requests, for many workloads at once, and the overrides of single workloads. Before a policy or an override is saved or deleted, the UI shows what changes for which workloads
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
-- 📈 **Analytics** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
+- 📈 **Savings** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
+- 💰 **Costs** - What the pods cost, read from OpenCost
 - 📡 **Discovery** - What right-sizing every workload of the cluster would save, with or without a Tailoring, and which GPU nodes could be removed or replaced by a smaller type
 - 📝 **YAML Generator** - Create FitProfile, Tailoring and Atelier resources, with Prometheus or ClickHouse (OpenTelemetry or SigNoz tables) as the metrics source, GitHub or GitLab as the Git provider, write-back to manifests, Helm values, kustomize or Flux, and the prices of CPU, memory and GPUs
-- ⚙️ **Atelier** - View global configuration, the metrics source and connection status, with the reason when Git is not connected and a warning before its token expires
+- ⚙️ **Settings** - View global configuration, the metrics source and connection status, with the reason when Git is not connected and a warning before its token expires
+
+The search finds pages, workloads and clusters by name: `Ctrl+K`, or `⌘K` on a Mac. The theme is that of the system until someone picks another one. Addresses of older versions, such as `/analytics` and `/atelier`, lead to the new ones.
 
 ## Getting Started
 
@@ -80,6 +83,35 @@ The browser tests open every kind of page with the invented data, light and dark
 
 When a change of the look is wanted, take the pictures again with `bun run test:e2e --update-snapshots`, look at them, and commit them. Without Docker, download `new-pictures` from the failed run of CI and copy its files to `e2e/pictures`.
 
+## Adding a page
+
+The UI is made of areas: Home, Alerts, Changes, Workloads, Savings, Nodes, Clusters, Policies, Integrations, Access and Settings. Each has a folder in `src/pages` with an `area.ts`, which is all that the rest of the UI knows about it. `src/areas/types.ts` describes every field.
+
+```ts
+export const alerts: Area = {
+  id: 'alerts',
+  nav: { group: 'troubleshoot', label: 'Alerts', icon: Bell, to: '/alerts', words: ['incidents'] },
+  shown: ({ info }) => !info?.missing.some((m) => m.feature === 'alerts'),
+  routes: {
+    '/alerts': () => import('./Alerts'),
+    '/alerts/:alert': () => import('./AlertDetail'),
+  },
+};
+```
+
+1. **Put the page into the folder of its area** and its address into `routes`. `App.tsx` and `Layout.tsx` stay as they are. An area without `nav` isn't in the navigation. Pages load when they are opened, so an area never imports one at its top.
+2. **Hide with `shown`, explain on the page.** `shown` decides about the navigation and the search: whether the server has the feature, and whether the caller may use it. The address keeps working, because people share links, and the page says with `State` what is missing.
+3. **Pages beside each other are `nav.tabs`**, the first at the address of the area. The frame draws them. When an address changes, the old one goes into `redirects`; its query and hash stay.
+4. **Start with `Page`**, also while it loads or fails: a title, and one sentence about what is the case now. It brings the search, the cluster switch (`clusters="switch"`), the name of the browser tab and the tabs of the area.
+5. **Show every state that can occur** with `Loading` and `State`: nothing yet, filters that match nothing, only a part, no right, server away, not set up, not recorded, server too old. "Nobody was watching" is never shown as "nothing happened".
+6. **Keep filters in the address**, so that a link shows the same. Links to other pages go through `withClusters`, which keeps the picked clusters.
+7. **Add invented answers** for its endpoints to the file of the area in `src/mocks/areas`, for all scenarios that matter.
+8. **Add it to the browser tests**: to `PAGES` in `e2e/pages.spec.ts`, and its states to `STATES`. That takes the pictures (light, dark, phone) and looks for problems with accessibility.
+
+An area can also add to pages of others. It gives data and never draws there: `attention` for what needs a person on Home, `timeline` for a row on the timeline of a workload, and `workloadTabs` for a tab on its page.
+
+`src/areas/areas.test.ts` checks the rules that a machine can check.
+
 ## Reading the Signals
 
 The UI needs a Sartor server with the API v2, of the same release or newer. Parts of a page that the server has no data for are left out.
@@ -88,12 +120,12 @@ The UI needs a Sartor server with the API v2, of the same release or newer. Part
 - **Without a database** the server knows only the last 10 changes of each Tailoring. With one, the change history has all of them.
 - **Keys that are limited to some clusters** show only these. The costs need a key for all clusters and say so; the GPU part of Discovery is left out for such a key. The workloads, Tailorings, Fit Profiles and settings of its clusters are shown as usual.
 - **Pull requests of a workload**: the page of a workload says whether Sartor opens pull requests for it and names everything that stops them, for example an annotation, an override, a policy or a missing file. While the controller of a cluster writes the changes itself, policies and overrides don't count there, and the page says so. *Settings* shows where each value comes from and what it replaced. For settings, the first that has one wins: the Tailoring, the override, the policies from the highest priority down, then the Atelier. Of the guardrails of all matching policies, the strictest applies. Whether there are pull requests is decided by the matching policy with the highest priority, so one that only recommends protects nothing from a higher one that opens them.
-- **Scaling targets**: when an HPA or KEDA scales a workload on a percentage of its CPU or memory request, a lower request makes it add pods earlier. The page of the workload shows which fixed value stands for the same usage, how low the requests could then go, or why a target can't be converted. The possible saving replaces that of the recommendation and isn't added to it. *Analytics* and *Workloads* can be filtered by the workloads whose target can be converted, and *Analytics* then shows the possible total. Policies and overrides can turn converting on. The pull request then changes the target together with the requests, and the change shows both. The page of the workload warns when only the requests of a merged change are live. A Tailoring or an override can say where Git has the HPA or ScaledObject; for Helm values that is needed.
+- **Scaling targets**: when an HPA or KEDA scales a workload on a percentage of its CPU or memory request, a lower request makes it add pods earlier. The page of the workload shows which fixed value stands for the same usage, how low the requests could then go, or why a target can't be converted. The possible saving replaces that of the recommendation and isn't added to it. *Savings* and *Workloads* can be filtered by the workloads whose target can be converted, and *Savings* then shows the possible total. Policies and overrides can turn converting on. The pull request then changes the target together with the requests, and the change shows both. The page of the workload warns when only the requests of a merged change are live. A Tailoring or an override can say where Git has the HPA or ScaledObject; for Helm values that is needed.
 - **Changing things** is only possible when the key and `SARTOR_MAX_ROLE` allow it: overrides need `operator`, policies and clusters `admin`. Otherwise the UI shows the API call instead of a button. Policies, overrides and new clusters need a server with a database.
 - **When two people edit the same policy or override**, the second one is told what the other changed, and nothing is overwritten without asking. A key that is limited to some clusters can't change a policy that also names other clusters.
 - **The token of a new cluster** is shown only once. When it is lost or has expired, create another one from the Clusters page.
 - **When the server has a problem**, for example because its analyses are late, a note above every page says so.
-- **A policy for many workloads**: the server adds them step by step. Until all are there, *Overview* and *Workloads* say how many are missing at least, and the page of such a workload says that its recommendations are still coming.
+- **A policy for many workloads**: the server adds them step by step. Until all are there, *Home* and *Workloads* say how many are missing at least, and the page of such a workload says that its recommendations are still coming.
 - **Large fleets**: the UI reads at most 10,000 workloads. Beyond that the totals still cover all of them, but the lists are cut and the pages narrow the selection.
 
 - **CPU throttling and OOM kills** are shown as *Unknown* when the metrics source does not report them, never as zero. ClickHouse with the `otel` or `signoz` preset has no throttling data. *No CPU limit* means that the container cannot be throttled.
@@ -159,19 +191,13 @@ If you prefer to use npm instead of Bun, you can replace `bun` with `npm` in all
 ```
 src/
 ├── components/     # Reusable components
-│   ├── Layout.tsx  # Main layout with sidebar
+│   ├── Layout.tsx  # Navigation, search and theme around every page
 │   ├── Page.tsx    # Title, panels and facts: what a page is made of
 │   ├── State.tsx   # Loading, empty, no right and all other reasons why something isn't there
 │   ├── Timeline.tsx # Events of several kinds on one axis of time, and as a list
 │   └── ui/         # Buttons, fields, dialogs
-├── pages/          # Page components
-│   ├── Dashboard.tsx
-│   ├── Clusters.tsx
-│   ├── Tailorings.tsx
-│   ├── Changes.tsx
-│   ├── Policies.tsx
-│   ├── FitProfiles.tsx
-│   └── Atelier.tsx
+├── areas/          # The list of areas, what one can have, and the routes made from it
+├── pages/          # The pages. Each area has a folder with its `area.ts`
 ├── lib/            # Utilities and API clients
 │   ├── v2/         # API v2: generated types, client and queries
 │   └── api.ts      # The types of the pages, and what makes them from answers

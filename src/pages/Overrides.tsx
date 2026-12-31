@@ -4,7 +4,6 @@ import { Link } from 'react-router';
 import { ApiProblem, NeedsDatabase } from '@/components/ApiProblem';
 import { DataTable, type TableColumn } from '@/components/DataTable';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
-import { PolicyTabs } from '@/components/policies/PolicyTabs';
 import { Button } from '@/components/ui/button';
 import { keepsPolicies } from '@/lib/access';
 import { actorText } from '@/lib/changePhase';
@@ -86,7 +85,6 @@ export default function Overrides() {
       <PageHeader crumbs={[{ label: 'Overrides' }]} description="Settings of single workloads, which win over policies" clusters="switch" />
       {body ? (
         <PageBody>
-          <PolicyTabs active="/overrides" />
           {body}
         </PageBody>
       ) : (

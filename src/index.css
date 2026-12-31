@@ -69,6 +69,16 @@
   --radius-sm: calc(var(--radius) - 4px);
 }
 
+/* What the navigation of phones takes from the bottom of the screen. */
+:root {
+  --bottom-bar: 3.5rem;
+}
+@media (width >= 48rem) {
+  :root {
+    --bottom-bar: 0px;
+  }
+}
+
 .dark {
   color-scheme: dark;
   --color-background: #111317;

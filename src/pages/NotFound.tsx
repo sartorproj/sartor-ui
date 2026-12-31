@@ -9,7 +9,7 @@ export default function NotFound() {
       <PageBody>
         <EmptyState icon={<SearchX />} title="There is no such page">
           <Link to="/" className="text-primary hover:underline">
-            Go to the overview
+            Go to Home
           </Link>
         </EmptyState>
       </PageBody>

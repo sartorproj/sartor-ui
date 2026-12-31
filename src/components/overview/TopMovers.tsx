@@ -44,7 +44,7 @@ export function TopMovers({ scan, view }: TopMoversProps) {
       description={`Open recommendations that would change requested ${resource === 'cpu' ? 'CPU' : 'memory'} the most, over all replicas.`}
       actions={
         <>
-          <Link to={{ pathname: '/analytics', search: filters }} className="text-[12px] text-primary hover:underline">
+          <Link to={{ pathname: '/savings', search: filters }} className="text-[12px] text-primary hover:underline">
             All workloads in Analytics
           </Link>
           <Segmented label="Rank by" options={RESOURCE_OPTIONS} value={resource} onChange={setResource} />

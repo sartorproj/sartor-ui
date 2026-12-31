@@ -161,7 +161,7 @@ function WorkloadProblem({ error, workload, onRetry }: { error: unknown; workloa
             Retry
           </Button>
         )}
-        <Link to={withClusters('/tailorings', selected)} className="text-primary hover:underline">
+        <Link to={withClusters('/workloads', selected)} className="text-primary hover:underline">
           Back to the workloads
         </Link>
       </div>
@@ -252,8 +252,8 @@ export default function TailoringDetail() {
   });
 
   const crumbs = [
-    { label: 'Workloads', to: withClusters('/tailorings', selected) },
-    ...(showClusters ? [{ label: asked.cluster, to: withClusters('/tailorings', [asked.cluster]) }] : []),
+    { label: 'Workloads', to: withClusters('/workloads', selected) },
+    ...(showClusters ? [{ label: asked.cluster, to: withClusters('/workloads', [asked.cluster]) }] : []),
     { label: ref?.name ?? asked.name },
   ];
   const error = workloadQ.data ? !recommendation && recommendationQ.error : workloadQ.error;

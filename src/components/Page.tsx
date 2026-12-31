@@ -1,7 +1,13 @@
 import type { HTMLAttributes, ReactNode } from 'react';
-import { Link, NavLink } from 'react-router';
+import { Link, NavLink, useLocation } from 'react-router';
+import { AREAS } from '@/areas';
+import { tabsAt } from '@/areas/navigation';
+import { withClusters } from '@/lib/paths';
+import { useSelectedClusters, useServer } from '@/lib/server';
+import { useTitle } from '@/lib/useTitle';
 import { cn } from '@/lib/utils';
 import type { Crumb } from './ops';
+import { PageTools, SwitchedNotes, type PageClusters } from './PageTools';
 
 export interface PageTab {
   to: string;
@@ -35,6 +41,16 @@ export function PageTabs({ label, tabs }: { label: string; tabs: PageTab[] }) {
   );
 }
 
+/** The tabs that the area of this page has in its `area.ts`. `Page` shows them by itself. */
+export function AreaTabs() {
+  const { pathname } = useLocation();
+  const server = useServer();
+  const [selected] = useSelectedClusters();
+  const found = tabsAt(AREAS, pathname, server);
+  if (!found) return null;
+  return <PageTabs label={found.area.nav.label} tabs={found.tabs.map(({ to, label }) => ({ to: withClusters(to, selected), label, end: true }))} />;
+}
+
 /**
  * The frame of a page: where it is, what it is called, one sentence about what it shows now, the
  * actions and the tabs. Each page has exactly one, also while it loads or fails.
@@ -45,6 +61,7 @@ export function Page({
   crumbs = [],
   actions,
   tabs,
+  clusters,
   children,
 }: {
   title: string;
@@ -53,15 +70,18 @@ export function Page({
   /** The pages above this one, from the top. */
   crumbs?: Crumb[];
   actions?: ReactNode;
+  /** Only for a page with tabs of its own. Those of its area are there without it. */
   tabs?: ReactNode;
+  clusters?: PageClusters;
   children: ReactNode;
 }) {
+  const heading = useTitle();
   return (
     <>
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-4 pb-4 pt-4 sm:px-6">
-        <div className="min-w-0 max-w-full">
+      <header className="px-4 pb-4 pt-3 sm:px-6">
+        <div className="flex min-h-7 items-center justify-between gap-3">
           {crumbs.length > 0 && (
-            <nav aria-label="Breadcrumb" className="mb-1 text-13 text-muted-foreground">
+            <nav aria-label="Breadcrumb" className="min-w-0 text-13 text-muted-foreground">
               <ol className="flex flex-wrap items-center gap-x-1.5">
                 {crumbs.map(({ label, to }, i) => (
                   <li key={i} className="flex min-w-0 items-center gap-1.5">
@@ -78,13 +98,23 @@ export function Page({
               </ol>
             </nav>
           )}
-          <h1 className="text-title font-semibold tracking-tight text-balance [overflow-wrap:anywhere]">{title}</h1>
-          {sentence && <div className="mt-1 max-w-[75ch] text-muted-foreground">{sentence}</div>}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <PageTools clusters={clusters} />
+          </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0 max-w-full">
+            <h1 ref={heading} className="text-title font-semibold tracking-tight text-balance [overflow-wrap:anywhere]">
+              {title}
+            </h1>
+            {sentence && <div className="mt-1 max-w-[75ch] text-muted-foreground">{sentence}</div>}
+          </div>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
       </header>
-      {tabs}
-      <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-8 sm:px-6', tabs && 'pt-4')}>{children}</div>
+      {clusters === 'switch' && <SwitchedNotes />}
+      {tabs ?? <AreaTabs />}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-8 sm:px-6 [nav+&]:pt-4">{children}</div>
     </>
   );
 }

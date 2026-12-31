@@ -1,0 +1,23 @@
+import { PiggyBank } from 'lucide-react';
+import type { Area } from '@/areas/types';
+
+export const savings: Area = {
+  id: 'savings',
+  nav: {
+    group: 'optimise',
+    label: 'Savings',
+    icon: PiggyBank,
+    to: '/savings',
+    words: ['analytics'],
+    tabs: [
+      { to: '/savings', label: 'Savings' },
+      // OpenCost has the costs of all clusters together.
+      { to: '/savings/costs', label: 'Costs', words: ['cost analysis', 'opencost', 'money'], shown: ({ info }) => !info?.caller.clusters },
+    ],
+  },
+  routes: {
+    '/savings': () => import('../Analytics'),
+    '/savings/costs': () => import('../Costs'),
+  },
+  redirects: { '/analytics': '/savings', '/costs': '/savings/costs' },
+};

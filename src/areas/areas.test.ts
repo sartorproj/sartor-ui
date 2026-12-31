@@ -1,0 +1,90 @@
+import { describe, expect, test } from 'bun:test';
+import { House } from 'lucide-react';
+import { matchRoutes } from 'react-router';
+import { serverState } from '@/lib/server';
+import { cluster, serverInfo } from '@/lib/v2/testFixtures';
+import { AREAS } from '.';
+import { areaAt, phoneAreas, tabsAt, visibleAreas } from './navigation';
+import type { Area } from './types';
+
+const paths = AREAS.flatMap((area) => Object.keys(area.routes));
+const redirects = AREAS.flatMap((area) => Object.entries(area.redirects ?? {}));
+const server = serverState(serverInfo(), { items: [cluster('example-east'), cluster('example-west')] });
+const limited = serverState(serverInfo({ caller: { role: 'viewer', authenticated: true, clusters: ['example-west'] } }), { items: [cluster('example-west')] });
+/** As the router compares them: what the parameters are called doesn't matter. */
+const shape = (path: string) => path.replace(/:\w+/g, ':');
+
+describe('the rules for every area', () => {
+  test('ids and addresses are there once', () => {
+    const ids = AREAS.map((area) => area.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const all = [...paths, ...redirects.map(([from]) => from)].map(shape);
+    expect(all.filter((path, i) => all.indexOf(path) !== i)).toEqual([]);
+    for (const path of all) expect(path).toStartWith('/');
+  });
+
+  test('the navigation and its tabs lead to pages of the same area', () => {
+    for (const area of AREAS) {
+      if (!area.nav) continue;
+      const { to, tabs } = area.nav;
+      for (const target of [to, ...(tabs ?? []).map((tab) => tab.to)]) expect(Object.keys(area.routes)).toContain(target);
+      if (tabs) expect(tabs[0].to).toBe(to);
+    }
+  });
+
+  test('old addresses lead to a page, not to another old address', () => {
+    for (const [, to] of redirects) expect(paths).toContain(to);
+  });
+
+  test('every page can be loaded', async () => {
+    for (const area of AREAS) {
+      for (const [path, load] of Object.entries(area.routes)) expect(typeof (await load()).default, path).toBe('function');
+    }
+  });
+
+  test('sources and tabs of workloads have an id once', () => {
+    for (const ids of [AREAS.flatMap((a) => a.attention ?? []).map((s) => s.id), AREAS.flatMap((a) => a.timeline ?? []).map((s) => s.id), AREAS.flatMap((a) => a.workloadTabs ?? []).map((t) => t.path)]) {
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+});
+
+test('every address of before still leads somewhere', () => {
+  const before = ['/', '/clusters', '/clusters/c/namespaces/n/workloads/Deployment/w', '/clusters/c/tailorings/n/t', '/tailorings', '/tailorings/n/t', '/fitprofiles', '/clusters/c/namespaces/n/fit-profiles/p', '/fitprofiles/n/p', '/atelier', '/generator', '/costs', '/analytics', '/discovery', '/changes', '/changes/1', '/policies', '/new-policy', '/policies/p', '/policies/p/edit', '/overrides', '/new-cluster', '/clusters/c/bootstrap-token'];
+  const known = [...paths, ...redirects.map(([from]) => from)].map((path) => ({ path }));
+  for (const path of before) expect(matchRoutes(known, path), path).not.toBeNull();
+});
+
+test('a page belongs to its area, wherever its address starts', () => {
+  const at = (path: string) => areaAt(AREAS, path)?.id;
+  expect(at('/')).toBe('home');
+  expect(at('/clusters')).toBe('clusters');
+  expect(at('/clusters/c/bootstrap-token')).toBe('clusters');
+  expect(at('/clusters/c/namespaces/n/workloads/Deployment/w')).toBe('workloads');
+  expect(at('/clusters/c/namespaces/n/fit-profiles/p')).toBe('policies');
+  expect(at('/overrides')).toBe('policies');
+  expect(at('/nothing')).toBeUndefined();
+});
+
+test('the tabs are on the pages they lead to, and only those the caller may open', () => {
+  const labels = (path: string, of = server) => tabsAt(AREAS, path, of)?.tabs.map((tab) => tab.label);
+  expect(labels('/savings/costs')).toEqual(['Savings', 'Costs']);
+  expect(labels('/policies/production')).toBeUndefined();
+  expect(labels('/changes')).toBeUndefined();
+  // One tab alone says nothing.
+  expect(labels('/savings', limited)).toBeUndefined();
+});
+
+test('an area without pages, or hidden for this server, is not in the navigation', () => {
+  const ids = (of = server) => visibleAreas(AREAS, of).map((area) => area.id);
+  expect(ids()).toEqual(['home', 'changes', 'workloads', 'savings', 'clusters', 'policies', 'settings']);
+  expect(ids(limited)).not.toContain('clusters');
+  expect(ids(serverState(undefined))).not.toContain('clusters');
+});
+
+test('a phone shows three areas, with alerts as soon as there are any', () => {
+  const ids = (areas: Area[]) => phoneAreas(visibleAreas(areas, server)).map((area) => area.id);
+  expect(ids(AREAS)).toEqual(['home', 'changes', 'workloads']);
+  const alerts: Area = { id: 'alerts', nav: { group: 'troubleshoot', label: 'Alerts', icon: House, to: '/alerts' }, routes: {} };
+  expect(ids(AREAS.map((area) => (area.id === 'alerts' ? alerts : area)))).toEqual(['home', 'alerts', 'workloads']);
+});
