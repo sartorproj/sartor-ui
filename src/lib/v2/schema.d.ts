@@ -1994,7 +1994,7 @@ export interface components {
             maxMemory?: string;
             /**
              * Format: int32
-             * @description How far one pull request can move a request, in percent of its value now.
+             * @description How far one change can move a request or limit, up or down, in percent of its value now.
              */
             maxChangePercent?: number;
         };
@@ -2262,7 +2262,11 @@ export interface components {
             };
             /** @description All settings that have a value, sorted by name. */
             settings: components["schemas"]["EffectiveSetting"][];
-            /** @description The guardrails that apply, sorted by name. `overrode` has those that are less strict. */
+            /**
+             * @description The guardrails that apply, sorted by name. `overrode` has those that don't
+             *     count. `maxChangePercent` always has a value, also one that a strategy, the
+             *     Atelier or the default sets. From 100 on it is no limit, neither up nor down.
+             */
             guardrails: components["schemas"]["EffectiveSetting"][];
         };
         /** @description The prices of the Atelier. Absent when it sets none. */
@@ -2688,6 +2692,12 @@ export interface components {
                 cooldownPeriod?: string;
                 /** Format: int32 */
                 minChangePercent?: number;
+                /**
+                 * Format: int32
+                 * @description How far one pull request moves a value, up or down, where nobody chose
+                 *     it for the workload. 100 is no limit, and 50 the default.
+                 */
+                maxChangePercent?: number;
                 baseBranch?: string;
                 branchPrefix?: string;
                 labels?: string[];

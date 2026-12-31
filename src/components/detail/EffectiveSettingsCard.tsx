@@ -68,7 +68,7 @@ export function EffectiveSettingsCard({ settings }: { settings: Schemas['Effecti
           </>
         )}
       </div>
-      <Table caption="Guardrails" rows={settings.guardrails} overrode="Less strict" />
+      <Table caption="Guardrails" rows={settings.guardrails} overrode="Not used" />
       <Table caption="Settings" rows={settings.settings} overrode="Instead of" />
     </Section>
   );

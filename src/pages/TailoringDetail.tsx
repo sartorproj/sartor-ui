@@ -343,7 +343,7 @@ export default function TailoringDetail() {
       <PageBody>
         <DetailHeader cluster={showClusters ? target.cluster : undefined} tailoring={tailoring} ctx={ctx} strategy={strategy} hasTailoring={!!ref} />
         <DeployedBy view={gitOpsView(tailoring.status.gitOps)} />
-        <WorkloadSettings workload={target} part="writes" />
+        <WorkloadSettings workload={target} part="writes" containers={containers} signals={signals} />
         {!tailoring.status.lastAnalysis ? (
           <>
             {status.length > 0 && (

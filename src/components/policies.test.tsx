@@ -15,6 +15,8 @@ import Policies from '@/pages/Policies';
 import PolicyDetail from '@/pages/PolicyDetail';
 import { NewPolicy } from '@/pages/PolicyEdit';
 import TailoringDetail from '@/pages/TailoringDetail';
+import { beyondOneChange } from '@/lib/effective';
+import { GIB } from '@/lib/resourceUnits';
 import { WorkloadSettings } from './detail/WorkloadSettings';
 import { ChangedMeanwhile } from './policies/ChangedMeanwhile';
 import { PolicyPreview } from './policies/PolicyPreview';
@@ -253,7 +255,26 @@ describe('a workload', () => {
   test('says how far one pull request moves a value, also when that is the default', () => {
     const limited = effectiveSettings({ guardrails: [{ name: 'maxChangePercent', value: 50, source: { type: 'default' }, overrode: [] }] });
     expect(strip(card('writes', limited))).toContain('Each moves a value by at most 50%, so a bigger change takes several.');
+    expect(strip(card('writes', limited))).toContain('Raises after an OOM kill or with heavy throttling go all the way at once.');
     expect(strip(card('writes', effectiveSettings()))).not.toContain('at most');
+    const chosen = (value: number) => effectiveSettings({ guardrails: [{ name: 'maxChangePercent', value, source: { type: 'fitProfile', name: 'web' }, overrode: [] }] });
+    expect(strip(card('writes', chosen(12.5)))).toMatch(/at most 12\.5%(?!.*all the way at once)/);
+    expect(strip(card('settings', chosen(12.5)))).toContain('Largest change per pull request 12.5% Fit Profile web Nothing');
+    expect(strip(card('writes', chosen(200)))).not.toContain('at most');
+    expect(strip(card('settings', chosen(200)))).toContain('Largest change per pull request No limit Fit Profile web Nothing');
+    expect(strip(card('writes', chosen(0)))).not.toContain('at most');
+  });
+
+  test('says which recommendations the next pull request only gets closer to', () => {
+    const limits = (value: number, type: string) => [{ name: 'maxChangePercent', value, source: { type }, overrode: [] }];
+    const container = (from: number, to: number) => [{ name: 'app', current: { cpuRequest: from, memoryRequest: GIB }, recommended: { cpuRequest: to, memoryRequest: GIB }, p95: {}, p99: {} }];
+    expect(beyondOneChange(limits(20, 'override'), container(0.2, 0.066))).toEqual(['CPU request of app (200m to 66m)']);
+    expect(beyondOneChange(limits(20, 'override'), container(0.2, 0.16))).toEqual([]);
+    expect(beyondOneChange(limits(100, 'override'), container(0.2, 0.066))).toEqual([]);
+    const throttled = [{ name: 'app', throttledPercent: 40, noCPULimit: false }];
+    expect(beyondOneChange(limits(50, 'default'), container(0.2, 0.8), throttled)).toEqual([]);
+    expect(beyondOneChange(limits(50, 'policy'), container(0.2, 0.8), throttled)).toHaveLength(1);
+    expect(beyondOneChange(limits(50, 'default'), container(0.2, 0.8))).toHaveLength(1);
   });
 
   test('each value with its source and what it overrode', () => {

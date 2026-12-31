@@ -90,7 +90,7 @@ export const GUARDRAIL_FIELDS: readonly SizingField[] = [
   { path: 'maxCPU', label: 'Highest CPU request', kind: 'quantity', example: '4' },
   { path: 'minMemory', label: 'Lowest memory request', kind: 'quantity', example: '64Mi' },
   { path: 'maxMemory', label: 'Highest memory request', kind: 'quantity', example: '8Gi' },
-  { path: 'maxChangePercent', label: 'Largest change per pull request', kind: 'integer', min: 1, max: 99, unit: '%', hint: 'By default 50%, unless the parameters of the strategy have another limit' },
+  { path: 'maxChangePercent', label: 'Largest change per pull request', kind: 'integer', min: 1, max: 99, unit: '%', hint: 'Up or down. Without one, the limit of the strategy or the Atelier counts, or else 50%' },
 ];
 
 const FIELDS = new Map([...SETTING_FIELDS, ...GUARDRAIL_FIELDS].map((f) => [f.path, f]));
@@ -104,6 +104,7 @@ export function settingValue(name: string, value: unknown): string {
   if (value === undefined || value === null || value === '') return DASH;
   if (name === 'writes' && typeof value === 'boolean') return value ? 'On' : 'Off';
   const field = fieldOf(name);
+  if (field?.path === 'maxChangePercent' && Number(value) >= 100) return 'No limit';
   const option = field?.options?.find((o) => o.value === String(value));
   if (option) return option.label;
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';

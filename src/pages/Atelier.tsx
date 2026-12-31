@@ -10,6 +10,7 @@ import { EmptyState, Field, PageBody, PageHeader, PageLoading, Pill } from '@/co
 import { displayText, formatCount } from '@/lib/format';
 import { gitConnectionNotice, gitProviderLabel } from '@/lib/gitops';
 import { metricsSource } from '@/lib/metricsSource';
+import { settingValue } from '@/lib/sizing';
 import { cn } from '@/lib/utils';
 
 function ConnectionPill({ connected }: { connected: unknown }) {
@@ -188,6 +189,12 @@ export default function Atelier() {
               {settings.pullRequests?.cooldownPeriod && <Field label="Pull request cooldown">{settings.pullRequests.cooldownPeriod}</Field>}
               {settings.pullRequests?.minChangePercent !== undefined && (
                 <Field label="Smallest change for a pull request">{settings.pullRequests.minChangePercent}%</Field>
+              )}
+              {settings.pullRequests?.maxChangePercent !== undefined && (
+                <Field label="Largest change per pull request">
+                  {settingValue('maxChangePercent', settings.pullRequests.maxChangePercent)}
+                  <span className="text-subtle"> — unless a strategy or policy sets one</span>
+                </Field>
               )}
               {settings.pullRequests?.baseBranch && <Field label="Base branch">{settings.pullRequests.baseBranch}</Field>}
               {settings.pullRequests?.branchPrefix && (
