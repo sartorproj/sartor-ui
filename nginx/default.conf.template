@@ -80,8 +80,8 @@ server {
             return 502;
         }
         proxy_pass $sartor_api_upstream;
-        # A group with many members is up to 4 MiB. The server refuses more in the way of SCIM.
-        client_max_body_size 5m;
+        # A group with many members is up to 8 MiB. The server refuses more in the way of SCIM.
+        client_max_body_size 8m;
         # Errors are logged with the whole address, and a filter of SCIM can name somebody.
         error_log /dev/stderr crit;
         proxy_set_header Host $host;
