@@ -8,10 +8,12 @@ import { accessRule, auditEvent, cluster, granted, serverInfo } from '@/lib/v2/t
 import { AccessRulePage, NewAccessRule } from '@/pages/AccessRuleEdit';
 import AccessRules from '@/pages/AccessRules';
 import AuditLog from '@/pages/AuditLog';
+import { BlockersPage, NodesPage } from '@/pages/NodeBlockers';
 import { AccessProblem } from './access/AccessRuleForm';
 import { AuditEvents } from './audit/AuditEvents';
 import { ExportStatus } from './audit/AuditExport';
 import { CoverageNote } from './CoverageNote';
+import { NodeBlockersCard } from './detail/NodeBlockersCard';
 import Layout from './Layout';
 import { ServerProvider } from './ServerProvider';
 
@@ -78,6 +80,19 @@ describe('who sees the pages', () => {
 
   test('a server that only knows the operations by name', () => {
     expect(text(<AccessRules />, { data: [[['access-rules'], notHere]] })).toContain('too old for this page');
+  });
+
+  test('node blockers are hidden from namespace-limited callers and explained on direct visit', () => {
+    const wholeCluster = granted({ role: 'viewer', clusters: ['example-east'] });
+    const nsOnly = granted({ role: 'admin', clusters: ['example-east'], namespaces: ['shop'] });
+
+    expect(html(<Layout>page</Layout>, { info: wholeCluster })).toContain('href="/node-blockers"');
+    expect(html(<Layout>page</Layout>, { info: nsOnly })).not.toContain('href="/node-blockers"');
+
+    for (const page of [<BlockersPage />, <NodesPage />]) {
+      expect(text(page, { info: nsOnly })).toContain('right to read at least one whole cluster');
+    }
+    expect(html(<NodeBlockersCard workload={{ cluster: 'example-east', namespace: 'shop', kind: 'Deployment', name: 'web' }} />, { info: nsOnly })).toBe('');
   });
 });
 

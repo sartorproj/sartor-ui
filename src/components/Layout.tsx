@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router';
-import { LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3, GitPullRequest, Radar, ScrollText, Server, ShieldCheck, UserCog } from 'lucide-react';
-import { acceptsAgents, keepsAccess, keepsAudit, mayManageAccess, mayReadAudit } from '@/lib/access';
+import { Anchor, LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3, GitPullRequest, Radar, ScrollText, Server, ShieldCheck, UserCog } from 'lucide-react';
+import { acceptsAgents, keepsAccess, keepsAudit, mayManageAccess, mayReadAudit, mayReadNodes, nodeBlockersMissing } from '@/lib/access';
 import { withClusters } from '@/lib/paths';
 import { useSelectedClusters, useServer, type ServerState } from '@/lib/server';
 import { ThemeToggle } from './ThemeToggle';
@@ -25,6 +25,7 @@ const navItems: NavItem[] = [
   { path: '/changes', label: 'Changes', icon: GitPullRequest, description: 'Pull requests and what became of them' },
   { path: '/policies', label: 'Policies', icon: ShieldCheck, description: 'Settings and limits for many workloads' },
   { path: '/discovery', label: 'Discovery', icon: Radar, description: 'What every workload of the clusters could save' },
+  { path: '/node-blockers', label: 'Node blockers', icon: Anchor, description: 'What keeps nodes from being removed', shown: ({ info }) => !!info && nodeBlockersMissing(info) === undefined && mayReadNodes(info) },
   { path: '/fitprofiles', label: 'Fit Profiles', icon: Sparkles, description: 'Optimization strategies' },
   { path: '/analytics', label: 'Analytics', icon: BarChart3, description: 'Right-sizing savings and resource metrics' },
   { path: '/costs', label: 'Cost Analysis', icon: DollarSign, description: 'OpenCost cost visibility' },

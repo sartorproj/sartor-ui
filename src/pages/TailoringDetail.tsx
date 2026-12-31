@@ -11,6 +11,7 @@ import { ClusterNotes } from '@/components/ClusterNotes';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { SummaryCard } from '@/components/detail/SummaryCard';
 import { InlineNote, WarningList } from '@/components/detail/primitives';
+import { NodeBlockersCard } from '@/components/detail/NodeBlockersCard';
 import { WorkloadSettings } from '@/components/detail/WorkloadSettings';
 import { scalingTargetsView } from '@/lib/scalingTargets';
 import { ScalingTargetsCard } from '@/components/detail/ScalingTargetsCard';
@@ -392,6 +393,7 @@ export default function TailoringDetail() {
             <UsageSection target={target} containers={containers} ctx={ctx} />
           </>
         )}
+        <NodeBlockersCard workload={target} />
         <WorkloadSettings workload={target} part="settings" />
         {(changes.length > 0 || !!changesQ.error) && (
           <ChangeHistoryCard

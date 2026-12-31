@@ -710,6 +710,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/consolidation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What keeps nodes from being removed, and what that costs, per cluster
+         * @description Lower requests only lower the bill when nodes go away. Karpenter and the
+         *     Cluster Autoscaler remove nodes whose pods fit elsewhere, unless something
+         *     keeps a node. This says what that is. Nothing is ever changed in a cluster.
+         *
+         *     **Amounts** are for whole nodes that could go. Don't add them to the
+         *     savings for CPU, memory or GPUs, because they can be about the same nodes.
+         *
+         *     **Rights** are needed for whole clusters here and for the blockers and nodes,
+         *     because a node has workloads of any namespace. Clusters of which the caller
+         *     only sees some namespaces are left out, and `403` is the answer without any other.
+         */
+        get: operations["getConsolidation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/consolidation/blockers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What keeps nodes from being removed
+         * @description One item is one thing to fix, which can hold several nodes. A cluster without
+         *     a report has no items: `GET /consolidation` says why, so that an empty list
+         *     isn't taken for good news.
+         */
+        get: operations["listConsolidationBlockers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/consolidation/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The nodes, and what holds each of them */
+        get: operations["listConsolidationNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fit-profiles": {
         parameters: {
             query?: never;
@@ -945,7 +1013,7 @@ export interface paths {
          *
          *     What happens to pull requests is found by looking at them, so such an
          *     event can appear some minutes after its `time`. Events are deleted after
-         *     the time set with `--audit-retention`.
+         *     the time set with `--audit-retention`, 400 days by default.
          */
         get: operations["listAuditEvents"];
         put?: never;
@@ -1135,7 +1203,7 @@ export interface components {
             message: string;
         };
         MissingFeature: {
-            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents`, `accessRules`, `webhooks`, `policies` or `gitWriteback`. */
+            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `consolidation`, `auditEvents`, `accessRules`, `webhooks`, `policies` or `gitWriteback`. */
             feature: string;
             reason: string;
         };
@@ -2862,6 +2930,285 @@ export interface components {
             /** @description How many there are on all pages. */
             total: number;
         };
+        Consolidation: {
+            items: components["schemas"]["ClusterConsolidation"][];
+        };
+        /**
+         * @description `state` is about collecting now, and the rest about the last report. So a cluster
+         *     whose agent is away still has its last report, and `collectedAt` is its age.
+         */
+        ClusterConsolidation: {
+            cluster: string;
+            state: components["schemas"]["ConsolidationState"];
+            /** @description Why nothing new is known, and what to do. Absent with `ready`. */
+            message?: string;
+            report?: components["schemas"]["ConsolidationReport"];
+        };
+        /**
+         * @description `ready` when the nodes are collected, and `pending` when they are but there is no
+         *     report yet. `off` when the agent doesn't collect them, because it is turned off
+         *     or the agent is too old. `noPermission` when it may not list pods or nodes, and
+         *     `failed` when that or the report failed. `disconnected` when the agent is away, and
+         *     `noAgent` when the cluster has none.
+         * @enum {string}
+         */
+        ConsolidationState: "ready" | "pending" | "off" | "noPermission" | "failed" | "disconnected" | "noAgent";
+        /** @description The last report on a cluster. Absent when there is none. */
+        ConsolidationReport: {
+            /**
+             * Format: date-time
+             * @description When the agent read the nodes and pods.
+             */
+            collectedAt: string;
+            /** @description True when something is missing, as `missing` and `notes` say. */
+            partial: boolean;
+            /** @description The kinds that the agent couldn't read, such as `PersistentVolume`. */
+            missing?: string[];
+            /** @description What removes nodes in the cluster. When it is empty nothing does, and there are no amounts. */
+            autoscalers: components["schemas"]["ConsolidationAutoscalerInfo"][];
+            pricing: components["schemas"]["ConsolidationPricing"];
+            totals: components["schemas"]["ConsolidationTotals"];
+            notes?: string[];
+        };
+        /** @enum {string} */
+        ConsolidationAutoscaler: "karpenter" | "clusterAutoscaler";
+        ConsolidationAutoscalerInfo: {
+            name: components["schemas"]["ConsolidationAutoscaler"];
+            /** @description Absent when it isn't known. */
+            version?: string;
+            /** @description True when the cloud provider runs it. Its settings can't be read then, so its documented defaults count. */
+            managed: boolean;
+            /** @description How many nodes it manages. */
+            nodes: number;
+        };
+        /**
+         * @description Where the prices of the nodes come from: `own` or `openCost` for the prices of the
+         *     Atelier, or `list` for the built-in list prices, without discounts. All amounts of
+         *     a cluster are in one currency.
+         */
+        ConsolidationPricing: {
+            /** @enum {string} */
+            source: "own" | "openCost" | "list";
+            /** @description Absent for own prices. */
+            currency?: string;
+            /** @description The day of the oldest price that was used, as `2026-12-31`. */
+            asOf?: string;
+            note?: string;
+        };
+        /** @description Every node counts once, so `removable` isn't the sum of the blockers. */
+        ConsolidationTotals: {
+            nodes: number;
+            /** @description How many have a blocker with the effect `blocks`, `mayBlock` or `temporary`. */
+            blocked: number;
+            removable: components["schemas"]["ConsolidationSaving"];
+            /** @description How many nodes have each outcome. Those without a node are absent. */
+            outcomes: {
+                [key: string]: number;
+            };
+        };
+        /** @description Nodes that could go as a whole, and what they cost. */
+        ConsolidationSaving: {
+            nodes: number;
+            /** @description How many of `nodes` have no price, such as spot nodes. They aren't in `perMonth`. */
+            withoutPrice: number;
+            /** @description Once the nodes are removed. A month has 730 hours. */
+            perMonth: number;
+        };
+        /**
+         * @description - `pdbNeverAllows`: a PodDisruptionBudget needs all of its pods, so none can move.
+         *     - `pdbNotNow`: it allows nothing at the moment, for example during a rollout.
+         *     - `pdbSyncFailed`: Kubernetes can't work out what it allows.
+         *     - `severalPDBs`: pods have more than one, and then can't be evicted.
+         *     - `doNotDisrupt`: pods have `karpenter.sh/do-not-disrupt`.
+         *     - `notSafeToEvict`: pods have `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`.
+         *     - `localStorage`: pods have an `emptyDir` or `hostPath` volume.
+         *     - `podWithoutController`: nothing would create the pod again.
+         *     - `customController`: the pods belong directly to an operator.
+         *     - `systemPod`: pods in `kube-system` have no PodDisruptionBudget.
+         *     - `nodeAnnotation`: the node has `karpenter.sh/do-not-disrupt` or `cluster-autoscaler.kubernetes.io/scale-down-disabled`.
+         *     - `consolidationOff`: the NodePool or the Cluster Autoscaler removes no nodes.
+         *     - `onlyEmptyNodes`: the NodePool only removes nodes without pods.
+         *     - `budgetZero`: a budget of the NodePool allows no disruption.
+         *     - `staticPool`: the NodePool has a fixed number of nodes.
+         *     - `pinnedToNode`: a node selector or affinity of the pods only fits this node.
+         *     - `volumeOnNode`: a volume of the pods can only be mounted there.
+         *     - `outdatedAnnotation`: pods have `karpenter.sh/do-not-evict`, which has no effect since Karpenter 1.0.
+         * @enum {string}
+         */
+        ConsolidationBlockerCode: "pdbNeverAllows" | "pdbNotNow" | "pdbSyncFailed" | "severalPDBs" | "doNotDisrupt" | "notSafeToEvict" | "localStorage" | "podWithoutController" | "customController" | "systemPod" | "nodeAnnotation" | "consolidationOff" | "onlyEmptyNodes" | "budgetZero" | "staticPool" | "pinnedToNode" | "volumeOnNode" | "outdatedAnnotation";
+        /**
+         * @description `blocks` until somebody changes something. `temporary` blockers go by themselves.
+         *     `mayBlock` depends on a setting that can't be read. `none` has no effect, although
+         *     somebody seems to expect one.
+         * @enum {string}
+         */
+        ConsolidationEffect: "blocks" | "temporary" | "mayBlock" | "none";
+        ConsolidationObject: {
+            /** @description The API group. Absent for the core group. */
+            group?: string;
+            kind: string;
+            /** @description Absent for nodes and pools. */
+            namespace?: string;
+            name: string;
+        };
+        /** @description A blocker without its details. `blocker` of `GET /consolidation/nodes` takes its `id`. */
+        ConsolidationBlockerRef: {
+            id: string;
+            code: components["schemas"]["ConsolidationBlockerCode"];
+            effect: components["schemas"]["ConsolidationEffect"];
+            object: components["schemas"]["ConsolidationObject"];
+        };
+        ConsolidationBlocker: {
+            cluster: string;
+            /** @description Stays the same as long as the blocker is there. Unique across all clusters. */
+            id: string;
+            code: components["schemas"]["ConsolidationBlockerCode"];
+            autoscaler: components["schemas"]["ConsolidationAutoscaler"];
+            effect: components["schemas"]["ConsolidationEffect"];
+            /**
+             * @description What to change: a PodDisruptionBudget, a workload, a Pod without a controller, a Node,
+             *     a NodePool, or the Deployment of the Cluster Autoscaler.
+             */
+            object: components["schemas"]["ConsolidationObject"];
+            /** @description Other objects it is about, such as the second PodDisruptionBudget. */
+            related?: components["schemas"]["ConsolidationObject"][];
+            /**
+             * @description The workloads whose pods can't move because of it, sorted by name, at most 20.
+             *     `workloadCount` says how many there are. Absent for settings of nodes and pools.
+             */
+            workloads?: components["schemas"]["ConsolidationObject"][];
+            /** @description How many workloads it is about, also beyond the 20 in `workloads`. 0 for settings of nodes and pools. */
+            workloadCount: number;
+            /** @description What is wrong, in a sentence. */
+            message: string;
+            /** @description What somebody could do. Absent when it goes by itself. */
+            fix?: {
+                text: string;
+                /** @description What can go wrong with that. Some blockers are there on purpose. */
+                warning?: string;
+            };
+            /** @description How many nodes it holds. */
+            nodes: number;
+            /** @description How many pods it is about. */
+            pods: number;
+            /** @description What could go if only this was fixed. Show this as the saving. */
+            alone: components["schemas"]["ConsolidationSaving"];
+            /**
+             * @description Those of its nodes that are in `totals.removable`, which is what could go if all
+             *     blockers were fixed. Blockers of the same node all have it here, so don't add
+             *     them up.
+             */
+            together: components["schemas"]["ConsolidationSaving"];
+            /** @description Of the amounts, as in `pricing`. */
+            currency?: string;
+            reason?: components["schemas"]["ConsolidationReason"];
+            /**
+             * @description With the reason `otherBlockers`, what else holds the same nodes, at most 20.
+             *     `otherBlockerCount` says how many there are.
+             */
+            otherBlockers?: components["schemas"]["ConsolidationBlockerRef"][];
+            /** @description Absent without `otherBlockers`. */
+            otherBlockerCount?: number;
+            /**
+             * Format: date-time
+             * @description When it was first seen.
+             */
+            since: string;
+            /**
+             * Format: date-time
+             * @description When it was found to be gone. Only with `resolved=true`.
+             */
+            resolvedAt?: string;
+        };
+        /**
+         * @description Why `alone` has no amount. Absent when it has one.
+         *
+         *     - `recent`: the blocker or its nodes aren't a day old.
+         *     - `otherBlockers`: other blockers, as in `otherBlockers`, hold the same nodes. `together` is what all of them cost.
+         *     - `noRoom`: the pods fit nowhere else.
+         *     - `tooBusy`: the Cluster Autoscaler leaves nodes alone whose pods request more than its threshold.
+         *     - `poolMinimum`: the pool can't get smaller.
+         *     - `temporary`: it goes by itself.
+         *     - `job`: the nodes become free when a job is done.
+         *     - `notSure`: something about the nodes can't be judged.
+         *     - `noPrice`: the nodes could go, but have no price.
+         *     - `noEffect`: it doesn't block.
+         * @enum {string}
+         */
+        ConsolidationReason: "recent" | "otherBlockers" | "noRoom" | "tooBusy" | "poolMinimum" | "temporary" | "job" | "notSure" | "noPrice" | "noEffect";
+        ConsolidationBlockerList: {
+            items: components["schemas"]["ConsolidationBlocker"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+            /** @description How many there are on all pages. */
+            total: number;
+        };
+        /**
+         * @description - `removable`: could go without its blockers. It is in the total.
+         *     - `goesAnyway`: nothing holds it, so the autoscaler can remove it by itself.
+         *     - `noRoom`: the pods fit nowhere else, so the node is needed.
+         *     - `tooBusy`: the pods request more than the threshold of the Cluster Autoscaler.
+         *     - `poolMinimum`: the pool can't get smaller.
+         *     - `temporary`: a blocker that goes by itself.
+         *     - `recent`: the node or a blocker isn't a day old.
+         *     - `job`: the node becomes free when a job is done.
+         *     - `notSure`: something about it can't be judged, as `message` says.
+         *     - `notManaged`: no autoscaler removes this node.
+         * @enum {string}
+         */
+        ConsolidationOutcome: "removable" | "goesAnyway" | "noRoom" | "tooBusy" | "poolMinimum" | "temporary" | "recent" | "job" | "notSure" | "notManaged";
+        ConsolidationNode: {
+            cluster: string;
+            name: string;
+            autoscaler?: components["schemas"]["ConsolidationAutoscaler"];
+            /** @description The NodePool of Karpenter or the node group. Absent when it isn't known. */
+            pool?: string;
+            instanceType?: string;
+            region?: string;
+            zone?: string;
+            spot: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Without those that run on every node. */
+            pods: number;
+            /** @description The part of the CPU that pods request, from 0 to 1. */
+            cpuRequested: number;
+            memoryRequested: number;
+            outcome: components["schemas"]["ConsolidationOutcome"];
+            message: string;
+            /** @description All of its blockers, those with the effect `blocks` first. Empty when nothing holds it. */
+            blockers: components["schemas"]["ConsolidationBlockerRef"][];
+            /** @description What the node costs. Absent when that isn't known. */
+            price?: {
+                perMonth: number;
+                /**
+                 * @description `units` for own or OpenCost prices of CPU, memory and GPUs. `machineType` for the
+                 *     list price of the machine type. `estimated` for average list prices of CPU and
+                 *     memory, when the machine type has none.
+                 * @enum {string}
+                 */
+                basis: "units" | "machineType" | "estimated";
+                currency?: string;
+                /** @description The day of the list price. */
+                asOf?: string;
+            };
+            /**
+             * @description Why there is no price: `spot`, `unknown`, or `perPod` when the provider bills pods and not nodes.
+             * @enum {string}
+             */
+            noPrice?: "spot" | "unknown" | "perPod";
+            /** @description The price if the node is in `totals.removable`, and otherwise 0. */
+            savingPerMonth: number;
+            /** @description What happens when the node goes, such as the loss of data on it. */
+            warnings?: string[];
+        };
+        ConsolidationNodeList: {
+            items: components["schemas"]["ConsolidationNode"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+            /** @description How many there are on all pages. */
+            total: number;
+        };
         FitProfileList: {
             items: components["schemas"]["FitProfile"][];
         };
@@ -3130,7 +3477,10 @@ export interface components {
             credentialId?: string;
             /** @description `api`, `mcp`, `command`, `controller` or `agent`. */
             origin?: string;
-            /** @description What an MCP client calls itself, with its version. Anybody can choose that name. */
+            /**
+             * @description What an MCP client calls itself, with its version, or else its user agent. Anybody can
+             *     choose that name.
+             */
             client?: string;
         };
         /** @description What it was done with, as it was called at that time. */
@@ -3162,7 +3512,7 @@ export interface components {
              *       right to. `object.name` is the operation. The same one is
              *       recorded once a minute, and `details.attempts` counts the others.
              *     - `audit_log.export`, and `audit_log.prune` for old events that were deleted.
-             *     - `settings.update`: The server started with other settings.
+             *     - `settings.update`: The server started with other options than the last one.
              *     - `cluster.create`, `cluster.update`, `cluster.revoke`, `cluster.remove` and
              *       `cluster_token.create`: what the command `server clusters` does.
              *     - `cluster.register`: An agent registered its cluster, or was refused,
@@ -3173,7 +3523,10 @@ export interface components {
              *     - `policy.create`, `policy.update` and `policy.delete`
              *     - `override.create`, `override.update` and `override.delete`: the
              *       override of a workload.
-             *     - `change.opening`: Sartor is about to write a proposal to Git.
+             *     - `change.opening`: Sartor is about to write a proposal to Git, and then the
+             *       result is `started`. If `change.opened` doesn't follow, the change with the id in
+             *       `object.id` tells why. It is gone when it became a part of a pull request that was
+             *       open already. Webhooks don't get this event.
              *     - `change.opened`, `change.reopened`, `change.merged`, `change.closed`,
              *       `change.verified`, `change.regressed` and `change.inconclusive`:
              *       This happened to a pull or merge request that Sartor opened, or
@@ -3356,12 +3709,14 @@ export interface components {
         ComponentQuery: string;
         ContainerQuery: string;
         ResourceQuery: components["schemas"]["Resource"];
-        /** @description Only workloads in this cluster. Can be repeated. */
+        /** @description Only this cluster. Can be repeated. */
         ClusterFilter: string[];
         /** @description Only workloads in this namespace. Can be repeated. */
         NamespaceFilter: string[];
         /** @description Only workloads of this kind, as `Kind` or `Kind.group`. Can be repeated. */
         KindFilter: string[];
+        /** @description Only what is about this autoscaler. Can be repeated. */
+        ConsolidationAutoscalerFilter: components["schemas"]["ConsolidationAutoscaler"][];
         PageSize: number;
         /**
          * @description `nextPageToken` of the page before. All other parameters except `pageSize`
@@ -3521,7 +3876,7 @@ export interface operations {
     listWorkloads: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only workloads in this namespace. Can be repeated. */
                 namespace?: components["parameters"]["NamespaceFilter"];
@@ -3990,7 +4345,7 @@ export interface operations {
     listChanges: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description The namespace of the workload. */
                 namespace?: string;
@@ -4220,7 +4575,7 @@ export interface operations {
     listOverrides: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only workloads in this namespace. Can be repeated. */
                 namespace?: components["parameters"]["NamespaceFilter"];
@@ -4252,7 +4607,7 @@ export interface operations {
     getSavings: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only workloads in this namespace. Can be repeated. */
                 namespace?: components["parameters"]["NamespaceFilter"];
@@ -4278,7 +4633,7 @@ export interface operations {
     getTopGains: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only workloads in this namespace. Can be repeated. */
                 namespace?: components["parameters"]["NamespaceFilter"];
@@ -4306,7 +4661,7 @@ export interface operations {
     getVerifiedSavings: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only workloads in this namespace. Can be repeated. */
                 namespace?: components["parameters"]["NamespaceFilter"];
@@ -4332,7 +4687,7 @@ export interface operations {
     getFleet: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only workloads in this namespace. Can be repeated. */
                 namespace?: components["parameters"]["NamespaceFilter"];
@@ -4361,7 +4716,7 @@ export interface operations {
     getDiscovery: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
             };
             header?: never;
@@ -4385,7 +4740,7 @@ export interface operations {
     listDiscoveredWorkloads: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only workloads in this namespace. Can be repeated. */
                 namespace?: components["parameters"]["NamespaceFilter"];
@@ -4429,7 +4784,7 @@ export interface operations {
     listSkippedWorkloads: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only workloads in this namespace. Can be repeated. */
                 namespace?: components["parameters"]["NamespaceFilter"];
@@ -4460,10 +4815,146 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getConsolidation: {
+        parameters: {
+            query?: {
+                /** @description Only this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The clusters, sorted by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Consolidation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listConsolidationBlockers: {
+        parameters: {
+            query?: {
+                /** @description Only this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+                /** @description Only blockers of an object or a workload in this namespace. Can be repeated. */
+                namespace?: string[];
+                /**
+                 * @description Only blockers that are, or hold a pod of, an object of this kind, as `Kind` or
+                 *     `Kind.group`. Can be repeated. With `namespace` and `name` it finds the
+                 *     blockers of one workload.
+                 */
+                kind?: string[];
+                /** @description Only blockers of an object or a workload with exactly this name. */
+                name?: string;
+                /**
+                 * @description Part of the name of the object, a related object or a workload, in upper or lower
+                 *     case. It also finds workloads beyond the 20 that are listed.
+                 */
+                search?: string;
+                /** @description Can be repeated. */
+                code?: components["schemas"]["ConsolidationBlockerCode"][];
+                /** @description Only what is about this autoscaler. Can be repeated. */
+                autoscaler?: components["parameters"]["ConsolidationAutoscalerFilter"];
+                /** @description Can be repeated. */
+                effect?: components["schemas"]["ConsolidationEffect"][];
+                /**
+                 * @description `true` lists the blockers that were gone in the last 30 days instead of those
+                 *     that are there. They have what was known when they were last seen. What was
+                 *     `temporary` isn't kept.
+                 */
+                resolved?: boolean;
+                /**
+                 * @description `saving` sorts by the amount of `alone`, then by that of `together` and the
+                 *     number of nodes. `since` sorts by when they were first seen. Amounts are compared
+                 *     as plain numbers and not converted, so with clusters in different currencies
+                 *     the order says nothing across them: use `cluster` to compare within one.
+                 */
+                sort?: "saving" | "nodes" | "since";
+                order?: "asc" | "desc";
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the blockers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsolidationBlockerList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listConsolidationNodes: {
+        parameters: {
+            query?: {
+                /** @description Only this cluster. Can be repeated. */
+                cluster?: components["parameters"]["ClusterFilter"];
+                /** @description Only what is about this autoscaler. Can be repeated. */
+                autoscaler?: components["parameters"]["ConsolidationAutoscalerFilter"];
+                /** @description Can be repeated. */
+                outcome?: components["schemas"]["ConsolidationOutcome"][];
+                /** @description Only nodes that the blocker with this `id` holds. */
+                blocker?: string;
+                /** @description Whether the node has a blocker. */
+                blocked?: boolean;
+                /** @description Part of the name of the node or its pool, in upper or lower case. */
+                search?: string;
+                /**
+                 * @description `saving` sorts by `savingPerMonth`, then by the price. Nodes without a price come
+                 *     last in descending order. Amounts are compared as plain numbers and not converted,
+                 *     so with clusters in different currencies the order says nothing across them.
+                 */
+                sort?: "saving" | "price" | "name";
+                order?: "asc" | "desc";
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the nodes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsolidationNodeList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listFitProfiles: {
         parameters: {
             query?: {
-                /** @description Only workloads in this cluster. Can be repeated. */
+                /** @description Only this cluster. Can be repeated. */
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only Fit Profiles in this namespace. Can be repeated. */
                 namespace?: string[];
