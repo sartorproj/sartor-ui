@@ -52,13 +52,13 @@ function Content({ alert, now, stale }: { alert: Schemas['AlertDetail']; now: nu
     <>
       {stale && <Panel flush><State kind="away" title="This may be out of date">The server didn&apos;t answer the last request.</State></Panel>}
       {alert.description && <p className="max-w-[75ch] whitespace-pre-line [overflow-wrap:anywhere]">{alert.description}</p>}
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[auto_1fr]">
         <FixPanel alert={alert} className="xl:col-start-2 xl:row-start-1" />
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:col-start-1 xl:row-span-2 xl:row-start-1">
           {!alert.workload && (
             <Panel flush>
               <State kind="off" title="Sartor found no workload for this alert">
-                {alert.unmatched ?? 'Its labels name none that Sartor knows.'} So there is no timeline, and nothing is said about changes or usage.
+                {(alert.unmatched ?? 'Its labels name none that Sartor knows').replace(/\.$/, '')}. So there is no timeline, and nothing is said about changes or usage.
               </State>
             </Panel>
           )}

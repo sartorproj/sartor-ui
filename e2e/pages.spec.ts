@@ -20,6 +20,14 @@ const PAGES: Record<string, string> = {
   costs: '/savings/costs',
   generator: '/generator',
   settings: '/settings',
+  alerts: '/alerts',
+  alert: '/alerts/alr_0',
+  'alert-incomplete': '/alerts/alr_1',
+  incidents: '/incidents',
+  integrations: '/integrations',
+  integration: '/integrations/kargo',
+  'alert-routes': '/integrations/routes',
+  'alert-route': '/integrations/routes/payments-on-call',
 };
 
 const VIEWS = (['light', 'dark'] as Theme[]).flatMap((theme) => (Object.keys(SIZES) as Array<keyof typeof SIZES>).map((size) => ({ theme, size })));
@@ -48,6 +56,12 @@ const STATES: Array<[name: string, path: string, view: View]> = [
   ['limited-costs', '/savings/costs', { scenario: 'limited' }],
   ['down-home', '/', { scenario: 'down' }],
   ['old-home', '/', { scenario: 'old' }],
+  ['empty-alerts', '/alerts', { scenario: 'empty' }],
+  ['nodb-alerts', '/alerts', { scenario: 'nodb' }],
+  ['limited-incidents', '/incidents', { scenario: 'limited' }],
+  ['previous-integrations', '/integrations', { scenario: 'previous' }],
+  ['hostile-alert', '/alerts/alr_5', { size: 'phone' }],
+  ['viewer-alert', '/alerts/alr_0', { scenario: 'viewer' }],
   ['missing-page', '/nothing-here', {}],
 ];
 

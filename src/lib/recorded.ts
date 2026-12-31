@@ -136,7 +136,6 @@ export function promotionEvent(p: Promotion): TimelineEvent {
 
 export const targetText = ({ repository, branch, path }: { repository: string; branch?: string; path?: string }): string => [repository, path, branch && `on ${branch}`].filter(Boolean).join(' ');
 
-
 export function alertEvents(a: Alert): TimelineEvent[] {
   const { tone } = severityView(a.severity);
   const event = (id: string, time: string, label: string, eventTone: Tone): TimelineEvent => ({ id: `${a.id}/${id}`, time: Date.parse(time), label, tone: eventTone, to: alertPath(a.id) });

@@ -60,7 +60,7 @@ export function stateView({ state, severity, openedAt, endedAt, lastSeenAt }: Pi
     case 'resolved':
       return { label: 'Resolved', tone: 'good', text: `Resolved after ${duration(Date.parse(endedAt ?? lastSeenAt) - start)}` };
     case 'lost':
-      return { label: 'No news', tone: 'neutral', text: `No news since ${ago(lastSeenAt, now).replace(/ ago$/, '')}, and nobody said that it is over` };
+      return { label: 'No news', tone: 'neutral', text: `No news for ${duration(now - Date.parse(lastSeenAt))}, and nobody said that it is over` };
     default:
       return { label: state, tone: 'neutral', text: state };
   }

@@ -59,11 +59,13 @@ export function LogsPanel({ alert, evidence, now }: { alert: Schemas['AlertDetai
   const panel = useRef<HTMLDivElement>(null);
   const { data, error, isFetching, refetch } = useQuery(alertLogsQuery(alert.id, alert.generation));
   const linked = hash === '#logs';
+  // The panels above grow when the evidence is there.
+  const placed = !!evidence;
   useEffect(() => {
     if (!linked) return;
     panel.current?.scrollIntoView();
     panel.current?.focus({ preventScroll: true });
-  }, [linked, enabled]);
+  }, [linked, enabled, placed]);
   if (!enabled) return null;
 
   const allowed = mayReadLogs(info, alert.workload ?? { cluster: alert.cluster });

@@ -43,7 +43,7 @@ export function SetupGuide({ integration: i }: { integration: Integration }) {
               These are fields of the Atelier. <Link to="/settings" className="font-medium text-primary hover:underline">Open the settings</Link>
             </p>
           ) : i.configuredBy === 'agent' ? (
-            <p>Nothing to set on the server: the agent of each cluster looks for it. The clusters below say what it found.</p>
+            <p>Nothing to set on the server: the agent of each cluster looks for it. The list of clusters says what it found.</p>
           ) : environment ? (
             <ol className="grid grid-cols-[minmax(0,1fr)] gap-4 [&>li]:grid [&>li]:grid-cols-[minmax(0,1fr)] [&>li]:gap-2">
               <li>

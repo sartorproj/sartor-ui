@@ -219,7 +219,7 @@ function promotionOf(id: string, cluster: string, w: Schemas['WorkloadIdentity']
   return {
     id: `prm_${id}`,
     cluster,
-    project: w.namespace,
+    project: w.name,
     stage: 'production',
     name: `production.${id}`,
     phase,
@@ -407,7 +407,7 @@ function promotionStages(context: MockContext): Schemas['PromotionStageList'] {
     .filter((w) => hasKargo(w) && inCluster(w.cluster) && isAbout(context, w))
     .map((w): Schemas['PromotionStage'] => {
       const last = promotionOf(`${w.name}-2`, w.cluster, identity(w), ago(0.55));
-      return { cluster: w.cluster, project: w.namespace, name: 'production', health: 'Healthy', freight: last.freight, lastPromotion: last, writesTo: [{ repository: REPOSITORY, branch: 'main', path: `apps/${w.name}/values.yaml` }], workloads: [identity(w)] };
+      return { cluster: w.cluster, project: w.name, name: 'production', health: 'Healthy', freight: last.freight, lastPromotion: last, writesTo: [{ repository: REPOSITORY, branch: 'main', path: `apps/${w.name}/values.yaml` }], workloads: [identity(w)] };
     });
   return pageOf(context, items);
 }

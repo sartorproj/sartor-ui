@@ -20,7 +20,7 @@ const lineName = (l: UsageLine) => `${RESOURCES[l.resource]} of ${l.container}`;
 function Incomplete({ part, what }: { part: EvidencePart; what: string }) {
   const note = evidenceNote(part);
   if (!note) return null;
-  return <State kind={note.kind} title={`${what}: ${note.title.charAt(0).toLowerCase()}${note.title.slice(1)}`} className="border-t border-border">{part.message}</State>;
+  return <State kind={note.kind} title={`${what}: ${/^Sartor/.test(note.title) ? note.title : note.title.charAt(0).toLowerCase() + note.title.slice(1)}`} className="border-t border-border">{part.message}</State>;
 }
 
 /** What happened around the start of the alert, on one axis with the usage. */

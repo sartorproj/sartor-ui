@@ -111,17 +111,23 @@ export function parseRoute(draft: RouteDraft, others: Pick<AlertRoute, 'name' | 
   return { input, errors, valid: Object.keys(errors).length === 0 };
 }
 
+const severityText = (severities: string[]) => {
+  const names = severities.filter((s) => s !== 'unknown').map((s, i) => (i === 0 ? severityView(s).label : severityView(s).label.toLowerCase()));
+  if (!severities.includes('unknown')) return `${or(names)} alerts`;
+  return names.length > 0 ? `${or(names)} alerts and those without a severity` : 'Alerts without a severity';
+};
+
 const or = (values: string[]) => (values.length < 2 ? (values[0] ?? '') : `${values.slice(0, -1).join(', ')} or ${values[values.length - 1]}`);
 
-/** "critical or warning alerts in prod-east, namespace shop, from Alertmanager" */
+/** "Critical or warning alerts in the cluster prod-east, in the namespace shop, from Alertmanager" */
 export function matchText({ receivers, clusters, namespaces, severities, labels }: Schemas['AlertMatch'] = {}): string {
   const parts = [
-    clusters?.length && `in ${or(clusters)}`,
-    namespaces?.length && `namespace ${or(namespaces)}`,
+    clusters?.length && `in the ${clusters.length > 1 ? 'clusters' : 'cluster'} ${or(clusters)}`,
+    namespaces?.length && `in the ${namespaces.length > 1 ? 'namespaces' : 'namespace'} ${or(namespaces)}`,
     receivers?.length && `from ${or(receivers.map(serviceName))}`,
-    ...Object.entries(labels ?? {}).map(([name, value]) => `${name} is ${value}`),
+    ...Object.entries(labels ?? {}).map(([name, value]) => `with ${name}=${value}`),
   ].filter(Boolean);
-  const what = severities?.length ? `${or(severities.map((s) => severityView(s).label))} alerts` : parts.length > 0 ? 'Alerts' : 'All alerts';
+  const what = severities?.length ? severityText(severities) : parts.length > 0 ? 'Alerts' : 'All alerts';
   return [what, parts.join(', ')].filter(Boolean).join(' ');
 }
 
