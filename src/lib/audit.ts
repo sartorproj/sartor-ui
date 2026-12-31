@@ -20,6 +20,15 @@ const ACTIONS: Record<string, string> = {
   'personal_token.create': 'Created a personal token',
   'personal_token.revoke': 'Revoked a personal token',
   'user.end_sessions': 'Ended the sessions and personal tokens of a person',
+  'user.create': 'Added a person',
+  'user.update': 'Changed a person',
+  'user.disable': 'Disabled a person',
+  'user.enable': 'Enabled a person',
+  'user.delete': 'Deleted a person',
+  'group.create': 'Added a group',
+  'group.update': 'Changed a group',
+  'group.delete': 'Deleted a group',
+  'scim.confirm_sync': 'Confirmed that all people and groups were sent again',
   'audit_log.export': 'Downloaded the audit log',
   'audit_log.prune': 'Deleted old audit events',
   'settings.update': 'Started the server with other settings',
@@ -71,10 +80,12 @@ const GROUPS: Record<string, string> = {
   'change.*': 'Changes',
   'cluster.*': 'Clusters',
   'cluster_token.*': 'Tokens of clusters',
+  'group.*': 'Groups',
   'override.*': 'Overrides',
   'personal_token.*': 'Personal tokens',
   'policy.*': 'Policies',
   'recommendation.*': 'Recommendations',
+  'scim.*': 'Sending people and groups',
   'session.*': 'Signing in and out',
   'settings.*': 'Settings of the server',
   'user.*': 'People',
@@ -88,9 +99,11 @@ const TYPES: Record<string, string> = {
   auditLog: 'Audit log',
   change: 'Change',
   cluster: 'Cluster',
+  group: 'Group',
   operation: 'Operation',
   personalToken: 'Personal token',
   policy: 'Policy',
+  scimProvider: 'Identity provider',
   session: 'Session',
   settings: 'Settings',
   user: 'Person',
@@ -199,7 +212,7 @@ export function valueText(value: unknown): string {
 /** A request that is refused again and again is recorded once a minute, with how often it came. */
 export function attempts({ action, details }: AuditEvent): number {
   const more = details?.attempts;
-  return action === 'access.refused' && typeof more === 'number' && more > 0 ? more : 0;
+  return (action === 'access.refused' || action === 'session.refused') && typeof more === 'number' && more > 0 ? more : 0;
 }
 
 /** Without what is on two pages because new events came in between. */

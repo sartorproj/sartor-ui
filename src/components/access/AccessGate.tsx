@@ -9,6 +9,7 @@ import { useServer } from '@/lib/server';
 const PAGES = {
   access: { what: 'the access rules', keeps: keepsAccess, may: mayManageAccess, needs: 'the role admin for all clusters' },
   people: { what: 'the people', keeps: keepsAccess, may: mayManageAccess, needs: 'the role admin for all clusters' },
+  groups: { what: 'the groups', keeps: keepsAccess, may: mayManageAccess, needs: 'the role admin for all clusters' },
   audit: { what: 'the audit log', keeps: keepsAudit, may: mayReadAudit, needs: 'the role admin' },
 };
 

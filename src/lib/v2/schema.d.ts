@@ -936,6 +936,8 @@ export interface paths {
          *     - `denied`: the identity provider refused, or the person cancelled.
          *     - `expired`: it took longer than 10 minutes, or began in another browser.
          *     - `provider_unavailable`: the identity provider doesn't answer.
+         *     - `not_provisioned`: the identity provider hasn't sent this person to Sartor over SCIM,
+         *       or has disabled them.
          *     - `failed`: anything else. The log of the server has the reason.
          */
         get: operations["startLogin"];
@@ -1064,9 +1066,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The people who have signed in
+         * The people who have signed in, or whom an identity provider has sent
          * @description For choosing the subject of an access rule, and for ending somebody's access. It needs
-         *     the role `admin` for all clusters.
+         *     the role `admin` for all clusters. Somebody whom an identity provider has deleted isn't
+         *     in it.
          */
         get: operations["listUsers"];
         put?: never;
@@ -1089,10 +1092,79 @@ export interface paths {
         post?: never;
         /**
          * End all sessions and personal tokens of somebody
-         * @description It counts from the next request on. They can sign in again as long as the identity
-         *     provider lets them. It needs the role `admin` for all clusters.
+         * @description It counts from the next request on, also for tokens that their identity provider has
+         *     issued before. They can sign in again as long as the identity provider lets them. It
+         *     needs the role `admin` for all clusters.
          */
         delete: operations["endUserSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The groups that identity providers have sent over SCIM
+         * @description For choosing a `scimGroup` as the subject of an access rule. Groups from the sign-in
+         *     aren't here, because Sartor only knows those of people who have signed in. It needs the
+         *     role `admin` for all clusters. Without an identity provider that uses SCIM the answer is
+         *     `501` and `scim_not_configured`.
+         */
+        get: operations["listGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The identity providers that send people and groups over SCIM
+         * @description It needs the role `admin` for all clusters. Without any the answer is `501` and
+         *     `scim_not_configured`.
+         */
+        get: operations["listScimProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim-providers/{provider}/confirm-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm that an identity provider has sent everything again
+         * @description After the database was restored from a backup, somebody can be in a group again that they
+         *     have left since. So groups from SCIM give no more than the role `viewer` until an
+         *     admin confirms here that the identity provider has sent all people and groups again,
+         *     which has to be started there. If nobody is admin without these groups, use the
+         *     recovery key. Confirming when nothing is limited changes nothing.
+         */
+        post: operations["confirmScimSync"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1360,9 +1432,9 @@ export interface components {
              *     `request_too_large`, `revision_mismatch`, `webhook_disabled`,
              *     `too_many_webhooks`, `revision_required`, `priority_taken`, `too_many_policies`,
              *     `agents_required`, `cluster_exists`, `last_admin`, `too_many_access_rules`, `too_many_exports`,
-             *     `sign_in_required`, `session_required`, `several_credentials`, `cross_origin`, `personal_token_invalid`,
-             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `change_differs`,
-             *     `already_decided`, `approval_ended`, `own_request` or `approvals_unavailable`. There can be others.
+             *     `sign_in_required`, `sign_in_not_configured`, `session_required`, `several_credentials`, `cross_origin`, `personal_token_invalid`,
+             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `scim_not_configured`, `idp_token_invalid`,
+             *     `change_differs`, `already_decided`, `approval_ended`, `own_request` or `approvals_unavailable`. There can be others.
              */
             code: string;
             detail: string;
@@ -1419,8 +1491,8 @@ export interface components {
             authenticated: boolean;
             subject?: components["schemas"]["CallerSubject"];
             /**
-             * @description How the caller showed who they are: `apiKey`, `session`, `personalToken` or
-             *     `recovery`. Absent without any. There can be others. Only somebody with the `subject.type`
+             * @description How the caller showed who they are: `apiKey`, `session`, `personalToken`, `idpToken` for
+             *     a token that an MCP client got from the identity provider, or `recovery`. Absent without any. There can be others. Only somebody with the `subject.type`
              *     `person` and the `credential` `session` can decide about changes that wait for an approval.
              */
             credential?: string;
@@ -1431,7 +1503,8 @@ export interface components {
             expiresAt?: string;
             /**
              * @description The ids of the groups of a person that count at the moment. A rule is also about
-             *     the caller when its `subject` has the type `group`, the same `provider`, and one of these as `id`.
+             *     the caller when its `subject` has the same `provider`, one of these as `id`, and the
+             *     type `scimGroup` if that provider has `scim`, or else `group`.
              */
             groups?: string[];
             noAccess?: components["schemas"]["NoAccess"];
@@ -1483,6 +1556,11 @@ export interface components {
             id: string;
             /** @description For the button. */
             name: string;
+            /**
+             * @description Whether it sends people and groups over SCIM. Then only those groups count, as
+             *     `scimGroup`, and rules for a `group` of it have no effect.
+             */
+            scim: boolean;
         };
         LogoutResult: {
             /**
@@ -1540,16 +1618,73 @@ export interface components {
             name: string;
             userName?: string;
             email?: string;
-            /** @description The ids of their groups at the last sign-in. */
+            /**
+             * @description The ids of their groups: the `id` of those in `GET /groups` if the identity provider uses
+             *     SCIM, or else what it sent at the last sign-in.
+             */
             groups: string[];
+            /** @description False when the identity provider has disabled them. Then they can do nothing here. */
+            active: boolean;
+            /** @description Whether the identity provider has sent them over SCIM. If it uses SCIM, nobody else can sign in. */
+            scim: boolean;
             /** @description How many haven't ended. */
             sessions: number;
             /** @description How many haven't expired. */
             personalTokens: number;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description Absent for somebody who has never signed in.
+             */
+            lastSignInAt?: string;
+        };
+        Group: {
+            /**
+             * @description The `id` in the subject of an access rule for a `scimGroup`. Sartor makes it, and
+             *     no other group ever gets it, also not one with the same name or `externalId`.
+             */
+            id: string;
+            provider: string;
+            /** @description What it is called now. Two groups can have the same. */
+            name: string;
+            /** @description Its id at the identity provider. Absent when that sent none. */
+            externalId?: string;
+            /** @description How many people in it are active. */
+            members: number;
+            /** @description Whether it is the group in the settings of the server that always has the role `admin`. */
+            adminGroup: boolean;
             /** Format: date-time */
-            lastSignInAt: string;
+            createdAt: string;
+        };
+        GroupList: {
+            items: components["schemas"]["Group"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        ScimProvider: {
+            id: string;
+            name: string;
+            /** @description The address to enter at the identity provider. */
+            baseUrl: string;
+            /** @description How many people it has sent and not deleted. */
+            users: number;
+            /** @description How many groups it has sent and not deleted. */
+            groups: number;
+            /**
+             * Format: date-time
+             * @description When it last sent or asked for something, to about a minute. Absent when it never did.
+             */
+            lastRequestAt?: string;
+            /**
+             * Format: date-time
+             * @description Since when its groups give no more than the role `viewer`, because the database was
+             *     restored from a backup. Absent when they give their full rights.
+             */
+            limitedSince?: string;
+        };
+        ScimProviderList: {
+            items: components["schemas"]["ScimProvider"][];
         };
         UserList: {
             items: components["schemas"]["User"][];
@@ -1603,8 +1738,10 @@ export interface components {
         };
         AccessSubject: {
             /**
-             * @description `apiKey`, `person` or `group`. The last two are refused with `400` and
-             *     `invalid_parameter` when this server has no sign-in. There can be others later.
+             * @description `apiKey`, `person`, `group` for a group from the sign-in, or `scimGroup` for one from
+             *     SCIM. All but the first are refused with `400` and `invalid_parameter` when this
+             *     server has no sign-in. So is a new `group` of an identity provider that uses SCIM, and a
+             *     `scimGroup` that isn't in `GET /groups`. There can be others later.
              */
             type: string;
             /**
@@ -1614,12 +1751,12 @@ export interface components {
             provider?: string;
             /**
              * @description The id of the API key, from `GET /api-keys` or the command `server keys list`, or of the
-             *     person, from `GET /users`. For a group it is exactly what the identity provider
+             *     person, from `GET /users`, or of the `scimGroup`, from `GET /groups`. For a `group` it is exactly what the identity provider
              *     sends, as in `caller.groups`. Prefer providers that send ids: whoever can rename groups
              *     there could otherwise get the role.
              */
             id: string;
-            /** @description What it is called now. Absent for a group, and when it isn't there any more. */
+            /** @description What it is called now. Absent for a `group`, and when it isn't there any more. */
             readonly name?: string;
         };
         AccessRuleInput: {
@@ -3669,7 +3806,7 @@ export interface components {
         };
         /** @description What it was done with, as it was called at that time. */
         AuditObject: {
-            /** @description `accessRule`, `apiKey`, `argocdApplication`, `auditLog`, `change`, `cluster`, `operation`, `personalToken`, `policy`, `session`, `settings`, `user`, `webhook` or `workload`. There can be others. */
+            /** @description `accessRule`, `apiKey`, `argocdApplication`, `auditLog`, `change`, `cluster`, `group`, `operation`, `personalToken`, `policy`, `scimProvider`, `session`, `settings`, `user`, `webhook` or `workload`. There can be others. */
             type: string;
             id?: string;
             /** @description Absent for what isn't in a single cluster. */
@@ -3692,7 +3829,22 @@ export interface components {
              *
              *     - `api_key.create` and `api_key.revoke`
              *     - `access_rule.create`, `access_rule.update` and `access_rule.delete`
-             *     - `access.refused`: Somebody with an API key tried to change something without the
+             *     - `session.create`, `session.end` and `session.refused`: Somebody signed in or out, or
+             *       tried to. `reason` says why it was refused. Only the first one from an
+             *       address in a minute is recorded, and `details.attempts` counts the others.
+             *     - `session.recover`: Somebody signed in with the recovery key.
+             *     - `session.end_all`: All sessions and personal tokens were ended, with
+             *       `server sessions end-all` or after the database was restored.
+             *     - `personal_token.create` and `personal_token.revoke`
+             *     - `user.end_sessions`: The sessions and personal tokens of a person were ended.
+             *     - `user.create`, `user.update`, `user.disable`, `user.enable` and `user.delete`: An
+             *       identity provider sent this over SCIM. `user.disable` and `user.delete` also ended
+             *       all sessions and personal tokens of the person.
+             *     - `group.create`, `group.update` and `group.delete`: The same for groups.
+             *       `details.added` and `details.removed` have the ids of the first 100 people who came and went.
+             *     - `scim.confirm_sync`: An admin confirmed that everything was sent again after the
+             *       database was restored.
+             *     - `access.refused`: Somebody tried to change something without the
              *       right to. `object.name` is the operation. The same one is
              *       recorded once a minute, and `details.attempts` counts the others.
              *     - `audit_log.export`, and `audit_log.prune` for old events that were deleted.
@@ -5467,6 +5619,81 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description All have ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listGroups: {
+        parameters: {
+            query?: {
+                /** @description Only those with this in the name or in `externalId`. Upper and lower case are the same. */
+                search?: string;
+                /** @description Only those of the identity provider with this `id`. */
+                provider?: string;
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of them, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listScimProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All of them, in the order of the settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimProviderList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    confirmScimSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups give their full rights again */
             204: {
                 headers: {
                     [name: string]: unknown;

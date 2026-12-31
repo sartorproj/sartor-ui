@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { UserX } from 'lucide-react';
 import type { Schemas } from '@/lib/v2/client';
 import { useServer } from '@/lib/server';
-import { hasSession } from '@/lib/session';
+import { hasSession, providerName, usesScim } from '@/lib/session';
 import { errorMessage } from '../detail/usageQueries';
 import { EmptyState, PageBody, PageHeader } from '../ops';
 import { Button } from '../ui/button';
@@ -16,14 +16,14 @@ export function NoAccess({ caller }: { caller: Schemas['Caller'] }) {
   const signOut = useSignOut();
   const { signIn } = useServer();
   const { subject, groups = [], noAccess } = caller;
-  const provider = signIn?.providers.find((p) => p.id === subject?.provider)?.name ?? subject?.provider;
+  const provider = providerName(signIn?.providers, subject?.provider);
   return (
     <>
       <PageHeader crumbs={[{ label: 'Sartor' }]} />
       <PageBody>
         <EmptyState icon={<UserX />} title="You are signed in, but have no access yet">
           <p className="[overflow-wrap:anywhere]">{noAccess?.message ?? 'No access rule is about you.'}</p>
-          <p className="mt-1">A new access rule counts at once. New groups count after you sign in again. This is what an admin needs to know:</p>
+          <p className="mt-1">A new access rule counts at once. New groups count {usesScim(signIn?.providers, subject?.provider) ? 'once the identity provider has sent them' : 'after you sign in again'}. This is what an admin needs to know:</p>
           <dl className="mx-auto mt-3 max-w-md space-y-1 text-left [overflow-wrap:anywhere]">
             {subject && (
               <div>

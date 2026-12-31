@@ -1,18 +1,19 @@
 import { useState } from 'react';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Users } from 'lucide-react';
 import { AccessGate } from '@/components/access/AccessGate';
 import { ApiProblem } from '@/components/ApiProblem';
 import { Section } from '@/components/detail/primitives';
 import { errorMessage } from '@/components/detail/usageQueries';
 import { TextField } from '@/components/FormField';
-import { EmptyState, PageBody, PageHeader, PageLoading } from '@/components/ops';
+import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { Button } from '@/components/ui/button';
 import { useServer } from '@/lib/server';
+import { providerName, usesScim } from '@/lib/session';
 import { useSettled } from '@/lib/useSettled';
 import { apiV2 } from '@/lib/v2/api';
 import type { Schemas } from '@/lib/v2/client';
-import { sessionQuery, usersQuery } from '@/lib/v2/queries';
+import { groupNamesQuery, sessionQuery, usersQuery } from '@/lib/v2/queries';
 
 type User = Schemas['User'];
 
@@ -32,6 +33,10 @@ function Person({ user: u }: { user: User }) {
       if (own) client.invalidateQueries({ queryKey: sessionQuery().queryKey });
     },
   });
+  const scim = usesScim(signIn?.providers, u.provider);
+  const { data: names } = useQuery({ ...groupNamesQuery(), enabled: scim });
+  const groups = u.groups.map((id) => (names && Object.hasOwn(names, id) ? names[id] : id));
+  const disabled = u.active === false;
   const active = u.sessions + u.personalTokens > 0;
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 py-3 text-[13px] first:border-t-0">
@@ -39,14 +44,23 @@ function Person({ user: u }: { user: User }) {
         <p className="font-medium">
           {u.name}
           {own && <span className="font-normal text-subtle"> (you)</span>}
+          {disabled && (
+            <Pill tone="warn" className="ml-2" title="The identity provider has disabled them, so they can do nothing here">
+              Disabled
+            </Pill>
+          )}
+          {scim && !u.scim && (
+            <Pill tone="warn" className="ml-2" title="Only people whom the identity provider has sent can sign in">
+              Can't sign in
+            </Pill>
+          )}
         </p>
-        <p className="text-xs text-muted-foreground">{[u.email, u.userName !== u.email && u.userName, signIn?.providers.find((p) => p.id === u.provider)?.name ?? u.provider].filter(Boolean).join(' · ')}</p>
-        <p className="text-xs text-subtle" title={u.groups.slice(0, 200).join(', ')}>
-          {u.groups.length > 0 ? `Groups: ${u.groups.slice(0, GROUPS).join(', ')}${u.groups.length > GROUPS ? ` and ${u.groups.length - GROUPS} more` : ''}` : 'No groups'}
+        <p className="text-xs text-muted-foreground">{[u.email, u.userName !== u.email && u.userName, providerName(signIn?.providers, u.provider)].filter(Boolean).join(' · ')}</p>
+        <p className="text-xs text-subtle" title={groups.slice(0, 200).join(', ')}>
+          {groups.length > 0 ? `Groups: ${groups.slice(0, GROUPS).join(', ')}${groups.length > GROUPS ? ` and ${groups.length - GROUPS} more` : ''}` : 'No groups'}
         </p>
         <p className="text-xs text-subtle">
-          {/* The specification of a newer server leaves it out for somebody who never signed in. */}
-          {(u.lastSignInAt as string | undefined) ? `last signed in ${new Date(u.lastSignInAt).toLocaleString()}` : 'never signed in'} · {count(u.sessions, 'session')} · {count(u.personalTokens, 'personal token')}
+          {u.lastSignInAt ? `last signed in ${new Date(u.lastSignInAt).toLocaleString()}` : 'never signed in'} · {count(u.sessions, 'session')} · {count(u.personalTokens, 'personal token')}
         </p>
         {end.error && (
           <p role="alert" className="text-xs text-bad">
@@ -57,7 +71,7 @@ function Person({ user: u }: { user: User }) {
       {asking ? (
         <div className="space-y-2">
           <p className="max-w-64 text-xs text-muted-foreground">
-            {own ? 'You are signed out everywhere, also here,' : 'They are signed out everywhere,'} and the personal tokens stop for good. {own ? 'You' : 'They'} can sign in again.
+            {own ? 'You are signed out everywhere, also here,' : 'They are signed out everywhere,'} and the personal tokens stop for good. {own ? 'You can sign in again.' : disabled || (scim && !u.scim) ? "They can't sign in again for now." : 'They can sign in again.'}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="destructive" size="sm" disabled={end.isPending} onClick={() => end.mutate()}>
@@ -80,12 +94,14 @@ function Person({ user: u }: { user: User }) {
 }
 
 function List() {
+  const { signIn } = useServer();
+  const sent = !!signIn?.providers.some((p) => p.scim);
   const [search, setSearch] = useState('');
   const settled = useSettled(search.trim());
   const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } = useInfiniteQuery(usersQuery(settled));
   const people = data?.pages.flatMap((p) => p.items) ?? [];
   return (
-    <Section title="People" description="Everybody who has signed in at least once.">
+    <Section title="People" description={sent ? 'Everybody who has signed in at least once, or whom an identity provider has sent.' : 'Everybody who has signed in at least once.'}>
       <div className="mb-3 max-w-sm">
         <TextField label="Search" value={search} onChange={setSearch} placeholder="Name, user name or email" />
       </div>
@@ -96,7 +112,7 @@ function List() {
           <PageLoading label="Loading people" />
         )
       ) : people.length === 0 ? (
-        <EmptyState icon={<Users />} title={settled ? `Nobody matches ${settled}` : 'Nobody has signed in yet'} />
+        <EmptyState icon={<Users />} title={settled ? `Nobody matches ${settled}` : sent ? 'Nobody is here yet' : 'Nobody has signed in yet'} />
       ) : (
         <>
           <ul aria-label="People">

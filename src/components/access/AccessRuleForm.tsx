@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
-import { isAbout, parseRule, roleOptions, ruleDifferences, ruleDraft, ruleSentence, unknownClusters, type AccessRule, type AccessRuleDraft, type AccessRuleInput } from '@/lib/accessRules';
+import { isAbout, isReplaced, parseRule, roleOptions, ruleDifferences, ruleDraft, ruleSentence, unknownClusters, type AccessRule, type AccessRuleDraft, type AccessRuleInput } from '@/lib/accessRules';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
 import { isMissing, isOutdated, isProblem, type Schemas } from '@/lib/v2/client';
@@ -42,14 +42,14 @@ export function OwnRule({ subject, caller }: { subject: AccessRule['subject']; c
   return (
     <p role="status" className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-[13px] text-warn">
       <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-      This rule is for {subject.type === 'person' ? 'you' : subject.type === 'group' ? 'a group that you are in' : 'the API key that this UI uses'}. A change counts at once, and can take away what you see and may do here.
+      This rule is for {subject.type === 'person' ? 'you' : subject.type !== 'apiKey' ? 'a group that you are in' : 'the API key that this UI uses'}. A change counts at once, and can take away what you see and may do here.
     </p>
   );
 }
 
 /** Creates an access rule, or changes the given one. */
 export function AccessRuleForm({ rule }: { rule?: AccessRule }) {
-  const { info, clusters, agentsUnavailable } = useServer();
+  const { info, signIn, clusters, agentsUnavailable } = useServer();
   const client = useQueryClient();
   const navigate = useNavigate();
   const rulesChanged = useRulesChanged();
@@ -146,7 +146,7 @@ export function AccessRuleForm({ rule }: { rule?: AccessRule }) {
             </>
           )}
         </div>
-        {draft.role && input.subject.id && (
+        {draft.role && input.subject.id && !isReplaced(input.subject, signIn?.providers) && (
           <p role="status" className="mt-4 rounded-md bg-muted px-3 py-2 text-[13px] [overflow-wrap:anywhere]">
             {ruleSentence({ ...input, subject })}
           </p>

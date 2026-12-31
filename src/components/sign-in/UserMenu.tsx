@@ -3,7 +3,7 @@ import { CircleUser, KeySquare, LogOut, Users } from 'lucide-react';
 import { Link } from 'react-router';
 import { mayManageAccess } from '@/lib/access';
 import { useServer } from '@/lib/server';
-import { hasSession } from '@/lib/session';
+import { hasSession, providerName } from '@/lib/session';
 import { sessionQuery } from '@/lib/v2/queries';
 import { errorMessage } from '../detail/usageQueries';
 import { Button } from '../ui/button';
@@ -18,7 +18,7 @@ export function UserMenu() {
   if (!signIn || !caller || !hasSession(caller)) return null;
   const { subject, credential, expiresAt } = caller;
   const name = subject?.name ?? 'Signed in';
-  const provider = signIn.providers.find((p) => p.id === subject?.provider)?.name ?? subject?.provider;
+  const provider = providerName(signIn.providers, subject?.provider);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

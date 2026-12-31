@@ -8,13 +8,15 @@ import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { accessRule, cluster, granted, serverInfo } from '@/lib/v2/testFixtures';
 import { NewAccessRule } from '@/pages/AccessRuleEdit';
 import AccessRules from '@/pages/AccessRules';
+import Groups from '@/pages/Groups';
+import People from '@/pages/People';
 import PersonalTokens, { NewToken } from '@/pages/PersonalTokens';
 import { ApprovalPanel } from './changes/ApprovalPanel';
 import Layout from './Layout';
 import { ServerGate } from './ServerGate';
 import { ServerProvider } from './ServerProvider';
 
-const PROVIDERS = [{ id: 'main', name: 'Example ID' }];
+const PROVIDERS = [{ id: 'main', name: 'Example ID', scim: false }];
 const signIn: Schemas['SignIn'] = { enabled: true, providers: PROVIDERS, recovery: false };
 const person = (over: Partial<Schemas['Caller']> = {}, ...grants: Schemas['Grant'][]): Schemas['Caller'] => ({
   ...granted(...grants).caller,
@@ -117,6 +119,64 @@ describe('access rules for people', () => {
     const data: Setup['data'] = [[['api-keys'], { items: [] }]];
     expect(text(<NewAccessRule />, { data, session, caller: granted({ role: 'admin' }).caller })).not.toContain('Who');
     expect(text(<NewAccessRule />, { data })).toContain('Who');
+  });
+});
+
+describe('groups that an identity provider sends', () => {
+  const scimSession = (caller = ADMIN) => ({ signIn: { ...signIn, providers: [{ id: 'main', name: 'Example ID', scim: true }] }, caller });
+  const provider = (over: Partial<Schemas['ScimProvider']> = {}): Schemas['ScimProvider'] => ({ id: 'main', name: 'Example ID', baseUrl: 'https://sartor.example.com/scim/v2/main', users: 1, groups: 2, ...over });
+  const group = (id: string, over: Partial<Schemas['Group']> = {}): Schemas['Group'] => ({ id, provider: 'main', name: 'Platform', members: 1, adminGroup: false, createdAt: '2026-01-01T00:00:00Z', ...over });
+  const pages = (items: unknown[]) => ({ pages: [{ items }], pageParams: [undefined] });
+  const limited: NonNullable<Setup['data']>[number] = [['scim-providers'], { items: [provider({ limitedSince: '2026-01-02T00:00:00Z' })] }];
+
+  test('rules for them count, those for groups of the sign-in no longer do', () => {
+    const rules = [
+      accessRule('sent', { subject: { type: 'scimGroup', id: 'grp_1', provider: 'main', name: 'Platform' } }),
+      accessRule('gone', { subject: { type: 'scimGroup', id: 'grp_2', provider: 'main' } }),
+      accessRule('before', { subject: { type: 'group', id: 'team-a', provider: 'main' } }),
+    ];
+    const t = text(<AccessRules />, { session: scimSession(), caller: person({ groups: ['grp_1'] }, { role: 'admin' }), data: [[['access-rules'], { items: rules }], [['api-keys'], { items: [] }]] });
+    expect(t).toContain('group Platform of main Your group');
+    expect(t).toContain('group grp_2 of main Not there any more');
+    expect(t).toContain('group team-a of main No effect any more');
+    expect(t).not.toContain('at most the role viewer');
+  });
+
+  test('an admin learns that they give less after a restored backup', () => {
+    for (const page of [<Groups />, <AccessRules />]) {
+      const data: Setup['data'] = [limited, [['access-rules'], { items: [] }], [['groups', ''], pages([])]];
+      expect(text(page, { session: scimSession(), data })).toContain('The groups of Example ID have given at most the role viewer');
+      expect(text(page, { session: scimSession(), data, caller: person({}, { role: 'viewer' }) })).not.toContain('at most the role viewer');
+      expect(text(page, { data })).not.toContain('at most the role viewer');
+    }
+  });
+
+  test('the page tells groups with the same name apart', () => {
+    const t = text(<Groups />, { session: scimSession(), data: [[['scim-providers'], { items: [provider()] }], [['groups', ''], pages([group('grp_1', { externalId: 'ext-1' }), group('grp_2', { members: 0, adminGroup: true })])]] });
+    for (const part of ['has never sent anything', '1 person · 2 groups', 'https://sartor.example.com/scim/v2/main', 'grp_1 · at the identity provider ext-1', '1 active person', '0 active people', 'Always admin']) expect(t).toContain(part);
+  });
+
+  test('without any, the page says so and asks for nothing', () => {
+    expect(text(<Groups />)).toContain('No identity provider sends its groups');
+  });
+
+  test('people have the names of their groups, and it shows who can do nothing', () => {
+    const user = { provider: 'main', groups: ['grp_1', 'grp_9'], sessions: 0, personalTokens: 0, createdAt: '2026-01-01T00:00:00Z', active: true, scim: true };
+    const data: Setup['data'] = [
+      [['users', ''], pages([{ ...user, id: 'usr_2', name: 'Kim', active: false }, { ...user, id: 'usr_3', name: 'Nora', scim: false, groups: [] }])],
+      [['group-names'], { grp_1: 'Platform' }],
+    ];
+    const t = text(<People />, { session: scimSession(), data });
+    expect(t).toMatch(/Kim Disabled .*Groups: Platform, grp_9 never signed in/);
+    expect(t).toMatch(/Nora Can't sign in/);
+    expect(text(<People />, { data })).not.toContain("Can't sign in");
+  });
+
+  test('somebody without a role reads what helps', () => {
+    const caller = person({ role: 'none', grants: [], noAccess: { code: 'no_groups', message: 'You are in no group.' } });
+    const gate = <ServerGate>page</ServerGate>;
+    expect(text(gate, { caller, session: scimSession(caller) })).toContain('once the identity provider has sent them');
+    expect(text(gate, { caller })).toContain('after you sign in again');
   });
 });
 

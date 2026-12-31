@@ -1,18 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
-import { Plus, UserCog, Users } from 'lucide-react';
+import { Plus, UserCog, Users, UsersRound } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { ScimLimited } from '@/components/access/ScimProviders';
 import { AccessGate } from '@/components/access/AccessGate';
 import { ApiProblem } from '@/components/ApiProblem';
 import { DataTable, type TableColumn } from '@/components/DataTable';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { Button } from '@/components/ui/button';
 import { keepsAccess, mayManageAccess, placeText } from '@/lib/access';
-import { isAbout, subjectText, type AccessRule } from '@/lib/accessRules';
+import { isAbout, isReplaced, subjectText, type AccessRule } from '@/lib/accessRules';
 import { actorText } from '@/lib/changePhase';
 import { useServer } from '@/lib/server';
 import { accessRulesQuery, apiKeysQuery } from '@/lib/v2/queries';
 
-type RuleRow = AccessRule & { who: string; where: string; own: boolean; /** Why the rule has no effect. */ idle?: string };
+type RuleRow = AccessRule & { who: string; where: string; own: boolean; /** Why the rule has no effect. */ idle?: string; replaced: boolean };
 
 const rulePath = (r: Pick<AccessRule, 'name'>) => `/access/${encodeURIComponent(r.name)}`;
 
@@ -43,9 +44,9 @@ const columns: TableColumn<RuleRow>[] = [
         <span className="max-w-full truncate" title={`${r.who} (${r.subject.id})`}>
           {r.who}
         </span>
-        {r.own && <Pill tone="info">{r.subject.type === 'person' ? 'You' : r.subject.type === 'group' ? 'Your group' : 'This UI'}</Pill>}
+        {r.own && <Pill tone="info">{r.subject.type === 'person' ? 'You' : r.subject.type !== 'apiKey' ? 'Your group' : 'This UI'}</Pill>}
         {r.idle && (
-          <Pill tone="warn" title="The rule has no effect">
+          <Pill tone="warn" title={r.replaced ? 'The rule has no effect, because the identity provider now sends its groups by itself. Make a rule for one of those.' : 'The rule has no effect'}>
             {r.idle}
           </Pill>
         )}
@@ -90,12 +91,14 @@ function Rules() {
   const states = new Map(keys?.items.map((k) => [k.id, k.state]));
   const rows = data.items.map((r): RuleRow => {
     const keyState = r.subject.type === 'apiKey' ? states.get(r.subject.id) : undefined;
+    const replaced = isReplaced(r.subject, signIn?.providers);
     return {
       ...r,
+      replaced,
       who: subjectText(r.subject),
       where: placeText(r),
       own: isAbout(r.subject, info?.caller),
-      idle: r.subject.type !== 'group' && r.subject.name === undefined ? 'Not there any more' : keyState === 'revoked' ? 'Revoked' : keyState === 'expired' ? 'Expired' : undefined,
+      idle: replaced ? 'No effect any more' : r.subject.type !== 'group' && r.subject.name === undefined ? 'Not there any more' : keyState === 'revoked' ? 'Revoked' : keyState === 'expired' ? 'Expired' : undefined,
     };
   });
   return (
@@ -105,6 +108,7 @@ function Rules() {
           {state.saved ? `Saved ${state.saved}.` : `Deleted ${state.deleted}.`} That counts from now on.
         </p>
       )}
+      <ScimLimited />
       <p className="text-xs text-subtle">Rules add up, and an API key also keeps the role that it was created with. Keys in the Kubernetes Secret are always admin and have no rules.{signIn && ' People can only do what the rules for them and their groups allow.'}</p>
       {rows.length === 0 ? (
         <EmptyState icon={<UserCog />} title="No access rules yet">
@@ -127,11 +131,18 @@ export default function AccessRules() {
         actions={
           mayManageAccess(info) &&
           keepsAccess(info) && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {signIn && (
                 <Button asChild variant="outline" size="sm">
                   <Link to="/people">
                     <Users /> People
+                  </Link>
+                </Button>
+              )}
+              {signIn?.providers.some((p) => p.scim) && (
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/groups">
+                    <UsersRound /> Groups
                   </Link>
                 </Button>
               )}

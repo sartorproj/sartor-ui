@@ -124,8 +124,15 @@ export const apiV2 = {
 
   revokePersonalToken: (token: string) => done(v2.DELETE('/auth/tokens/{token}', { params: { path: { token } } })),
 
-  /** One page of the people who have signed in, by name. */
+  /** One page of the people who have signed in or whom an identity provider has sent, by name. */
   listUsers: (search: string, pageToken?: string, pageSize = 100) => unwrap(v2.GET('/users', { params: { query: { search: search || undefined, pageSize, pageToken } } })),
+
+  /** One page of the groups that identity providers have sent, by name. */
+  listGroups: (search: string, pageToken?: string, pageSize = 100) => unwrap(v2.GET('/groups', { params: { query: { search: search || undefined, pageSize, pageToken } } })),
+
+  listScimProviders: () => unwrap(v2.GET('/scim-providers')),
+
+  confirmScimSync: (provider: string) => done(v2.POST('/scim-providers/{provider}/confirm-sync', { params: { path: { provider } } })),
 
   endUserSessions: (user: string) => done(v2.DELETE('/users/{user}/sessions', { params: { path: { user } } })),
 

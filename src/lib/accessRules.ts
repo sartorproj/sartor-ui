@@ -1,6 +1,7 @@
 import { placeText } from './access';
 import { covers } from './names';
 import { POLICY_NAME, type Difference } from './policies';
+import { usesScim } from './session';
 import { splitNames } from './sizing';
 import { DASH } from './format';
 import type { Schemas } from './v2/client';
@@ -24,23 +25,28 @@ export const roleOptions = (subjectType: string) =>
 
 type AnySubject = { type: string; id?: string; name?: string; provider?: string };
 
-const SUBJECTS: Record<string, string> = { apiKey: 'API key', person: 'person', group: 'group' };
+const SUBJECTS: Record<string, string> = { apiKey: 'API key', person: 'person', group: 'group', scimGroup: 'group' };
+
+const isGroup = (type: string | undefined): boolean => type === 'group' || type === 'scimGroup';
 
 export function subjectText({ type, id, name, provider }: AnySubject): string {
   const text = `${Object.hasOwn(SUBJECTS, type) ? SUBJECTS[type] : type} ${name || id || ''}`.trim();
-  return type === 'group' && provider ? `${text} of ${provider}` : text;
+  return isGroup(type) && provider ? `${text} of ${provider}` : text;
 }
 
 /** The start of a sentence about a subject, up to "may". */
-const whoText = (s: AnySubject): string => (s.type === 'person' ? s.name || `The person ${s.id}` : s.type === 'group' ? `Everybody in the ${subjectText(s)}` : `The ${subjectText(s)}`);
+const whoText = (s: AnySubject): string => (s.type === 'person' ? s.name || `The person ${s.id}` : isGroup(s.type) ? `Everybody in the ${subjectText(s)}` : `The ${subjectText(s)}`);
 
 /** Groups of two identity providers can have the same id. */
 export const isSame = (a: AnySubject | undefined, b: AnySubject | undefined): boolean =>
-  !!a?.id && a.type === b?.type && a.id === b.id && (a.type !== 'group' || a.provider === b.provider);
+  !!a?.id && a.type === b?.type && a.id === b.id && (!isGroup(a.type) || a.provider === b.provider);
 
 /** Whether a rule for `subject` is about the caller, also through a group. */
 export const isAbout = (subject: AnySubject | undefined, caller: Schemas['Caller'] | undefined): boolean =>
-  subject?.type === 'group' ? !!subject.id && !!subject.provider && subject.provider === caller?.subject?.provider && !!caller.groups?.includes(subject.id) : isSame(subject, caller?.subject);
+  subject && isGroup(subject.type) ? !!subject.id && !!subject.provider && subject.provider === caller?.subject?.provider && !!caller.groups?.includes(subject.id) : isSame(subject, caller?.subject);
+
+/** Whether a rule is for a group that no longer counts, because its provider now sends the groups by itself. */
+export const isReplaced = (subject: AnySubject, providers: Schemas['IdentityProvider'][] | undefined): boolean => subject.type === 'group' && usesScim(providers, subject.provider);
 
 export interface AccessRuleDraft {
   name: string;

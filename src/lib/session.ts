@@ -46,6 +46,13 @@ export function logoutTarget(redirectTo: string | undefined): string {
   return SIGN_IN;
 }
 
+type Providers = Session['signIn']['providers'];
+
+export const providerName = (providers: Providers | undefined, id: string | undefined): string | undefined => providers?.find((p) => p.id === id)?.name ?? id;
+
+/** Whether the provider sends people and groups by itself. Older servers don't know that. */
+export const usesScim = (providers: Providers | undefined, id: string | undefined): boolean => !!providers?.find((p) => p.id === id)?.scim;
+
 /** Nobody is signed in, but somebody has to be. */
 export const needsSignIn = (session: Session | undefined): boolean => !!session?.signIn.enabled && !session.caller;
 
@@ -59,11 +66,12 @@ export const hasSession = (caller: Caller | undefined): boolean => caller?.crede
 
 const ERRORS: Record<string, string> = {
   denied: 'refused the sign-in, or it was cancelled.',
+  not_provisioned: "hasn't given you access to Sartor, or has disabled your account. Somebody who manages the accounts there can change that.",
   provider_unavailable: "doesn't answer. Try again in a moment.",
 };
 
 /** Why signing in failed. The code is from the address, so anybody can write it: unknown ones aren't shown. */
-export function signInError(code: string | null, provider: string | null, providers: Session['signIn']['providers']): string | undefined {
+export function signInError(code: string | null, provider: string | null, providers: Providers): string | undefined {
   if (!code) return undefined;
   const name = providers.find((p) => p.id === provider)?.name;
   if (code === 'expired') return 'The sign-in took longer than 10 minutes, or began in another browser. Try again.';

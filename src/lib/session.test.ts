@@ -31,9 +31,10 @@ test('signing out only goes on to a web address', () => {
 });
 
 test('why signing in failed, without text from the address', () => {
-  const providers = [{ id: 'main', name: 'Example ID' }];
+  const providers = [{ id: 'main', name: 'Example ID', scim: false }];
   expect(signInError(null, 'main', providers)).toBeUndefined();
   expect(signInError('denied', 'main', providers)).toStartWith('Example ID refused');
+  expect(signInError('not_provisioned', 'main', providers)).toStartWith("Example ID hasn't given you access");
   expect(signInError('expired', null, providers)).toContain('10 minutes');
   for (const code of ['<b>x</b>', 'constructor', 'failed']) {
     const text = signInError(code, 'call 555-0100', providers)!;

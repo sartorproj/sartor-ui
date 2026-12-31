@@ -41,7 +41,7 @@ function sectionOf(path: string): string {
   if (/^\/clusters\/[^/]+\/bootstrap-token$/.test(path) || path === '/new-cluster') return '/clusters';
   if (/^\/clusters\/./.test(path)) return '/tailorings';
   if (path === '/new-policy' || path === '/overrides') return '/policies';
-  if (path === '/new-access-rule' || path === '/people') return '/access';
+  if (path === '/new-access-rule' || path === '/people' || path === '/groups') return '/access';
   return path;
 }
 
