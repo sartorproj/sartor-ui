@@ -44,6 +44,7 @@ const KEYS = {
   verified: '["v2","verified-savings",[]]',
   costs: '["v2","costs-current"]',
   scan: '["v2","workloads",{}]',
+  nodes: '["v2","consolidation",[]]',
 };
 
 describe('the amounts', () => {
@@ -100,10 +101,14 @@ describe('how the numbers belong together', () => {
     expect(text(render(<Relation />, { data: { ...all, [KEYS.possible]: amounts(-30) } }))).toContain('Still needed');
   });
 
-  test('leads to what the nodes could save, where the server knows it', () => {
-    expect(text(render(<Relation />, { data: all }))).toContain('is under Nodes . It can be about the same money');
-    const missing = [{ feature: 'consolidation', reason: 'x' }];
-    expect(text(render(<Relation />, { data: all, info: serverInfo({ missing }) }))).not.toContain('Nodes');
+  test('leads to what the nodes could save, only when there is such an amount', () => {
+    const nodes = (removable: number) => ({
+      items: [{ cluster: 'example-east', state: 'ready', report: { autoscalers: [{ name: 'karpenter' }], pricing: {}, totals: { nodes: 3, blocked: removable, removable: { nodes: removable, withoutPrice: 0, perMonth: 90 }, outcomes: {} } } }],
+    });
+    const shown = (data: object) => text(render(<Relation />, { data: { ...all, ...data } })).includes('It can be about the same money');
+    expect(shown({ [KEYS.nodes]: nodes(2) })).toBe(true);
+    expect(shown({ [KEYS.nodes]: nodes(0) })).toBe(false);
+    expect(shown({})).toBe(false);
   });
 
   test('nothing is verified yet', () => {

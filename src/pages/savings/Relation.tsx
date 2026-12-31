@@ -5,12 +5,13 @@ import { Panel } from '@/components/Page';
 import { Skeleton } from '@/components/ops';
 import { EndpointUnavailableError } from '@/lib/api';
 import { nodeBlockersMissing } from '@/lib/access';
+import { totalsByCurrency } from '@/lib/consolidation';
 import { pluralCount } from '@/lib/format';
 import { withClusters } from '@/lib/paths';
 import { formatMoney } from '@/lib/pricing';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { isProblem } from '@/lib/v2/client';
-import { currentCostsQuery, savingsQuery, verifiedSavingsQuery } from '@/lib/v2/queries';
+import { consolidationQuery, currentCostsQuery, savingsQuery, verifiedSavingsQuery } from '@/lib/v2/queries';
 import { possibleSaving, verifiedSaving } from './amounts';
 
 const link = 'text-primary underline underline-offset-2';
@@ -42,6 +43,7 @@ export function Relation() {
   const possible = useQuery(savingsQuery(selected));
   const verified = useQuery(verifiedSavingsQuery(selected));
   const costs = useQuery({ ...currentCostsQuery(), enabled: readsCosts });
+  const nodes = useQuery({ ...consolidationQuery(selected), enabled: info !== undefined && nodeBlockersMissing(info) === undefined });
 
   const open = possible.data && possibleSaving(possible.data);
   const done = verified.data && verifiedSaving(verified.data);
@@ -100,7 +102,7 @@ export function Relation() {
       </div>
       <p className="mt-4 max-w-[95ch] border-t border-border pt-3 text-muted-foreground">
         Savings are {priced ? 'the price of the requests that go away' : 'requests that go away, and this server has no prices for them'}. {readsCosts ? 'The costs' : 'What you pay'} only {readsCosts ? 'go' : 'goes'} down when nodes go away too, so {readsCosts ? 'don’t subtract the savings from them' : 'the bill can stay the same at first'}. What is verified is already in place and not part of what is still possible.
-        {info && nodeBlockersMissing(info) === undefined && (
+        {nodes.data && totalsByCurrency(nodes.data.items).some((t) => t.nodes > 0) && (
           <>
             {' '}
             What could go if nothing kept the nodes is under <Link to={withClusters('/node-blockers', selected)} className={link}>Nodes</Link>. It can be about the same money, so don’t add it to these numbers.
