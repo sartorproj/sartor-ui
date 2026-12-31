@@ -38,7 +38,7 @@ const MARKER_COLOR: Record<Tone, string> = {
   warn: 'var(--color-warn)',
   bad: 'var(--color-bad)',
   info: 'var(--color-info)',
-  neutral: 'var(--color-subtle)',
+  neutral: 'var(--color-muted-foreground)',
 };
 
 interface FleetTooltipProps {
@@ -120,7 +120,7 @@ export function FleetChart({ resource, timestamps, data, visible, zoomed, missin
               axisLine={false}
               minTickGap={24}
               height={24}
-              tick={{ fontSize: 12, fill: 'var(--color-subtle)' }}
+              tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }}
             />
             <YAxis
               domain={domain}
@@ -131,7 +131,7 @@ export function FleetChart({ resource, timestamps, data, visible, zoomed, missin
               tickLine={false}
               axisLine={false}
               width={Y_AXIS_WIDTH}
-              tick={{ fontSize: 12, fill: 'var(--color-subtle)' }}
+              tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }}
             />
             <Tooltip
               cursor={{ stroke: 'var(--color-border)' }}

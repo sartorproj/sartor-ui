@@ -2,10 +2,11 @@ import { isMissing, type Schemas } from '@/lib/v2/client';
 import type { AttentionItem, AttentionSource } from '@/areas/types';
 import type { FleetReport, FleetValues } from '@/lib/api';
 import { formatCount } from '@/lib/format';
-import { gitConnectionNotice, gitProviderLabel } from '@/lib/gitops';
+import { gitConnectionNotice, gitProviderLabel, NOTHING_TO_DO, TOKEN_REASONS } from '@/lib/gitops';
 import { metricsSource } from '@/lib/metricsSource';
 import { apiV2 } from '@/lib/v2/api';
 import { atelierSummary } from '@/lib/v2/adapters';
+import type { Settings } from '@/lib/v2/settings';
 import { sentence } from '@/lib/words';
 
 const TO = '/settings';
@@ -13,29 +14,8 @@ const TO = '/settings';
 /** Its item comes before all others on Home when it is serious: without Git there are no pull requests at all. */
 export const GIT = 'git';
 
-type Source = Schemas['Settings']['metricsSource'];
-/**
- * As newer servers send it: `connected` is absent as long as nobody knows, and `checkedBy` is there when no
- * controller checks. Use the types of the API once `api/v2.yaml` has them.
- */
-export type Settings = Omit<Schemas['Settings'], 'metricsSource' | 'gitProvider'> & {
-  metricsSource: Omit<Source, 'connected'> & { connected?: boolean; checkedBy?: string; clusters?: Array<{ cluster: string; connected?: boolean }> };
-  gitProvider: Omit<Schemas['Settings']['gitProvider'], 'connected'> & { connected?: boolean };
-};
-
 /** Whether the answer needs the usage to be believed: only servers without `checkedBy` say `false` without knowing. */
 const isDoubtful = ({ connected, checkedBy }: Settings['metricsSource']) => connected === false && !checkedBy;
-const TOKEN_REASONS = new Set(['TokenExpired', 'TokenRefused', 'TokenExpiresSoon']);
-/** Nobody has to do anything: the requests go on by themselves, or this server opens no pull requests. */
-const NOTHING_TO_DO = new Set(['RateLimited', 'WriteBackDisabled']);
-/** For a server that sends the reason without a message. */
-const GIT_REASONS: Record<string, string> = {
-  TokenExpired: 'The token expired',
-  TokenRefused: 'The token is invalid, expired or revoked',
-  TokenNotAllowed: 'The token lacks a right that pull requests need',
-  Unreachable: 'It can’t be reached or has a problem',
-  RepositoryNotAllowed: 'The token doesn’t work for all repositories',
-};
 const GIT_WAITS = new Set(['gitRefused', 'gitUnavailable']);
 
 /** How many changes can't be written, where that is known. */
@@ -75,7 +55,7 @@ async function usageOfOwnCluster(): Promise<Usage> {
 
 export function connectionItems(settings: Settings, waiting = '', usage: Usage = 'unknown'): AttentionItem[] {
   const items: AttentionItem[] = [];
-  const atelier = atelierSummary(settings as Schemas['Settings']);
+  const atelier = atelierSummary(settings);
 
   const { type, connected, reason = '' } = settings.gitProvider;
   const notice = connected === undefined && !reason ? undefined : gitConnectionNotice(atelier);
@@ -88,7 +68,7 @@ export function connectionItems(settings: Settings, waiting = '', usage: Usage =
       id: GIT,
       tone: broken ? 'bad' : 'warn',
       title: broken ? `Sartor can't write to ${name}` : (titles[reason] ?? `${name} needs a look`),
-      text: `${sentence(notice?.message ?? GIT_REASONS[reason] ?? notice?.title ?? 'The server gives no reason')}${waiting}`,
+      text: `${sentence(notice?.message ?? notice?.title ?? 'The server gives no reason')}${waiting}`,
       action: { label: TOKEN_REASONS.has(reason) ? 'Renew the token' : 'See the connection', to: TO },
     });
   }

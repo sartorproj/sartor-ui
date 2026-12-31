@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { Panel } from '@/components/Page';
-import { State } from '@/components/State';
+import { Loading, State } from '@/components/State';
 import { useSelectedClusters } from '@/lib/server';
 import { savingsQuery } from '@/lib/v2/queries';
 import { NothingFollowed } from '../workloads/NothingFollowed';
-import { missingAtStart, type Missing } from './firstStart';
+import type { Missing } from './firstStart';
+import { StartSteps } from './StepList';
+import type { Start } from './useStart';
 
-/** The place for the first steps of an installation: replace what this draws to show them all. */
-function FirstSteps({ missing }: { missing: Missing }) {
+function FirstSteps({ missing, start, main }: { missing: Missing; start: Start; main: boolean }) {
+  if (start.steps) return <StartSteps steps={start.steps} main={main} />;
+  if (!start.failed) return <Loading what="what is set up" />;
   if (missing === 'workloads') return <NothingFollowed />;
   return (
     <Panel flush>
@@ -19,11 +22,9 @@ function FirstSteps({ missing }: { missing: Missing }) {
 }
 
 /** On Home until the installation follows workloads and has data, whatever clusters are picked. */
-export function GettingStarted() {
+export function GettingStarted({ missing, start, main }: { missing?: Missing; start: Start; /** Whether nothing above has the main button of the page. */ main: boolean }) {
   const [selected] = useSelectedClusters();
-  const all = useQuery(savingsQuery([]));
   const picked = useQuery(savingsQuery(selected));
-  const missing = missingAtStart(all.data?.tailorings);
-  if (missing) return <FirstSteps missing={missing} />;
+  if (missing) return <FirstSteps missing={missing} start={start} main={main} />;
   return picked.data?.tailorings.total === 0 ? <NothingFollowed /> : null;
 }

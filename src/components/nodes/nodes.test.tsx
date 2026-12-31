@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { clusterNotes, hiddenMatch, savingText, togetherText, totalsByCurrency, whyNoBlockers, type BlockedNode, type Blocker, type ClusterNodes } from '@/lib/consolidation';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { cluster, scanOf, serverInfo } from '@/lib/v2/testFixtures';
-import Clusters from '@/pages/Clusters';
+import Clusters from '@/pages/clusters/Clusters';
 import BlockersPage from '@/pages/nodes/Blockers';
 import NodesPage from '@/pages/nodes/Nodes';
 import { NodeBlockersCard } from '../detail/NodeBlockersCard';

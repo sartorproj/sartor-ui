@@ -194,17 +194,17 @@ function makeChanges(scenario: Scenario, workloads: Schemas['Workload'][], ago: 
     });
 }
 
-function makeCluster(name: string, workloads: Schemas['Workload'][], ago: (hours: number) => string): Schemas['Cluster'] {
+function makeCluster(name: string, workloads: Schemas['Workload'][], ago: (hours: number) => string, home: string): Schemas['Cluster'] {
   const own = workloads.filter((w) => w.cluster === name);
   const lastSeen = ago(name === 'prod-west' ? 5 : 0.01);
   return {
     name,
-    own: name === 'prod-east',
+    own: name === home,
     workloads: own.length,
     openPullRequests: own.filter((w) => w.pullRequest?.state === 'open').length,
     ...(own.length > 0 && { lastAnalysis: ago(1) }),
     agent: {
-      state: name === 'prod-west' ? 'disconnected' : 'connected',
+      state: name === 'prod-west' ? 'unreachable' : 'connected',
       version: '0.5.0',
       kubernetesVersion: '1.36.2',
       transport: 'grpc',
@@ -220,7 +220,16 @@ function makeCluster(name: string, workloads: Schemas['Workload'][], ago: (hours
   };
 }
 
+/** Registered, and its agent was never here. */
+const newCluster = (name: string, ago: (hours: number) => string): Schemas['Cluster'] => ({
+  name,
+  own: true,
+  workloads: 0,
+  openPullRequests: 0,
+  agent: { state: 'waiting', objects: 0, problems: [], missingCollectors: [], tokenExpiresAt: ago(-24) },
+});
+
 export function makeFleet(scenario: Scenario, now: number, ago: (hours: number) => string): MockFleet {
   const workloads = scenario.empty ? [] : makeWorkloads(scenario.clusters, ago);
-  return { now, workloads, changes: makeChanges(scenario, workloads, ago), clusters: scenario.clusters.map((name) => makeCluster(name, workloads, ago)) };
+  return { now, workloads, changes: makeChanges(scenario, workloads, ago), clusters: scenario.clusters.map((name) => (scenario.empty && !scenario.found ? newCluster(name, ago) : makeCluster(name, workloads, ago, scenario.clusters[0]))) };
 }

@@ -91,7 +91,7 @@ export const TONE_TEXT: Record<Tone, string> = {
   warn: 'text-warn',
   bad: 'text-bad',
   info: 'text-info',
-  neutral: 'text-subtle',
+  neutral: 'text-muted-foreground',
 };
 
 /** A text value for display: trimmed strings as-is, finite numbers stringified, anything else the fallback. */

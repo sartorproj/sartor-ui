@@ -6,7 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { EndpointUnavailableError } from '@/lib/api';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { agent, cluster, scanOf, serverInfo, workload } from '@/lib/v2/testFixtures';
-import Clusters from '@/pages/Clusters';
+import ClusterDetail from '@/pages/clusters/ClusterDetail';
+import Clusters from '@/pages/clusters/Clusters';
 import Followed from '@/pages/workloads/Followed';
 import TailoringRedirect from '@/pages/TailoringRedirect';
 import { ClusterSwitch } from './ClusterSwitch';
@@ -65,11 +66,16 @@ describe('ClusterSwitch', () => {
 describe('Clusters page', () => {
   const page = (server: Server) => text(<Clusters />, server);
 
+  const detail = (c: Schemas['Cluster'], server: Server = {}) =>
+    html(<Routes><Route path="/clusters/:cluster" element={<ClusterDetail />} /></Routes>, { clusters: [c, cluster('example-other')], url: `/clusters/${encodeURIComponent(c.name)}`, ...server });
+  const detailText = (...args: Parameters<typeof detail>) => strip(detail(...args));
+
   test('where the metrics come from, and what is wrong with them', () => {
     const metrics = (over: object = {}) => ({ source: 'agent' as const, configured: 'auto' as const, label: 'example-east', ...over });
-    const t = page({ clusters: [cluster('example-east', { agent: agent('connected', { metrics: metrics() }) }), cluster('example-west', { agent: agent('connected', { metrics: metrics({ source: 'central', label: 'west-1', error: 'timeout' }) }) })] });
-    expect(t).toMatch(/Metrics.*Central \(west-1\).*Metrics error.*Agent/);
-    expect(page({ clusters: two })).not.toContain('Metrics error');
+    const west = cluster('example-west', { agent: agent('connected', { metrics: metrics({ source: 'central', label: 'west-1', error: 'timeout' }) }) });
+    expect(page({ clusters: [cluster('example-east', { agent: agent('connected', { metrics: metrics() }) }), west] })).toMatch(/The metrics of example-west can't be read timeout/);
+    expect(detailText(west)).toMatch(/The central metrics.*west-1.*timeout Failed/);
+    expect(page({ clusters: two })).not.toContain("can't be read");
   });
 
   test('no clusters', () => {
@@ -84,7 +90,6 @@ describe('Clusters page', () => {
     const t = page({ clusters: two, workloads: [workload()] });
     expect(t).toContain('1.0 cores');
     expect(t).not.toContain('Last contact');
-    expect(t).not.toContain('Agents to look at');
   });
 
   test('state, version, update and last contact of the agents', () => {
@@ -95,25 +100,42 @@ describe('Clusters page', () => {
       cluster('refused', { agent: agent('tooOld', { version: '1.0.0', updateAvailable: true }) }),
     ];
     const t = page({ clusters });
-    for (const shown of ['1.4.0', 'Unreachable', 'about 3 hours ago', 'Agent too old', '2 clusters with problems', 'The server refuses this agent until it is updated.']) expect(t).toContain(shown);
-    expect(t.match(/Update available/g)).toHaveLength(1);
-    expect(html(<Clusters />, { clusters })).toContain('which accepts 1.2 and newer');
+    for (const shown of ['1.4.0', 'Unreachable', 'No contact for 3 hours', 'about 3 hours ago', 'Agent too old', '2 of 4 clusters need attention']) expect(t).toContain(shown);
+    expect(t.match(/update available/g)).toHaveLength(1);
+    // The worst comes first, and it alone is above the table.
+    expect(t).toContain('The agent of refused is too old It runs 1.0.0. The server refuses this agent until it is updated.');
+    expect(t).not.toContain('No contact with away');
   });
 
-  test('certificates that are useless, with the command for a new token', () => {
-    const t = page({ clusters: [cluster('a b', { agent: agent('certificateRevoked') }), cluster('late', { agent: agent('certificateExpired') })] });
-    expect(t).toContain('Certificate revoked');
-    expect(t).toContain('Certificate expired');
-    expect(t).toContain("server clusters token 'a b'");
-    expect(t).toContain('server clusters token late');
+  test('one that waits for its agent is not a problem', () => {
+    const waiting = cluster('new', { agent: agent('waiting', { tokenExpiresAt: '2026-01-05T13:00:00Z' }) });
+    expect(page({ clusters: [waiting] })).toContain('Sartor waits for the agent of new.');
+    expect(page({ clusters: [waiting] })).not.toContain('attention');
+    expect(detailText(waiting)).toMatch(/not used yet and expires in 1 hour.*server clusters token new.*kubectl logs/);
+  });
+
+  test('certificates that are useless, with the way to a new token', () => {
+    const revoked = cluster('a b', { agent: agent('certificateRevoked') });
+    expect(page({ clusters: [revoked, cluster('late', { agent: agent('certificateExpired') })] })).toMatch(/Certificate revoked.*Certificate expired/);
+    expect(detailText(revoked)).toContain("server clusters token 'a b'");
+    const admin = serverInfo({ caller: { role: 'admin', authenticated: true } });
+    expect(detail(revoked, { info: admin })).toContain('href="/clusters/a%20b/bootstrap-token"');
   });
 
   test('problems and what an agent cannot read', () => {
     const problems = [{ code: 'tokenReused', message: '<img src=x>', count: 3, firstAt: '2026-01-05T09:00:00Z', lastAt: '2026-01-05T11:00:00Z' }];
-    const raw = html(<Clusters />, { clusters: [cluster(LONG, { agent: agent('connected', { problems, missingCollectors: [{ kind: 'Pod', state: 'partial', omitted: 2 }] }) })] });
-    expect(raw).not.toContain('<img');
-    expect(strip(raw)).toContain('about 1 hour ago, 3 times');
-    expect(strip(raw)).toContain('Pod: 2 objects too large');
+    const broken = cluster(LONG, { agent: agent('connected', { problems, missingCollectors: [{ kind: 'Pod', state: 'partial', omitted: 2 }] }) });
+    for (const raw of [html(<Clusters />, { clusters: [broken] }), detail(broken)]) {
+      expect(raw).not.toContain('<img');
+      expect(raw).toContain('&lt;img');
+    }
+    expect(detailText(broken)).toContain('about 1 hour ago, 3 times');
+    expect(detailText(broken)).toContain('Pod: 2 objects too large');
+  });
+
+  test('a cluster that is not there', () => {
+    expect(detailText(cluster('gone'), { clusters: two })).toContain('There is no cluster gone');
+    expect(detailText(cluster('gone'), { clusters: two, agentsUnavailable: true })).toContain("gone can't be shown now");
   });
 
   test('clusters can be added only on a server that accepts agents and has its database', () => {
@@ -242,8 +264,8 @@ describe('TailoringRedirect', () => {
   });
 
   test('none, a failure and loading', () => {
-    expect(at([])).toContain('There is no Tailoring apps/example-api');
+    expect(at([])).toContain('Sartor knows no Tailoring apps/example-api');
     expect(at(undefined, new Error('HTTP 500'))).toContain('HTTP 500');
-    expect(at(undefined)).toContain('Loading Tailoring');
+    expect(at(undefined)).toContain('Loading the Tailoring');
   });
 });

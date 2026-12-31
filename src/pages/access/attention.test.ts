@@ -40,6 +40,16 @@ describe('changes that wait for an approval', () => {
     expect((await itemsOf(approvals, 'person', ['staging']))!).toEqual([]);
   });
 
+  test('are counted in the navigation', async () => {
+    const { shown, load } = changes.nav!.count!;
+    const count: AttentionSource = { id: 'count', what: '', shown, load: async (clusters) => Array(await load(clusters)).fill(undefined) };
+    for (const scenario of ['person', 'approver'] as const) {
+      expect((await itemsOf(count, scenario))!.length).toBe((await itemsOf(approvals, scenario))!.length);
+    }
+    expect(await itemsOf(count, 'person', ['staging'])).toEqual([]);
+    for (const scenario of ['full', 'viewer', 'reduced'] as const) expect(await itemsOf(count, scenario)).toBeUndefined();
+  });
+
   test('are not asked for without sign-in or the role', async () => {
     for (const scenario of ['full', 'viewer', 'reduced'] as const) expect(await itemsOf(approvals, scenario)).toBeUndefined();
   });

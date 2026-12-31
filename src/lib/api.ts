@@ -314,15 +314,37 @@ export interface Strategy {
   exampleParameters?: Record<string, any>;
 }
 
+/** What the last check of a connection found. */
+export interface Checked {
+  /** Absent while nobody knows, which isn't "not connected". */
+  connected?: boolean;
+  message?: string;
+  /** `server` or `agents`. Absent when a controller checks, and on older servers. */
+  checkedBy?: string;
+  checkedAt?: string;
+}
+
+/** Whether the usage of the workloads in a cluster can be read. */
+export interface ClusterMetrics {
+  cluster: string;
+  /** `agent` for the backend that the agent asks, `central` for that of the Atelier. */
+  source: string;
+  type?: string;
+  connected?: boolean;
+  message?: string;
+  checkedAt?: string;
+}
+
 export interface AtelierSummary {
   name: string;
   /** The metrics backend in use; older servers omit it. Read it through metricsSource(). */
-  metricsSource?: { type: string; url: string; connected: boolean; message?: string; preset?: string };
+  metricsSource?: Checked & { type: string; url: string; preset?: string; clusters?: ClusterMetrics[] };
   /** Of spec.prometheus; not connected when Prometheus is not the backend. */
   prometheusUrl: string;
-  prometheusConnected: boolean;
+  prometheusConnected?: boolean;
   gitProviderType: string;
-  gitProviderConnected: boolean;
+  /** Absent while nobody knows. */
+  gitProviderConnected?: boolean;
   /** Why Git is not connected, or what needs attention although it is; older servers omit both. Read them through gitConnectionNotice(). */
   gitProviderReason?: string;
   gitProviderMessage?: string;

@@ -187,6 +187,7 @@ export function ApprovalPanel({ change, approval, total, outdated, checking, onN
   const pending = approval.state === 'pending';
   const refreshLists = () => {
     for (const key of ['change', 'changes-all', 'pending-approvals', 'changes-waiting', 'changes', 'audit-events']) client.invalidateQueries({ queryKey: ['v2', key] });
+    client.invalidateQueries({ queryKey: ['v2', 'nav-count', 'changes'] });
     client.invalidateQueries({ queryKey: ['attention', 'approvals-waiting'] });
   };
   return (

@@ -101,11 +101,11 @@ function sideLabel(text: string, sub: string | undefined, color: string, dy: num
     const y = (vb.y ?? 0) + (vb.height ?? 0) / 2 + dy;
     return (
       <g>
-        <text x={x} y={sub ? y - 2 : y + 4} fill={color} fontSize={11} fontWeight={600}>
+        <text x={x} y={sub ? y - 2 : y + 4} fill={color} fontSize={12} fontWeight={600}>
           {text}
         </text>
         {sub && (
-          <text x={x} y={y + 11} fill="var(--color-subtle)" fontSize={10.5} fontFamily="var(--font-mono, monospace)">
+          <text x={x} y={y + 11} fill="var(--color-muted-foreground)" fontSize={12} fontFamily="var(--font-mono, monospace)">
             {sub}
           </text>
         )}
@@ -126,8 +126,8 @@ function timeTick(window: string) {
 function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div className="min-w-0 flex-1 basis-[9.5rem] bg-card px-3.5 py-2.5">
-      <div className="truncate text-[11px] text-subtle">{label}</div>
-      <div className="mt-0.5 font-mono text-[15px] tabular-nums text-foreground" style={color ? { color } : undefined}>
+      <div className="truncate text-xs text-muted-foreground">{label}</div>
+      <div className="mt-0.5 font-mono text-base tabular-nums text-foreground" style={color ? { color } : undefined}>
         {value}
       </div>
     </div>
@@ -316,7 +316,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
   if (!has) {
     return (
       <Section id="usage" title="Usage">
-        <p className="text-[13px] text-subtle">The last analysis has no containers to chart.</p>
+        <p className="text-13 text-muted-foreground">The last analysis has no containers to chart.</p>
       </Section>
     );
   }
@@ -359,7 +359,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
     body = <div className="h-[300px] animate-pulse rounded-md bg-muted/60" aria-label="Loading usage" />;
   } else if (maxQ.error) {
     body = (
-      <div role="alert" className="flex h-[200px] flex-col items-center justify-center gap-2 text-[13px]">
+      <div role="alert" className="flex h-[200px] flex-col items-center justify-center gap-2 text-13">
         <p className="text-bad [overflow-wrap:anywhere]">Could not load usage: {errorMessage(maxQ.error)}</p>
         <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => maxQ.refetch()}>
           Retry
@@ -368,7 +368,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
     );
   } else if (maxPts.length === 0) {
     body = (
-      <div className="flex h-[160px] items-center justify-center px-6 text-center text-[13px] text-subtle">
+      <div className="flex h-[160px] items-center justify-center px-6 text-center text-13 text-muted-foreground">
         No {resource === 'cpu' ? 'CPU' : 'memory'} samples for container {container || '(unnamed)'} in the {windowText(window) ?? 'window'}. The pods may
         not have run, or the metrics source has no data for them.
       </div>
@@ -377,7 +377,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
     body = <div className="h-[300px] animate-pulse rounded-md bg-muted/60" aria-label="Loading usage" />;
   } else if (viewError) {
     body = (
-      <div role="alert" className="flex h-[160px] flex-col items-center justify-center gap-2 text-[13px]">
+      <div role="alert" className="flex h-[160px] flex-col items-center justify-center gap-2 text-13">
         <p className="text-bad [overflow-wrap:anywhere]">
           Could not load the {USAGE_VIEW_LABELS[activeView].toLowerCase()} series: {errorMessage(viewError)}
         </p>
@@ -388,14 +388,14 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
     );
   } else if (main.length === 0) {
     body = (
-      <p className="flex h-[160px] items-center justify-center text-[13px] text-subtle">
+      <p className="flex h-[160px] items-center justify-center text-13 text-muted-foreground">
         The server sent no {USAGE_VIEW_LABELS[activeView].toLowerCase()} samples for this window.
       </p>
     );
   } else {
     body = (
       <>
-        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground">
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <LegendItem color={VIEW_COLOR[activeView]} label={activeView === 'sum' ? 'Total, all pods' : USAGE_VIEW_LABELS[activeView]} />
           {activeView === 'max' && avgPts.length > 0 && <LegendItem color={VIEW_COLOR.avg} label="Average per pod" />}
           {band && <LegendItem color={VIEW_COLOR.max} kind="band" label="Busiest pod P95–P99, last analysis" />}
@@ -421,7 +421,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
                 axisLine={false}
                 minTickGap={40}
                 height={X_AXIS_HEIGHT}
-                tick={{ fontSize: 11, fill: 'var(--color-subtle)' }}
+                tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }}
               />
               <YAxis
                 domain={yDomain}
@@ -431,7 +431,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
                 tickLine={false}
                 axisLine={false}
                 width={56}
-                tick={{ fontSize: 11, fill: 'var(--color-subtle)' }}
+                tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }}
               />
               <Tooltip content={tooltip} cursor={{ stroke: 'var(--color-border)' }} />
               {band && (
@@ -485,7 +485,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
           </ResponsiveContainer>
         </div>
         {compact && (lines.length > 0 || band) && (
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground">
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {lines.map((l) => (
               <li key={l.key} className="inline-flex items-center gap-1.5">
                 <span aria-hidden className="w-4" style={{ borderTop: `2px ${l.dash === '0' ? 'solid' : 'dashed'} ${l.color}` }} />
@@ -501,27 +501,27 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
         )}
         {pods.length > 0 && (
           <div className="mt-3 border-t border-border pt-2">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span className="font-semibold text-foreground">Pods</span>
               <LegendItem color="var(--color-muted-foreground)" label={`Observed ${rangeText(pods.map((p) => p.value)) ?? ''}`} />
               {projected.length > 0 && (
                 <LegendItem color="var(--color-good)" kind="dash" label={`At ${formatCpu(recReq)}: ${rangeText(projected.map((p) => p.value))}`} />
               )}
-              {compact && podLines.length > 0 && <span className="text-subtle">{podLines.map((l) => l.label).join(' · ')}</span>}
+              {compact && podLines.length > 0 && <span className="text-muted-foreground">{podLines.map((l) => l.label).join(' · ')}</span>}
             </div>
             <div style={{ height: PODS_HEIGHT }} className="w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data} margin={{ ...margin, top: 8, bottom: 8 }} syncId={`usage-${container}`}>
                   <XAxis dataKey="timestamp" type="number" scale="time" domain={xExtent ?? ['dataMin', 'dataMax']} hide />
-                  <YAxis domain={[0, Math.ceil(podsMax * 1.15)]} ticks={podTicks} interval={0} width={56} allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 10.5, fill: 'var(--color-subtle)' }} />
+                  <YAxis domain={[0, Math.ceil(podsMax * 1.15)]} ticks={podTicks} interval={0} width={56} allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 10.5, fill: 'var(--color-muted-foreground)' }} />
                   <Tooltip content={tooltip} cursor={{ stroke: 'var(--color-border)' }} />
                   {podLines.map((l) => (
                     <ReferenceLine
                       key={l.key}
                       y={l.value}
-                      stroke="var(--color-subtle)"
+                      stroke="var(--color-muted-foreground)"
                       strokeDasharray="2 3"
-                      label={compact ? undefined : sideLabel(l.label, undefined, 'var(--color-subtle)', podSlots.get(l.key) ?? 0)}
+                      label={compact ? undefined : sideLabel(l.label, undefined, 'var(--color-muted-foreground)', podSlots.get(l.key) ?? 0)}
                     />
                   ))}
                   {projected.length > 0 && (
@@ -594,11 +594,11 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
         </div>
       )}
       {body}
-      {forecastNote && <p className="mt-2 text-[12px] text-subtle">{forecastNote}</p>}
+      {forecastNote && <p className="mt-2 text-xs text-muted-foreground">{forecastNote}</p>}
       <div className="mt-3 space-y-1.5">
         {maxQ.isSuccess && !supported && <InlineNote>{LEGACY_USAGE_NOTE}</InlineNote>}
-        {maxQ.isSuccess && supported && pods.length === 0 && <p className="text-[12px] text-subtle">The server sent no pod counts for this window.</p>}
-        <p className={cn('text-[12px] text-subtle')}>
+        {maxQ.isSuccess && supported && pods.length === 0 && <p className="text-xs text-muted-foreground">The server sent no pod counts for this window.</p>}
+        <p className={cn('text-xs text-muted-foreground')}>
           {activeView === 'sum'
             ? 'Total = all pods summed. The request and limit lines are per pod, so they are hidden here; the dashed line is the current request times the pod count.'
             : activeView === 'avg'

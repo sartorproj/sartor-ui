@@ -1,12 +1,14 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router';
 import { ApiProblem, NeedsDatabase } from '@/components/ApiProblem';
 import { DataTable, type TableColumn } from '@/components/DataTable';
-import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
+import { Page } from '@/components/Page';
+import { Pill } from '@/components/ops';
+import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { keepsPolicies } from '@/lib/access';
 import { actorText } from '@/lib/changePhase';
+import { pluralCount } from '@/lib/format';
 import { withClusters, workloadPath } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { flatten, settingLabel, settingValue } from '@/lib/sizing';
@@ -32,7 +34,7 @@ export default function Overrides() {
           <Link to={`${withClusters(workloadPath(o.workload, 'settings'), selected)}#override`} className="block truncate font-medium text-foreground hover:underline" title={o.workloadName}>
             {o.workloadName}
           </Link>
-          <div className="truncate text-xs text-subtle">{[o.workload.kind, o.workload.component].filter(Boolean).join(' · ')}</div>
+          <div className="truncate text-xs text-muted-foreground">{[o.workload.kind, o.workload.component].filter(Boolean).join(' · ')}</div>
         </div>
       ),
     },
@@ -55,20 +57,29 @@ export default function Overrides() {
       render: (o) => (
         <div className="max-w-[14rem] text-muted-foreground">
           <div className="whitespace-nowrap">{new Date(o.updatedAt).toLocaleDateString()}</div>
-          <div className="truncate text-xs text-subtle" title={actorText(o.updatedBy)}>{actorText(o.updatedBy)}</div>
+          <div className="truncate text-xs text-muted-foreground" title={actorText(o.updatedBy)}>{actorText(o.updatedBy)}</div>
         </div>
       ),
     },
   ];
 
+  const pausedCount = rows ? rows.filter((o) => o.paused).length : 0;
+  const sentence = noDatabase
+    ? 'Overrides need a database.'
+    : !rows
+      ? undefined
+      : rows.length === 0
+        ? 'No overrides.'
+        : `${pluralCount(rows.length, 'override')}${pausedCount > 0 ? `, ${pausedCount} paused` : ''}. Overrides win over policies.`;
+
   const body = noDatabase ? (
     <NeedsDatabase what="overrides" />
   ) : !rows ? (
-    error ? <ApiProblem error={error} what="the overrides" onRetry={refetch} /> : undefined
+    error ? <ApiProblem error={error} what="the overrides" onRetry={refetch} /> : <Loading what="the overrides" />
   ) : rows.length === 0 ? (
-    <EmptyState icon={<SlidersHorizontal />} title="No overrides">
+    <State kind="empty" title="No overrides">
       An override sets something for a single workload. It is made on the page of the workload.
-    </EmptyState>
+    </State>
   ) : (
     <>
       <DataTable data={rows} columns={columns} searchPlaceholder="Search overrides..." />
@@ -81,15 +92,8 @@ export default function Overrides() {
   );
 
   return (
-    <>
-      <PageHeader crumbs={[{ label: 'Overrides' }]} description="Settings of single workloads, which win over policies" clusters="switch" />
-      {body ? (
-        <PageBody>
-          {body}
-        </PageBody>
-      ) : (
-        <PageLoading label="Loading overrides" />
-      )}
-    </>
+    <Page title="Overrides" sentence={sentence} clusters="switch">
+      {body}
+    </Page>
   );
 }

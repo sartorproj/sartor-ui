@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Link, useLocation, useNavigationType } from 'react-router';
 import { Menu } from 'lucide-react';
 import { AREAS } from '@/areas';
+import { useNavCounts, type NavCounts } from '@/areas/navCounts';
 import { areaAt, GROUPS, phoneAreas, visibleAreas, type NavArea } from '@/areas/navigation';
 import { withClusters } from '@/lib/paths';
 import { isSearchKey, SearchContext } from '@/lib/searchContext';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
+import { NavBadge } from './NavBadge';
 import { SearchDialog } from './SearchDialog';
 import { UserMenu } from './sign-in/UserMenu';
 import { ThemeToggle } from './ThemeToggle';
@@ -24,8 +26,10 @@ function SartorMark({ className }: { className?: string }) {
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
 
+const countsOf = (counts: NavCounts, ids: string[]) => ids.flatMap((id) => counts[id] ?? []);
+
 /** All areas by group, in the sidebar and in "More". */
-function NavList({ areas, current, onPick }: { areas: NavArea[]; current?: string; onPick?: () => void }) {
+export function NavList({ areas, counts, current, onPick }: { areas: NavArea[]; counts: NavCounts; current?: string; onPick?: () => void }) {
   const [selected] = useSelectedClusters();
   return GROUPS.map((group) => {
     const items = areas.filter((area) => area.nav.group === group.id);
@@ -48,6 +52,7 @@ function NavList({ areas, current, onPick }: { areas: NavArea[]; current?: strin
               >
                 <Icon aria-hidden className="size-4 shrink-0" />
                 {label}
+                <NavBadge counts={countsOf(counts, [id])} className="ml-auto" />
               </Link>
             </li>
           ))}
@@ -78,29 +83,35 @@ function NavFoot({ onPick }: { onPick?: () => void }) {
   );
 }
 
-const phoneItem = (active: boolean) => cn('flex flex-1 flex-col items-center justify-center gap-0.5 text-xs', FOCUS, active ? 'font-medium text-foreground' : 'text-muted-foreground');
+/** At the corner of the icon of a phone item. */
+const ON_ICON = 'absolute left-1/2 top-1 ml-1.5';
 
-function PhoneBar({ areas, current }: { areas: NavArea[]; current?: string }) {
+const phoneItem = (active: boolean) => cn('relative flex flex-1 flex-col items-center justify-center gap-0.5 text-xs', FOCUS, active ? 'font-medium text-foreground' : 'text-muted-foreground');
+
+export function PhoneBar({ areas, counts, current }: { areas: NavArea[]; counts: NavCounts; current?: string }) {
   const [selected] = useSelectedClusters();
   const [open, setOpen] = useState(false);
   const shown = phoneAreas(areas);
+  const hidden = areas.filter((area) => !shown.includes(area)).map((area) => area.id);
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex h-(--bottom-bar) border-t border-border bg-sunk lg:hidden">
       {shown.map(({ id, nav: { icon: Icon, label, to } }) => (
         <Link key={id} to={withClusters(to, selected)} aria-current={id === current ? 'page' : undefined} className={phoneItem(id === current)}>
           <Icon aria-hidden className="size-5" />
           {label}
+          <NavBadge counts={countsOf(counts, [id])} className={ON_ICON} />
         </Link>
       ))}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger className={phoneItem(!!current && !shown.some((area) => area.id === current))}>
           <Menu aria-hidden className="size-5" />
           More
+          <NavBadge counts={countsOf(counts, hidden)} className={ON_ICON} />
         </DialogTrigger>
         <DialogContent aria-describedby={undefined}>
           <DialogTitle>All pages</DialogTitle>
           <nav aria-label="All pages">
-            <NavList areas={areas} current={current} onPick={() => setOpen(false)} />
+            <NavList areas={areas} counts={counts} current={current} onPick={() => setOpen(false)} />
           </nav>
           <NavFoot onPick={() => setOpen(false)} />
         </DialogContent>
@@ -130,6 +141,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [searching, setSearching] = useState(false);
   const main = useRef<HTMLElement>(null);
   const areas = visibleAreas(AREAS, server);
+  const counts = useNavCounts(areas);
   const current = areaAt(AREAS, pathname)?.id;
   useArrival(main);
 
@@ -164,7 +176,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             Sartor
           </Link>
           <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1">
-            <NavList areas={areas} current={current} />
+            <NavList areas={areas} counts={counts} current={current} />
           </div>
           <div className="border-t border-border p-3">
             <NavFoot />
@@ -173,7 +185,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <main ref={main} id="main" tabIndex={-1} className="min-w-0 pb-(--bottom-bar) outline-none lg:ml-54">
           {children}
         </main>
-        <PhoneBar areas={areas} current={current} />
+        <PhoneBar areas={areas} counts={counts} current={current} />
         <SearchDialog areas={areas} open={searching} onOpenChange={setSearching} />
       </div>
     </SearchContext>

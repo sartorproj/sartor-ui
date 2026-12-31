@@ -1,10 +1,6 @@
 import type { HTMLAttributes, ReactNode } from 'react';
-import { Link } from 'react-router';
-import { useTitle } from '@/lib/useTitle';
 import { cn } from '@/lib/utils';
 import type { Tone } from '@/lib/format';
-import { AreaTabs } from './Page';
-import { PageTools, SwitchedNotes, type PageClusters } from './PageTools';
 
 const PILL_TONES: Record<Tone | 'hpa' | 'keda' | 'vpa', string> = {
   good: 'border-good/30 bg-good/10 text-good',
@@ -36,61 +32,6 @@ export function Pill({ tone = 'neutral', className, ...props }: HTMLAttributes<H
 export interface Crumb {
   label: ReactNode;
   to?: string;
-}
-
-/**
- * The page bar of pages that have no `Page` yet: breadcrumb (the last crumb is the page title), optional
- * chips, the clusters the page is about and actions.
- */
-export function PageHeader({
-  crumbs,
-  description,
-  actions,
-  clusters,
-  children,
-}: {
-  crumbs: Crumb[];
-  clusters?: PageClusters;
-  description?: ReactNode;
-  actions?: ReactNode;
-  children?: ReactNode;
-}) {
-  const last = crumbs.length - 1;
-  const title = useTitle();
-  return (
-    <>
-      <header className="sticky top-0 z-30 flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-2 bg-background/95 px-5 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
-          {crumbs.map((crumb, i) => (
-            <span key={i} className={cn('flex min-w-0 items-center gap-2', i < last && 'shrink-0')}>
-              {i > 0 && <span aria-hidden className="text-line">/</span>}
-              {i === last ? (
-                <h1 ref={title} className="truncate font-medium text-foreground">{crumb.label}</h1>
-              ) : crumb.to ? (
-                <Link to={crumb.to} className="whitespace-nowrap text-subtle hover:text-foreground">
-                  {crumb.label}
-                </Link>
-              ) : (
-                <span className="whitespace-nowrap text-subtle">{crumb.label}</span>
-              )}
-            </span>
-          ))}
-        </nav>
-        {description && <p className="hidden min-w-0 flex-1 truncate text-xs text-subtle xl:block">{description}</p>}
-        {children}
-        <div className="ml-auto flex max-w-full items-center justify-end gap-2 text-xs max-sm:flex-wrap sm:shrink-0">
-          {actions}
-          <PageTools clusters={clusters} />
-        </div>
-      </header>
-      <AreaTabs />
-      {clusters === 'switch' && <SwitchedNotes />}
-    </>
-  );
-}
-
-export function PageBody({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('space-y-4 p-5', className)} {...props} />;
 }
 
 /** A small label above a value or a group. */
@@ -148,42 +89,5 @@ export function StatStrip({ className, ...props }: HTMLAttributes<HTMLDivElement
       className={cn('flex flex-wrap divide-x divide-border border-b border-border bg-panel [&>*]:min-w-[11rem]', className)}
       {...props}
     />
-  );
-}
-
-export function PageLoading({ label = 'Loading…' }: { label?: string }) {
-  return (
-    <div role="status" aria-label={label} className="space-y-3 p-5">
-      <Skeleton className="h-8 w-64" />
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <Skeleton className="h-24" />
-        <Skeleton className="h-24" />
-        <Skeleton className="h-24" />
-      </div>
-      {Array.from({ length: 6 }, (_, i) => (
-        <Skeleton key={i} className="h-9" />
-      ))}
-      <span className="sr-only">{label}</span>
-    </div>
-  );
-}
-
-export function EmptyState({ icon, title, children }: { icon?: ReactNode; title: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-6 py-12 text-center">
-      {icon && <div className="text-subtle [&_svg]:size-10">{icon}</div>}
-      <p className="text-sm font-medium text-foreground">{title}</p>
-      {children && <div className="max-w-md text-xs text-muted-foreground">{children}</div>}
-    </div>
-  );
-}
-
-/** A label/value row for detail panels. */
-export function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2 last:border-0">
-      <dt className="shrink-0 text-xs text-subtle">{label}</dt>
-      <dd className="min-w-0 truncate text-right text-13 font-medium text-foreground">{children}</dd>
-    </div>
   );
 }

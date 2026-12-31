@@ -1,28 +1,36 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Scroller } from '@/components/Scroller';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { useSearchParams } from 'react-router';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Copy, Check, Sparkles, Scissors, Settings, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { fitProfile as toFitProfile, strategy as toStrategy } from '@/lib/v2/adapters';
 import { fitProfilesQuery, strategiesQuery } from '@/lib/v2/queries';
 import { AtelierForm } from '@/components/generator/AtelierForm';
 import { WriteBackFields } from '@/components/generator/WriteBackFields';
-import { PageBody, PageHeader } from '@/components/ops';
+import { CodeBlock } from '@/components/CopyButton';
+import { Page, Panel } from '@/components/Page';
 import { atelierYaml, EMPTY_ATELIER } from '@/lib/atelierYaml';
 import { EMPTY_WRITE_BACK, fitProfileYaml, tailoringErrors, tailoringYaml, type TailoringInput } from '@/lib/generatorYaml';
 import { DEFAULT_MIN_CONFIDENCE } from '@/lib/profileRecommendation';
 
-type GeneratorTab = 'fitprofile' | 'tailoring' | 'atelier';
+const TABS = ['tailoring', 'fitprofile', 'atelier'] as const;
+type GeneratorTab = (typeof TABS)[number];
 
 export default function YAMLGenerator() {
-  const [copied, setCopied] = useState(false);
-  const [activeTab, setActiveTab] = useState<GeneratorTab>('fitprofile');
+  const [params, setParams] = useSearchParams();
+  const activeTab = TABS.find((t) => t === params.get('kind')) ?? 'tailoring';
+  const setActiveTab = (kind: GeneratorTab) =>
+    setParams(
+      (now) => {
+        now.set('kind', kind);
+        return now;
+      },
+      { replace: true },
+    );
   const [atelier, setAtelier] = useState(EMPTY_ATELIER);
 
   // Load strategies and FitProfiles
@@ -83,12 +91,6 @@ export default function YAMLGenerator() {
   };
   const tailoringProblems = tailoringErrors(tailoring);
 
-  const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   const getGeneratedYAML = () => {
     if (activeTab === 'atelier') return atelierYaml(atelier);
     if (activeTab === 'tailoring') return tailoringYaml(tailoring);
@@ -101,6 +103,9 @@ export default function YAMLGenerator() {
       parameters: fitProfileParams,
     });
   };
+
+  const yaml = getGeneratedYAML();
+  const ready = !yaml.startsWith('#');
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const renderStrategyParamInput = (key: string, schema: any, value: any, onChange: (value: any) => void) => {
@@ -183,32 +188,18 @@ export default function YAMLGenerator() {
   };
 
   return (
-    <>
-      <PageHeader crumbs={[{ label: 'YAML generator' }]} clusters="own" description="Generate ready-to-use YAML for FitProfile, Tailoring and Atelier resources" />
-      <PageBody className="grid grid-cols-1 items-start gap-4 space-y-0 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <Page title="YAML generator" clusters="own" sentence="Writes the resources of Sartor for you. Nothing is sent to a cluster.">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as GeneratorTab)} className="min-w-0">
         <TabsList>
-          <TabsTrigger value="fitprofile">
-            <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-            FitProfile
-          </TabsTrigger>
-          <TabsTrigger value="tailoring">
-            <Scissors className="mr-1.5 h-3.5 w-3.5" />
-            Tailoring
-          </TabsTrigger>
-          <TabsTrigger value="atelier">
-            <Settings className="mr-1.5 h-3.5 w-3.5" />
-            Atelier
-          </TabsTrigger>
+          <TabsTrigger value="tailoring">Tailoring</TabsTrigger>
+          <TabsTrigger value="fitprofile">Fit Profile</TabsTrigger>
+          <TabsTrigger value="atelier">Atelier</TabsTrigger>
         </TabsList>
 
         <TabsContent value="fitprofile" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>FitProfile Configuration</CardTitle>
-              <CardDescription>Configure your FitProfile resource</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <Panel title="Fit Profile" note="How usage becomes requests">
+            <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="fp-name">Name *</Label>
@@ -320,17 +311,13 @@ export default function YAMLGenerator() {
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </Panel>
         </TabsContent>
 
         <TabsContent value="tailoring" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Tailoring Configuration</CardTitle>
-              <CardDescription>Configure your Tailoring resource</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <Panel title="Tailoring" note="Which workload Sartor follows, and where its values are in Git">
+            <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="t-name">Name *</Label>
@@ -495,8 +482,8 @@ export default function YAMLGenerator() {
                   Paused (dry-run mode)
                 </Label>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </Panel>
         </TabsContent>
 
         <TabsContent value="atelier" className="space-y-4">
@@ -504,50 +491,17 @@ export default function YAMLGenerator() {
         </TabsContent>
       </Tabs>
 
-      {/* Generated YAML */}
-      <Card className="min-w-0 xl:sticky xl:top-[4.75rem] xl:mt-11">
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle>Generated YAML</CardTitle>
-              <CardDescription>
-                Copy the generated YAML and apply it to your cluster
-              </CardDescription>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleCopy(getGeneratedYAML())}
-              disabled={getGeneratedYAML().startsWith('#')}
-            >
-              {copied ? (
-                <>
-                  <Check className="mr-1.5 h-3.5 w-3.5 text-good" />
-                  Copied!
-                </>
-              ) : (
-                <>
-                  <Copy className="mr-1.5 h-3.5 w-3.5" />
-                  Copy
-                </>
-              )}
-            </Button>
+      <Panel title="Apply this" className="xl:sticky xl:top-4 xl:mt-11">
+        {ready ? (
+          <div className="grid gap-3">
+            <CodeBlock text={yaml} what="the YAML" />
+            <p className="text-13 text-muted-foreground">Save it to a file and run kubectl apply -f with it, or commit it where Argo CD or Flux reads.</p>
           </div>
-        </CardHeader>
-        <CardContent>
-          <div className="relative">
-            <Scroller className="max-h-[600px] overflow-auto rounded-md border border-border bg-background p-4">
-              <pre className="font-mono text-xs leading-relaxed"><code className="text-foreground">{getGeneratedYAML()}</code></pre>
-            </Scroller>
-          </div>
-          {getGeneratedYAML().startsWith('#') && (
-            <p className="mt-2 text-xs text-subtle">
-              Complete the form to generate YAML
-            </p>
-          )}
-        </CardContent>
-      </Card>
-      </PageBody>
-    </>
+        ) : (
+          <p className="text-muted-foreground">The YAML shows up here when the fields with a star are filled in.</p>
+        )}
+      </Panel>
+      </div>
+    </Page>
   );
 }
