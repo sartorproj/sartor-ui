@@ -70,13 +70,14 @@ test('logs are read only on request, and are gone after leaving the page', async
 test('lines from before the alert are not taken for those from its start', async ({ page }) => {
   const message = 'Too much in the log to read up to the start of the alert, so all lines are from before it: cart-1/app. Wrote nothing in this time: cart-1/proxy';
   const log = { pod: 'cart-1', previous: false, source: 'agent', truncated: true, redacted: 0, readAt: '2026-12-31T12:00:00Z' };
-  await reply(page, '/alerts/alr_0/logs', 'GET', 200, { status: 'partial', message, items: [{ ...log, container: 'app', lines: [{ text: 'order stored' }] }, { ...log, container: 'proxy', lines: [] }] });
+  await reply(page, '/alerts/alr_0/logs', 'GET', 200, { status: 'partial', message, items: [{ ...log, container: 'app', beforeStart: true, lines: [{ text: 'order stored' }] }, { ...log, container: 'proxy', lines: [] }, { ...log, container: 'busy', beforeStart: true, lines: [] }] });
   await open(page, '/alerts/alr_0#logs');
   await page.getByRole('button', { name: 'Show the logs' }).click();
   const logs = panel(page, 'Logs');
   await expect(logs.getByRole('status')).toContainText(message);
   await expect(logs.getByRole('region', { name: 'app in cart-1' })).toContainText('All of these lines are from before the alert.');
   await expect(logs.getByRole('region', { name: 'app in cart-1' })).toContainText('There were more lines after these.');
+  await expect(logs.getByRole('region', { name: 'busy in cart-1' })).toContainText('There was too much in this log to read up to the alert.');
   await expect(logs.getByRole('region', { name: 'proxy in cart-1' })).not.toContainText('before the alert');
   expect(await problems(page)).toEqual([]);
 });
