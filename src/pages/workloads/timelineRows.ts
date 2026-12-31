@@ -125,7 +125,7 @@ export function memoryRow(signals: ContainerSignals[]): TimelineRow {
   const row = { id: 'pods', label: 'Pods' };
   const timed = signals.filter((s) => s.lastOOMKill);
   const kills = signals.reduce((sum, s) => sum + (s.oomKills ?? 0), 0);
-  if (timed.length === 0 && kills > 0) return { ...row, events: [], state: `${formatCount(kills)} OOM kills, but not known when` };
+  if (timed.length === 0 && kills > 0) return { ...row, events: [], state: `${signals.some((s) => s.oomKillsAtLeast) ? 'at least ' : ''}${formatCount(kills)} OOM kills, but not known when` };
   if (timed.length === 0 && signals.every((s) => s.oomKills === undefined)) return { ...row, events: [], state: 'OOM kills are not in the metrics' };
   return {
     ...row,
@@ -134,7 +134,7 @@ export function memoryRow(signals: ContainerSignals[]): TimelineRow {
       time: s.lastOOMKill!.getTime(),
       label: 'Out of memory',
       tone: 'bad',
-      detail: [`Container ${s.name || '(unnamed)'}.`, (s.oomKills ?? 0) > 1 && `The last of ${formatCount(s.oomKills!)} OOM kills in the analysis window; the times of the others are not known.`].filter(Boolean).join(' '),
+      detail: [`Container ${s.name || '(unnamed)'}.`, (s.oomKills ?? 0) > 1 && `The last of ${s.oomKillsAtLeast ? 'at least ' : ''}${formatCount(s.oomKills!)} OOM kills in the analysis window; the times of the others are not known.`].filter(Boolean).join(' '),
     })),
   };
 }

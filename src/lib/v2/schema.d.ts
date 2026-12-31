@@ -2795,6 +2795,8 @@ export interface components {
              * @description Of all containers together. Absent when unknown.
              */
             oomKills?: number;
+            /** @description True when the count of OOM kills is only a minimum, because the metrics do not tell the kills of every pod or period. */
+            oomKillsAtLeast?: boolean;
             /**
              * Format: int32
              * @description Of the container that is throttled the most. Absent when unknown.
@@ -3215,6 +3217,7 @@ export interface components {
             noCPULimit?: boolean;
             /** Format: int32 */
             oomKills?: number;
+            oomKillsAtLeast?: boolean;
             /** Format: date-time */
             lastOOMKill?: string;
             /** Format: int32 */

@@ -3629,6 +3629,9 @@ components:
           type: integer
           format: int32
           description: Of all containers together. Absent when unknown.
+        oomKillsAtLeast:
+          type: boolean
+          description: True when the count of OOM kills is only a minimum, because the metrics do not tell the kills of every pod or period.
         maxCpuThrottledPercent:
           type: integer
           format: int32
@@ -4072,6 +4075,7 @@ components:
         cpuThrottledPercent: {type: integer, format: int32}
         noCPULimit: {type: boolean}
         oomKills: {type: integer, format: int32}
+        oomKillsAtLeast: {type: boolean}
         lastOOMKill: {type: string, format: date-time}
         restarts: {type: integer, format: int32}
 
