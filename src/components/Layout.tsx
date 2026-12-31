@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router';
-import { LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3, Radar, Server } from 'lucide-react';
+import { LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3, GitPullRequest, Radar, Server, ShieldCheck } from 'lucide-react';
+import { acceptsAgents } from '@/lib/access';
 import { withClusters } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { ThemeToggle } from './ThemeToggle';
@@ -19,6 +20,8 @@ const navItems: NavItem[] = [
   { path: '/', label: 'Overview', icon: LayoutDashboard, description: 'Requests, usage and system status' },
   { path: '/clusters', label: 'Clusters', icon: Server, description: 'State and savings of each cluster' },
   { path: '/tailorings', label: 'Tailorings', icon: Scissors, description: 'Workload optimizations' },
+  { path: '/changes', label: 'Changes', icon: GitPullRequest, description: 'Pull requests and what became of them' },
+  { path: '/policies', label: 'Policies', icon: ShieldCheck, description: 'Settings and limits for many workloads' },
   { path: '/discovery', label: 'Discovery', icon: Radar, description: 'What every workload of the clusters could save' },
   { path: '/fitprofiles', label: 'Fit Profiles', icon: Sparkles, description: 'Optimization strategies' },
   { path: '/analytics', label: 'Analytics', icon: BarChart3, description: 'Right-sizing savings and resource metrics' },
@@ -26,6 +29,14 @@ const navItems: NavItem[] = [
   { path: '/generator', label: 'YAML Generator', icon: FileCode, description: 'Generate FitProfile & Tailoring YAML' },
   { path: '/atelier', label: 'Atelier', icon: Settings, description: 'Global configuration' },
 ];
+
+/** The navigation item that a page belongs to, where its address starts with something else. */
+function sectionOf(path: string): string {
+  if (/^\/clusters\/[^/]+\/bootstrap-token$/.test(path) || path === '/new-cluster') return '/clusters';
+  if (/^\/clusters\/./.test(path)) return '/tailorings';
+  if (path === '/new-policy' || path === '/overrides') return '/policies';
+  return path;
+}
 
 function SartorMark({ className }: { className?: string }) {
   return (
@@ -41,10 +52,9 @@ export default function Layout({ children }: LayoutProps) {
   const location = useLocation();
   const { info, showClusters } = useServer();
   const [selected] = useSelectedClusters();
-  // The page of a workload is at /clusters/…, but belongs to the Tailorings.
-  const section = /^\/clusters\/./.test(location.pathname) ? '/tailorings' : location.pathname;
+  const section = sectionOf(location.pathname);
   const isActive = (path: string) => (path === '/' ? section === '/' : section.startsWith(path));
-  const items = navItems.filter((item) => item.path !== '/clusters' || (info && showClusters));
+  const items = navItems.filter((item) => item.path !== '/clusters' || (info && (showClusters || (acceptsAgents(info) && !info.caller.clusters))));
 
   return (
     <div className="min-h-screen bg-background text-foreground">

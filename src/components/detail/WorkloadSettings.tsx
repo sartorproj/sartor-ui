@@ -1,0 +1,26 @@
+import { useQuery } from '@tanstack/react-query';
+import type { WorkloadRef } from '@/lib/paths';
+import { isMissing, isUnavailable } from '@/lib/v2/client';
+import { effectiveSettingsQuery } from '@/lib/v2/queries';
+import { EffectiveSettingsCard } from './EffectiveSettingsCard';
+import { OverrideCard } from './OverrideCard';
+import { InlineNote } from './primitives';
+import { errorMessage } from './usageQueries';
+import { WritesCard } from './WritesCard';
+
+/** Whether there are pull requests for the workload (`writes`), or what decides how it is sized (`settings`). */
+export function WorkloadSettings({ workload, part }: { workload: WorkloadRef; part: 'writes' | 'settings' }) {
+  const { data, error } = useQuery(effectiveSettingsQuery(workload));
+  if (!data) {
+    // Older servers have no policies, so nothing is missing there.
+    if (part === 'settings' || !error || isUnavailable(error) || isMissing(error)) return null;
+    return <InlineNote>Could not load the settings of this workload: {errorMessage(error)}</InlineNote>;
+  }
+  if (part === 'writes') return <WritesCard settings={data} workload={workload} />;
+  return (
+    <>
+      <OverrideCard key={JSON.stringify(workload)} workload={workload} hasTailoring={!!data.tailoring} />
+      <EffectiveSettingsCard settings={data} />
+    </>
+  );
+}

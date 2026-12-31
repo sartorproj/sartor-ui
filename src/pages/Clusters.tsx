@@ -1,13 +1,15 @@
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistance, formatDistanceStrict } from 'date-fns';
-import { AlertTriangle, Server } from 'lucide-react';
+import { AlertTriangle, Plus, Server } from 'lucide-react';
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { AddCluster, ClusterAttention } from '@/components/ClusterAttention';
 import { DataTable, type TableColumn } from '@/components/DataTable';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { PricingNote } from '@/components/PricingNote';
+import { Button } from '@/components/ui/button';
+import { acceptsAgents, mayAddClusters } from '@/lib/access';
 import { agentState } from '@/lib/agent';
 import { clusterViews, type ClusterView } from '@/lib/clusters';
 import { changeTone, DASH, formatCompactAmount, formatCount, pluralCount, TONE_TEXT } from '@/lib/format';
@@ -71,7 +73,8 @@ interface ClusterRow extends ClusterView {
 export default function Clusters() {
   const navigate = useNavigate();
   const { info, agentsUnavailable } = useServer();
-  const acceptsAgents = !!info && !agentsUnavailable && !info.missing.some((m) => m.feature === 'agents');
+  const canGrow = acceptsAgents(info) && !agentsUnavailable;
+  const mayAdd = canGrow && mayAddClusters(info);
   const clusters = useQuery(clustersQuery());
   const { data: scan, error: scanError, refetch: refetchScan, dataUpdatedAt } = useQuery(workloadsQuery());
   const now = Math.max(dataUpdatedAt, clusters.dataUpdatedAt);
@@ -184,7 +187,18 @@ export default function Clusters() {
       <PageHeader
         crumbs={[{ label: 'Clusters' }]}
         description="What Sartor knows about each cluster, problems first"
-        actions={clusters.data && <span className="font-mono text-subtle">{formatCount(clusters.data.items.length)} total</span>}
+        actions={
+          <>
+            {clusters.data && <span className="font-mono text-subtle">{formatCount(clusters.data.items.length)} total</span>}
+            {mayAdd && (
+              <Button asChild size="sm">
+                <Link to="/new-cluster">
+                  <Plus /> Add a cluster
+                </Link>
+              </Button>
+            )}
+          </>
+        }
       />
       {!clusters.data && !clusters.error ? (
         <PageLoading label="Loading clusters" />
@@ -215,7 +229,7 @@ export default function Clusters() {
               />
               {scan?.truncated && <p className="text-xs text-subtle">Savings and open PRs only cover the first {formatCount(scan.items.length)} of {formatCount(scan.total)} workloads.</p>}
               <ClusterAttention clusters={rows} now={now} />
-              {acceptsAgents && <AddCluster />}
+              {canGrow && !mayAdd && <AddCluster />}
               <PricingNote pricing={scan?.pricing} />
             </>
           )}

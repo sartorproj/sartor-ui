@@ -29,7 +29,9 @@ export interface ChangeVerificationView {
 
 export interface ChangeView {
   key: string;
-  /** "PR #12", or "MR !12" on GitLab. */
+  /** For the page of the change; undefined when the server has none. */
+  id?: string;
+  /** "PR #12", or "MR !12" on GitLab; says so when there is none yet. */
   title: string;
   url?: string;
   /** "Deployment apps/example-api" when it changed another workload than the Tailoring targets now. */
@@ -169,7 +171,8 @@ export function changeHistory(tailoring: HistoryOf): ChangeView[] {
       const podSecondsPerDay = isFiniteNumber(r.podSecondsPerDay) && r.podSecondsPerDay >= 0 ? r.podSecondsPerDay : undefined;
       return {
         key: `${number ?? ''}-${i}`,
-        title: changeRequestLabel({ provider: text(r.provider) ?? '', number: number ?? 0 }),
+        id: text(r.id),
+        title: number === undefined && text(r.phase) ? 'No pull request' : changeRequestLabel({ provider: text(r.provider) ?? '', number: number ?? 0 }),
         url: webUrl(r.prUrl),
         otherTarget: otherTarget(r.target, tailoring),
         state: text(r.state) ?? 'unknown',

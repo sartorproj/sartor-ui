@@ -195,7 +195,7 @@ describe('keys limited to some clusters', () => {
     for (const path of ['/discovery', '/fitprofiles', '/costs', '/generator', '/atelier', '/analytics']) {
       expect(nav({ info })).toContain(`href="${path}"`);
     }
-    expect(nav({})).not.toContain('href="/clusters"');
+    expect(nav({ info })).not.toContain('href="/clusters"');
     expect(nav({ clusters: two })).toContain('href="/clusters"');
   });
 });

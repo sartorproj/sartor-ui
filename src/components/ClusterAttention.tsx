@@ -1,7 +1,11 @@
 import { formatDistance } from 'date-fns';
+import { Link } from 'react-router';
 import { Section } from '@/components/detail/primitives';
+import { mayRenewTokens } from '@/lib/access';
 import { agentState, collectorNotes, shellWord, tokenNote } from '@/lib/agent';
 import type { ClusterView } from '@/lib/clusters';
+import { useServer } from '@/lib/server';
+import { ApiCalls } from './ApiCall';
 
 const code = 'rounded bg-muted px-1 font-mono text-foreground [overflow-wrap:anywhere]';
 
@@ -11,6 +15,7 @@ const needsAttention = ({ agent }: ClusterView) =>
 
 /** What is wrong with the agents and what helps. */
 export function ClusterAttention({ clusters, now }: { clusters: ClusterView[]; now: number }) {
+  const { info } = useServer();
   const shown = clusters.filter(needsAttention);
   if (shown.length === 0) return null;
   return (
@@ -23,7 +28,14 @@ export function ClusterAttention({ clusters, now }: { clusters: ClusterView[]; n
               {agent.state !== 'connected' && <p className="text-muted-foreground">{agentState(agent).hint}</p>}
               {tokenNote(agent, now) && (
                 <p className="text-muted-foreground">
-                  {tokenNote(agent, now)} <code className={code}>server clusters token {shellWord(name)}</code>
+                  {tokenNote(agent, now)}{' '}
+                  {mayRenewTokens(info, name) ? (
+                    <Link to={`/clusters/${encodeURIComponent(name)}/bootstrap-token`} className="text-primary hover:underline">
+                      create a token
+                    </Link>
+                  ) : (
+                    <code className={code}>server clusters token {shellWord(name)}</code>
+                  )}
                 </p>
               )}
               {agent.problems.map((p) => (
@@ -53,13 +65,23 @@ export function ClusterAttention({ clusters, now }: { clusters: ClusterView[]; n
   );
 }
 
-/** Clusters are only added on the command line. */
+/** How clusters are added where this UI may not do it. */
 export function AddCluster() {
   return (
-    <details className="text-xs text-muted-foreground">
-      <summary className="cursor-pointer select-none hover:text-foreground">Add a cluster</summary>
-      <p className="mt-2">Run these where the Sartor server runs, with its database URL set. The second one prints a token for the agent.</p>
-      <pre className="mt-2 overflow-x-auto rounded border border-border bg-panel p-3 font-mono text-foreground">{'server clusters create NAME\nserver clusters token NAME'}</pre>
-    </details>
+    <>
+      <ApiCalls
+        title="Add a cluster"
+        role="admin"
+        calls={[
+          { title: 'Adds the cluster. The answer has the token and the commands for the agent, and is shown only once:', request: { method: 'POST', path: '/clusters', body: { name: 'NAME' } } },
+          { title: 'Gets another token when the first one has expired:', request: { method: 'POST', path: '/clusters/NAME/bootstrap-tokens', body: { tokenMinutes: 60 } } },
+        ]}
+      />
+      <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer select-none hover:text-foreground">Add a cluster on the command line</summary>
+        <p className="mt-2">Run these where the Sartor server runs, with its database URL set. The second one prints a token for the agent.</p>
+        <pre className="mt-2 overflow-x-auto rounded border border-border bg-panel p-3 font-mono text-foreground">{'server clusters create NAME\nserver clusters token NAME'}</pre>
+      </details>
+    </>
   );
 }

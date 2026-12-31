@@ -78,6 +78,7 @@ test('changes read as those of a Tailoring, with the signals before the merge wh
     id: '1',
     workload: workload(),
     tailoring: { namespace: 'apps', name: 'example-api' },
+    phase: 'merged',
     provider: 'gitlab',
     number: 7,
     url: 'https://git.example.com/a/7',
