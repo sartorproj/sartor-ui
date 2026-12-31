@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { checkRows, forecastFootnote, forecastState, forecastTiles, hourTicks, loadRows, methodText, overLimitText, reasonText } from './scalingForecast';
 import type { Schemas } from './v2/client';
+import { draftsOf, GUARDRAIL_FIELDS, parseDrafts, SETTING_FIELDS, settingValue } from './sizing';
 import { scalingForecast } from './v2/testFixtures';
 
 type Series = Schemas['ScalingForecastSeries'];
@@ -98,5 +99,22 @@ describe('rows of the charts', () => {
   test('ticks are full hours', () => {
     const from = new Date(2026, 0, 8, 10, 20).getTime();
     expect(hourTicks(from, from + 24 * 3600_000, 6).map((t) => new Date(t).getHours())).toEqual([12, 18, 0, 6]);
+  });
+});
+
+describe('settings', () => {
+  const setting = (value: string) => parseDrafts(SETTING_FIELDS, { ...draftsOf(SETTING_FIELDS, {}), 'autoscaling.forecast': value }, {}).value;
+  const guardrail = (value: string) => parseDrafts(GUARDRAIL_FIELDS, { ...draftsOf(GUARDRAIL_FIELDS, {}), maxForecastErrorPercent: value }, {});
+
+  test('only off and show can be chosen', () => {
+    expect(SETTING_FIELDS.find((f) => f.path === 'autoscaling.forecast')?.options?.map((o) => o.value)).toEqual(['off', 'show']);
+    expect(setting('show')).toEqual({ autoscaling: { forecast: 'show' } });
+    expect(setting('')).toEqual({});
+    expect(settingValue('autoscaling.forecast', 'show')).toBe('Only show it');
+  });
+
+  test('limits are whole percentages', () => {
+    expect(guardrail('25')).toMatchObject({ value: { maxForecastErrorPercent: 25 }, errors: {} });
+    for (const wrong of ['0', '51', '2.5']) expect(Object.keys(guardrail(wrong).errors)).toEqual(['maxForecastErrorPercent']);
   });
 });
