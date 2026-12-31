@@ -55,6 +55,15 @@ export function ServerProblem({ error, onRetry }: { error: unknown; onRetry?: ()
         </p>
       </State>
     );
+  } else if (isProblem(error, 'forbidden')) {
+    body = (
+      <State kind="forbidden" title="The server refuses what the UI sends">
+        <p className="[overflow-wrap:anywhere]">{message(error)}</p>
+        <p className="mt-1">
+          If people sign in to this server, set <code className={code}>SARTOR_SIGN_IN=true</code> for the container of the UI. Then it no longer sends the key in <code className={code}>SARTOR_API_KEY</code>. Otherwise, the key needs a role.
+        </p>
+      </State>
+    );
   } else if (status === 403) {
     body = (
       <State kind="forbidden" title="This API key doesn't allow reading">

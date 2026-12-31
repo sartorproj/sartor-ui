@@ -4,6 +4,10 @@ export type Session = Schemas['Session'];
 type Caller = Schemas['Caller'];
 
 export const SIGN_IN = '/sign-in';
+
+/** The server of the UI also answers with a slash at the end. */
+export const isSignInPath = (pathname: string): boolean => pathname.replace(/\/+$/, '') === SIGN_IN;
+
 const MAX_RETURN = 2000;
 const HOME = '/';
 
@@ -24,7 +28,7 @@ export function safeReturn(text: string | null | undefined): string {
   const path = url.pathname + url.search;
   // "/.//example.com" only gets its two slashes when it is resolved.
   if (url.host !== 'ui.invalid' || path.startsWith('//') || path.length > MAX_RETURN) return HOME;
-  if (url.pathname === SIGN_IN || /^\/api(\/|$)/.test(url.pathname)) return HOME;
+  if (isSignInPath(url.pathname) || /^\/api(\/|$)/.test(url.pathname)) return HOME;
   return path;
 }
 

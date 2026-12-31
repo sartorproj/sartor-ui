@@ -95,12 +95,19 @@ function isBound({ approval }: Change, { object, field, to }: FileChange): boole
 /** Only what is surely one of the values above counts. Everything else has to be noticed. */
 export const isCalculated = (change: Change, edit: FileChange): boolean => !edit.otherObject && (isWritten(change, edit) || isTarget(change, edit) || isBound(change, edit));
 
+/**
+ * With the code of characters that can't be seen, or that change the direction of the text around them, so
+ * that a value can't look like another one.
+ */
+export const visible = (text: string): string =>
+  text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/gu, (c) => (c === '\n' ? '\\n' : c === '\t' ? '\\t' : `\\u{${c.codePointAt(0)!.toString(16)}}`));
+
 /** The file can leave out any part of it. */
 export const otherLabel = ({ kind, name, namespace }: NonNullable<FileChange['otherObject']>): string =>
-  `${kind ?? 'Something'} ${name ?? 'without a name'}${namespace ? ` in ${namespace}` : ''}`;
+  visible(`${kind ?? 'Something'} ${name ?? 'without a name'}${namespace ? ` in ${namespace}` : ''}`);
 
 export const partLabel = ({ object, document }: Pick<FileChange, 'object' | 'document'>): string | undefined =>
-  [object && `${object.kind} ${object.name}${object.namespace ? ` in ${object.namespace}` : ''}`, document !== undefined && `document ${document}`].filter(Boolean).join(', ') || undefined;
+  [object && visible(`${object.kind} ${object.name}${object.namespace ? ` in ${object.namespace}` : ''}`), document !== undefined && `document ${document}`].filter(Boolean).join(', ') || undefined;
 
 /** Every value that changes in Git by file and object, in the order of the server. */
 export function editedFiles(change: Change, edits: FileChange[]): EditedFile[] {
@@ -117,4 +124,4 @@ export function editedFiles(change: Change, edits: FileChange[]): EditedFile[] {
 }
 
 /** A value as it is in the file. An empty text would be invisible. */
-export const editValue = (value: string): string => (value === '' ? '""' : value);
+export const editValue = (value: string): string => (value === '' ? '""' : visible(value));

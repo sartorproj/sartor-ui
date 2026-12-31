@@ -1,7 +1,7 @@
 import { placeText } from './access';
 import { covers } from './names';
 import { POLICY_NAME, type Difference } from './policies';
-import { usesScim } from './session';
+import { providerName, usesScim } from './session';
 import { splitNames } from './sizing';
 import { DASH } from './format';
 import type { Schemas } from './v2/client';
@@ -47,6 +47,13 @@ export const isAbout = (subject: AnySubject | undefined, caller: Schemas['Caller
 
 /** Whether a rule is for a group that no longer counts, because its provider now sends the groups by itself. */
 export const isReplaced = (subject: AnySubject, providers: Schemas['IdentityProvider'][] | undefined): boolean => subject.type === 'group' && usesScim(providers, subject.provider);
+
+/** Two people can have the same name and email, above all at different providers, so what tells them apart is there too. */
+export function personLabels(people: Pick<Schemas['User'], 'id' | 'name' | 'email' | 'userName' | 'provider'>[], providers: Schemas['IdentityProvider'][]): string[] {
+  const several = providers.length > 1 || people.some((u) => u.provider !== providers[0]?.id);
+  const labels = people.map((u) => [u.name, u.email ?? u.userName, several && providerName(providers, u.provider)].filter(Boolean).join(', '));
+  return labels.map((label, i) => (labels.some((other, j) => j !== i && other === label) ? `${label}, ${people[i].id}` : label));
+}
 
 export interface AccessRuleDraft {
   name: string;

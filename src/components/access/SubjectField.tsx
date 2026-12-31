@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { placeText } from '@/lib/access';
-import { isReplaced, subjectText, type ApiKey } from '@/lib/accessRules';
+import { isReplaced, personLabels, subjectText, type ApiKey } from '@/lib/accessRules';
 import { providerName } from '@/lib/session';
 import { useServer } from '@/lib/server';
 import { useSettled } from '@/lib/useSettled';
@@ -56,13 +56,16 @@ function KeyField({ value, onChange, error }: { value: Subject; onChange: OnChan
     />
   );
 }
-function PersonField({ value, name, sent, onChange, error }: { value: Subject; name?: string; /** Whether all identity providers send their people. */ sent: boolean; onChange: OnChange; error?: string }) {
+
+function PersonField({ value, name, providers, onChange, error }: { value: Subject; name?: string; providers: Schemas['IdentityProvider'][]; onChange: OnChange; error?: string }) {
   const [search, setSearch] = useState('');
   const { data, error: failed, isPending } = useInfiniteQuery(usersQuery(useSettled(search.trim())));
   const people = data?.pages[0].items ?? [];
+  const sent = providers.length > 0 && providers.every((p) => p.scim);
+  const labels = personLabels(people, providers);
   const chosen = people.find((u) => u.id === value.id);
-  const options = people.map((u) => ({ value: u.id, label: [u.name, u.email ?? u.userName].filter(Boolean).join(', ') }));
-  if (value.id && !chosen) options.unshift({ value: value.id, label: name ?? value.id });
+  const options = people.map((u, i) => ({ value: u.id, label: labels[i] }));
+  if (value.id && !chosen) options.unshift({ value: value.id, label: name ? `${name}, ${value.id}` : value.id });
   return (
     <div className="space-y-3">
       <TextField label="Find a person" value={search} onChange={setSearch} placeholder="Name, user name or email" />
@@ -172,7 +175,7 @@ export function SubjectField({ value, name, onChange, error }: { value: Subject;
     <div className="space-y-3">
       <SelectField label="Who" value={value.type} onChange={choose} options={kinds} />
       {value.type === 'apiKey' && <KeyField value={value} onChange={onChange} error={error} />}
-      {value.type === 'person' && <PersonField value={value} name={name} sent={signIn.providers.length > 0 && signIn.providers.every((p) => p.scim)} onChange={onChange} error={error} />}
+      {value.type === 'person' && <PersonField value={value} name={name} providers={signIn.providers} onChange={onChange} error={error} />}
       {value.type === 'scimGroup' && <ScimGroupField value={value} name={name} providers={signIn.providers} onChange={onChange} error={error} />}
       {isReplaced(value, signIn.providers) && (
         <p role="status" className="text-xs text-warn">

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { editedFiles, isCalculated, type FileChange } from './fileChanges';
+import { editedFiles, editValue, isCalculated, visible, type FileChange } from './fileChanges';
 import type { Schemas } from './v2/client';
 
 const path = 'apps/api.yaml';
@@ -84,4 +84,10 @@ test('nothing is left out or merged', () => {
     ['b.yaml', [[undefined, 1]]],
   ]);
   expect(files.flatMap((f) => f.parts.flatMap((p) => p.edits)).every((e) => e.follows)).toBe(true);
+});
+
+test('characters that cannot be seen or that turn the text around are shown with their code', () => {
+  expect(visible('spec.template.spec.containers[name=app].image: "a b", größe 1')).toBe('spec.template.spec.containers[name=app].image: "a b", größe 1');
+  expect(visible('a\u202eb\u200bc\u00a0d\u3164e\nf')).toBe('a\\u{202e}b\\u{200b}c\\u{a0}d\\u{3164}e\\nf');
+  expect(editValue('1\u200b00m')).toBe('1\\u{200b}00m');
 });

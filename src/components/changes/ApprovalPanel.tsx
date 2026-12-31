@@ -6,7 +6,7 @@ import { APPROVAL_DOCS, approvalState, decisionProblem, exactValues, isPullReque
 import { places, resourceName, scalingTargets, targetLabel, unknownFields, type Difference } from '@/lib/approvalContent';
 import { webUrl } from '@/lib/changeHistory';
 import { actorText } from '@/lib/changePhase';
-import { editedFiles, editValue, otherLabel, type EditedFile } from '@/lib/fileChanges';
+import { editedFiles, editValue, otherLabel, visible, type EditedFile } from '@/lib/fileChanges';
 import { pluralCount } from '@/lib/format';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
@@ -180,7 +180,7 @@ function Where({ change, approval: a }: { change: Change; approval: Approval }) 
   const rows: Row[] = [
     ['Applied with', byPullRequest ? 'A pull request' : <span className="font-mono">{a.applyWith}</span>],
     ...(byPullRequest ? [['Pull request', a.pullRequest ? <>Updates {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">#{a.pullRequest.number}</a> : `#${a.pullRequest.number}`}, which is open</> : 'A new one'] as Row] : []),
-    ...places(change).map((p): Row => [p.label, p.code ? <span className="font-mono">{p.value}</span> : p.value]),
+    ...places(change).map((p): Row => [p.label, p.code ? <span className="font-mono">{visible(p.value)}</span> : p.value]),
   ];
   const half = Math.ceil(rows.length / 2);
   return (
@@ -197,14 +197,14 @@ function Where({ change, approval: a }: { change: Change; approval: Approval }) 
 function Files({ files }: { files: EditedFile[] }) {
   return files.map(({ path, parts }) => (
     <div key={path} className="overflow-hidden rounded-md border border-border">
-      <p className="border-b border-border bg-muted/40 px-3 py-1.5 font-mono text-13 [overflow-wrap:anywhere]">{path}</p>
+      <p className="border-b border-border bg-muted/40 px-3 py-1.5 font-mono text-13 [overflow-wrap:anywhere]">{visible(path)}</p>
       {parts.map(({ label, edits }) => (
         <div key={label ?? ''} className="border-b border-border/60 last:border-b-0">
           {label && <p className="px-3 pt-2 text-13 font-medium [overflow-wrap:anywhere]">{label}</p>}
           <ul className="py-1">
             {edits.map((e, i) => (
               <li key={i} className={`grid gap-x-4 gap-y-0.5 px-3 py-1 text-13 lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] ${e.other ? 'bg-bad/10' : e.follows ? 'bg-warn/10' : ''}`}>
-                <span className="min-w-0 font-mono text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{e.field}</span>
+                <span className="min-w-0 font-mono text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{visible(e.field)}</span>
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-mono [overflow-wrap:anywhere]">
                     <span className="text-muted-foreground">{e.from === undefined ? <span className="font-sans">not set</span> : editValue(e.from)}</span> <ArrowRight aria-label="to" className="inline h-3 w-3 text-muted-foreground" />{' '}
@@ -392,7 +392,7 @@ function Decide({ change, approval, me, outdated, onDecided, onFailed }: { chang
 }
 
 /** What is approved, where it goes, who asked, and the decision or the buttons for it. */
-export function ApprovalPanel({ change, approval, total, outdated, differences = [], checking, askedAgain, onNewest, onStale }: { change: Change; approval: Approval; /** What it changes for all pods. */ total?: string; /** The server has something else by now, or nothing. */ outdated: boolean; /** What it has instead; empty when that isn't known. */ differences?: Difference[]; /** Not compared with the server yet. */ checking?: boolean; /** It was approved while the page was open, and waits again. */ askedAgain?: boolean; onNewest: () => void; /** Loads the change again. */ onStale: () => unknown }) {
+export function ApprovalPanel({ change, approval, total, outdated, differences = [], checking, uncheckedBecause, askedAgain, onNewest, onStale }: { change: Change; approval: Approval; /** What it changes for all pods. */ total?: string; /** The server has something else by now, or nothing. */ outdated: boolean; /** What it has instead; empty when that isn't known. */ differences?: Difference[]; /** Not compared with the server yet. */ checking?: boolean; /** Why it couldn't be compared. */ uncheckedBecause?: string; /** It was approved while the page was open, and waits again. */ askedAgain?: boolean; onNewest: () => void; /** Loads the change again. */ onStale: () => unknown }) {
   const client = useQueryClient();
   const { signIn, info } = useServer();
   const me = info?.caller.subject?.id;
@@ -436,13 +436,21 @@ export function ApprovalPanel({ change, approval, total, outdated, differences =
                   <ul className="space-y-1 [overflow-wrap:anywhere]">
                     {differences.map((d) => (
                       <li key={d.what}>
-                        {d.what}: {d.before} <ArrowRight aria-label="is now" className="inline h-3 w-3" /> <span className="font-semibold">{d.after}</span>
+                        {visible(d.what)}: {visible(d.before)} <ArrowRight aria-label="is now" className="inline h-3 w-3" /> <span className="font-semibold">{visible(d.after)}</span>
                       </li>
                     ))}
                   </ul>
                 )}
                 <Button variant="outline" size="sm" onClick={onNewest}>
                   Show it as it is now
+                </Button>
+              </div>
+            )}
+            {uncheckedBecause && (
+              <div role="alert" className={`mb-3 space-y-2 ${WARNING}`}>
+                <p className="[overflow-wrap:anywhere]">This page could not check whether the change is still the same, so nobody can decide here yet: {uncheckedBecause}</p>
+                <Button variant="outline" size="sm" onClick={() => void onStale()}>
+                  Check again
                 </Button>
               </div>
             )}

@@ -73,7 +73,7 @@ function ChangePage({ id }: { id: string }) {
     if (latest.approval?.state !== 'pending') setAskedAgain(false);
     else if (shown?.approval?.state === 'approved') setAskedAgain(true);
   }
-  if (isFetchedAfterMount && !compared) setCompared(true);
+  if (isFetchedAfterMount && !error && !compared) setCompared(true);
   const change = shown;
   const all = withClusters('/changes', selected);
   const crumbs = [{ label: 'Changes', to: all }];
@@ -175,11 +175,13 @@ function ChangePage({ id }: { id: string }) {
           outdated={other || isMissing(error)}
           differences={other && !isMissing(error) ? differences(change, latest) : undefined}
           checking={!compared}
+          uncheckedBecause={!compared && error && !isMissing(error) ? errorMessage(error) : undefined}
           askedAgain={askedAgain}
           onNewest={() => {
-            setShown(latest);
-            setVersion((v) => v + 1);
+            // What is kept of a change that is gone must not be shown again while the server is asked.
             if (isMissing(error)) client.resetQueries({ queryKey: changeQuery(id).queryKey });
+            setShown(isMissing(error) ? undefined : latest);
+            setVersion((v) => v + 1);
           }}
           onStale={refetch}
         />

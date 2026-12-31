@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useLocation } from 'react-router';
-import { identityOf, isSignedOut, needsSignIn, SIGN_IN, signInPath } from '@/lib/session';
+import { identityOf, isSignedOut, isSignInPath, needsSignIn, signInPath } from '@/lib/session';
 import { sessionQuery } from '@/lib/v2/queries';
 import { SignInPage } from './SignInPage';
 
@@ -46,7 +46,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
   }, [enabled]);
 
   if (changed) return null;
-  if (location.pathname === SIGN_IN) return <SignInPage />;
+  if (isSignInPath(location.pathname)) return <SignInPage />;
   if (needsSignIn(session)) return <Navigate to={signInPath(location)} replace />;
   return children;
 }

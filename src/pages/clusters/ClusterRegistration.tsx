@@ -82,14 +82,7 @@ export function RegistrationResult({ registration: r, onAnother, first, metrics 
   const expired = Date.parse(r.tokenExpiresAt) <= useNow();
   const [way, setWay] = useState<'kubectl' | 'helm'>('kubectl');
   const { state, joined, agent, refusal } = useJoined(r.cluster);
-  useEffect(() => {
-    // A used token is worth nothing.
-    if (joined || expired) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [joined, expired]);
-  const left = useShownOnce();
+  const left = useShownOnce(!joined && !expired);
   if (left) return null;
   const until = new Date(r.tokenExpiresAt).toLocaleString();
   const lost = expired && !joined;

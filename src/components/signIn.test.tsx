@@ -15,6 +15,7 @@ import PersonalTokens, { NewToken } from '@/pages/access/PersonalTokens';
 import { ProviderNotices } from './access/ProviderNotices';
 import { ApprovalPanel } from './changes/ApprovalPanel';
 import { ServerGate } from './ServerGate';
+import { personLabels } from '@/lib/accessRules';
 import { ServerProvider } from './ServerProvider';
 
 const PROVIDERS = [{ id: 'main', name: 'Example ID', type: 'oidc', scim: false }];
@@ -103,6 +104,18 @@ describe('the gate', () => {
     const gate = <ServerGate>{page}</ServerGate>;
     expect(text(gate, { session: null, error: new ProblemError('Sign in', 401, 'sign_in_required') })).toContain('Loading who is signed in');
     expect(text(gate, { session: null, error: new ProblemError('Two', 400, 'several_credentials') })).toContain('SARTOR_SIGN_IN=true');
+    const proxy = text(gate, { session: null, error: new ProblemError('A proxy adds an API key', 403, 'forbidden') });
+    for (const part of ['A proxy adds an API key', 'SARTOR_SIGN_IN=true']) expect(proxy).toContain(part);
+    expect(proxy).not.toContain("doesn't allow reading");
+  });
+
+  test('people who look the same are told apart by their provider, and then by their id', () => {
+    const [main, partners] = [{ id: 'main', name: 'Example ID' }, { id: 'partners', name: 'Partner login' }] as Schemas['IdentityProvider'][];
+    const sam = (id: string, provider: string) => ({ id, name: 'Sam Lee', email: 'sam@example.com', provider });
+    expect(personLabels([sam('usr_1', 'main')], [main])).toEqual(['Sam Lee, sam@example.com']);
+    expect(personLabels([sam('usr_1', 'main'), sam('usr_2', 'partners')], [main, partners])).toEqual(['Sam Lee, sam@example.com, Example ID', 'Sam Lee, sam@example.com, Partner login']);
+    expect(personLabels([sam('usr_1', 'main'), sam('usr_2', 'main')], [main])).toEqual(['Sam Lee, sam@example.com, usr_1', 'Sam Lee, sam@example.com, usr_2']);
+    expect(personLabels([sam('usr_1', 'gone')], [main])).toEqual(['Sam Lee, sam@example.com, gone']);
   });
 
   test('somebody without a role is told why, and what an admin needs', () => {

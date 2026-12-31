@@ -13,7 +13,7 @@ describe('the address to return to', () => {
   });
 
   test('is no loop, no answer of the API and not too long', () => {
-    for (const text of ['/sign-in', '/sign-in?return=/a', '/a/../sign-in', '/api/v2/auth/logout', '/api', `/${'a'.repeat(2000)}`]) expect(safeReturn(text)).toBe('/');
+    for (const text of ['/sign-in', '/sign-in/', '/sign-in//?a=b', '/sign-in?return=/a', '/a/../sign-in', '/api/v2/auth/logout', '/api', `/${'a'.repeat(2000)}`]) expect(safeReturn(text)).toBe('/');
     expect(safeReturn(`/${'a'.repeat(1999)}`)).toHaveLength(2000);
   });
 
