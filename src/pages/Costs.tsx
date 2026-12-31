@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { chartAxisStroke, chartAxisTick, chartCursorFill, chartGridStroke, chartTooltipContentStyle, chartTooltipLabelStyle } from '../lib/chartTheme';
 import { AlertCircle, CheckCircle, DollarSign, Layers, Server, TrendingDown } from 'lucide-react';
+import { Scroller } from '@/components/Scroller';
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -54,7 +55,7 @@ const th = 'h-8 whitespace-nowrap px-3 text-[10.5px] font-semibold uppercase tra
 const td = 'whitespace-nowrap px-3 py-2';
 
 function Header({ actions }: { actions?: ReactNode }) {
-  return <PageHeader crumbs={[{ label: 'Cost Analysis' }]} description="Kubernetes cost visibility powered by OpenCost" actions={actions} />;
+  return <PageHeader crumbs={[{ label: 'Costs' }]} description="Kubernetes cost visibility powered by OpenCost" actions={actions} />;
 }
 
 type Amounts = Schemas['CostAmounts'];
@@ -71,7 +72,7 @@ export default function Costs() {
 
   const windowSelect = (
     <Select value={timeWindow} onValueChange={setTimeWindow}>
-      <SelectTrigger className="h-8 w-[160px] text-xs">
+      <SelectTrigger aria-label="Time window" className="h-8 w-[160px] text-xs">
         <SelectValue placeholder="Select time window" />
       </SelectTrigger>
       <SelectContent>
@@ -280,7 +281,7 @@ export default function Costs() {
                 <CardDescription>Detailed breakdown of costs per namespace</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto rounded-md border border-border">
+                <Scroller className="rounded-md border border-border">
                   <table className="w-full text-[13px]">
                     <thead>
                       <tr className="border-b border-border bg-panel">
@@ -310,7 +311,7 @@ export default function Costs() {
                     </tbody>
                   </table>
                   {namespaceItems.length === 0 && costsQ.data && <div className="py-8 text-center text-[13px] text-subtle">No namespace cost data available</div>}
-                </div>
+                </Scroller>
               </CardContent>
             </Card>
           </TabsContent>
@@ -324,7 +325,7 @@ export default function Costs() {
                     <CardDescription>Detailed breakdown of costs per workload (controller)</CardDescription>
                   </div>
                   <Select value={selectedNamespace || 'all'} onValueChange={(v) => setSelectedNamespace(v === 'all' ? null : v)}>
-                    <SelectTrigger className="h-8 w-[200px] text-xs">
+                    <SelectTrigger aria-label="Namespace" className="h-8 w-[200px] text-xs">
                       <SelectValue placeholder="Filter by namespace" />
                     </SelectTrigger>
                     <SelectContent>
@@ -341,7 +342,7 @@ export default function Costs() {
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto rounded-md border border-border">
+                <Scroller className="rounded-md border border-border">
                   <table className="w-full text-[13px]">
                     <thead>
                       <tr className="border-b border-border bg-panel">
@@ -375,7 +376,7 @@ export default function Costs() {
                     </tbody>
                   </table>
                   {controllerItems.length === 0 && controllersQ.data && <div className="py-8 text-center text-[13px] text-subtle">No workload cost data available</div>}
-                </div>
+                </Scroller>
               </CardContent>
             </Card>
           </TabsContent>
@@ -385,7 +386,7 @@ export default function Costs() {
           <div role="status" className="flex items-start gap-3 rounded-md border border-warn/30 bg-warn/10 px-4 py-3 text-[13px]">
             <TrendingDown className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
             <div className="min-w-0">
-              <h3 className="font-semibold text-warn">Resource Efficiency Alert</h3>
+              <h2 className="font-semibold text-warn">Resource Efficiency Alert</h2>
               <p className="mt-1 text-foreground">
                 Your overall resource efficiency is {formatPercent(summary.efficiency)}, which is below the recommended 50% threshold. Consider using Sartor&apos;s Tailoring resources to optimize your
                 workloads and reduce costs.

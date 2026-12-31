@@ -87,6 +87,19 @@ export function workloadRow(w: Schemas['Workload']): WorkloadSavingsRow {
   return { ...row, ref: workloadRef(w), convertible: isConvertible(w.autoscaling) };
 }
 
+const VERDICTS: Record<string, Schemas['ChangePhase']> = { Verified: 'verified', Regressed: 'regressed', Inconclusive: 'inconclusive' };
+
+/** Older servers only say what became of the pull request, so the phase comes from that and what was seen after it. */
+export function withPhase<T extends Schemas['Change']>(change: T): T {
+  if ((change.phase as string | undefined) || !change.state) return change;
+  const verdict = VERDICTS[change.verification?.phase ?? ''];
+  const phase = change.state === 'open' ? 'opened' : change.state === 'closed' ? 'closed' : (verdict ?? (change.rolledOutAt ? 'rolledOut' : 'merged'));
+  return { ...change, phase };
+}
+
+/** What to check before merging the open pull request. */
+export const pullRequestWarning = ({ pullRequest }: Pick<Schemas['Workload'], 'pullRequest'>): string | undefined => pullRequest?.warning?.trim() || undefined;
+
 /** The workload and its recommendation in the form of a Tailoring, which the detail page is made for. */
 export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommendation'], ownCluster?: string): Tailoring {
   const usage = new Map(r.usage?.map((u) => [u.name, u]));
@@ -112,7 +125,7 @@ export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommenda
       prNumber: w.pullRequest?.number,
       prUrl: w.pullRequest?.url,
       branchName: w.pullRequest?.branch,
-      prWarning: w.pullRequest?.warning,
+      prWarning: pullRequestWarning(w),
       lastAnalysis: r.analyzedAt && {
         timestamp: r.analyzedAt,
         analysisWindow: r.analysisWindow,

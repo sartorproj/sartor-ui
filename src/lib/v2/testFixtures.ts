@@ -130,7 +130,7 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
   return `/clusters/${ref.cluster}/namespaces/${ref.namespace}/workloads/${ref.kind}/${ref.name}`;
 }
 
-export const WORKLOAD_ROUTE = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name';
+export const WORKLOAD_ROUTE = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name/:tab?';
 
 /** The settings of a server whose Atelier summary reads as the given one. */
 export function settingsOf(summary: AtelierSummary): Schemas['Settings'] {

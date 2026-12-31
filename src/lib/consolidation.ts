@@ -79,9 +79,9 @@ const OUTCOMES: Record<Schemas['ConsolidationOutcome'], { label: string; tone: T
 
 export const outcomeOf = (outcome: string) => known(OUTCOMES, outcome) ?? { label: outcome, tone: 'neutral' as const };
 
-export const EFFECT_FILTERS = [{ value: '', label: 'All' }, ...Object.entries(EFFECTS).map(([value, { label }]) => ({ value, label }))];
-export const OUTCOME_FILTERS = [{ value: '', label: 'All' }, ...Object.entries(OUTCOMES).map(([value, { label }]) => ({ value, label }))];
-export const AUTOSCALER_FILTERS = [{ value: '', label: 'All' }, ...Object.entries(AUTOSCALERS).map(([value, label]) => ({ value, label }))];
+export const EFFECT_FILTERS = [{ value: '', label: 'Any effect' }, ...Object.entries(EFFECTS).map(([value, { label }]) => ({ value, label }))];
+export const OUTCOME_FILTERS = [{ value: '', label: 'All nodes' }, ...Object.entries(OUTCOMES).map(([value, { label }]) => ({ value, label }))];
+export const AUTOSCALER_FILTERS = [{ value: '', label: 'Any autoscaler' }, ...Object.entries(AUTOSCALERS).map(([value, label]) => ({ value, label }))];
 
 /** The value of a filter as the API takes it; undefined for one that isn't an option. */
 export const picked = <T extends string>(options: readonly { value: string }[], value: string | null): T[] | undefined =>
@@ -225,26 +225,27 @@ function clusterNote({ cluster, state, message, report }: ClusterNodes, now: num
 }
 
 export interface Emptiness {
+  kind: 'empty' | 'partial' | 'off' | 'notRecorded';
   title: string;
   text: string;
-  good?: boolean;
 }
 
 /** What it means that there are no blockers, which is only good news where something was checked. */
 export function whyNoBlockers(items: ClusterNodes[]): Emptiness {
-  if (items.length === 0) return { title: 'No clusters yet', text: 'Node blockers are shown for clusters with an agent.' };
+  if (items.length === 0) return { kind: 'empty', title: 'No clusters yet', text: 'Node blockers are shown for clusters with an agent.' };
   const checked = items.filter((i) => i.report);
   if (checked.length === 0) {
-    if (items.some((i) => i.state === 'pending')) return { title: 'The first check is running', text: 'This page shows the report as soon as it is there.' };
+    if (items.some((i) => i.state === 'pending')) return { kind: 'empty', title: 'The first check is running', text: 'This page shows the report as soon as it is there.' };
     return items.every((i) => i.state === 'off' || i.state === 'noAgent')
-      ? { title: 'The nodes aren’t checked', text: 'So nothing is known about what holds them. The notes above say what is needed.' }
-      : { title: 'There is no report yet', text: 'So nothing is known about what holds the nodes. The notes above say why.' };
+      ? { kind: 'off', title: 'The nodes aren’t checked', text: 'So nothing is known about what holds them. The notes above say what is needed.' }
+      : { kind: 'notRecorded', title: 'There is no report yet', text: 'So nothing is known about what holds the nodes. The notes above say why.' };
   }
   const managed = checked.filter((i) => i.report!.autoscalers.length > 0);
-  if (managed.length === 0) return { title: 'Nothing removes nodes here', text: 'Blockers only matter where Karpenter or the Cluster Autoscaler runs.' };
+  if (managed.length === 0) return { kind: 'off', title: 'Nothing removes nodes here', text: 'Blockers only matter where Karpenter or the Cluster Autoscaler runs.' };
   const sure = managed.filter((i) => i.state === 'ready' && !i.report!.partial && !i.report!.missing?.length);
-  if (sure.length === items.length) return { title: 'Nothing holds the nodes', text: 'The autoscalers can remove every node whose pods fit elsewhere.', good: true };
+  if (sure.length === items.length) return { kind: 'empty', title: 'Nothing holds the nodes', text: 'The autoscalers can remove every node whose pods fit elsewhere.' };
   return {
+    kind: 'partial',
     title: 'No blockers found',
     text: sure.length > 0 ? `That is only certain for ${sure.map((i) => i.cluster).join(', ')}. The notes above say what is missing for the others.` : 'That isn’t certain. The notes above say what is missing.',
   };

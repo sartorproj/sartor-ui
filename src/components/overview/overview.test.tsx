@@ -275,7 +275,7 @@ describe('TopMovers', () => {
   test('links each workload to its Tailoring and keeps the filters for Analytics', () => {
     const html = render({ data: scanOfRows(rows), isLoading: false }, { ...view, namespaces: [rows[0].workloadNamespace] });
     expect(html).toContain(`href="${rows[0].path}"`);
-    expect(html).toContain(`href="/analytics?namespace=${rows[0].workloadNamespace}"`);
+    expect(html).toContain(`href="/savings?namespace=${rows[0].workloadNamespace}"`);
     expectClean(html);
   });
 

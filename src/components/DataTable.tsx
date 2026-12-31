@@ -230,7 +230,7 @@ export function DataTable<T extends Record<string, any>>({
             value={filters[col.key] || '__all__'}
             onValueChange={(value) => setFilters(prev => ({ ...prev, [col.key]: value }))}
           >
-            <SelectTrigger className="w-[170px]">
+            <SelectTrigger aria-label={col.label} className="w-[170px]">
               <Filter className="mr-1.5 h-3.5 w-3.5 text-subtle" />
               <SelectValue placeholder={`Filter ${col.label}`} />
             </SelectTrigger>

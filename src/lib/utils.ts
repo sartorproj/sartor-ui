@@ -1,5 +1,8 @@
 import { clsx, type ClassValue } from "clsx"
-import { twMerge } from "tailwind-merge"
+import { extendTailwindMerge } from "tailwind-merge"
+
+// Without the names of our own sizes it takes them for colours.
+const twMerge = extendTailwindMerge({ extend: { theme: { text: ["13", "title"] } } })
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))

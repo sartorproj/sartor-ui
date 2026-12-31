@@ -4,7 +4,6 @@ import { Link } from 'react-router';
 import { ApiProblem, NeedsDatabase } from '@/components/ApiProblem';
 import { DataTable, type TableColumn } from '@/components/DataTable';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
-import { PolicyTabs } from '@/components/policies/PolicyTabs';
 import { Button } from '@/components/ui/button';
 import { keepsPolicies } from '@/lib/access';
 import { actorText } from '@/lib/changePhase';
@@ -30,7 +29,7 @@ export default function Overrides() {
       sortable: true,
       render: (o) => (
         <div className="max-w-[18rem]">
-          <Link to={`${withClusters(workloadPath(o.workload), selected)}#override`} className="block truncate font-medium text-foreground hover:underline" title={o.workloadName}>
+          <Link to={`${withClusters(workloadPath(o.workload, 'settings'), selected)}#override`} className="block truncate font-medium text-foreground hover:underline" title={o.workloadName}>
             {o.workloadName}
           </Link>
           <div className="truncate text-xs text-subtle">{[o.workload.kind, o.workload.component].filter(Boolean).join(' · ')}</div>
@@ -86,7 +85,6 @@ export default function Overrides() {
       <PageHeader crumbs={[{ label: 'Overrides' }]} description="Settings of single workloads, which win over policies" clusters="switch" />
       {body ? (
         <PageBody>
-          <PolicyTabs active="/overrides" />
           {body}
         </PageBody>
       ) : (

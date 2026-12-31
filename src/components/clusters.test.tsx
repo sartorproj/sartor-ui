@@ -205,7 +205,7 @@ describe('keys limited to some clusters', () => {
 
   test('keys limited to some clusters keep every page in the navigation', () => {
     const nav = (server: Server) => html(<Layout>x</Layout>, server);
-    for (const path of ['/discovery', '/fitprofiles', '/costs', '/generator', '/atelier', '/analytics']) {
+    for (const path of ['/workloads', '/changes', '/savings', '/policies', '/settings']) {
       expect(nav({ info })).toContain(`href="${path}"`);
     }
     expect(nav({ info })).not.toContain('href="/clusters"');

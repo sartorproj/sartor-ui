@@ -56,6 +56,10 @@ export const changesQuery = (w: WorkloadRef) =>
     retry: retryUnlessFinal,
   });
 
+/** For the timeline, which shows all that happened in its time at once. */
+export const recentChangesQuery = (w: WorkloadRef) =>
+  queryOptions({ queryKey: ['v2', 'changes-recent', w], queryFn: () => apiV2.listRecentChanges(w), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
 export const waitingChangesQuery = (w: WorkloadRef) =>
   queryOptions({ queryKey: ['v2', 'changes-waiting', w], queryFn: () => apiV2.listWaitingChanges(w), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
 

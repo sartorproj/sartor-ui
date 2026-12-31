@@ -125,7 +125,7 @@ export function ScalingForecastCard({ target, forecast }: { target: WorkloadRef;
       {tiles.length > 0 && (
         <dl className="mt-4 flex flex-wrap gap-px overflow-hidden rounded-md border border-border bg-border">
           {tiles.map((t) => (
-            <div key={t.label} className="min-w-0 flex-1 basis-[10.5rem] bg-card px-3.5 py-2.5">
+            <div key={t.label} className="min-w-0 flex-1 basis-[8.5rem] bg-card px-3.5 py-2.5">
               <dt className="text-[11px] text-subtle">{t.label}</dt>
               <dd className={cn('mt-0.5 font-mono text-[15px] tabular-nums', t.tone === 'good' ? 'text-good' : t.tone === 'warn' ? 'text-warn' : 'text-foreground')}>{t.value}</dd>
               {t.note && <dd className="mt-0.5 text-[11px] text-subtle">{t.note}</dd>}

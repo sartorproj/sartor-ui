@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight, Search } from 'lucide-react';
 import { Link } from 'react-router';
+import { Scroller } from '@/components/Scroller';
 import { containerSizes, DISCOVERY_VIEWS, filterRows, type DiscoveryRow, type DiscoveryView } from '@/lib/discovery';
 import { changeTone, DASH, formatAmount, formatChangePercent, formatCount, TONE_TEXT, type Tone } from '@/lib/format';
 import { formatMoney } from '@/lib/pricing';
@@ -248,14 +249,14 @@ export function DiscoveryWorkloads({ rows, priced, currency, linked, showCluster
             <Input aria-label="Search workloads" placeholder="Search workloads..." value={search} onChange={(e) => setSearch(e.target.value)} className="h-7 w-56 pl-8 text-xs" />
           </div>
           {views.length > 1 && (
-            <div className="max-w-full overflow-x-auto">
+            <Scroller className="max-w-full">
               <Segmented label="Which workloads" options={views} value={selected} onChange={setView} />
-            </div>
+            </Scroller>
           )}
         </>
       }
     >
-      <div className="overflow-x-auto">
+      <Scroller>
         <table className="w-full min-w-[60rem] text-[13px]">
           <thead>
             <tr className="border-b border-border bg-panel text-[10.5px] uppercase tracking-wider text-subtle">
@@ -283,7 +284,7 @@ export function DiscoveryWorkloads({ rows, priced, currency, linked, showCluster
             )}
           </tbody>
         </table>
-      </div>
+      </Scroller>
       <RunningTimeNote rows={matching.slice(0, limit).map((r) => r.workload)} className="border-t border-border px-5 py-2.5 text-xs text-subtle" />
       {rest > 0 && (
         <Button variant="ghost" size="sm" className="m-2" onClick={() => setLimit((n) => n + PAGE)}>
