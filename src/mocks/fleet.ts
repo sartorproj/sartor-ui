@@ -1,0 +1,192 @@
+import type { Scenario } from './scenarios.ts';
+import type { Schemas } from './types.ts';
+
+/*
+ * An invented fleet of a realistic size. It is made again for every request from the same seed, so
+ * all answers fit together, and only the times move on.
+ */
+
+export interface MockFleet {
+  /** In milliseconds. */
+  now: number;
+  clusters: Schemas['Cluster'][];
+  workloads: Schemas['Workload'][];
+  changes: Schemas['Change'][];
+}
+
+export const NAMESPACES = ['shop', 'payments', 'search', 'platform', 'media'];
+
+const NAMES = ['checkout-api', 'cart', 'catalog', 'pricing-worker', 'ledger', 'fraud-scoring', 'payout-runner', 'indexer', 'query-api', 'suggest', 'ingress-gateway', 'auth', 'notifications', 'event-relay', 'image-resizer', 'transcoder', 'thumbnails'];
+
+const KINDS: Record<string, string> = { 'payout-runner': 'CronJob', indexer: 'StatefulSet', ledger: 'StatefulSet' };
+
+export const REPOSITORY = 'example/deployments';
+
+export const ACTOR: Schemas['AuditActor'] = { kind: 'apiKey', name: 'platform' };
+
+export const PRICING: Schemas['Pricing'] = { cpuPricePerCoreHour: 0.031, memPricePerGiBHour: 0.0042, source: 'list', provider: 'aws', region: 'us-east-1', currency: 'USD', asOf: '2026-12-01' };
+
+const round = (value: number, digits = 3) => +value.toFixed(digits);
+
+export function randomNumbers(seed: number): () => number {
+  let state = seed;
+  return () => (state = (state * 16807) % 2147483647) / 2147483647;
+}
+
+/** Positive amounts are saved. */
+export function costOf(cores: number, gib: number): Schemas['Cost'] {
+  const net = cores * PRICING.cpuPricePerCoreHour! + gib * PRICING.memPricePerGiBHour!;
+  const up = Math.max(-net, 0);
+  const down = Math.max(net, 0);
+  return {
+    reclaimablePerHour: round(down, 4),
+    increasePerHour: round(up, 4),
+    netPerHour: round(net, 4),
+    reclaimablePerMonth: round(down * 730, 2),
+    increasePerMonth: round(up * 730, 2),
+    netPerMonth: round(net * 730, 2),
+  };
+}
+
+export const resources = (cores: number, gib: number): Schemas['ResourceValues'] => ({ cpu: `${Math.round(cores * 1000)}m`, memory: `${Math.round(gib * 1024)}Mi` });
+
+export const identity = ({ cluster, namespace, group, kind, name }: Schemas['WorkloadIdentity']): Schemas['WorkloadIdentity'] => ({ cluster, namespace, group, kind, name });
+
+export function amountsOf(workloads: Schemas['Workload'][]): Schemas['Amounts'] {
+  const sum = (value: (s: Schemas['WorkloadSavings']) => number | undefined) => round(workloads.reduce((total, w) => total + (value(w.savings) ?? 0), 0));
+  const cores = sum((s) => s.cpu?.netCores);
+  const gib = sum((s) => s.memory?.netGiB);
+  const requestedCores = sum((s) => s.cpu?.totalRequestedCores);
+  const requestedGiB = sum((s) => s.memory?.totalRequestedGiB);
+  return {
+    cpu: { reclaimableCores: sum((s) => s.cpu?.reclaimableCores), increaseCores: sum((s) => s.cpu?.increaseCores), netCores: cores, totalRequestedCores: requestedCores, netPercent: requestedCores ? (cores / requestedCores) * 100 : null },
+    memory: { reclaimableGiB: sum((s) => s.memory?.reclaimableGiB), increaseGiB: sum((s) => s.memory?.increaseGiB), netGiB: gib, totalRequestedGiB: requestedGiB, netPercent: requestedGiB ? (gib / requestedGiB) * 100 : null },
+    cost: costOf(cores, gib),
+  };
+}
+
+function savingsOf(cores: number, newCores: number, gib: number, newGib: number, replicas: number): Schemas['WorkloadSavings'] {
+  const cpu = (cores - newCores) * replicas;
+  const memory = (gib - newGib) * replicas;
+  return {
+    included: true,
+    direction: cpu < 0 ? 'under' : 'over',
+    cpu: { currentPerPodCores: cores, recommendedPerPodCores: newCores, totalRequestedCores: cores * replicas, totalRecommendedCores: newCores * replicas, reclaimableCores: Math.max(cpu, 0), increaseCores: Math.max(-cpu, 0), netCores: cpu, netPercent: (1 - newCores / cores) * 100 },
+    memory: { currentPerPodGiB: gib, recommendedPerPodGiB: newGib, totalRequestedGiB: gib * replicas, totalRecommendedGiB: newGib * replicas, reclaimableGiB: Math.max(memory, 0), increaseGiB: Math.max(-memory, 0), netGiB: memory, netPercent: (1 - newGib / gib) * 100 },
+    cost: costOf(cpu, memory),
+  };
+}
+
+function pullRequestOf(i: number, number: number): Schemas['PullRequest'] | undefined {
+  const state = i % 5 === 1 ? 'open' : i % 5 === 3 ? 'merged' : undefined;
+  return state && { provider: 'github', number, url: `https://github.com/${REPOSITORY}/pull/${number}`, state };
+}
+
+function makeWorkloads(clusters: string[], ago: (hours: number) => string): Schemas['Workload'][] {
+  const random = randomNumbers(7);
+  const pick = <T,>(values: T[]) => values[Math.floor(random() * values.length)];
+  return clusters.flatMap((cluster, c) =>
+    NAMES.map((name, i): Schemas['Workload'] => {
+      const namespace = NAMESPACES[Math.floor(i / 3.5)];
+      const kind = KINDS[name] ?? 'Deployment';
+      const replicas = 1 + Math.floor(random() * 9);
+      const cores = pick([0.5, 1, 2, 4]);
+      const gib = pick([1, 2, 4, 8]);
+      const tooSmall = i % 6 === 5;
+      const analyzed = name !== 'event-relay';
+      const gitFails = name === 'suggest';
+      const newCores = round(tooSmall ? cores * 1.4 : cores * (0.2 + random() * 0.6), 2);
+      const newGib = round(tooSmall ? gib * 1.5 : gib * (0.3 + random() * 0.6), 2);
+      const flux = i % 2 === 1;
+      return {
+        cluster,
+        namespace,
+        group: kind === 'CronJob' ? 'batch' : 'apps',
+        kind,
+        name,
+        ...(i % 4 !== 3 && { tailoring: { namespace, name } }),
+        fitProfile: ['balanced', 'conservative', 'spiky-web'][i % 3],
+        fitProfileNamespace: 'sartor-system',
+        strategy: 'percentile',
+        paused: name === 'notifications',
+        targetFound: true,
+        ready: gitFails ? { status: 'False', reason: 'GitAccessFailed', message: `The repository ${REPOSITORY} was not found or the token may not read it.` } : { status: 'True', reason: 'Ready', message: '' },
+        analyzed: analyzed ? { status: 'True', reason: 'AnalysisComplete' } : { status: 'False', reason: 'NoData' },
+        lastAnalysis: ago(1 + i / 10),
+        consecutiveFailures: 0,
+        containers: i % 3 === 0 ? 2 : 1,
+        replicas,
+        provisioning: tooSmall ? 'under' : 'over',
+        savings: analyzed ? savingsOf(cores, newCores, gib, newGib, replicas) : { included: false, excludedReason: 'noAnalysis' },
+        confidence: { score: tooSmall ? 88 : 55 + i * 2, level: i < 4 ? 'medium' : 'high' },
+        autoscalers: i % 4 === 0 ? ['HPA'] : i % 5 === 2 ? ['KEDA'] : [],
+        autoscalerConflicts: name === 'query-api' ? 1 : 0,
+        pullRequest: pullRequestOf(i, 300 + c * NAMES.length + i),
+        gitOps: { owners: [{ tool: flux ? 'flux' : 'argocd', kind: flux ? 'HelmRelease' : 'Application', namespace: 'gitops', name, ready: true }] },
+        signals: { oomKills: name === 'fraud-scoring' ? 4 : 0, maxCpuThrottledPercent: tooSmall ? 31 : 2 },
+        profileFit: { pattern: 'steady', strategy: 'percentile', confidence: 80, matchesActive: i % 3 !== 0 },
+      };
+    }),
+  );
+}
+
+const PHASES: Schemas['ChangePhase'][] = ['opened', 'merged', 'rolledOut', 'verified', 'regressed', 'closed', 'proposed', 'opened', 'verified', 'inconclusive'];
+
+function makeChanges(workloads: Schemas['Workload'][], ago: (hours: number) => string): Schemas['Change'][] {
+  return workloads
+    .filter((w) => w.savings.included)
+    .slice(0, 34)
+    .map((w, i): Schemas['Change'] => {
+      const phase = PHASES[i % PHASES.length];
+      const number = 512 - i;
+      const merged = !['opened', 'closed', 'proposed'].includes(phase);
+      const { cpu, memory } = w.savings;
+      return {
+        id: `chg_${i}`,
+        workload: identity(w),
+        tailoring: w.tailoring,
+        phase,
+        ...(phase === 'proposed'
+          ? { waitingFor: { code: 'cooldown', message: 'The last change of this workload was less than 24 hours ago.', until: ago(-9) } }
+          : { provider: 'github', number, url: `https://github.com/${REPOSITORY}/pull/${number}`, state: merged ? 'merged' : phase === 'closed' ? 'closed' : 'open' }),
+        createdAt: ago(3 + i * 7),
+        ...(merged && { mergedAt: ago(1 + i * 7) }),
+        ...(merged && phase !== 'merged' && { rolledOutAt: ago(0.5 + i * 7) }),
+        replicas: w.replicas,
+        before: [{ name: 'app', requests: resources(cpu!.currentPerPodCores, memory!.currentPerPodGiB) }],
+        written: [{ name: 'app', requests: resources(cpu!.recommendedPerPodCores, memory!.recommendedPerPodGiB) }],
+        ...(phase === 'regressed' && { verification: { phase: 'Regressed', message: 'More OOM kills than before: 3 instead of 0.' } }),
+      };
+    });
+}
+
+function makeCluster(name: string, workloads: Schemas['Workload'][], ago: (hours: number) => string): Schemas['Cluster'] {
+  const own = workloads.filter((w) => w.cluster === name);
+  const lastSeen = ago(name === 'prod-west' ? 5 : 0.01);
+  return {
+    name,
+    own: name === 'prod-east',
+    workloads: own.length,
+    openPullRequests: own.filter((w) => w.pullRequest?.state === 'open').length,
+    ...(own.length > 0 && { lastAnalysis: ago(1) }),
+    agent: {
+      state: name === 'prod-west' ? 'disconnected' : 'connected',
+      version: '0.5.0',
+      kubernetesVersion: '1.36.2',
+      transport: 'grpc',
+      connectedAt: ago(80),
+      lastSeenAt: lastSeen,
+      snapshotAt: lastSeen,
+      certificateExpiresAt: ago(-700),
+      objects: 900,
+      metrics: { source: 'central', configured: 'auto', label: 'cluster' },
+      problems: [],
+      missingCollectors: name === 'staging' ? [{ group: 'keda.sh', kind: 'ScaledObject', state: 'forbidden', message: 'The agent may not list ScaledObjects.' }] : [],
+    },
+  };
+}
+
+export function makeFleet(scenario: Scenario, now: number, ago: (hours: number) => string): MockFleet {
+  const workloads = scenario.empty ? [] : makeWorkloads(scenario.clusters, ago);
+  return { now, workloads, changes: makeChanges(workloads, ago), clusters: scenario.clusters.map((name) => makeCluster(name, workloads, ago)) };
+}

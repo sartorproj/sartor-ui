@@ -58,8 +58,9 @@ function groupTitle(g: SavingsGroupView, unit: string): string {
 
 function tileColor(g: SavingsGroupView, max: number): string {
   const strength = max > 0 ? Math.min(1, Math.abs(g.net) / max) : 0;
-  const alpha = (0.22 + 0.6 * Math.sqrt(strength)).toFixed(2);
-  return g.net > 0 ? `rgb(16 185 129 / ${alpha})` : `rgb(245 158 11 / ${alpha})`;
+  // Not stronger, or the words on it can't be read.
+  const share = Math.round(12 + 30 * Math.sqrt(strength));
+  return `color-mix(in srgb, var(${g.net > 0 ? '--color-good' : '--color-warn'}) ${share}%, var(--color-panel))`;
 }
 
 function GroupLink({ group, onDrill, className, style, children }: { group: SavingsGroupView; onDrill: (g: SavingsGroupView) => void; className?: string; style?: React.CSSProperties; children: React.ReactNode }) {
@@ -102,9 +103,9 @@ function Treemap({ groups, unit, onDrill }: { groups: SavingsGroupView[]; unit: 
             >
               {showLabel && <span className="truncate text-[11.5px] font-medium text-foreground">{g.label}</span>}
               {showValue && (
-                <span className="truncate whitespace-nowrap font-mono text-[11px] tabular-nums text-foreground/80">
+                <span className="truncate whitespace-nowrap font-mono text-[11px] tabular-nums text-foreground">
                   {formatSignedAmount(-g.net)} {unit}
-                  {g.conflicts > 0 && <span className="ml-1 text-warn">▲{formatCount(g.conflicts)}</span>}
+                  {g.conflicts > 0 && <span className="ml-1">▲{formatCount(g.conflicts)}</span>}
                 </span>
               )}
             </span>

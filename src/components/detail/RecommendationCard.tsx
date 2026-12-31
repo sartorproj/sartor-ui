@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { Scroller } from '@/components/Scroller';
 import { TONE_TEXT } from '@/lib/format';
 import { formatMemory } from '@/lib/quantity';
 import type { VPARecommendationView } from '@/lib/scaling';
@@ -72,7 +73,7 @@ export function RecommendationCard({
       {groups.length === 0 ? (
         <p className="px-5 pt-4 text-[13px] text-subtle">The last analysis has no containers.</p>
       ) : (
-        <div className="overflow-x-auto px-2 pt-3">
+        <Scroller className="px-2 pt-3">
           <table className="w-full min-w-[34rem] text-[13px]">
             <thead>
               <tr>
@@ -129,7 +130,7 @@ export function RecommendationCard({
               </tfoot>
             )}
           </table>
-        </div>
+        </Scroller>
       )}
       {groups.length > COLLAPSED_CONTAINERS && (
         <div className="px-5 pt-2">

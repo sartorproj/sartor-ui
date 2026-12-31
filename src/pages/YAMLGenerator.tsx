@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Scroller } from '@/components/Scroller';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -535,7 +536,9 @@ export default function YAMLGenerator() {
         </CardHeader>
         <CardContent>
           <div className="relative">
-            <pre className="max-h-[600px] overflow-auto rounded-md border border-border bg-background p-4 font-mono text-xs leading-relaxed"><code className="text-foreground">{getGeneratedYAML()}</code></pre>
+            <Scroller className="max-h-[600px] overflow-auto rounded-md border border-border bg-background p-4">
+              <pre className="font-mono text-xs leading-relaxed"><code className="text-foreground">{getGeneratedYAML()}</code></pre>
+            </Scroller>
           </div>
           {getGeneratedYAML().startsWith('#') && (
             <p className="mt-2 text-xs text-subtle">

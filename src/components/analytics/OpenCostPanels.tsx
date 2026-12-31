@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { BarChart, Bar, CartesianGrid, Cell, Legend, Pie, PieChart, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Scroller } from '@/components/Scroller';
 import { currentCostsQuery } from '@/lib/v2/queries';
 import { chartAxisStroke, chartAxisTick, chartCursorFill, chartGridStroke, chartMutedFill, chartTooltipContentStyle, chartTooltipLabelStyle } from '@/lib/chartTheme';
 import { DASH, formatAmount, formatCount, formatUsd, isFiniteNumber } from '@/lib/format';
@@ -280,7 +281,7 @@ export function OpenCostPanels() {
             <CardTitle>Node costs</CardTitle>
             <CardDescription>Hourly costs per node</CardDescription>
           </CardHeader>
-          <CardContent className="overflow-x-auto p-0">
+          <CardContent className="p-0"><Scroller>
             <table className="w-full text-[13px]">
               <thead className="bg-panel">
                 <tr className="border-y border-border text-[10.5px] uppercase tracking-wider text-subtle">
@@ -303,7 +304,7 @@ export function OpenCostPanels() {
                 ))}
               </tbody>
             </table>
-          </CardContent>
+          </Scroller></CardContent>
         </Card>
       )}
     </div>

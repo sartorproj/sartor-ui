@@ -58,7 +58,7 @@ function EventLink({ event }: { event: TimelineEvent }) {
 
 const CHART_HEIGHT = 150;
 
-function Chart({ chart, from, to, width }: { chart: TimelineChart; from: number; to: number; width: number }) {
+function Chart({ chart, from, to, width, focus }: { chart: TimelineChart; from: number; to: number; width: number; focus?: number }) {
   const x = (time: number) => ((time - from) / (to - from)) * width;
   const points = chart.points.filter((p) => p.time >= from && p.time <= to);
   // The limit that was set before the time shown still applies at its start, and the last one until its end.
@@ -84,6 +84,7 @@ function Chart({ chart, from, to, width }: { chart: TimelineChart; from: number;
         {ticks.map((t) => (
           <line key={t} x1={0} x2={width} y1={y(t)} y2={y(t)} stroke="var(--color-border)" vectorEffect="non-scaling-stroke" />
         ))}
+        {focus !== undefined && <line x1={x(focus)} x2={x(focus)} y1={0} y2={CHART_HEIGHT} stroke="var(--color-bad)" vectorEffect="non-scaling-stroke" />}
         <path d={linePath(points, x, y)} fill="none" stroke="var(--color-chart-usage)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         <path d={linePath(limit, x, y, true)} fill="none" stroke="var(--color-foreground)" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
       </svg>
@@ -126,6 +127,7 @@ export function Timeline({
   const [track, width] = useWidth(900);
   const place = (time: number) => `${((time - from) / (to - from)) * 100}%`;
   const ticks = timeTicks(from, to, width);
+  const focused = focus && focus.time >= from && focus.time <= to ? focus : undefined;
   const columns = 'grid grid-cols-[76px_minmax(0,1fr)] sm:grid-cols-[108px_minmax(0,1fr)]';
   if (!(to > from)) return null;
   return (
@@ -138,7 +140,7 @@ export function Timeline({
               <span aria-hidden className="mr-1.5 inline-block h-0.5 w-4 bg-chart-usage align-middle" />
               {chart.label}
             </p>
-            <Chart chart={chart} from={from} to={to} width={width} />
+            <Chart chart={chart} from={from} to={to} width={width} focus={focused?.time} />
           </div>
         </div>
       )}
@@ -166,6 +168,10 @@ export function Timeline({
               ) : (
                 layoutEvents(row.events, from, to, width).map((mark) => (
                   <Popover key={mark.events[0].id}>
+                    {/* The exact times, because a mark near the end is moved in and others are joined. */}
+                    {[...new Set(mark.events.map((e) => Math.round(((e.time - from) / (to - from)) * width)))].map((x) => (
+                      <span key={x} aria-hidden className={cn('absolute bottom-0 h-1.5 w-0.5 -translate-x-1/2 bg-current', TONE_TEXT[mark.tone])} style={{ left: x }} />
+                    ))}
                     <PopoverTrigger
                       aria-label={`${mark.label}, ${eventTime(mark.events[0].time)}`}
                       className={cn(
@@ -195,7 +201,7 @@ export function Timeline({
         ))}
         <div className={cn(columns, 'pointer-events-none absolute inset-0')} aria-hidden>
           <div ref={track} className="relative col-start-2">
-            {focus && focus.time >= from && focus.time <= to && <span className="absolute inset-y-0 w-px bg-bad" style={{ left: place(focus.time) }} />}
+            {focused && <span className="absolute inset-y-0 w-px bg-bad" style={{ left: place(focused.time) }} />}
           </div>
         </div>
       </div>
@@ -213,7 +219,7 @@ export function Timeline({
           })}
         </div>
       </div>
-      {focus && <p className="sr-only">{`${focus.label}: ${eventTime(focus.time)}`}</p>}
+      {focused && <p className="sr-only">{`${focused.label}: ${eventTime(focused.time)}`}</p>}
     </div>
   );
 }

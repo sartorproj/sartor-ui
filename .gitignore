@@ -29,3 +29,8 @@ dist-ssr
 .env.local
 .env.production.local
 .env.development.local
+
+# The build with invented data, and what its tests leave behind
+dist-mock
+playwright-report
+test-results

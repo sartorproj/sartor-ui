@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:mock": "vite --mode mock",
     "build": "tsc -b && vite build",
+    "build:mock": "vite build --mode mock",
     "lint": "eslint .",
-    "test": "bun test",
+    "test": "bun test src",
+    "test:e2e": "scripts/e2e.sh",
     "api:generate": "openapi-typescript api/v2.yaml -o src/lib/v2/schema.d.ts",
     "api:check": "openapi-typescript api/v2.yaml -o src/lib/v2/schema.d.ts --check",
     "preview": "vite preview"

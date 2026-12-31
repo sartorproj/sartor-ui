@@ -256,8 +256,8 @@ describe('SavingsMap and ClusterBars', () => {
   test('tiles are green for savings and amber for increases', () => {
     const { groups, level } = savingsGroups(rows, EMPTY_FILTERS, 'cpu');
     const html = wrap(<SavingsMap {...mapProps} groups={groups} level={level} />);
-    expect(html).toContain('rgb(16 185 129');
-    expect(html).toContain('rgb(245 158 11');
+    expect(html).toContain('var(--color-good) ');
+    expect(html).toContain('var(--color-warn) ');
     expect(html).toContain('example-cluster-a / example-namespace');
     expectClean(html);
     expectClean(wrap(<SavingsMap {...mapProps} view="bars" groups={groups} level={level} />));
