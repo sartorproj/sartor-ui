@@ -108,7 +108,9 @@ export const alerts: Area = {
 7. **Add invented answers** for its endpoints to the file of the area in `src/mocks/areas`, for all scenarios that matter.
 8. **Add it to the browser tests**: to `PAGES` in `e2e/pages.spec.ts`, and its states to `STATES`. That takes the pictures (light, dark, phone) and looks for problems with accessibility.
 
-An area can also add to pages of others. It gives data and never draws there: `attention` for what needs a person on Home, `timeline` for a row on the timeline of a workload, and `workloadTabs` for a tab on its page.
+An area can also add to pages of others. It gives data and never draws there: `attention` for what needs a person on Home, `timeline` for a row on the timeline of a workload, and `workloadTabs` for a tab on its page. Each has its own `shown`, which leaves it out when the server doesn't have the feature or the caller may not use it.
+
+A row of the timeline can also be there and say why it is empty. Use `shown` when the server is too old to know such events, and `missing` when it knows them but something isn't set up, as "No service mesh is connected".
 
 `src/areas/areas.test.ts` checks the rules that a machine can check.
 

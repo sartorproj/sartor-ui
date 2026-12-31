@@ -66,7 +66,12 @@ export interface TimelineSource {
   id: string;
   /** "Alerts" */
   label: string;
-  /** Why there can't be events, as "No service mesh is connected"; the row then says so. */
+  /** Whether there is a row at all. Not when the server is too old to know such events. */
+  shown?: (server: ServerState) => boolean;
+  /**
+   * Why there can't be events though the server knows them, as "No service mesh is connected"; the row
+   * then says so. Only asked when the row is shown.
+   */
   missing?: (server: ServerState) => string | undefined;
   /** Times in milliseconds. Gaps are where nobody was watching: never leave them out. */
   load: (workload: WorkloadRef, from: number, to: number) => Promise<{ events: TimelineEvent[]; gaps?: TimelineGap[] }>;
