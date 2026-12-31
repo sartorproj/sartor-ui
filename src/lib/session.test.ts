@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { API_BASE } from './v2/client';
-import { identityOf, loginUrl, logoutTarget, needsSignIn, safeReturn, signInError, signInPath } from './session';
+import { identityOf, loginUrl, logoutTarget, needsSignIn, providerProblem, safeReturn, signInError, signInPath } from './session';
 
 describe('the address to return to', () => {
   test('keeps pages of this UI', () => {
@@ -41,6 +41,19 @@ test('why signing in failed, without text from the address', () => {
     expect(text).toStartWith('Signing in failed');
     expect(text).not.toContain('555');
   }
+});
+
+test('a provider that nobody can sign in with', () => {
+  const provider = { id: 'main', name: 'Example ID', scim: false };
+  expect(providerProblem(provider)).toBeUndefined();
+  expect(providerProblem({ ...provider, problem: 'metadata_expired' })).toMatch(/Example ID.*has expired.*administrator.*saml\.metadataFile/);
+  const unknown = providerProblem({ ...provider, problem: 'constructor' })!;
+  expect(unknown).toMatch(/Example ID.*log of the server/);
+  expect(unknown).not.toContain('constructor');
+
+  expect(signInError('metadata_expired', 'main', [provider])).toMatch(/^Signing in with Example ID failed.*administrator/);
+  expect(signInError('metadata_expired', null, [provider])).toStartWith('Signing in failed');
+  expect(signInError('metadata_expired', 'main', [{ ...provider, problem: 'metadata_expired' }])).toBeUndefined();
 });
 
 test('who is signed in', () => {

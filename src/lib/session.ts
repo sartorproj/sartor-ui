@@ -46,7 +46,9 @@ export function logoutTarget(redirectTo: string | undefined): string {
   return SIGN_IN;
 }
 
-type Providers = Session['signIn']['providers'];
+/** Servers with SAML also say why nobody can sign in with a provider now. */
+type Provider = Session['signIn']['providers'][number] & { problem?: string };
+type Providers = Provider[];
 
 export const providerName = (providers: Providers | undefined, id: string | undefined): string | undefined => providers?.find((p) => p.id === id)?.name ?? id;
 
@@ -74,10 +76,24 @@ const ERRORS: Record<string, string> = {
   provider_unavailable: "doesn't answer. Try again in a moment.",
 };
 
+const METADATA_EXPIRED =
+  'the metadata of the identity provider that Sartor uses has expired. An administrator of Sartor has to download the current metadata from the identity provider, and replace the file that saml.metadataFile names in the directory with the secrets of the sign-in.';
+
+/** Why nobody can sign in with this provider now. A problem from a newer server counts too. */
+export function providerProblem({ name, problem }: Provider): string | undefined {
+  if (!problem) return undefined;
+  if (problem === 'metadata_expired') return `Nobody can sign in with ${name} now: ${METADATA_EXPIRED}`;
+  return `Nobody can sign in with ${name} now. An administrator of Sartor finds the reason in the log of the server.`;
+}
+
 /** Why signing in failed. The code is from the address, so anybody can write it: unknown ones aren't shown. */
 export function signInError(code: string | null, provider: string | null, providers: Providers): string | undefined {
   if (!code) return undefined;
-  const name = providers.find((p) => p.id === provider)?.name;
+  const known = providers.find((p) => p.id === provider);
+  // It is said at the button already.
+  if (known?.problem && known.problem === code) return undefined;
+  const name = known?.name;
   if (code === 'expired') return 'The sign-in took longer than 10 minutes, or began in another browser. Try again.';
+  if (code === 'metadata_expired') return `Signing in${name ? ` with ${name}` : ''} failed: ${METADATA_EXPIRED}`;
   return Object.hasOwn(ERRORS, code) ? `${name ?? 'The identity provider'} ${ERRORS[code]}` : `Signing in${name ? ` with ${name}` : ''} failed. The log of the server has the reason.`;
 }

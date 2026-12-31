@@ -35,7 +35,7 @@ export const PERSON = { type: 'person', id: 'usr_alex', name: 'Alex Moreno', ema
 export const PLATFORM = { id: 'grp_platform', name: 'Platform' };
 export const SHOP = { id: 'grp_shop', name: 'Shop on-call' };
 
-const signIn: Scenario['signIn'] = {
+const signIn: NonNullable<Scenario['signIn']> = {
   enabled: true,
   providers: [
     { id: 'main', name: 'Example ID', scim: true },
@@ -78,6 +78,13 @@ export const SCENARIOS = {
     caller: session([{ role: 'viewer' }], [SHOP], {
       limited: { code: 'scim_sync_unconfirmed', message: 'Your groups give you no more than the role viewer, because the database was restored from a backup. An admin has to confirm that the identity provider has sent everybody again.' },
     }),
+  },
+  expired: {
+    ...person,
+    description: 'Nobody has signed in, and one of the two providers has a problem',
+    server: 'signedOut',
+    // Not in the specification before sartor#142.
+    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'main' ? { ...p, problem: 'metadata_expired' } : p)) },
   },
   signedout: { ...person, description: 'Nobody has signed in yet', server: 'signedOut' },
   down: { ...full, description: "The server doesn't answer", server: 'down' },

@@ -85,6 +85,7 @@ const STATES: Array<[name: string, path: string, view: View]> = [
   ['restored-home', '/', { scenario: 'restored' }],
   ['reduced-home', '/', { scenario: 'reduced' }],
   ['sign-in-refused', '/sign-in?error=denied&provider=main', { scenario: 'signedout' }],
+  ['sign-in-expired', '/sign-in', { scenario: 'expired' }],
   ['own-approval', '/changes/chg_16', { scenario: 'person' }],
   ['restored-groups', '/groups', { scenario: 'restored' }],
   ['reduced-workloads', '/workloads', { scenario: 'reduced' }],

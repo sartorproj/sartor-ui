@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogIn } from 'lucide-react';
 import { Navigate, useSearchParams } from 'react-router';
-import { loginUrl, needsSignIn, safeReturn, signInError } from '@/lib/session';
+import { loginUrl, needsSignIn, providerProblem, safeReturn, signInError } from '@/lib/session';
 import { apiV2 } from '@/lib/v2/api';
 import { isProblem } from '@/lib/v2/client';
 import { sessionQuery } from '@/lib/v2/queries';
@@ -98,14 +98,32 @@ export function SignInPage() {
           {problem}
         </p>
       )}
-      {providers.map((p) => (
-        <Button key={p.id} asChild size="lg" className="h-auto min-h-9 w-full whitespace-normal py-2">
-          <a href={loginUrl(p.id, back)} onClick={() => kept.set(back)}>
+      {providers.map((p) => {
+        const why = providerProblem(p);
+        const label = (
+          <>
             <LogIn />
             <span className="min-w-0 [overflow-wrap:anywhere]">Sign in with {p.name}</span>
-          </a>
-        </Button>
-      ))}
+          </>
+        );
+        const look = 'h-auto min-h-9 w-full whitespace-normal py-2';
+        return why ? (
+          <div key={p.id} className="space-y-1.5">
+            <Button disabled size="lg" className={look} aria-describedby={`why-not-${p.id}`}>
+              {label}
+            </Button>
+            <p id={`why-not-${p.id}`} className="text-13 text-warn [overflow-wrap:anywhere]">
+              {why}
+            </p>
+          </div>
+        ) : (
+          <Button key={p.id} asChild size="lg" className={look}>
+            <a href={loginUrl(p.id, back)} onClick={() => kept.set(back)}>
+              {label}
+            </a>
+          </Button>
+        );
+      })}
       {providers.length === 0 && <p className="text-13 text-muted-foreground">The server has no identity provider to sign in with.</p>}
       {recovery && <Recovery />}
     </Card>

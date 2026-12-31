@@ -34,7 +34,7 @@ interface Setup {
   error?: Error;
 }
 
-function text(node: ReactNode, { caller = ADMIN, session = { signIn, caller }, data = [], url = '/', error }: Setup = {}) {
+function html(node: ReactNode, { caller = ADMIN, session = { signIn, caller }, data = [], url = '/', error }: Setup = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
   const fail = (key: string, e: Error) => client.getQueryCache().build(client, { queryKey: ['v2', key] }).setState({ status: 'error', error: e, fetchStatus: 'idle' });
   if (error) fail('server-info', error);
@@ -48,12 +48,15 @@ function text(node: ReactNode, { caller = ADMIN, session = { signIn, caller }, d
         <ServerProvider>{node}</ServerProvider>
       </MemoryRouter>
     </QueryClientProvider>,
-  )
+  );
+}
+
+const text = (node: ReactNode, setup?: Setup) =>
+  html(node, setup)
     .replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/\s+/g, ' ');
-}
 
 describe('the gate', () => {
   const page = <p>secret page</p>;
@@ -71,6 +74,15 @@ describe('the gate', () => {
     expect(at('/sign-in', { recovery: true })).toContain('Use the recovery key');
     expect(at('/sign-in?error=denied&provider=main')).toContain('Example ID refused');
     expect(at('/sign-in', { providers: [] })).toContain('no identity provider');
+  });
+
+  test.each(['metadata_expired', 'something_new'])('a provider with the problem %s has no link, the others do', (problem) => {
+    const providers = [{ id: 'main', name: 'Example ID', scim: false, problem }, { id: 'other', name: 'Other', scim: false }];
+    const page = html(<p />, { url: '/sign-in', session: { signIn: { ...signIn, providers } } });
+    expect(page).not.toContain('/auth/login/main');
+    expect(page).toContain('/auth/login/other');
+    expect(page).toMatch(/<button[^>]*aria-describedby="why-not-main"[^>]*disabled=""|<button[^>]*disabled=""[^>]*aria-describedby="why-not-main"/);
+    expect(page).toContain('Nobody can sign in with Example ID now');
   });
 
   test('a session that ended does not look like a missing API key', () => {
