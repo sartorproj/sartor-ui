@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { nodeBlockersMissing } from '@/lib/access';
+import { mayReadNodes, nodeBlockersMissing } from '@/lib/access';
 import { clusterViews } from '@/lib/clusters';
 import { useServer } from '@/lib/server';
 import { clustersQuery, consolidationQuery, savingsQuery, workloadsQuery } from '@/lib/v2/queries';
@@ -16,7 +16,7 @@ export function useClusterViews() {
   });
   const savings = useQuery(savingsQuery());
   const scan = useQuery(workloadsQuery());
-  const report = useQuery({ ...consolidationQuery(), enabled: !!info && nodeBlockersMissing(info) === undefined }).data;
+  const report = useQuery({ ...consolidationQuery(), enabled: !!info && nodeBlockersMissing(info) === undefined && mayReadNodes(info) }).data;
   const nodes = useMemo(() => new Map(report?.items.map((n) => [n.cluster, n])), [report]);
   const now = Math.max(scan.dataUpdatedAt, clusters.dataUpdatedAt);
   const views = useMemo(() => clusters.data && clusterViews(clusters.data.items, scan.data, now, savings.data), [clusters.data, scan.data, savings.data, now]);

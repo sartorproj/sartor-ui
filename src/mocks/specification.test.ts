@@ -95,7 +95,6 @@ const valuesIn = (description: string): string[] => (/such as|\bname\b|^As in/i.
 
 /** What newer servers send and the copy of the specification doesn't have yet. Remove it after an update of `api/v2.yaml`. */
 const NEWER = new Set([
-  '/server-info 200.caller.grants: not in the specification',
   '/settings 200.metricsSource.connected: missing',
   ...['checkedBy', 'checkedAt', 'clusters'].map((name) => `/settings 200.metricsSource.${name}: not in the specification`),
   '/settings 200.gitProvider.connected: missing',

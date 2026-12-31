@@ -143,6 +143,8 @@ describe('Policies page', () => {
 
   test('says that a limited key does not see all of them', () => {
     expect(strip(page([], serverInfo({ caller: { role: 'admin', authenticated: true, clusters: ['example-west'] } })))).toContain('limited to example-west');
+    const grants = [{ role: 'viewer' as const, clusters: ['example-west'], namespaces: ['shop'] }];
+    expect(strip(page([], serverInfo({ caller: { role: 'viewer', authenticated: true, clusters: ['example-west'], grants } })))).toContain('limited to namespace shop in cluster example-west');
   });
 });
 
@@ -155,6 +157,9 @@ describe('a policy', () => {
     const shared = page(policy('p', { scope: { include: [{ clusters: ['example-west'] }], otherClusters: true } }), serverInfo({ caller: { role: 'admin', authenticated: true, clusters: ['example-west'] } }));
     expect(shared).not.toContain('/edit');
     expect(strip(shared)).toContain('Only a key for all of its clusters can change it');
+    const hidden = strip(page(policy('p', { scope: { include: [{ clusters: ['example-west'] }], otherNamespaces: true } }), VIEWER));
+    expect(hidden).toMatch(/also names namespaces that the API key isn.{1,6}t for/);
+    expect(hidden).not.toContain('Change or delete this policy');
   });
 
   test('the API calls carry the revision, and nothing that only the server sets', () => {

@@ -39,12 +39,15 @@ export function workload(over: Partial<Schemas['Workload']> = {}): Schemas['Work
   };
 }
 
-export const serverInfo = (over: Partial<Schemas['ServerInfo']> = {}): Schemas['ServerInfo'] => ({
+/** Without `grants` it is the caller as older servers describe them. */
+type AnyCaller = Omit<Schemas['Caller'], 'grants'> & Partial<Pick<Schemas['Caller'], 'grants'>>;
+
+export const serverInfo = ({ caller = { role: 'viewer', authenticated: true }, ...over }: Partial<Omit<Schemas['ServerInfo'], 'caller'>> & { caller?: AnyCaller } = {}): Schemas['ServerInfo'] => ({
   version: '0.4.0',
   cluster: 'example-east',
   database: 'ready',
   missing: [],
-  caller: { role: 'viewer', authenticated: true },
+  caller: caller as Schemas['Caller'],
   ...over,
 });
 
@@ -197,5 +200,41 @@ export const change = (over: Partial<Schemas['Change']> = {}): Schemas['Change']
   before: [{ name: 'app', requests: { cpu: '1', memory: '2Gi' } }],
   written: [{ name: 'app', requests: { cpu: '500m', memory: '1Gi' } }],
   replicas: 2,
+  ...over,
+});
+
+/** What a server with access rules says about a caller with these grants. */
+export const granted = (...grants: Schemas['Grant'][]): Schemas['ServerInfo'] => {
+  const roles = ['admin', 'operator', 'approver', 'viewer'] as const;
+  return serverInfo({
+    caller: {
+      role: roles.find((role) => grants.some((g) => g.role === role)) ?? 'viewer',
+      clusters: grants.some((g) => !g.clusters) ? undefined : [...new Set(grants.flatMap((g) => g.clusters!))],
+      grants,
+      authenticated: true,
+    },
+  });
+};
+
+export const accessRule = (name: string, over: Partial<Schemas['AccessRule']> = {}): Schemas['AccessRule'] => ({
+  name,
+  subject: { type: 'apiKey', id: 'key_1', name: 'ci' },
+  role: 'operator',
+  source: 'api',
+  revision: 4,
+  createdAt: '2026-01-01T10:00:00Z',
+  updatedAt: '2026-01-02T10:00:00Z',
+  createdBy: ACTOR,
+  updatedBy: ACTOR,
+  ...over,
+});
+
+export const auditEvent = (over: Partial<Schemas['AuditEvent']> = {}): Schemas['AuditEvent'] => ({
+  id: 'evt_1',
+  time: '2026-01-02T10:00:00Z',
+  actor: { kind: 'apiKey', id: 'key_1', name: 'ci', origin: 'api' },
+  action: 'policy.update',
+  object: { type: 'policy', name: 'careful' },
+  result: 'succeeded',
   ...over,
 });

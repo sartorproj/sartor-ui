@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { limitText } from '@/lib/access';
 import { formatCount, pluralCount } from '@/lib/format';
 import { withClusters, workloadPath } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
@@ -30,6 +31,7 @@ function Item({ item }: { item: Preview['items'][number] }) {
 /** Which workloads get other settings, before anything is saved. */
 export function PolicyPreview({ preview, deleting }: { preview: Preview; deleting?: boolean }) {
   const { info } = useServer();
+  const limit = limitText(info);
   const first = preview.items.slice(0, SHOWN);
   const more = preview.items.slice(SHOWN);
   const hidden = preview.changed - preview.items.length;
@@ -40,7 +42,7 @@ export function PolicyPreview({ preview, deleting }: { preview: Preview; deletin
         <span className="text-muted-foreground">
           {!deleting && `The policy applies to ${pluralCount(preview.matching, 'workload')}. `}
           {preview.changed > 0 && 'The recommendations follow with the next analysis.'}
-          {info?.caller.clusters && ` Only workloads in ${info.caller.clusters.join(', ')} are counted, because the API key is limited to these clusters.`}
+          {limit && ` Only workloads in ${limit} are counted, because the API key is limited to them.`}
         </span>
       </p>
       {first.length > 0 && (

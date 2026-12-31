@@ -160,6 +160,7 @@ export function discoveryReport(item: Schemas['ClusterDiscovery'], workloads: Sc
     partial: item.partial === true,
     metricsSource: item.metricsSource,
     totals: item.totals,
+    coverage: item.coverage,
     pricing: item.pricing,
     warnings: item.warnings,
     gpu: item.gpu,

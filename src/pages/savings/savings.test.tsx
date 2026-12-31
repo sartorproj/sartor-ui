@@ -90,6 +90,8 @@ describe('how the numbers belong together', () => {
     const t = text(render(<Relation />, { data: all, info: LIMITED }));
     expect(t).not.toContain('Costs now');
     expect(t).not.toContain('OpenCost');
+    const inNamespace = serverInfo({ caller: { role: 'viewer', authenticated: true, grants: [{ role: 'viewer', namespaces: ['shop'] }] } });
+    expect(text(render(<Relation />, { data: all, info: inNamespace }))).not.toContain('Costs now');
   });
 
   test('says what is missing, never zero', () => {

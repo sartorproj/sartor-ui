@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Banner } from '@/components/Banner';
 import { EndpointUnavailableError } from '@/lib/api';
+import { seesNothing } from '@/lib/access';
 import { useServer } from '@/lib/server';
 import { ProblemError } from '@/lib/v2/client';
 import { serverInfoQuery } from '@/lib/v2/queries';
@@ -64,7 +65,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
   const { data: info, error, refetch } = useQuery(serverInfoQuery());
   const { clusters, agentsUnavailable } = useServer();
   if (!info) return error ? <ServerProblem error={error} onRetry={() => refetch()} /> : <Page title="Sartor"><Loading what="the Sartor server" /></Page>;
-  if (info.caller.clusters?.length === 0) return <ServerProblem error={new ProblemError("The key isn't for any cluster.", 403)} />;
+  if (seesNothing(info)) return <ServerProblem error={new ProblemError(info.caller.clusters?.length === 0 ? "The key isn't for any cluster." : 'It has no role anywhere.', 403)} />;
   return (
     <>
       {error ? (

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { differences, inputOf, modeText, parsePolicy, policyDraft, type Policy, type PolicyDraft, type PolicyInput } from '@/lib/policies';
+import { policyClusters } from '@/lib/access';
 import { useServer } from '@/lib/server';
 import { GUARDRAIL_FIELDS, SETTING_FIELDS } from '@/lib/sizing';
 import { apiV2 } from '@/lib/v2/api';
@@ -43,7 +44,7 @@ async function newest(name: string): Promise<Policy | undefined> {
 /** Creates a policy, or changes the given one. */
 export function PolicyForm({ policy }: { policy?: Policy }) {
   const { info } = useServer();
-  const clusters = info?.caller.clusters;
+  const clusters = policyClusters(info);
   const client = useQueryClient();
   const navigate = useNavigate();
   const { data: policies } = useQuery(policiesQuery());

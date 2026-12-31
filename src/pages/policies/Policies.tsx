@@ -9,7 +9,7 @@ import { Pill } from '@/components/ops';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { Urgent } from '@/components/Urgent';
-import { keepsPolicies, mayWritePolicies } from '@/lib/access';
+import { keepsPolicies, limitText, mayWritePolicies } from '@/lib/access';
 import type { ApiRequest } from '@/lib/apiCall';
 import { DASH, formatCount, pluralCount } from '@/lib/format';
 import { guardrailConflicts, modeText, policyValues, scopeText, type GuardrailConflict, type Policy } from '@/lib/policies';
@@ -120,6 +120,7 @@ export default function Policies() {
   const noDatabase = !!info && !keepsPolicies(info);
   const { data, error, refetch } = useQuery({ ...policiesQuery(), enabled: !noDatabase });
   const { data: presets } = useQuery({ ...policyPresetsQuery(), enabled: !noDatabase });
+  const limit = limitText(info);
   const mayWrite = mayWritePolicies(info);
 
   const conflicts = data ? guardrailConflicts(data.items, presets?.items ?? []) : [];
@@ -148,7 +149,7 @@ export default function Policies() {
     });
     body = (
       <>
-        {info?.caller.clusters && <p className="text-13 text-muted-foreground">The API key is limited to {info.caller.clusters.join(', ')}, so only policies that can apply there are listed.</p>}
+        {limit && <p className="text-13 text-muted-foreground [overflow-wrap:anywhere]">The API key is limited to {limit}, so only policies that can apply there are listed.</p>}
         <Conflicts conflicts={conflicts} />
         {rows.length === 0 ? (
           <Panel>

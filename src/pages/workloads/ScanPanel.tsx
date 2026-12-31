@@ -1,6 +1,7 @@
 import { formatDistance } from 'date-fns';
 import type { ReactNode } from 'react';
 import { Panel } from '@/components/Page';
+import { CoverageNote } from '@/components/CoverageNote';
 import { PricingNote } from '@/components/PricingNote';
 import { State } from '@/components/State';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -111,6 +112,7 @@ export function ScanPanel({ reports, scans, now }: { reports: DiscoveryReport[];
   const several = reports.length > 1;
   const usage = byText(reports, usageText, String);
   const pricing = byText(reports, (r) => r.pricing, (p) => JSON.stringify(p ?? null));
+  const coverage = byText(reports, (r) => r.coverage, (c) => JSON.stringify(c ?? null)).filter(({ value }) => value);
   const named = (clusters: string[], groups: number): ReactNode => groups > 1 && <span className="font-medium text-foreground">{listed(clusters)}: </span>;
   const notCompared = reports.filter((r) => !r.comparisonWindow && r.totals.analyzed > 0);
   const right = 'whitespace-nowrap text-right tabular-nums';
@@ -192,6 +194,12 @@ export function ScanPanel({ reports, scans, now }: { reports: DiscoveryReport[];
         </TableBody>
       </Table>
       <div className="grid gap-1 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+        {coverage.map(({ value, clusters }) => (
+          <div key={clusters[0]}>
+            {named(clusters, reports.length)}
+            <CoverageNote coverage={value} />
+          </div>
+        ))}
         {usage.map(({ value, clusters }) => (
           <p key={value}>
             {named(clusters, usage.length)}
