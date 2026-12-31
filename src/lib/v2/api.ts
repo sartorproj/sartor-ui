@@ -1,4 +1,5 @@
 import {
+  BadRequestError,
   normalizeAmounts,
   normalizeFleet,
   normalizePricing,
@@ -97,6 +98,18 @@ export interface ChangeFilters {
   since?: string;
 }
 
+/** Older servers don't know `phase` and answer 400; retry without it and let the caller filter. */
+async function getChanges(query: operations['listChanges']['parameters']['query']): Promise<Schemas['ChangeList']> {
+  try {
+    return await unwrap(v2.GET('/changes', { params: { query } }));
+  } catch (error) {
+    if (query?.phase && error instanceof BadRequestError && /\bphase\b/i.test(error.message)) {
+      return unwrap(v2.GET('/changes', { params: { query: { ...query, phase: undefined } } }));
+    }
+    throw error;
+  }
+}
+
 export const apiV2 = {
   getServerInfo: () => unwrap(v2.GET('/server-info')),
 
@@ -162,21 +175,21 @@ export const apiV2 = {
   /** The newest changes of a workload in one go, with those that have no pull request. */
   listRecentChanges: async (w: WorkloadRef): Promise<{ items: Schemas['Change'][]; more: boolean }> => {
     const query = { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, phase: ['all' as const], pageSize: RECENT_CHANGES };
-    const { items, nextPageToken } = await unwrap(v2.GET('/changes', { params: { query } }));
+    const { items, nextPageToken } = await getChanges(query);
     return { items, more: !!nextPageToken };
   },
 
   /** Changes that are ready but have no pull request yet. */
   listWaitingChanges: async (w: WorkloadRef): Promise<Schemas['Change'][]> => {
     const query = { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, phase: ['proposed' as const], pageSize: 5 };
-    const { items } = await unwrap(v2.GET('/changes', { params: { query } }));
+    const { items } = await getChanges(query);
     // Older servers ignore the phase.
     return items.filter((c) => c.phase === 'proposed');
   },
 
   /** One page of the changes of all workloads, newest first. */
   listAllChanges: ({ clusters, namespace, phases, since }: ChangeFilters, pageToken?: string) =>
-    unwrap(v2.GET('/changes', { params: { query: { cluster: clusters, namespace: namespace || undefined, phase: phases, since, pageSize: 50, pageToken } } })),
+    getChanges({ cluster: clusters, namespace: namespace || undefined, phase: phases, since, pageSize: 50, pageToken }),
 
   getChange: (change: string) => unwrap(v2.GET('/changes/{change}', { params: { path: { change } } })),
 

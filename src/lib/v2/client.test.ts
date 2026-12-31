@@ -223,4 +223,15 @@ describe('writing policies', () => {
     server(() => Response.json({ items: [{ id: '1', phase: 'proposed' }, { id: '2', state: 'open' }] }));
     expect((await apiV2.listWaitingChanges(w)).map((c) => c.id)).toEqual(['1']);
   });
+
+  test('retries /changes without phase when an older server rejects the parameter', async () => {
+    server((req) =>
+      new URL(req.url).searchParams.has('phase')
+        ? Response.json({ status: 400, code: 'invalid_parameter', detail: 'There is no parameter "phase" here' }, { status: 400 })
+        : Response.json({ items: [{ id: '1', phase: 'opened' }], total: 1, phases: { opened: 1 } }),
+    );
+    const list = await apiV2.listAllChanges({ clusters: ['a'], phases: ['all'] });
+    expect(list.items.map((c) => c.id)).toEqual(['1']);
+    expect(sent.map((r) => new URL(r.url).searchParams.get('phase'))).toEqual(['all', null]);
+  });
 });
