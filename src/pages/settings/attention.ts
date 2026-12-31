@@ -1,5 +1,6 @@
 import { isMissing, type Schemas } from '@/lib/v2/client';
 import type { AttentionItem, AttentionSource } from '@/areas/types';
+import type { FleetReport, FleetValues } from '@/lib/api';
 import { formatCount } from '@/lib/format';
 import { gitConnectionNotice, gitProviderLabel } from '@/lib/gitops';
 import { metricsSource } from '@/lib/metricsSource';
@@ -23,7 +24,30 @@ async function waitingForGit(clusters: string[]): Promise<string> {
   }
 }
 
-export function connectionItems(settings: Schemas['Settings'], waiting = ''): AttentionItem[] {
+/** Whether usage arrives from the metrics source; `unknown` when this caller can't find out. */
+export type Usage = 'current' | 'none' | 'unknown';
+
+/** The points are an hour apart, and the newest can still be missing. */
+const CURRENT_S = 3 * 3600;
+
+export function usageState(fleet: Pick<FleetReport, 'supported' | 'partial' | 'timestamps' | 'cpu' | 'memory'>, now = Date.now()): Usage {
+  const recent = (values: FleetValues | undefined) => values?.some((v, i) => v !== null && now / 1000 - fleet.timestamps[i] < CURRENT_S);
+  if (recent(fleet.cpu?.usage) || recent(fleet.memory?.usage)) return 'current';
+  return fleet.supported && !fleet.partial ? 'none' : 'unknown';
+}
+
+/** The settings are of the cluster that Sartor runs in, so usage of another says nothing about them. */
+async function usageOfOwnCluster(): Promise<Usage> {
+  try {
+    const { cluster, caller } = await apiV2.getServerInfo();
+    if (caller.clusters && !caller.clusters.includes(cluster)) return 'unknown';
+    return usageState(await apiV2.getFleet({ clusters: [cluster], namespaces: [], scope: 'all', window: '168h' }));
+  } catch {
+    return 'unknown';
+  }
+}
+
+export function connectionItems(settings: Schemas['Settings'], waiting = '', usage: Usage = 'unknown'): AttentionItem[] {
   const items: AttentionItem[] = [];
   const atelier = atelierSummary(settings);
 
@@ -41,12 +65,16 @@ export function connectionItems(settings: Schemas['Settings'], waiting = ''): At
   }
 
   const source = metricsSource(atelier);
-  if (!source.connected) {
+  // A server can say that the source isn't connected although it reads from it, so its usage decides.
+  if (!source.connected && usage !== 'current') {
+    const certain = usage === 'none' || source.problem !== undefined;
     items.push({
       id: 'metrics',
-      tone: 'bad',
-      title: `Sartor can't read the usage from ${source.label}`,
-      text: `${sentence(source.problem ?? 'It is not connected, and the server gives no reason')} Recommendations stay as they are until it can.`,
+      tone: certain ? 'bad' : 'warn',
+      title: certain ? `Sartor can't read the usage from ${source.label}` : `${source.label} may not be connected`,
+      text: certain
+        ? `${sentence(source.problem ?? 'It is not connected, and the server gives no reason')} Recommendations stay as they are until it can.`
+        : 'The server says that it is not connected, but gives no reason, and the usage could not be checked.',
       action: { label: 'See the connection', to: TO },
     });
   }
@@ -74,6 +102,7 @@ export const connectionAttention: AttentionSource = {
       return [{ id: 'none', tone: 'warn', title: 'Sartor has no settings yet', text: 'There is no Atelier, which says where the metrics and the repository are. Nothing is analyzed without it.', action: { label: 'Write the settings', to: '/generator' } }];
     }
     const { type, connected } = settings.gitProvider;
-    return connectionItems(settings, type && !connected ? await waitingForGit(clusters) : '');
+    const [waiting, usage] = await Promise.all([type && !connected ? waitingForGit(clusters) : '', settings.metricsSource.connected ? undefined : usageOfOwnCluster()]);
+    return connectionItems(settings, waiting, usage);
   },
 };

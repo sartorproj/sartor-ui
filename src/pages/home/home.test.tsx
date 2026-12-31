@@ -4,7 +4,8 @@ import type { Schemas } from '@/lib/v2/client';
 import { agent, change, cluster, settingsOf } from '@/lib/v2/testFixtures';
 import type { AtelierSummary } from '@/lib/api';
 import { clusterItems } from '../clusters/attention';
-import { connectionItems } from '../settings/attention';
+import { connectionItems, usageState } from '../settings/attention';
+import { missingAtStart } from './firstStart';
 import { headline } from './headline';
 import { regressionItems } from './regressions';
 import { sortAttention } from './useAttention';
@@ -53,8 +54,27 @@ describe('the connections', () => {
   test('the metrics source has its own name and status', () => {
     const clickhouse = { type: 'clickhouse', url: 'https://clickhouse.example.com:8443', preset: 'otel' };
     expect(of({ prometheusConnected: false, metricsSource: { ...clickhouse, connected: true } } as never)).toEqual([]);
-    expect(of({ metricsSource: { ...clickhouse, connected: false } } as never)[0]).toMatchObject({ tone: 'bad', title: "Sartor can't read the usage from ClickHouse" });
+    expect(of({ metricsSource: { ...clickhouse, connected: false } } as never)[0]).toMatchObject({ tone: 'warn', title: 'ClickHouse may not be connected' });
+    expect(of({ metricsSource: { ...clickhouse, connected: false, message: 'connection refused' } } as never)[0]).toMatchObject({ tone: 'bad', title: "Sartor can't read the usage from ClickHouse" });
     expect(of({ prometheusConnected: false })[0].title).toContain('Prometheus');
+  });
+
+  test('current usage outweighs a server that says the metrics are not connected', () => {
+    const settings = settingsOf({ prometheusConnected: false } as AtelierSummary);
+    const metrics = (usage: 'current' | 'none' | 'unknown') => connectionItems(settings, '', usage).filter((i) => i.id === 'metrics').map((i) => i.tone);
+    expect(metrics('current')).toEqual([]);
+    expect(metrics('none')).toEqual(['bad']);
+    expect(metrics('unknown')).toEqual(['warn']);
+  });
+
+  test('usage is current when one of the last hours has some', () => {
+    const timestamps = [5, 4, 3, 2, 1, 0].map((h) => NOW / 1000 - h * 3600);
+    const report = (usage: Array<number | null>, over = {}) => usageState({ supported: true, partial: false, timestamps, cpu: { requested: [], limits: [], usage }, ...over } as never, NOW);
+    expect(report([1, 1, 1, 1, 1, null])).toBe('current');
+    expect(report([1, 1, 1, null, null, null])).toBe('none');
+    expect(report([0, 0, 0, 0, 0, 0])).toBe('current');
+    expect(report([], { partial: true })).toBe('unknown');
+    expect(report([], { supported: false })).toBe('unknown');
   });
 
   test('an integration that is off is no problem, one that does not answer is', () => {
@@ -98,5 +118,23 @@ describe('changes that made it worse', () => {
     expect(regressionItems([regressed('chg/1'), change()])).toMatchObject([{ title: 'example-api runs worse after a change', text: 'example-east, apps. More OOM kills than before.', action: { to: '/changes/chg%2F1' } }]);
     const [many] = regressionItems(Array.from({ length: 5 }, (_, i) => regressed(`c${i}`)), true);
     expect(many).toMatchObject({ title: 'More than 5 workloads run worse after a change', action: { to: '/changes?phase=regressed&days=7' } });
+  });
+});
+
+describe('the first start', () => {
+  const counts = (total: number, skippedNoAnalysis = 0) => ({ total, included: total - skippedNoAnalysis, skippedNoAnalysis, skippedTargetNotFound: 0, skippedNoReplicas: 0, skippedNoCurrentRequest: 0 });
+  const info = (caller: Partial<Schemas['Caller']> = {}, over: Partial<Schemas['ServerInfo']> = {}): Schemas['ServerInfo'] => ({ version: '1', cluster: 'east', database: 'ready', missing: [], caller: { role: 'admin', authenticated: true, ...caller }, ...over });
+
+  test('stays until there is data and a policy', () => {
+    expect(missingAtStart(info(), counts(0), 0)).toBe('workloads');
+    expect(missingAtStart(info(), counts(3, 3), 1)).toBe('data');
+    expect(missingAtStart(info(), counts(3, 1), 0)).toBe('policy');
+    expect(missingAtStart(info(), counts(3, 1), 1)).toBeUndefined();
+  });
+
+  test('claims nothing that is unknown, and asks nobody for a policy who cannot write one', () => {
+    expect(missingAtStart(info(), undefined, undefined)).toBeUndefined();
+    expect(missingAtStart(info(), counts(3), undefined)).toBeUndefined();
+    for (const server of [info({ role: 'viewer' }), info({ clusters: ['east'] }), info({ authenticated: false }), info({}, { database: 'none' })]) expect(missingAtStart(server, counts(3), 0)).toBeUndefined();
   });
 });
