@@ -27,7 +27,7 @@ function ConnectionPill({ connected }: { connected: unknown }) {
   );
 }
 
-function Panel({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+function Panel({ icon, title, note, children }: { icon: ReactNode; title: string; note?: ReactNode; children: ReactNode }) {
   return (
     <Card>
       <CardHeader>
@@ -38,6 +38,7 @@ function Panel({ icon, title, children }: { icon: ReactNode; title: string; chil
       </CardHeader>
       <CardContent>
         <dl>{children}</dl>
+        {note && <p className="pt-2.5 text-13 text-subtle">{note}</p>}
       </CardContent>
     </Card>
   );
@@ -61,7 +62,7 @@ export default function Atelier() {
 
   const header = (
     <PageHeader
-      crumbs={[{ label: 'Atelier Configuration' }]}
+      crumbs={[{ label: 'Settings' }]}
       description="Global configuration and connection status"
       actions={atelier ? <span className="font-mono text-subtle">{displayText(atelier.name, '')}</span> : undefined}
     />
@@ -118,7 +119,17 @@ export default function Atelier() {
             )}
           </Panel>
 
-          <Panel icon={<GitBranch />} title="Git Provider">
+          <Panel
+            icon={<GitBranch />}
+            title="Git Provider"
+            note={
+              !gitNotice && atelier.gitProviderConnected !== true && (
+                <>
+                  The <span className="font-mono">GitProviderConnected</span> condition in the status of the Atelier says why.
+                </>
+              )
+            }
+          >
             <Field label="Type">
               {gitProviderLabel(atelier.gitProviderType) ?? 'Not configured'}
             </Field>
@@ -136,11 +147,6 @@ export default function Atelier() {
                 )}
               </div>
             )}
-            {!gitNotice && atelier.gitProviderConnected !== true && (
-              <p className="pt-2.5 text-[12.5px] text-subtle">
-                The <span className="font-mono">GitProviderConnected</span> condition in the status of the Atelier says why.
-              </p>
-            )}
           </Panel>
 
           {atelier.argoCDEnabled && (
@@ -155,14 +161,14 @@ export default function Atelier() {
           )}
 
           {atelier.fluxEnabled === true && (
-            <Panel icon={<Activity />} title="Flux">
+            <Panel
+              icon={<Activity />}
+              title="Flux"
+              note="Sartor reads the HelmRelease or Kustomization of a workload. The Tailoring warns when a merge may not reach the workload, and says when the permission to read is missing."
+            >
               <Field label="Read access">
                 <Pill tone="good">Enabled</Pill>
               </Field>
-              <p className="pt-2.5 text-[12.5px] text-subtle">
-                Sartor reads the HelmRelease or Kustomization of a workload. The Tailoring warns when a merge may not reach the workload, and says when the
-                permission to read is missing.
-              </p>
             </Panel>
           )}
 

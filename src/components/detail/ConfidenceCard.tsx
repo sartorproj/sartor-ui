@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Scroller } from '@/components/Scroller';
 import { MEDIUM_CONFIDENCE, USAGE_COLUMNS, type ConfidenceView } from '@/lib/confidence';
 import { cn } from '@/lib/utils';
 import { Eyebrow, Pill } from '../ops';
@@ -24,7 +25,7 @@ function WindowUsage({ view }: { view: ConfidenceView }) {
         <Eyebrow>Usage of the busiest pod</Eyebrow>
       </h3>
       {windows.length === 1 && <p className="mt-1 text-[12px] text-subtle">There is no usage from a longer window to compare it with.</p>}
-      <div className="-mx-3 mt-2 overflow-x-auto">
+      <Scroller className="-mx-3 mt-2">
         <table className="w-full min-w-[40rem] text-[12.5px]">
           <thead>
             <tr>
@@ -60,7 +61,7 @@ function WindowUsage({ view }: { view: ConfidenceView }) {
             )}
           </tbody>
         </table>
-      </div>
+      </Scroller>
       {containers.length > COLLAPSED_CONTAINERS && (
         <Button variant="outline" size="sm" className="mt-2 h-7 text-xs" onClick={() => setShowAll((v) => !v)}>
           {showAll ? `Show the first ${COLLAPSED_CONTAINERS} containers` : `Show all ${containers.length} containers`}

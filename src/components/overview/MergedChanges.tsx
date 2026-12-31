@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { Scroller } from '@/components/Scroller';
 import type { FleetReport } from '@/lib/api';
 import { clusterLabel } from '@/lib/analytics';
 import { byEventSize, changeRequestLabel, formatDay } from '@/lib/fleet';
@@ -68,7 +69,7 @@ export function MergedChanges({ report }: { report: FleetReport }) {
         </p>
       ) : (
         <>
-          <div className={cn('overflow-x-auto', limit > FIRST_ROWS && 'max-h-[28rem] overflow-y-auto')}>
+          <Scroller className={cn(limit > FIRST_ROWS && 'max-h-[28rem] overflow-y-auto')}>
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="border-b border-border text-[10.5px] uppercase tracking-wider text-subtle">
@@ -113,7 +114,7 @@ export function MergedChanges({ report }: { report: FleetReport }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </Scroller>
           {rest > 0 && (
             <div className="border-t border-border px-5 py-2">
               <Button variant="ghost" size="sm" onClick={() => setLimit((n) => n + MORE_ROWS)}>

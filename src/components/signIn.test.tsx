@@ -6,13 +6,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { exactValues, isApprover, isOther, keepsApprovals } from '@/lib/approval';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { accessRule, cluster, granted, serverInfo } from '@/lib/v2/testFixtures';
-import { NewAccessRule } from '@/pages/AccessRuleEdit';
-import AccessRules from '@/pages/AccessRules';
-import Groups from '@/pages/Groups';
-import People from '@/pages/People';
-import PersonalTokens, { NewToken } from '@/pages/PersonalTokens';
+import { NewAccessRule } from '@/pages/access/AccessRuleEdit';
+import AccessRules from '@/pages/access/AccessRules';
+import Groups from '@/pages/access/Groups';
+import People from '@/pages/access/People';
+import PersonalTokens, { NewToken } from '@/pages/access/PersonalTokens';
 import { ApprovalPanel } from './changes/ApprovalPanel';
-import Layout from './Layout';
 import { ServerGate } from './ServerGate';
 import { ServerProvider } from './ServerProvider';
 
@@ -274,10 +273,9 @@ describe('approvals', () => {
     expect(panel(change({ approval: approval({ state: 'approved', mayDecide: undefined }) }))).not.toContain('Comment');
   });
 
-  test('are counted for those who can give them', () => {
-    const nav = (caller: Schemas['Caller']) => text(<Layout>page</Layout>, { caller, data: [[['pending-approvals'], { total: 3 }]] }).includes('3 waiting for an approval');
-    expect(nav(person({}, { role: 'approver', namespaces: ['shop'] }))).toBe(true);
-    expect(nav(person({}, { role: 'operator' }))).toBe(false);
+  test('are shown on Home for those who can give them', () => {
+    expect(isApprover(serverInfo({ caller: person({}, { role: 'approver', namespaces: ['shop'] }) }))).toBe(true);
+    expect(isApprover(serverInfo({ caller: person({}, { role: 'operator' }) }))).toBe(false);
     expect(isApprover(serverInfo({ caller: { ...ADMIN, credential: 'personalToken' } }))).toBe(false);
     expect(keepsApprovals(serverInfo({ missing: [{ feature: 'approvals', reason: 'x' }] }), signIn)).toBe(false);
     expect(keepsApprovals(serverInfo(), undefined)).toBe(false);

@@ -8,7 +8,7 @@ import { Pill } from '../ops';
 const NAMED = 3;
 
 function HeldBy({ cluster, blockers }: { cluster: string; blockers: BlockerRef[] }) {
-  if (blockers.length === 0) return <span className="text-subtle">Nothing</span>;
+  if (blockers.length === 0) return <span className="text-muted-foreground">Nothing</span>;
   return (
     <ul className="min-w-[13rem] space-y-1 [overflow-wrap:anywhere]">
       {blockers.slice(0, NAMED).map((b) => (
@@ -16,11 +16,11 @@ function HeldBy({ cluster, blockers }: { cluster: string; blockers: BlockerRef[]
           <Link to={blockerNodesPath({ cluster, id: b.id })} className="hover:underline" title="All nodes that it holds">
             {blockerTitle(b.code)}
           </Link>
-          <div className="font-mono text-xs text-subtle">{objectText(b.object)}</div>
+          <div className="font-mono text-xs text-muted-foreground">{objectText(b.object)}</div>
         </li>
       ))}
       {blockers.length > NAMED && (
-        <li className="text-xs text-subtle" title={blockers.slice(NAMED).map((b) => `${blockerTitle(b.code)}: ${objectText(b.object)}`).join('\n')}>
+        <li className="text-xs text-muted-foreground" title={blockers.slice(NAMED).map((b) => `${blockerTitle(b.code)}: ${objectText(b.object)}`).join('\n')}>
           and {formatCount(blockers.length - NAMED)} more
         </li>
       )}
@@ -38,7 +38,7 @@ const columns = (showCluster: boolean): TableColumn<BlockedNode>[] => [
     render: (n) => (
       <div className="min-w-[12rem] max-w-[20rem] [overflow-wrap:anywhere]">
         <div className="font-mono text-xs text-foreground">{n.name}</div>
-        <div className="mt-0.5 text-xs text-subtle">{[showCluster && n.cluster, n.pool && `pool ${n.pool}`, n.instanceType, n.zone ?? n.region].filter(Boolean).join(' · ')}</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">{[showCluster && n.cluster, n.pool && `pool ${n.pool}`, n.instanceType, n.zone ?? n.region].filter(Boolean).join(' · ')}</div>
         {n.spot && <Pill className="mt-1">Spot</Pill>}
       </div>
     ),
@@ -71,7 +71,7 @@ const columns = (showCluster: boolean): TableColumn<BlockedNode>[] => [
       <div className="flex flex-col items-end whitespace-nowrap text-xs text-muted-foreground">
         <span>{percentText(n.cpuRequested)} CPU</span>
         <span>{percentText(n.memoryRequested)} memory</span>
-        <span className="text-subtle">{pluralCount(n.pods, 'pod')}</span>
+        <span className="text-muted-foreground">{pluralCount(n.pods, 'pod')}</span>
       </div>
     ),
   },
@@ -81,9 +81,9 @@ const columns = (showCluster: boolean): TableColumn<BlockedNode>[] => [
     className: right,
     render: ({ price: p, noPrice }) => (
       <div className="flex flex-col items-end whitespace-nowrap">
-        {p ? <span className="font-mono tabular-nums">{formatMoney(p.perMonth, p.currency)}</span> : <span className="text-xs text-subtle">{noPriceText(noPrice)}</span>}
+        {p ? <span className="font-mono tabular-nums">{formatMoney(p.perMonth, p.currency)}</span> : <span className="text-xs text-muted-foreground">{noPriceText(noPrice)}</span>}
         {p?.basis === 'estimated' && (
-          <span className="text-xs text-subtle" title="From average list prices of CPU and memory, because the machine type has none">
+          <span className="text-xs text-muted-foreground" title="From average list prices of CPU and memory, because the machine type has none">
             Estimated
           </span>
         )}
@@ -94,7 +94,7 @@ const columns = (showCluster: boolean): TableColumn<BlockedNode>[] => [
     key: 'savingPerMonth',
     label: 'Could save',
     className: right,
-    render: (n) => <div className="whitespace-nowrap font-mono tabular-nums">{n.savingPerMonth > 0 ? <span className="text-good">{formatMoney(n.savingPerMonth, n.price?.currency)}</span> : <span className="text-subtle">{DASH}</span>}</div>,
+    render: (n) => <div className="whitespace-nowrap font-mono tabular-nums">{n.savingPerMonth > 0 ? <span className="text-good">{formatMoney(n.savingPerMonth, n.price?.currency)}</span> : <span className="text-muted-foreground">{DASH}</span>}</div>,
   },
 ];
 

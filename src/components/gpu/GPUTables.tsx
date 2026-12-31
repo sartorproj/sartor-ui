@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { Scroller } from '@/components/Scroller';
 import type { GPUNode, GPUReport } from '@/lib/api';
 import { DASH, formatCount } from '@/lib/format';
 import { changedNodes, gpuBusy, gpuModels, gpuNodeNotes, gpuOutcome, gpuRecommendationLabel, gpuRows, notCompared, type GPURow } from '@/lib/gpuReport';
@@ -189,7 +190,7 @@ export function GPUTables({ report }: { report: GPUReport }) {
     <CompactSelect label="Cluster" value={cluster} options={[{ value: ALL, label: 'All' }, ...names.filter((n) => n !== ALL).map((n) => ({ value: n, label: n }))]} onChange={setCluster} />
   );
   const table = (head: ReactNode, body: ReactNode, empty?: string) => (
-    <div className="overflow-x-auto">
+    <Scroller>
       <table className="w-full min-w-[60rem] text-[13px]">
         <thead>
           <tr className="border-b border-border bg-panel text-[10.5px] uppercase tracking-wider text-subtle">{head}</tr>
@@ -205,7 +206,7 @@ export function GPUTables({ report }: { report: GPUReport }) {
           )}
         </tbody>
       </table>
-    </div>
+    </Scroller>
   );
   if (report.workloads.length === 0) return null;
   return (

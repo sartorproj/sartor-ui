@@ -1,16 +1,18 @@
+import type { ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router';
 import { autoscalerName, blockerNodesPath, blockerTitle, effectOf, objectText, reasonText, savingText, shortList, togetherText, workloadsText, type Blocker } from '@/lib/consolidation';
 import { formatCount, pluralCount } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { Pill } from '../ops';
 
 /** What it is, which object to change, and whose pods it holds. */
-export function BlockerWhat({ blocker: b, cluster, hidden }: { blocker: Blocker; cluster?: boolean; /** The search found a workload that isn't listed. */ hidden?: boolean }) {
+function BlockerWhat({ blocker: b, cluster, hidden }: { blocker: Blocker; cluster?: boolean; /** The search found a workload that isn't listed. */ hidden?: boolean }) {
   const effect = effectOf(b.effect);
   const workloads = workloadsText(b);
-  const small = 'mt-0.5 text-xs text-subtle';
+  const small = 'mt-0.5 text-xs text-muted-foreground';
   return (
-    <div className="min-w-[15rem] [overflow-wrap:anywhere]">
+    <div className="min-w-0 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-medium text-foreground">{blockerTitle(b.code)}</span>
         {b.effect !== 'blocks' && (
@@ -38,10 +40,10 @@ export function BlockerWhat({ blocker: b, cluster, hidden }: { blocker: Blocker;
   );
 }
 
-export function BlockerHolds({ blocker: b }: { blocker: Blocker }) {
+function BlockerHolds({ blocker: b }: { blocker: Blocker }) {
   const nodes = pluralCount(b.nodes, 'node');
   return (
-    <div className="whitespace-nowrap">
+    <div className="flex items-baseline gap-x-2 whitespace-nowrap lg:block">
       {b.resolvedAt || b.nodes === 0 ? (
         nodes
       ) : (
@@ -49,15 +51,15 @@ export function BlockerHolds({ blocker: b }: { blocker: Blocker }) {
           {nodes}
         </Link>
       )}
-      {b.pods > 0 && <div className="text-xs text-subtle">{pluralCount(b.pods, 'pod')}</div>}
+      {b.pods > 0 && <div className="text-xs text-muted-foreground">{pluralCount(b.pods, 'pod')}</div>}
     </div>
   );
 }
 
-export function BlockerFix({ fix, effect }: Pick<Blocker, 'fix' | 'effect'>) {
-  if (!fix) return <span className="text-subtle">{effect === 'temporary' ? 'Goes by itself' : 'No fix known'}</span>;
+function BlockerFix({ fix, effect }: Pick<Blocker, 'fix' | 'effect'>) {
+  if (!fix) return <span className="text-muted-foreground">{effect === 'temporary' ? 'Goes by itself' : 'No fix known'}</span>;
   return (
-    <div className="min-w-[13rem] [overflow-wrap:anywhere]">
+    <div className="min-w-0 [overflow-wrap:anywhere]">
       <p>{fix.text}</p>
       {fix.warning && (
         <p className="mt-1 flex items-start gap-1.5 text-xs text-warn">
@@ -70,23 +72,66 @@ export function BlockerFix({ fix, effect }: Pick<Blocker, 'fix' | 'effect'>) {
 }
 
 /** What fixing only this blocker saves, or why nothing. */
-export function BlockerSaving({ blocker: b }: { blocker: Blocker }) {
+function BlockerSaving({ blocker: b }: { blocker: Blocker }) {
   const alone = savingText(b.alone, b.currency);
   const together = togetherText(b);
   const others = b.otherBlockers ?? [];
   return (
-    <div className="min-w-[11rem] max-w-[17rem] [overflow-wrap:anywhere]">
+    <div className="min-w-0 [overflow-wrap:anywhere]">
       {alone ? (
         <>
           {alone.amount && <div className="font-mono font-medium tabular-nums text-good">{alone.amount}</div>}
-          <div className={alone.amount ? 'text-xs text-subtle' : 'text-muted-foreground'}>{alone.nodes}</div>
+          <div className={alone.amount ? 'text-xs text-muted-foreground' : 'text-muted-foreground'}>{alone.nodes}</div>
         </>
       ) : (
         <span className="text-muted-foreground" title={others.map((o) => `${blockerTitle(o.code)}: ${objectText(o.object)}`).join('\n') || undefined}>
           {others.length > 0 ? `Nothing alone, only together with ${shortList(others.map((o) => objectText(o.object)), b.otherBlockerCount ?? 0, 2)}` : reasonText(b.reason)}
         </span>
       )}
-      {together && <p className="mt-1 text-xs text-subtle">{together}</p>}
+      {together && <p className="mt-1 text-xs text-muted-foreground">{together}</p>}
+    </div>
+  );
+}
+
+const GRID = 'lg:grid lg:grid-cols-[minmax(0,2fr)_5rem_minmax(0,1.6fr)_minmax(0,1.2fr)] lg:gap-x-6';
+const LABELS = { holds: 'Holds', fix: 'Fix', saving: 'Saves if only this is fixed' };
+
+/** Each has its label beside it where there is no room for the row of labels above. */
+function Part({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-xs text-muted-foreground lg:sr-only">{label}</div>
+      {children}
+    </div>
+  );
+}
+
+/** One row for each thing to fix, in the order of the server. On narrow screens the parts are below each other. */
+export function BlockerList({ blockers, cluster, hidden }: { blockers: Blocker[]; cluster?: boolean; hidden?: (blocker: Blocker) => boolean }) {
+  return (
+    <div className="text-13">
+      <div aria-hidden className={cn('hidden border-b border-border px-4 py-2 text-xs font-medium text-muted-foreground', GRID)}>
+        <span>Blocker</span>
+        <span>{LABELS.holds}</span>
+        <span>{LABELS.fix}</span>
+        <span>{LABELS.saving}</span>
+      </div>
+      <ul className="divide-y divide-border">
+        {blockers.map((b) => (
+          <li key={b.id} className={cn('grid gap-y-3 px-4 py-3', GRID)}>
+            <BlockerWhat blocker={b} cluster={cluster} hidden={hidden?.(b)} />
+            <Part label={LABELS.holds}>
+              <BlockerHolds blocker={b} />
+            </Part>
+            <Part label={LABELS.fix}>
+              <BlockerFix fix={b.fix} effect={b.effect} />
+            </Part>
+            <Part label={LABELS.saving}>
+              <BlockerSaving blocker={b} />
+            </Part>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

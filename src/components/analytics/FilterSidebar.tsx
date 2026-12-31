@@ -88,7 +88,6 @@ function FacetRow({
         'flex items-center gap-2 rounded px-1.5 py-1 text-[12.5px]',
         disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-accent/60',
         checked && 'bg-accent/40',
-        count === 0 && !checked && 'opacity-50',
       )}
     >
       <input type="checkbox" className="peer sr-only" checked={checked} disabled={disabled} onChange={onToggle} />
@@ -96,7 +95,7 @@ function FacetRow({
         aria-hidden
         className={cn(
           'grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[3px] border peer-focus-visible:ring-2 peer-focus-visible:ring-ring',
-          checked ? 'border-primary bg-primary text-primary-foreground' : 'border-zinc-500/60',
+          checked ? 'border-primary bg-primary text-primary-foreground' : 'border-input',
         )}
       >
         {checked && (
