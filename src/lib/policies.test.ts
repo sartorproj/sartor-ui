@@ -118,7 +118,7 @@ describe('policies in words', () => {
     const after = inputOf(policy('p', { mode: 'write', guardrails: { minCPU: '100m' } }));
     expect(differences(before, after).map((d) => [d.label, d.before, d.after])).toEqual([
       expect.arrayContaining(['50m', '100m']),
-      ['Mode', '—', 'Opens pull requests'],
+      ['Mode', '—', 'Makes changes'],
     ]);
     expect(differences(before, before)).toEqual([]);
   });

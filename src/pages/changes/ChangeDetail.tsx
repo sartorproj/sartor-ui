@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import { Link, useParams } from 'react-router';
+import { AppliedPanel } from '@/components/changes/AppliedPanel';
 import { PhasePill } from '@/components/changes/PhasePill';
 import { ChangeValues } from '@/components/detail/ChangeHistoryCard';
 import { errorMessage } from '@/components/detail/usageQueries';
@@ -8,6 +9,7 @@ import { Facts, Page, Panel, type Fact } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import type { Tailoring } from '@/lib/api';
+import { isInCluster } from '@/lib/applying';
 import { changeHistory } from '@/lib/changeHistory';
 import { actorText, changePhase, waitText } from '@/lib/changePhase';
 import { changeRequestLabel } from '@/lib/fleet';
@@ -101,6 +103,7 @@ export default function ChangeDetail() {
   const name = `${w.name}${w.component ? `/${w.component}` : ''}`;
   const request = change.number === undefined ? undefined : changeRequestLabel({ provider: change.provider ?? '', number: change.number });
   const { label, hint } = changePhase(change.phase);
+  const inCluster = isInCluster(change);
   const facts: Fact[] = [
     { label: 'State', value: <PhasePill phase={change.phase} /> },
     {
@@ -112,7 +115,9 @@ export default function ChangeDetail() {
       ),
     },
     ...(showClusters ? [{ label: 'Cluster', value: w.cluster }] : []),
-    {
+    inCluster
+      ? { label: 'Applied by', value: 'The agent, without Git' }
+      : {
       label: 'Pull request',
       value: view.url ? (
         <a href={view.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
@@ -143,6 +148,7 @@ export default function ChangeDetail() {
           </State>
         </Panel>
       )}
+      {inCluster && <AppliedPanel change={change} />}
       <Panel title="Requests and limits" note={view.total}>
         <ChangeValues change={view} />
       </Panel>

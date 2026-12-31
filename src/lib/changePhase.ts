@@ -4,16 +4,21 @@ import type { Schemas } from './v2/client';
 type Phase = Schemas['ChangePhase'];
 
 const PHASES: Record<Phase, { label: string; tone: Tone; hint: string }> = {
-  proposed: { label: 'Waiting', tone: 'info', hint: 'There is no pull request yet' },
+  proposed: { label: 'Waiting', tone: 'info', hint: 'Nothing is written or applied yet' },
   opened: { label: 'Open', tone: 'info', hint: 'The pull request is open' },
   merged: { label: 'Merged', tone: 'info', hint: "The new values aren't in the cluster yet" },
+  applying: { label: 'Being applied', tone: 'info', hint: 'The agent gives the new values to the pods' },
   rolledOut: { label: 'Rolled out', tone: 'info', hint: 'The pods have the new values, and Sartor watches them' },
   verified: { label: 'Verified', tone: 'good', hint: 'The workload runs as well as before' },
   regressed: { label: 'Regressed', tone: 'bad', hint: 'The workload runs worse than before' },
   inconclusive: { label: 'Inconclusive', tone: 'warn', hint: "Sartor couldn't tell how the workload runs, or the values never arrived" },
   closed: { label: 'Closed', tone: 'neutral', hint: 'The pull request was closed without merging it' },
   ignored: { label: 'Ignored', tone: 'neutral', hint: 'The pull request was closed with the label sartor-ignore, so there is no other one' },
-  withdrawn: { label: 'Withdrawn', tone: 'neutral', hint: 'The change was given up before there was a pull request' },
+  withdrawn: { label: 'Withdrawn', tone: 'neutral', hint: 'The change was given up before anything was written or applied' },
+  rejected: { label: 'Rejected', tone: 'neutral', hint: 'Somebody decided against it' },
+  undone: { label: 'Undone', tone: 'neutral', hint: 'New pods start with the values of the workload again' },
+  superseded: { label: 'Superseded', tone: 'neutral', hint: 'The workload got other values, and those count' },
+  failed: { label: 'Failed', tone: 'bad', hint: "The agent couldn't apply it" },
 };
 
 /** Phases a newer server may add keep their name. */
@@ -26,6 +31,11 @@ const WAITS: Record<string, string> = {
   gitRefused: "Sartor couldn't write to Git",
   clusterUnavailable: 'The agent of the cluster is away',
   controllerPullRequest: 'A pull request of the controller is still open',
+  approval: 'Somebody has to approve it',
+  signInRequired: 'A policy requires an approval, but nobody can sign in',
+  changesPaused: 'The changes there are paused',
+  changesStopped: 'The changes there are stopped',
+  earlierChange: "The agent isn't done with the change before",
 };
 
 /** What a change waits for in a few words; the message of the server has the details. */
@@ -69,14 +79,17 @@ export interface ChangeFilter {
 export const CHANGE_FILTERS: readonly ChangeFilter[] = [
   { value: '', label: 'All', phases: ['all'] },
   { value: 'pull-request', label: 'With a pull request' },
-  { value: 'waiting', label: 'Waiting for a pull request', phases: ['proposed'] },
+  { value: 'waiting', label: 'Waiting', phases: ['proposed'] },
   { value: 'open', label: 'Open', phases: ['opened'] },
-  { value: 'rollout', label: 'Merged, being watched', phases: ['merged', 'rolledOut'] },
+  { value: 'applying', label: 'Being applied without Git', phases: ['applying'] },
+  { value: 'rollout', label: 'Merged or applied, being watched', phases: ['merged', 'rolledOut'] },
   { value: 'regressed', label: 'Regressed', phases: ['regressed'] },
   { value: 'verified', label: 'Verified', phases: ['verified'] },
   { value: 'inconclusive', label: 'Inconclusive', phases: ['inconclusive'] },
   { value: 'closed', label: 'Closed without a merge', phases: ['closed', 'ignored'] },
-  { value: 'withdrawn', label: 'Withdrawn', phases: ['withdrawn'] },
+  { value: 'undone', label: 'Undone or superseded', phases: ['undone', 'superseded'] },
+  { value: 'failed', label: 'Failed', phases: ['failed'] },
+  { value: 'withdrawn', label: 'Withdrawn or rejected', phases: ['withdrawn', 'rejected'] },
 ];
 
 export function actorText({ kind, name }: Schemas['AuditActor']): string {

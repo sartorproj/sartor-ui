@@ -18,6 +18,8 @@ export interface Scenario {
   found?: { workloads: number; analyzed: number };
   /** The server opens no pull requests. */
   recommends?: boolean;
+  /** The clusters whose agents may apply changes without Git. */
+  applies?: string[];
   /** `down` answers with 503, `old` knows no API v2. */
   server?: 'down' | 'old';
 }
@@ -42,6 +44,8 @@ export const SCENARIOS = {
   'fresh-nometrics': { ...full, description: "Just installed, and the metrics don't answer", clusters: ['local'], empty: true, atelier: 'failing', recommends: true },
   'fresh-noatelier': { ...full, description: 'Just installed without the address of the metrics', clusters: ['local'], empty: true, atelier: 'none', recommends: true },
   nodb: { ...full, description: 'A server without a database', clusters: ['prod-east'], database: 'none' },
+  applying: { ...full, description: 'Two agents apply changes without Git', applies: ['prod-east', 'staging'] },
+  'applying-viewer': { ...full, description: 'The same, for someone who may only look', applies: ['prod-east', 'staging'], caller: caller('viewer') },
   viewer: { ...full, description: 'Someone who may only look', caller: caller('viewer') },
   limited: { ...full, description: 'A key for one of the clusters', clusters: ['prod-west'], caller: caller('admin', ['prod-west']) },
   down: { ...full, description: "The server doesn't answer", server: 'down' },

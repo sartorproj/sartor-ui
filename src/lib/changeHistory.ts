@@ -191,7 +191,7 @@ export function changeHistory(tailoring: HistoryOf): ChangeView[] {
       return {
         key: `${number ?? ''}-${i}`,
         id: text(r.id),
-        title: number === undefined && text(r.phase) ? 'No pull request' : changeRequestLabel({ provider: text(r.provider) ?? '', number: number ?? 0 }),
+        title: r.applyWith === 'agent' ? 'Without Git' : number === undefined && text(r.phase) ? 'No pull request' : changeRequestLabel({ provider: text(r.provider) ?? '', number: number ?? 0 }),
         url: webUrl(r.prUrl),
         otherTarget: otherTarget(r.target, tailoring),
         state: text(r.state) ?? 'unknown',

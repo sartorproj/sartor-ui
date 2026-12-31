@@ -11,6 +11,7 @@ import { State } from '@/components/State';
 import { EventList, Timeline, type TimelineChart } from '@/components/Timeline';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { isInCluster } from '@/lib/applying';
 import type { Tailoring, UsageSeries } from '@/lib/api';
 import { changeHistory } from '@/lib/changeHistory';
 import { waitText } from '@/lib/changePhase';
@@ -57,7 +58,7 @@ function warningsOf({ tailoring, signals }: WorkloadView): SummaryWarning[] {
   ];
 }
 
-/** Says when Sartor opens no pull request, or none yet. The tab Settings has the reasons and what helps. */
+/** Says when Sartor makes no change, or waits with one. The tab Settings has the reasons and what helps. */
 function Writes({ workload, address }: { workload: WorkloadRef; address: WorkloadRef }) {
   const [selected] = useSelectedClusters();
   const { data } = useQuery(effectiveSettingsQuery(workload));
@@ -66,15 +67,16 @@ function Writes({ workload, address }: { workload: WorkloadRef; address: Workloa
   const { enabled, blockedBy } = data.writes;
   const [first] = blocksOf(blockedBy, !!data.tailoring);
   const [change] = waiting;
+  const inCluster = change ? isInCluster(change) : data.writes.applyWith === 'agent';
   const why = enabled ? change.waitingFor && waitText(change.waitingFor) : first && (first.why || first.message);
   return (
     <Panel flush>
       <State
         kind={enabled ? 'partial' : 'off'}
-        title={enabled ? 'A change waits for its pull request' : 'Sartor opens no pull requests for this workload'}
+        title={enabled ? (inCluster ? 'A change waits' : 'A change waits for its pull request') : inCluster ? 'The agent applies no changes to this workload' : 'Sartor opens no pull requests for this workload'}
         action={
           <Button asChild variant="outline" size="sm">
-            <Link to={withClusters(workloadPath(address, 'settings'), selected)}>{enabled ? 'Pull requests' : 'Reasons and what helps'}</Link>
+            <Link to={withClusters(workloadPath(address, 'settings'), selected)}>{!enabled ? 'Reasons and what helps' : inCluster ? 'Changes without Git' : 'Pull requests'}</Link>
           </Button>
         }
       >

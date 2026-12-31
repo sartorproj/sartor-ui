@@ -22,7 +22,19 @@ const YES_NO = [
   { value: 'false', label: 'No' },
 ];
 
+export const APPLY_WITH = [
+  { value: 'pullRequest', label: 'A pull request' },
+  { value: 'agent', label: 'The agent, without Git' },
+];
+
 export const SETTING_FIELDS: readonly SizingField[] = [
+  {
+    path: 'applyWith',
+    label: 'Apply changes with',
+    kind: 'select',
+    options: APPLY_WITH,
+    hint: 'The agent gives the values to running pods, after somebody has approved each change. It needs an agent with that right, and Kubernetes 1.36 or newer.',
+  },
   { path: 'strategy', label: 'Strategy', kind: 'strategy', hint: 'Only for workloads without a Tailoring. The others have a Fit Profile.' },
   { path: 'strategyParameters', label: 'Strategy parameters', kind: 'object', hint: 'As JSON. Needs a strategy.', example: '{"cpuPercentile": 95}' },
   {
@@ -36,8 +48,8 @@ export const SETTING_FIELDS: readonly SizingField[] = [
   },
   { path: 'fitProfileMinConfidence', label: 'Confidence needed to use it', kind: 'integer', min: 0, max: 100, unit: '%' },
   { path: 'analysisWindow', label: 'Analysis window', kind: 'duration', example: '7d', hint: 'How much usage to analyze' },
-  { path: 'minChangePercent', label: 'Smallest change', kind: 'integer', min: 1, max: 100, unit: '%', hint: 'Smaller ones get no pull request' },
-  { path: 'cooldownPeriod', label: 'Time between pull requests', kind: 'duration', example: '7d' },
+  { path: 'minChangePercent', label: 'Smallest change', kind: 'integer', min: 1, max: 100, unit: '%', hint: 'Smaller ones are not made' },
+  { path: 'cooldownPeriod', label: 'Time between changes', kind: 'duration', example: '7d' },
   { path: 'excludeContainers', label: 'Containers to leave alone', kind: 'names', example: 'istio-proxy, log-agent', hint: 'Separated by commas' },
   { path: 'recommendationPolicy.memoryRequestPercentile', label: 'Memory request percentile', kind: 'integer', min: 50, max: 100 },
   {
@@ -90,15 +102,21 @@ export const GUARDRAIL_FIELDS: readonly SizingField[] = [
   { path: 'maxCPU', label: 'Highest CPU request', kind: 'quantity', example: '4' },
   { path: 'minMemory', label: 'Lowest memory request', kind: 'quantity', example: '64Mi' },
   { path: 'maxMemory', label: 'Highest memory request', kind: 'quantity', example: '8Gi' },
-  { path: 'maxChangePercent', label: 'Largest change per pull request', kind: 'integer', min: 1, max: 99, unit: '%', hint: 'Up or down. Without one, the limit of the strategy or the Atelier counts, or else 50%' },
+  { path: 'maxChangePercent', label: 'Largest change at once', kind: 'integer', min: 1, max: 99, unit: '%', hint: 'Up or down. Without one, the limit of the strategy or the Atelier counts, or else 50%' },
+  { path: 'pullRequestOnly', label: 'Only pull requests', kind: 'select', options: YES_NO, hint: 'Yes keeps agents from applying changes, whatever other policies say' },
 ];
+
+const APPLYING_FIELDS: ReadonlySet<string> = new Set(['applyWith', 'pullRequestOnly']);
+
+/** Leaves out what only matters with agents that apply changes, unless there is one or it is set already. */
+export const usedFields = (fields: readonly SizingField[], applies: boolean, drafts: Drafts): SizingField[] => fields.filter((f) => applies || !APPLYING_FIELDS.has(f.path) || !!drafts[f.path]);
 
 const FIELDS = new Map([...SETTING_FIELDS, ...GUARDRAIL_FIELDS].map((f) => [f.path, f]));
 
 /** The name in an answer, which can have "guardrails." before it. */
 const fieldOf = (name: string) => FIELDS.get(name.replace(/^guardrails\./, ''));
 
-export const settingLabel = (name: string): string => (name === 'writes' ? 'Pull requests' : (fieldOf(name)?.label ?? name));
+export const settingLabel = (name: string): string => (name === 'writes' ? 'Changes' : (fieldOf(name)?.label ?? name));
 
 export function settingValue(name: string, value: unknown): string {
   if (value === undefined || value === null || value === '') return DASH;

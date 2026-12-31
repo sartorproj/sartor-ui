@@ -1193,6 +1193,9 @@ export interface VerifiedChange {
   provider: string;
   prNumber?: number;
   prUrl?: string;
+  /** An agent applied it, so there is no pull request. */
+  inCluster?: boolean;
+  changeId?: string;
   /** AwaitingRollout, Observing, Verified, Regressed or Inconclusive; other values as sent. */
   phase: string;
   message?: string;
@@ -1237,6 +1240,7 @@ export function normalizeVerifiedSavings(raw: unknown): VerifiedSavingsReport {
         provider: nonEmptyString(c.provider) ?? '',
         prNumber: optionalNumber(c.prNumber),
         prUrl: nonEmptyString(c.prUrl),
+        ...(c.applyWith === 'agent' && { inCluster: true, changeId: nonEmptyString(c.changeId) }),
         phase: nonEmptyString(c.phase) ?? 'Unknown',
         message: nonEmptyString(c.message),
         mergedAt: nonEmptyString(c.mergedAt),

@@ -74,6 +74,10 @@ export const allChangesQuery = (filters: ChangeFilters) =>
 export const changeQuery = (id: string) =>
   queryOptions({ queryKey: ['v2', 'change', id], queryFn: () => apiV2.getChange(id), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
 
+/** What the agent of a cluster applies without Git, and what holds it up. */
+export const applyingQuery = (cluster: string) =>
+  queryOptions({ queryKey: ['v2', 'applying', cluster], queryFn: () => apiV2.getApplying(cluster), refetchInterval: REFRESH_MS, retry: retryUnlessFinal });
+
 export const policiesQuery = () =>
   queryOptions({ queryKey: ['v2', 'policies'], queryFn: apiV2.listPolicies, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
 

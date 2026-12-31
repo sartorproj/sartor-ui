@@ -167,7 +167,7 @@ export const override = (over: Partial<Schemas['Override']> = {}): Schemas['Over
 export const effectiveSettings = (over: Partial<Schemas['EffectiveSettings']> = {}): Schemas['EffectiveSettings'] => ({
   workload: identity(),
   policies: [],
-  writes: { enabled: true, blockedBy: [] },
+  writes: { enabled: true, applyWith: 'pullRequest', blockedBy: [] },
   settings: [],
   guardrails: [],
   ...over,
@@ -177,6 +177,7 @@ export const change = (over: Partial<Schemas['Change']> = {}): Schemas['Change']
   id: 'chg_1',
   workload: identity(),
   phase: 'opened',
+  applyWith: 'pullRequest',
   provider: 'github',
   number: 12,
   url: 'https://github.com/example/deployments/pull/12',

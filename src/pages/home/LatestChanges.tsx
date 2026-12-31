@@ -69,7 +69,7 @@ export function LatestChanges() {
           </ul>
         ) : (
           <State kind="empty" title="No changes yet">
-            When Sartor writes a recommendation to Git, its pull request is here.
+            When Sartor writes a recommendation to Git, or an agent applies one, it is here.
           </State>
         )
       ) : error ? (

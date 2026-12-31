@@ -147,7 +147,7 @@ export function policyValues(policy: Pick<Policy, 'settings' | 'guardrails' | 'p
   return { settings: rows(policy.settings, preset?.settings), guardrails: rows(policy.guardrails, preset?.guardrails) };
 }
 
-export const modeText = (mode: string | undefined): string => (mode === 'write' ? 'Opens pull requests' : mode === 'recommend' ? 'Only recommends' : (mode ?? 'Left to others'));
+export const modeText = (mode: string | undefined): string => (mode === 'write' ? 'Makes changes' : mode === 'recommend' ? 'Only recommends' : (mode ?? 'Left to others'));
 
 type Scoped = Pick<Policy, 'scope'>;
 

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { Link } from 'react-router';
 import { EndpointUnavailableError, type VerifiedChange, type VerifiedSavingsReport } from '@/lib/api';
 import { clusterLabel, type QueryView } from '@/lib/analytics';
 import { webUrl } from '@/lib/changeHistory';
@@ -103,7 +104,7 @@ function ChangesTable({ changes, showCluster }: { changes: VerifiedChange[]; sho
         {changes.map((c, i) => {
           const phase = phaseLabel(c.phase);
           const url = webUrl(c.prUrl);
-          const title = changeRequestLabel({ provider: c.provider, number: c.prNumber ?? 0 });
+          const title = c.inCluster ? 'Without Git' : changeRequestLabel({ provider: c.provider, number: c.prNumber ?? 0 });
           const merged = c.mergedAt ? new Date(c.mergedAt) : undefined;
           return (
             <tr key={`${c.cluster}/${c.namespace}/${c.tailoring}/${c.prNumber}/${i}`} className="border-b border-border/60 last:border-0 hover:bg-muted/50">
@@ -117,7 +118,11 @@ function ChangesTable({ changes, showCluster }: { changes: VerifiedChange[]; sho
               </td>
               {showCluster && <td className="whitespace-nowrap px-3 py-2 align-top text-muted-foreground">{clusterLabel(c.cluster)}</td>}
               <td className="whitespace-nowrap px-3 py-2 align-top font-mono text-xs">
-                {url ? (
+                {c.changeId ? (
+                  <Link to={`/changes/${encodeURIComponent(c.changeId)}`} className="text-primary hover:underline">
+                    {title}
+                  </Link>
+                ) : url ? (
                   <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
                     {title}
                     <ExternalLink className="h-3 w-3" />

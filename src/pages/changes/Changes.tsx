@@ -12,6 +12,7 @@ import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { Tailoring } from '@/lib/api';
+import { isInCluster, liveText } from '@/lib/applying';
 import { changeHistory, type ChangeView } from '@/lib/changeHistory';
 import { CHANGE_AGES, CHANGE_FILTERS, changePhase, phaseCounts, sinceDay, waitLabel } from '@/lib/changePhase';
 import { formatCount, pluralCount } from '@/lib/format';
@@ -60,6 +61,7 @@ function useColumns(): TableColumn<ChangeRow>[] {
       render: (c) => (
         <div className="flex max-w-80 flex-col items-start gap-1">
           <PhasePill phase={c.phase} />
+          {c.phase === 'applying' && liveText(c.applied) && <span className="text-xs text-muted-foreground">{liveText(c.applied)}</span>}
           {c.waitingFor && (
             <span className="line-clamp-2 min-w-28 text-xs text-muted-foreground [overflow-wrap:anywhere]" title={c.waitingFor.message}>
               {waitLabel(c.waitingFor.code) ?? c.waitingFor.message}
@@ -94,7 +96,7 @@ function useColumns(): TableColumn<ChangeRow>[] {
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         ) : (
-          <span className="whitespace-nowrap text-muted-foreground">{c.number !== undefined ? c.view.title : c.phase === 'withdrawn' ? 'None' : 'None yet'}</span>
+          <span className="whitespace-nowrap text-muted-foreground">{isInCluster(c) || c.number !== undefined ? c.view.title : c.phase === 'withdrawn' ? 'None' : 'None yet'}</span>
         ),
     },
     { key: 'total', label: 'What changes', className: 'hidden lg:table-cell', render: (c) => <span className="block min-w-48 text-muted-foreground">{c.view.total ?? 'See the details'}</span> },
@@ -173,7 +175,7 @@ export default function Changes() {
   const { total, phases } = data?.pages[0] ?? {};
   const filtered = !!filter.value || !!age.value || !!namespace || !!words;
   const counts = phases && phaseCounts(phases);
-  const sentence = total ? `${pluralCount(total, 'change')}${counts ? `: ${counts}` : ''}.` : 'What Sartor changes in Git, and what became of it.';
+  const sentence = total ? `${pluralCount(total, 'change')}${counts ? `: ${counts}` : ''}.` : 'What Sartor changes, and what became of it.';
   const clear = () => set({ q: '', phase: '', days: '', namespace: '' });
 
   return (
@@ -217,7 +219,7 @@ export default function Changes() {
             </State>
           ) : (
             <State kind="empty" title="No changes yet">
-              Changes appear here once Sartor has a recommendation that it writes to Git.
+              Changes appear here once Sartor has a recommendation that it writes to Git or that an agent applies.
             </State>
           )}
         </Panel>

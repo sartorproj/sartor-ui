@@ -30,20 +30,20 @@ function savings(context: MockContext): Schemas['Savings'] {
 const VERIFICATION: Partial<Record<Schemas['ChangePhase'], string>> = { merged: 'AwaitingRollout', rolledOut: 'Observing', verified: 'Verified', regressed: 'Regressed', inconclusive: 'Inconclusive' };
 
 function verifiedSavings({ fleet }: MockContext): Schemas['VerifiedSavings'] {
-  const merged = fleet.changes.filter((c) => c.mergedAt);
+  const merged = fleet.changes.filter((c) => c.mergedAt && VERIFICATION[c.phase]);
   const count = (phase: Schemas['ChangePhase']) => merged.filter((c) => c.phase === phase).length;
   const verified = count('verified');
   return {
     totals: { cpuCores: verified * 6.1, memoryGiB: verified * 13.5, cost: { netPerMonth: verified * 179.5 } },
     pricing: PRICING,
     counts: { awaitingRollout: count('merged'), observing: count('rolledOut'), verified, regressed: count('regressed'), inconclusive: count('inconclusive') },
-    changes: merged.map(({ workload, phase, number, url, mergedAt, rolledOutAt }) => ({
+    changes: merged.map(({ id, workload, phase, applyWith, number, url, mergedAt, rolledOutAt }) => ({
       cluster: workload.cluster,
       namespace: workload.namespace,
       tailoring: workload.name,
       workload,
-      provider: 'github',
-      prNumber: number!,
+      applyWith,
+      ...(applyWith === 'agent' ? { changeId: id, prNumber: 0 } : { provider: 'github', prNumber: number! }),
       prUrl: url,
       phase: VERIFICATION[phase]!,
       mergedAt,
@@ -77,7 +77,7 @@ function fleetTrend(context: MockContext): Schemas['Fleet'] {
     events: fleet.changes
       .filter((c) => c.mergedAt)
       .slice(0, 8)
-      .map(({ workload, number, url }, i) => ({ time: ago(10 + i * 18), type: 'merged', provider: 'github', number: number!, url, cluster: workload.cluster, namespace: workload.namespace, tailoring: workload.name, workload, cpuCores: -2.4, memoryGiB: -4, verification: 'Verified' })),
+      .map(({ workload, applyWith, number, url }, i) => ({ time: ago(10 + i * 18), type: 'merged', applyWith, provider: 'github', number: number ?? 0, url, cluster: workload.cluster, namespace: workload.namespace, tailoring: workload.name, workload, cpuCores: -2.4, memoryGiB: -4, verification: 'Verified' })),
     savings: { cpuCores: line(40, 1), memoryGiB: line(90, 2), costPerMonth: line(1200, 20), basis: 'verified', pricing: PRICING },
   };
 }

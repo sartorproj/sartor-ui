@@ -31,7 +31,7 @@ export function PolicySummary({ name, input, others }: { name: string; input: Po
       <Panel title={name || 'The new policy'} flush>
         <ul>
           <SettingRow name="For">{scopeText(input.scope ?? {})}</SettingRow>
-          <SettingRow name="Pull requests">{modeText(input.mode)}</SettingRow>
+          <SettingRow name="Changes">{modeText(input.mode)}</SettingRow>
           <SettingRow name="Limits">{limits.length > 0 ? limits.map(([key, value]) => `${settingLabel(key)}: ${settingValue(key, value)}`).join(', ') : input.preset ? `From the preset ${input.preset}` : 'None of its own'}</SettingRow>
           {!input.enabled && <SettingRow name="State">Off, so it changes nothing</SettingRow>}
         </ul>

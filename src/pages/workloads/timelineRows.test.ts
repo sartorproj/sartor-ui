@@ -77,6 +77,7 @@ const change = (over: Partial<Schemas['Change']> = {}): Schemas['Change'] => ({
   id: 'chg_1',
   workload: { ...TARGET, group: 'apps' },
   phase: 'verified',
+  applyWith: 'pullRequest',
   provider: 'github',
   number: 12,
   url: 'https://git.example.com/12',

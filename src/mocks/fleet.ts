@@ -1,3 +1,4 @@
+import { withoutGit } from './applying.ts';
 import type { Scenario } from './scenarios.ts';
 import type { Schemas } from './types.ts';
 
@@ -146,6 +147,7 @@ function makeChanges(workloads: Schemas['Workload'][], ago: (hours: number) => s
         workload: identity(w),
         tailoring: w.tailoring,
         phase,
+        applyWith: 'pullRequest',
         ...(phase === 'proposed'
           ? { waitingFor: { code: 'cooldown', message: 'The last change of this workload was less than 24 hours ago.', until: ago(-9) } }
           : { provider: 'github', number, url: `https://github.com/${REPOSITORY}/pull/${number}`, state: merged ? 'merged' : phase === 'closed' ? 'closed' : 'open' }),
@@ -195,7 +197,11 @@ const newCluster = (name: string, ago: (hours: number) => string): Schemas['Clus
   agent: { state: 'waiting', objects: 0, problems: [], missingCollectors: [], tokenExpiresAt: ago(-24) },
 });
 
+const applies = (cluster: Schemas['Cluster'], { applies: some }: Scenario): Schemas['Cluster'] => (some?.includes(cluster.name) ? { ...cluster, agent: { ...cluster.agent!, capabilities: ['apply/v1'] } } : cluster);
+
 export function makeFleet(scenario: Scenario, now: number, ago: (hours: number) => string): MockFleet {
   const workloads = scenario.empty ? [] : makeWorkloads(scenario.clusters, ago);
-  return { now, workloads, changes: makeChanges(workloads, ago), clusters: scenario.clusters.map((name) => (scenario.empty && !scenario.found ? newCluster(name, ago) : makeCluster(name, workloads, ago, scenario.clusters[0]))) };
+  const made = makeChanges(workloads, ago);
+  const changes = scenario.applies ? withoutGit(made, scenario.applies, ago) : made;
+  return { now, workloads, changes, clusters: scenario.clusters.map((name) => (scenario.empty && !scenario.found ? newCluster(name, ago) : applies(makeCluster(name, workloads, ago, scenario.clusters[0]), scenario))) };
 }
