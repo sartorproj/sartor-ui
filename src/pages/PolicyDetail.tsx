@@ -5,7 +5,9 @@ import { ApiCalls } from '@/components/ApiCall';
 import { ApiProblem } from '@/components/ApiProblem';
 import { Section } from '@/components/detail/primitives';
 import { errorMessage } from '@/components/detail/usageQueries';
-import { PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
+import { Page } from '@/components/Page';
+import { Pill } from '@/components/ops';
+import { Loading } from '@/components/State';
 import { Overruled } from '@/components/policies/Overruled';
 import { PolicyPreview } from '@/components/policies/PolicyPreview';
 import { Button } from '@/components/ui/button';
@@ -111,20 +113,13 @@ export default function PolicyDetail() {
   const { data: presets } = useQuery(policyPresetsQuery());
   const { data: policies } = useQuery(policiesQuery());
   const state = (location.state ?? {}) as { saved?: boolean; deleting?: boolean };
-  const crumbs = [{ label: 'Policies', to: '/policies' }, { label: name }];
+  const crumbs = [{ label: 'Policies', to: '/policies' }];
 
   if (!policy || isMissing(error)) {
     return (
-      <>
-        <PageHeader crumbs={crumbs} />
-        {error ? (
-          <PageBody>
-            <ApiProblem error={error} what="the policy" missing={`There is no policy ${name}`} onRetry={refetch} />
-          </PageBody>
-        ) : (
-          <PageLoading label="Loading policy" />
-        )}
-      </>
+      <Page title={name} crumbs={crumbs}>
+        {error ? <ApiProblem error={error} what="the policy" missing={`There is no policy ${name}`} onRetry={refetch} /> : <Loading what="the policy" />}
+      </Page>
     );
   }
 
@@ -133,79 +128,77 @@ export default function PolicyDetail() {
   const path = `/policies/${encodeURIComponent(policy.name)}`;
   const setDeleting = (deleting: boolean) => navigate(location.pathname, { replace: true, state: { deleting } });
   return (
-    <>
-      <PageHeader
-        crumbs={crumbs}
-        actions={
-          mayChange && (
-            <>
-              <Button asChild variant="outline" size="sm">
-                <Link to={`${path}/edit`}>
-                  <Pencil /> Edit
-                </Link>
-              </Button>
-              <Button variant="outline" size="sm" disabled={state.deleting} onClick={() => setDeleting(true)}>
-                <Trash2 /> Delete
-              </Button>
-            </>
-          )
-        }
-      />
-      <PageBody>
-        {state.saved && (
-          <p role="status" className="rounded-lg border border-good/30 bg-good/10 px-5 py-2.5 text-[13px] text-good">
-            Saved. The workloads get the new settings with their next analysis, which starts within a few minutes.
-          </p>
-        )}
-        {state.deleting && mayChange && <DeletePolicy key={policy.revision} policy={policy} onCancel={() => setDeleting(false)} />}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-muted-foreground">
-          <Pill tone={policy.enabled ? 'good' : 'neutral'}>{policy.enabled ? 'Enabled' : 'Off'}</Pill>
-          <span>
-            priority <span className="font-mono text-foreground">{policy.priority}</span>
+    <Page
+      title={policy.name}
+      crumbs={crumbs}
+      sentence={policy.description || undefined}
+      actions={
+        mayChange && (
+          <>
+            <Button asChild variant="outline" size="sm">
+              <Link to={`${path}/edit`}>
+                <Pencil /> Edit
+              </Link>
+            </Button>
+            <Button variant="outline" size="sm" disabled={state.deleting} onClick={() => setDeleting(true)}>
+              <Trash2 /> Delete
+            </Button>
+          </>
+        )
+      }
+    >
+      {state.saved && (
+        <p role="status" className="rounded-lg border border-good/30 bg-good/10 px-5 py-2.5 text-[13px] text-good">
+          Saved. The workloads get the new settings with their next analysis, which starts within a few minutes.
+        </p>
+      )}
+      {state.deleting && mayChange && <DeletePolicy key={policy.revision} policy={policy} onCancel={() => setDeleting(false)} />}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-muted-foreground">
+        <Pill tone={policy.enabled ? 'good' : 'neutral'}>{policy.enabled ? 'Enabled' : 'Off'}</Pill>
+        <span>
+          priority <span className="font-mono text-foreground">{policy.priority}</span>
+        </span>
+        <Pill tone={policy.mode === 'write' ? 'good' : policy.mode ? 'warn' : 'neutral'}>{policy.mode ? modeText(policy.mode) : 'Leaves pull requests to others'}</Pill>
+        {policy.preset && (
+          <span className="[overflow-wrap:anywhere]">
+            preset <span className="font-mono text-foreground">{policy.preset}</span>
           </span>
-          <Pill tone={policy.mode === 'write' ? 'good' : policy.mode ? 'warn' : 'neutral'}>{policy.mode ? modeText(policy.mode) : 'Leaves pull requests to others'}</Pill>
-          {policy.preset && (
-            <span className="[overflow-wrap:anywhere]">
-              preset <span className="font-mono text-foreground">{policy.preset}</span>
-            </span>
+        )}
+        <span className="text-subtle [overflow-wrap:anywhere]" title={`Created by ${actorText(policy.createdBy)} on ${when(policy.createdAt)}`}>
+          changed by {actorText(policy.updatedBy)} on {when(policy.updatedAt)}
+        </span>
+      </div>
+      <Overruled policy={policy} others={policies?.items ?? []} />
+      <Section title="Workloads">
+        <div className="space-y-3">
+          <Rows title="Applies to" rows={policy.scope.include?.map(selectorText) ?? ['Every workload']} />
+          {policy.scope.exclude && <Rows title="Except" rows={policy.scope.exclude.map(selectorText)} />}
+          {(policy.scope.otherClusters || (mayWritePolicies(info) && !mayChange)) && (
+            <p className="text-xs text-muted-foreground">
+              The policy {policy.scope.otherClusters ? 'also names' : 'can also apply to'} clusters that the API key isn&apos;t for.{mayWritePolicies(info) && ' Only a key for all of its clusters can change it.'}
+            </p>
           )}
-          <span className="text-subtle [overflow-wrap:anywhere]" title={`Created by ${actorText(policy.createdBy)} on ${when(policy.createdAt)}`}>
-            changed by {actorText(policy.updatedBy)} on {when(policy.updatedAt)}
-          </span>
         </div>
-        <Overruled policy={policy} others={policies?.items ?? []} />
-        {policy.description && <p className="max-w-3xl whitespace-pre-line text-[13px] [overflow-wrap:anywhere]">{policy.description}</p>}
-        <Section title="Workloads">
-          <div className="space-y-3">
-            <Rows title="Applies to" rows={policy.scope.include?.map(selectorText) ?? ['Every workload']} />
-            {policy.scope.exclude && <Rows title="Except" rows={policy.scope.exclude.map(selectorText)} />}
-            {(policy.scope.otherClusters || (mayWritePolicies(info) && !mayChange)) && (
-              <p className="text-xs text-muted-foreground">
-                The policy {policy.scope.otherClusters ? 'also names' : 'can also apply to'} clusters that the API key isn&apos;t for.{mayWritePolicies(info) && ' Only a key for all of its clusters can change it.'}
-              </p>
-            )}
-          </div>
+      </Section>
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+        <Section title="Guardrails" description="They apply with those of all other matching policies.">
+          <Values rows={values.guardrails} none="This policy has no guardrails." />
         </Section>
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-          <Section title="Guardrails" description="They apply with those of all other matching policies.">
-            <Values rows={values.guardrails} none="This policy has no guardrails." />
-          </Section>
-          <Section title="Settings" description="They apply where no higher priority, override or Tailoring sets them.">
-            <Values rows={values.settings} none="This policy sets nothing." />
-          </Section>
-        </div>
-        {!mayWritePolicies(info) && !policy.scope.otherClusters && (
-          <ApiCalls
-            title="Change or delete this policy"
-            role="admin"
-            calls={[
-              { title: 'Shows which workloads get other settings, without saving anything:', request: { method: 'POST', path: '/policies:preview', body: { name: policy.name, policy: inputOf(policy) } } },
-              { title: 'Replaces the policy, unless somebody changed it since this page was loaded:', request: { method: 'PUT', path, etag: etagOf(policy), body: inputOf(policy) } },
-              { title: 'Deletes the policy:', request: { method: 'DELETE', path, etag: etagOf(policy) } },
-            ]}
-          />
-        )}
-      </PageBody>
-    </>
+        <Section title="Settings" description="They apply where no higher priority, override or Tailoring sets them.">
+          <Values rows={values.settings} none="This policy sets nothing." />
+        </Section>
+      </div>
+      {!mayWritePolicies(info) && !policy.scope.otherClusters && (
+        <ApiCalls
+          title="Change or delete this policy"
+          role="admin"
+          calls={[
+            { title: 'Shows which workloads get other settings, without saving anything:', request: { method: 'POST', path: '/policies:preview', body: { name: policy.name, policy: inputOf(policy) } } },
+            { title: 'Replaces the policy, unless somebody changed it since this page was loaded:', request: { method: 'PUT', path, etag: etagOf(policy), body: inputOf(policy) } },
+            { title: 'Deletes the policy:', request: { method: 'DELETE', path, etag: etagOf(policy) } },
+          ]}
+        />
+      )}
+    </Page>
   );
 }

@@ -1,12 +1,14 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router';
 import { ApiProblem, NeedsDatabase } from '@/components/ApiProblem';
 import { DataTable, type TableColumn } from '@/components/DataTable';
-import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
+import { Page } from '@/components/Page';
+import { Pill } from '@/components/ops';
+import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { keepsPolicies } from '@/lib/access';
 import { actorText } from '@/lib/changePhase';
+import { pluralCount } from '@/lib/format';
 import { withClusters, workloadPath } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { flatten, settingLabel, settingValue } from '@/lib/sizing';
@@ -61,14 +63,23 @@ export default function Overrides() {
     },
   ];
 
+  const pausedCount = rows ? rows.filter((o) => o.paused).length : 0;
+  const sentence = noDatabase
+    ? 'Overrides need a database.'
+    : !rows
+      ? undefined
+      : rows.length === 0
+        ? 'No overrides.'
+        : `${pluralCount(rows.length, 'override')}${pausedCount > 0 ? `, ${pausedCount} paused` : ''}. Overrides win over policies.`;
+
   const body = noDatabase ? (
     <NeedsDatabase what="overrides" />
   ) : !rows ? (
-    error ? <ApiProblem error={error} what="the overrides" onRetry={refetch} /> : undefined
+    error ? <ApiProblem error={error} what="the overrides" onRetry={refetch} /> : <Loading what="the overrides" />
   ) : rows.length === 0 ? (
-    <EmptyState icon={<SlidersHorizontal />} title="No overrides">
+    <State kind="empty" title="No overrides">
       An override sets something for a single workload. It is made on the page of the workload.
-    </EmptyState>
+    </State>
   ) : (
     <>
       <DataTable data={rows} columns={columns} searchPlaceholder="Search overrides..." />
@@ -81,15 +92,8 @@ export default function Overrides() {
   );
 
   return (
-    <>
-      <PageHeader crumbs={[{ label: 'Overrides' }]} description="Settings of single workloads, which win over policies" clusters="switch" />
-      {body ? (
-        <PageBody>
-          {body}
-        </PageBody>
-      ) : (
-        <PageLoading label="Loading overrides" />
-      )}
-    </>
+    <Page title="Overrides" sentence={sentence} clusters="switch">
+      {body}
+    </Page>
   );
 }

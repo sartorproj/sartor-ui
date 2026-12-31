@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Lock, ServerCog } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router';
 import { CodeBlock } from '@/components/CopyButton';
 import { Section } from '@/components/detail/primitives';
 import { errorMessage } from '@/components/detail/usageQueries';
 import { SelectField, TextField } from '@/components/FormField';
-import { EmptyState, PageBody, PageHeader } from '@/components/ops';
+import { Page } from '@/components/Page';
+import { State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -95,6 +96,10 @@ export function RegistrationResult({ registration: r, onAnother }: { registratio
           <details className="mt-5 text-xs text-muted-foreground">
             <summary className="cursor-pointer select-none hover:text-foreground">Install it in another way</summary>
             <div className="mt-3 space-y-3">
+              <p>
+                Pass these as <code className="rounded bg-muted px-1 font-mono text-foreground">agent.token</code> and{' '}
+                <code className="rounded bg-muted px-1 font-mono text-foreground">agent.caHash</code> in the Helm chart, or store them in a Secret.
+              </p>
               <div>
                 <p className="mb-1.5">The token</p>
                 <CodeBlock text={r.token} what="the token" />
@@ -121,19 +126,19 @@ export function RegistrationResult({ registration: r, onAnother }: { registratio
 
 function NotHere({ title, children }: { title: string; children: string }) {
   return (
-    <EmptyState icon={<Lock />} title={title}>
+    <State kind="forbidden" title={title}>
       {children}{' '}
       <Link to="/clusters" className="text-primary hover:underline">
         Clusters
       </Link>
-    </EmptyState>
+    </State>
   );
 }
 
 const TooOld = () => (
-  <EmptyState icon={<ServerCog />} title="This Sartor server is too old for this">
+  <State kind="outdated" title="This Sartor server is too old for this">
     Update the server, or use <code className="rounded bg-muted px-1 font-mono text-foreground">server clusters</code> on the command line.
-  </EmptyState>
+  </State>
 );
 
 function useRegistration<T>(request: (input: T) => Promise<Registration>) {
@@ -258,18 +263,15 @@ const NO_AGENTS = 'It has no certificate authority for them. The documentation o
 export function NewCluster() {
   const { info } = useServer();
   return (
-    <>
-      <PageHeader crumbs={[{ label: 'Clusters', to: '/clusters' }, { label: 'Add a cluster' }]} />
-      <PageBody>
-        {!acceptsAgents(info) ? (
-          <NotHere title="Agents can't connect to this server">{NO_AGENTS}</NotHere>
-        ) : mayAddClusters(info) ? (
-          <NewClusterForm />
-        ) : (
-          <NotHere title="Clusters can't be added here">This UI, or its API key, may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
-        )}
-      </PageBody>
-    </>
+    <Page title="Add a cluster" crumbs={[{ label: 'Clusters', to: '/clusters' }]}>
+      {!acceptsAgents(info) ? (
+        <NotHere title="Agents can't connect to this server">{NO_AGENTS}</NotHere>
+      ) : mayAddClusters(info) ? (
+        <NewClusterForm />
+      ) : (
+        <NotHere title="Clusters can't be added here">This UI, or its API key, may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
+      )}
+    </Page>
   );
 }
 
@@ -277,17 +279,14 @@ export function NewBootstrapToken() {
   const { cluster = '' } = useParams();
   const { info } = useServer();
   return (
-    <>
-      <PageHeader crumbs={[{ label: 'Clusters', to: '/clusters' }, { label: cluster }, { label: 'New token' }]} />
-      <PageBody>
-        {!acceptsAgents(info) ? (
-          <NotHere title="Agents can't connect to this server">{NO_AGENTS}</NotHere>
-        ) : mayRenewTokens(info, cluster) ? (
-          <TokenForm key={cluster} cluster={cluster} />
-        ) : (
-          <NotHere title="Tokens can't be created here">This UI, or its API key, may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
-        )}
-      </PageBody>
-    </>
+    <Page title="New token" crumbs={[{ label: 'Clusters', to: '/clusters' }, { label: cluster }]}>
+      {!acceptsAgents(info) ? (
+        <NotHere title="Agents can't connect to this server">{NO_AGENTS}</NotHere>
+      ) : mayRenewTokens(info, cluster) ? (
+        <TokenForm key={cluster} cluster={cluster} />
+      ) : (
+        <NotHere title="Tokens can't be created here">This UI, or its API key, may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
+      )}
+    </Page>
   );
 }

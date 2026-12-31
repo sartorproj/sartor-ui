@@ -13,7 +13,7 @@ import { fitProfile as toFitProfile, strategy as toStrategy } from '@/lib/v2/ada
 import { fitProfilesQuery, strategiesQuery } from '@/lib/v2/queries';
 import { AtelierForm } from '@/components/generator/AtelierForm';
 import { WriteBackFields } from '@/components/generator/WriteBackFields';
-import { PageBody, PageHeader } from '@/components/ops';
+import { Page } from '@/components/Page';
 import { atelierYaml, EMPTY_ATELIER } from '@/lib/atelierYaml';
 import { EMPTY_WRITE_BACK, fitProfileYaml, tailoringErrors, tailoringYaml, type TailoringInput } from '@/lib/generatorYaml';
 import { DEFAULT_MIN_CONFIDENCE } from '@/lib/profileRecommendation';
@@ -183,9 +183,8 @@ export default function YAMLGenerator() {
   };
 
   return (
-    <>
-      <PageHeader crumbs={[{ label: 'YAML generator' }]} clusters="own" description="Generate ready-to-use YAML for FitProfile, Tailoring and Atelier resources" />
-      <PageBody className="grid grid-cols-1 items-start gap-4 space-y-0 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <Page title="YAML generator" clusters="own" sentence="Generate ready-to-use YAML for FitProfile, Tailoring and Atelier resources.">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as GeneratorTab)} className="min-w-0">
         <TabsList>
           <TabsTrigger value="fitprofile">
@@ -547,7 +546,7 @@ export default function YAMLGenerator() {
           )}
         </CardContent>
       </Card>
-      </PageBody>
-    </>
+      </div>
+    </Page>
   );
 }

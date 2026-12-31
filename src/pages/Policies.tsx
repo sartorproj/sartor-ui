@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Plus, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { ApiCalls } from '@/components/ApiCall';
 import { ApiProblem, NeedsDatabase } from '@/components/ApiProblem';
 import { DataTable, type TableColumn } from '@/components/DataTable';
-import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
+import { Page } from '@/components/Page';
+import { Pill } from '@/components/ops';
+import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { keepsPolicies, mayWritePolicies } from '@/lib/access';
 import type { ApiRequest } from '@/lib/apiCall';
 import { actorText } from '@/lib/changePhase';
-import { DASH, formatCount } from '@/lib/format';
+import { DASH, formatCount, pluralCount } from '@/lib/format';
 import { guardrailConflicts, modeText, policyValues, scopeText, type GuardrailConflict, type Policy } from '@/lib/policies';
 import { useServer } from '@/lib/server';
 import { settingLabel } from '@/lib/sizing';
@@ -125,9 +127,25 @@ export default function Policies() {
   const { data: presets } = useQuery({ ...policyPresetsQuery(), enabled: !noDatabase });
   const mayWrite = mayWritePolicies(info);
 
+  const conflicts = data ? guardrailConflicts(data.items, presets?.items ?? []) : [];
+  const offCount = data ? data.items.filter((p) => !p.enabled).length : 0;
+  const sentence = noDatabase
+    ? 'Policies need a database.'
+    : !data
+      ? undefined
+      : data.items.length === 0
+        ? 'No policies yet.'
+        : [
+            `${formatCount(data.items.length)} ${data.items.length === 1 ? 'policy' : 'policies'}`,
+            offCount > 0 && `${offCount} off`,
+            conflicts.length > 0 && pluralCount(conflicts.length, 'guardrail conflict'),
+          ]
+            .filter(Boolean)
+            .join(', ') + '. Highest priority wins.';
+
   let body;
   if (noDatabase) body = <NeedsDatabase what="policies" />;
-  else if (!data) body = error ? <ApiProblem error={error} what="the policies" onRetry={refetch} /> : undefined;
+  else if (!data) body = error ? <ApiProblem error={error} what="the policies" onRetry={refetch} /> : <Loading what="the policies" />;
   else {
     const rows = data.items.map((p): PolicyRow => {
       const values = policyValues(p, presets?.items ?? []);
@@ -136,11 +154,11 @@ export default function Policies() {
     body = (
       <>
         {info?.caller.clusters && <p className="text-xs text-subtle">The API key is limited to {info.caller.clusters.join(', ')}, so only policies that can apply there are listed.</p>}
-        <Conflicts conflicts={guardrailConflicts(data.items, presets?.items ?? [])} />
+        <Conflicts conflicts={conflicts} />
         {rows.length === 0 ? (
-          <EmptyState icon={<ShieldCheck />} title="No policies yet">
+          <State kind="empty" title="No policies yet">
             Every workload gets its settings from its Tailoring, its override and the Atelier. A policy sets them for many workloads at once.
-          </EmptyState>
+          </State>
         ) : (
           <DataTable data={rows} columns={columns} searchPlaceholder="Search policies..." defaultSort={{ key: 'priority', direction: 'desc' }} onRowClick={(p) => navigate(`/policies/${encodeURIComponent(p.name)}`)} />
         )}
@@ -150,28 +168,21 @@ export default function Policies() {
   }
 
   return (
-    <>
-      <PageHeader
-        crumbs={[{ label: 'Policies' }]}
-        description="Settings and limits for many workloads. The highest priority wins."
-        actions={
-          data &&
-          mayWrite && (
-            <Button asChild size="sm">
-              <Link to="/new-policy">
-                <Plus /> New policy
-              </Link>
-            </Button>
-          )
-        }
-      />
-      {body ? (
-        <PageBody>
-          {body}
-        </PageBody>
-      ) : (
-        <PageLoading label="Loading policies" />
-      )}
-    </>
+    <Page
+      title="Policies"
+      sentence={sentence}
+      actions={
+        data &&
+        mayWrite && (
+          <Button asChild size="sm">
+            <Link to="/new-policy">
+              <Plus /> New policy
+            </Link>
+          </Button>
+        )
+      }
+    >
+      {body}
+    </Page>
   );
 }

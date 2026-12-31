@@ -1,12 +1,17 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ErrorNote } from '@/components/AnalyticsNotes';
+import { FirstStart } from '@/components/FirstStart';
+import { Page } from '@/components/Page';
+import { Loading, State } from '@/components/State';
+import { Button } from '@/components/ui/button';
 import { isProblem } from '@/lib/v2/client';
 import { atelierSummary } from '@/lib/v2/adapters';
 import { settingsQuery, workloadsQuery } from '@/lib/v2/queries';
 import { AlertTriangle, Settings, CheckCircle, XCircle, Database, GitBranch, Activity, DollarSign } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { EmptyState, Field, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
+import { Field, Pill } from '@/components/ops';
 import { displayText, formatCount } from '@/lib/format';
 import { gitConnectionNotice, gitProviderLabel } from '@/lib/gitops';
 import { metricsSource } from '@/lib/metricsSource';
@@ -60,48 +65,61 @@ export default function Atelier() {
   const { data: scan } = useQuery(workloadsQuery());
   const atelier = settings && atelierSummary(settings, scan?.total ?? 0);
 
-  const header = (
-    <PageHeader
-      crumbs={[{ label: 'Settings' }]}
-      description="Global configuration and connection status"
-      actions={atelier ? <span className="font-mono text-subtle">{displayText(atelier.name, '')}</span> : undefined}
-    />
-  );
-
   if (isLoading) {
     return (
-      <>
-        {header}
-        <PageLoading label="Loading Atelier" />
-      </>
+      <Page title="Settings">
+        <Loading what="the settings" />
+      </Page>
     );
   }
 
   if (!atelier) {
     return (
-      <>
-        {header}
-        <PageBody>
-          {error && !isProblem(error, 'atelier_not_found') ? (
-            <ErrorNote error={error} onRetry={() => void refetchSettings()} what="the settings" />
-          ) : (
-            <EmptyState icon={<Settings />} title="No Atelier Found">
-              Create an Atelier resource to configure Sartor
-            </EmptyState>
-          )}
-        </PageBody>
-      </>
+      <Page title="Settings" sentence={error && !isProblem(error, 'atelier_not_found') ? undefined : 'No Atelier configured yet.'}>
+        {error && !isProblem(error, 'atelier_not_found') ? (
+          <ErrorNote error={error} onRetry={() => void refetchSettings()} what="the settings" />
+        ) : (
+          <>
+            <State
+              kind="off"
+              title="No Atelier Found"
+              action={
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/generator">Open YAML generator</Link>
+                </Button>
+              }
+            >
+              Set <code className="rounded bg-muted px-1 font-mono text-foreground">metrics.url</code> in the Helm chart to create an Atelier automatically, or generate an Atelier resource to configure Sartor.
+            </State>
+            <FirstStart hasAtelier={false} />
+          </>
+        )}
+      </Page>
     );
   }
 
   const source = metricsSource(atelier);
   const gitNotice = gitConnectionNotice(atelier);
+  const disconnected = [
+    source.connected !== true && 'metrics source',
+    atelier.gitProviderType && atelier.gitProviderConnected !== true && 'Git provider',
+    atelier.argoCDEnabled && atelier.argoCDConnected !== true && 'ArgoCD',
+    atelier.openCostEnabled && atelier.openCostConnected !== true && 'OpenCost',
+  ].filter(Boolean) as string[];
+  const sentence =
+    disconnected.length > 0
+      ? `Disconnected: ${disconnected.join(', ')}.`
+      : atelier.gitProviderType
+        ? 'All connections working.'
+        : 'Metrics connected. No Git provider configured (recommend-only).';
 
   return (
-    <>
-      {header}
-      <PageBody>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <Page
+      title="Settings"
+      sentence={sentence}
+      actions={<span className="font-mono text-subtle">{displayText(atelier.name, '')}</span>}
+    >
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Panel icon={<Database />} title="Metrics Source">
             <Field label="Type">{source.label}</Field>
             <Field label="URL">
@@ -229,7 +247,7 @@ export default function Atelier() {
             </Panel>
           )}
         </div>
-      </PageBody>
-    </>
+      {atelier.managedTailorings === 0 && <FirstStart gitConnected={atelier.gitProviderConnected === true} />}
+    </Page>
   );
 }

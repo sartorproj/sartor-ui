@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
-import { AlertCircle, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { EmptyState, Eyebrow, Field, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
+import { Page } from '@/components/Page';
+import { Eyebrow, Field, Pill } from '@/components/ops';
+import { Loading, State } from '@/components/State';
 import { displayText, pluralCount } from '@/lib/format';
 import { fitProfileQuery } from '@/lib/v2/queries';
 
@@ -28,30 +30,24 @@ export default function FitProfileDetail() {
   const ref = cluster && namespace && name ? { cluster, namespace, name } : undefined;
   const { data: fitProfile, isLoading, error } = useQuery(fitProfileQuery(ref));
 
-  const crumbs = [
-    { label: 'Fit Profiles', to: '/fitprofiles' },
-    { label: fitProfile ? displayText(fitProfile.displayName || fitProfile.name, name) : (name ?? '') },
-  ];
+  const title = fitProfile ? displayText(fitProfile.displayName || fitProfile.name, name) : (name ?? 'Fit Profile');
+  const crumbs = [{ label: 'Fit Profiles', to: '/fitprofiles' }];
 
   if (isLoading) {
     return (
-      <>
-        <PageHeader crumbs={crumbs} />
-        <PageLoading label="Loading Fit Profile" />
-      </>
+      <Page title={title} crumbs={crumbs}>
+        <Loading what="the Fit Profile" />
+      </Page>
     );
   }
 
   if (error || !fitProfile) {
     return (
-      <>
-        <PageHeader crumbs={crumbs} />
-        <PageBody>
-          <EmptyState icon={<AlertCircle className="text-bad" />} title="Fit Profile Not Found">
-            {error instanceof Error ? error.message : 'The requested fit profile could not be found'}
-          </EmptyState>
-        </PageBody>
-      </>
+      <Page title={title} crumbs={crumbs}>
+        <State kind="empty" title="Fit Profile Not Found">
+          {error instanceof Error ? error.message : 'The requested fit profile could not be found'}
+        </State>
+      </Page>
     );
   }
 
@@ -59,25 +55,25 @@ export default function FitProfileDetail() {
   const parameters = fitProfile.parameters && typeof fitProfile.parameters === 'object' ? Object.entries(fitProfile.parameters) : [];
 
   return (
-    <>
-      <PageHeader
-        crumbs={crumbs}
-        actions={
-          fitProfile.validation &&
-          (fitProfile.validation.strategyValid && fitProfile.validation.parametersValid ? (
-            <Pill tone="good">
-              <CheckCircle />
-              Valid
-            </Pill>
-          ) : (
-            <Pill tone="bad">
-              <XCircle />
-              Invalid
-            </Pill>
-          ))
-        }
-      />
-      <PageBody>
+    <Page
+      title={title}
+      crumbs={crumbs}
+      sentence={fitProfile.description || undefined}
+      actions={
+        fitProfile.validation &&
+        (fitProfile.validation.strategyValid && fitProfile.validation.parametersValid ? (
+          <Pill tone="good">
+            <CheckCircle />
+            Valid
+          </Pill>
+        ) : (
+          <Pill tone="bad">
+            <XCircle />
+            Invalid
+          </Pill>
+        ))
+      }
+    >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Card>
             <CardHeader>
@@ -188,7 +184,6 @@ export default function FitProfileDetail() {
             </CardContent>
           </Card>
         )}
-      </PageBody>
-    </>
+    </Page>
   );
 }

@@ -2,12 +2,15 @@ import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistance, formatDistanceStrict } from 'date-fns';
-import { AlertTriangle, Plus, Server } from 'lucide-react';
+import { AlertTriangle, Plus } from 'lucide-react';
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { AddCluster, ClusterAttention } from '@/components/ClusterAttention';
 import { DataTable, type TableColumn } from '@/components/DataTable';
-import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
+import { FirstStart } from '@/components/FirstStart';
+import { Page } from '@/components/Page';
+import { Pill } from '@/components/ops';
 import { PricingNote } from '@/components/PricingNote';
+import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { acceptsAgents, mayAddClusters } from '@/lib/access';
 import { agentState } from '@/lib/agent';
@@ -218,59 +221,66 @@ export default function Clusters() {
     },
   ];
 
+  const freshInstall = rows.length > 0 && rows.every((c) => c.workloads === 0);
+  const sentence = !clusters.data
+    ? undefined
+    : rows.length === 0
+      ? 'No clusters yet.'
+      : problems > 0
+        ? `${pluralCount(rows.length, 'cluster')}, ${pluralCount(problems, 'cluster')} with problems.`
+        : freshInstall
+          ? `${pluralCount(rows.length, 'cluster')}, waiting for the first workloads.`
+          : `${pluralCount(rows.length, 'cluster')}, all healthy.`;
+
   return (
-    <>
-      <PageHeader
-        crumbs={[{ label: 'Clusters' }]}
-        description="What Sartor knows about each cluster, problems first"
-        actions={
-          <>
-            {clusters.data && <span className="font-mono text-subtle">{formatCount(clusters.data.items.length)} total</span>}
-            {mayAdd && (
-              <Button asChild size="sm">
-                <Link to="/new-cluster">
-                  <Plus /> Add a cluster
-                </Link>
-              </Button>
-            )}
-          </>
-        }
-      />
+    <Page
+      title="Clusters"
+      sentence={sentence}
+      actions={
+        mayAdd && (
+          <Button asChild size="sm">
+            <Link to="/new-cluster">
+              <Plus /> Add a cluster
+            </Link>
+          </Button>
+        )
+      }
+    >
       {!clusters.data && !clusters.error ? (
-        <PageLoading label="Loading clusters" />
+        <Loading what="the clusters" />
+      ) : !clusters.data ? (
+        <ErrorNote error={clusters.error} onRetry={clusters.refetch} what="the clusters" />
+      ) : rows.length === 0 ? (
+        <>
+          <State kind="empty" title="No clusters yet">
+            A cluster shows up here once one of its workloads has a Tailoring or a policy.
+          </State>
+          <FirstStart />
+        </>
       ) : (
-        <PageBody>
-          {!clusters.data ? (
-            <ErrorNote error={clusters.error} onRetry={clusters.refetch} what="the clusters" />
-          ) : rows.length === 0 ? (
-            <EmptyState icon={<Server />} title="No clusters yet">
-              A cluster shows up here once one of its workloads has a Tailoring or a policy.
-            </EmptyState>
-          ) : (
-            <>
-              {problems > 0 && (
-                <div role="status">
-                  <Pill tone="warn">
-                    <AlertTriangle /> {pluralCount(problems, 'cluster')} with problems
-                  </Pill>
-                </div>
-              )}
-              {!scan && scanError && <ErrorNote error={scanError} onRetry={refetchScan} what="the workloads" />}
-              <DataTable
-                data={rows}
-                columns={columns}
-                searchPlaceholder="Search clusters..."
-                defaultSort={{ key: 'order', direction: 'asc' }}
-                onRowClick={(c) => navigate(withClusters('/', [c.name]))}
-              />
-              {scan?.truncated && !savings.data && <p className="text-xs text-subtle">Savings only cover the first {formatCount(scan.items.length)} of {formatCount(scan.total)} workloads.</p>}
-              <ClusterAttention clusters={rows} now={now} />
-              {canGrow && !mayAdd && <AddCluster />}
-              <PricingNote pricing={pricing} />
-            </>
+        <>
+          {problems > 0 && (
+            <div role="status">
+              <Pill tone="warn">
+                <AlertTriangle /> {pluralCount(problems, 'cluster')} with problems
+              </Pill>
+            </div>
           )}
-        </PageBody>
+          {!scan && scanError && <ErrorNote error={scanError} onRetry={refetchScan} what="the workloads" />}
+          <DataTable
+            data={rows}
+            columns={columns}
+            searchPlaceholder="Search clusters..."
+            defaultSort={{ key: 'order', direction: 'asc' }}
+            onRowClick={(c) => navigate(withClusters('/', [c.name]))}
+          />
+          {freshInstall && <FirstStart />}
+          {scan?.truncated && !savings.data && <p className="text-xs text-subtle">Savings only cover the first {formatCount(scan.items.length)} of {formatCount(scan.total)} workloads.</p>}
+          <ClusterAttention clusters={rows} now={now} />
+          {canGrow && !mayAdd && <AddCluster />}
+          <PricingNote pricing={pricing} />
+        </>
       )}
-    </>
+    </Page>
   );
 }
