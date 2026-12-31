@@ -32,7 +32,7 @@ function DeleteRoute({ route }: { route: AlertRoute }) {
       <DialogTrigger asChild><Button variant="outline" size="sm" aria-label={`Delete ${route.name}`}>Delete</Button></DialogTrigger>
       <DialogContent>
         <DialogTitle>Delete the route {route.name}?</DialogTitle>
-        <DialogDescription>{matchText(route.match)} then go where the routes after it say, or nowhere.</DialogDescription>
+        <DialogDescription>{matchText(route.match)} then go where the routes after it say, or to the default channels of the integrations.</DialogDescription>
         {!!error && <p role="alert" className="text-bad [overflow-wrap:anywhere]">{isOutdated(error) ? 'Somebody changed it since this page was loaded, so it was not deleted. Look at it again.' : `Not deleted: ${errorMessage(error)}`}</p>}
         <DialogFooter>
           <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
@@ -101,7 +101,7 @@ export default function AlertRoutes() {
   return (
     <Page
       title="Alert routes"
-      sentence={on !== undefined && (on === 0 ? 'No route is on, so nobody gets a message about an alert.' : `${pluralCount(on, 'route')} ${on === 1 ? 'is' : 'are'} on. The first one that matches decides where a message goes.`)}
+      sentence={on !== undefined && (on === 0 ? 'No route is on, so messages only go to the default channels of the integrations.' : `${pluralCount(on, 'route')} ${on === 1 ? 'is' : 'are'} on. The first one that matches decides where a message goes.`)}
       actions={feature && manages && <Button asChild><Link to="/new-alert-route"><Plus aria-hidden />Add a route</Link></Button>}
     >
       <Panel flush>
@@ -112,7 +112,7 @@ export default function AlertRoutes() {
         ) : !routes ? (
           error ? <ApiProblem error={error} what="the alert routes" onRetry={refetch} /> : <Loading what="the alert routes" />
         ) : routes.length === 0 ? (
-          <State kind="empty" title="No routes yet">A route says which alerts go to which channel. Without one, alerts are only on the page of the alerts.</State>
+          <State kind="empty" title="No routes yet">A route says which alerts go to which channel. Without one, they go to the default channel of each integration that has one in its settings.</State>
         ) : (
           <>
             <ol className="[&>li:first-child]:border-t-0">
@@ -120,7 +120,7 @@ export default function AlertRoutes() {
                 <RouteRow key={r.name} route={r} manages={manages} />
               ))}
             </ol>
-            <p className="border-t border-border px-4 py-3 text-muted-foreground">All other alerts: no messages.</p>
+            <p className="border-t border-border px-4 py-3 text-muted-foreground">All other alerts go to the default channel of each integration that has one in its settings.</p>
           </>
         )}
         {routes && !!error && <State kind="away" title="These routes may be out of date" className="border-t border-border">The server didn&apos;t answer the last request.</State>}

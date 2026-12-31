@@ -19,6 +19,8 @@ export interface TimelineGap {
   to: number;
   /** A sentence: "The agent was not running." */
   reason?: string;
+  /** "Not recorded" if absent. */
+  label?: string;
 }
 
 export interface TimelineRow {

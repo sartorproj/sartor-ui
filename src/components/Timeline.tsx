@@ -157,9 +157,9 @@ export function Timeline({
                   style={{ left: place(gap.from), width: `calc(${place(gap.to)} - ${place(gap.from)})` }}
                 >
                   {((gap.to - gap.from) / (to - from)) * width > 100 ? (
-                    <span className="bg-panel px-1 text-xs text-muted-foreground">Not recorded</span>
+                    <span className="bg-panel px-1 text-xs text-muted-foreground">{gap.label ?? 'Not recorded'}</span>
                   ) : (
-                    <span className="sr-only">Not recorded</span>
+                    <span className="sr-only">{gap.label ?? 'Not recorded'}</span>
                   )}
                 </span>
               ))}
@@ -250,7 +250,7 @@ export function EventList({ from, to, rows, limit = 50 }: { from: number; to: nu
                 {eventTime(time)}
               </time>
               <div className="col-start-2 min-w-0 [overflow-wrap:anywhere] sm:col-start-3">
-                {event ? <EventLink event={event} /> : <span className="font-medium">Not recorded until {eventTime(gap!.to)}</span>}
+                {event ? <EventLink event={event} /> : <span className="font-medium">{gap!.label ?? 'Not recorded'} until {eventTime(gap!.to)}</span>}
                 <span className="text-13 text-muted-foreground"> · {row}</span>
                 {(event?.detail ?? gap?.reason) && <p className="text-13 text-muted-foreground">{event?.detail ?? gap?.reason}</p>}
               </div>

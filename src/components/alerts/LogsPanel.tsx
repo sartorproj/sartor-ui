@@ -86,13 +86,14 @@ export function LogsPanel({ alert, evidence, now }: { alert: Schemas['AlertDetai
             ))}
             <p className="border-t border-border px-4 py-2.5 text-13 text-muted-foreground">What looks like a password or personal data was removed, but nothing finds all of it.</p>
           </>
-        ) : known ? (
-          <State kind={known.kind} title={known.title}>{evidence?.message}</State>
+        ) : evidence?.status === 'noWorkload' && known ? (
+          <State kind={known.kind} title={known.title}>{evidence.message}</State>
         ) : (
           <div className="grid justify-items-start gap-3 px-4 pb-4">
+            {known && <State kind={known.kind} title={`When the alert started: ${known.title.charAt(0).toLowerCase()}${known.title.slice(1)}`} className="px-0 pt-0 pb-1">{evidence?.message}</State>}
             <p className="max-w-[70ch] text-muted-foreground">The last lines of the containers from around the start of the alert. Sartor writes down who reads them.</p>
             {!!error && <p role="alert" className="text-bad [overflow-wrap:anywhere]">Could not load the logs: {errorMessage(error)}</p>}
-            <Button variant="outline" disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Loading…' : 'Show the logs'}</Button>
+            <Button variant="outline" disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Loading…' : known ? 'Try to read the logs' : 'Show the logs'}</Button>
           </div>
         )}
         {allowed && open && <p className="border-t border-border px-4 py-2.5 text-13 text-warn">This server has no sign-in, so everyone who can open this UI can read these logs.</p>}

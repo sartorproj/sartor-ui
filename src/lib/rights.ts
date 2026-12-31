@@ -27,6 +27,9 @@ const holds = (info: Info, roles: string[], place: Place) => grantsOf(info).some
  * The server decides in the end. This only keeps controls away that it would refuse.
  */
 
+/** Whether some right is for every namespace of a cluster. */
+export const seesAllNamespaces = (info: Info, cluster: string): boolean => grantsOf(info).some((g) => !g.namespaces && covers(g.clusters, cluster));
+
 /** Incidents, alert routes, and alerts without a cluster are only for them. */
 export const seesEverything = (info: Info): boolean => grantsOf(info).some((g) => !g.clusters && !g.namespaces);
 

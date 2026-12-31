@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
-import { alertSpan, changedBefore, evidenceRows, usageLines } from './evidence';
+import { alertSpan, causeView, changedBefore, evidenceRows, usageLines } from './evidence';
 import type { Schemas } from './v2/client';
+import type { Evidence } from './v2/newer';
 
-type Evidence = Schemas['AlertEvidence'];
 
 const OPENED = '2026-12-30T12:00:00Z';
 const START = Date.parse(OPENED);
@@ -13,6 +13,7 @@ const change = (id: string, minutes: number, type: Schemas['ClusterChangeType'] 
 const evidence = (more: Partial<Evidence> = {}): Evidence => ({
   generation: 1,
   complete: true,
+  cause: { confidence: 'unknown', summary: 'Sartor found nothing that explains it', reasons: [], missing: [] },
   changes: { status: 'ready', items: [] },
   usage: { status: 'ready', containers: [] },
   sizing: { status: 'ready', containers: [] },
@@ -75,4 +76,22 @@ test('usage has gaps and limits, and starts with what the fix is about', () => {
   expect(usageLines(e).map((l) => [l.container, l.resource, l.limit])).toEqual([['app', 'memory', 2], ['app', 'cpu', 0.5]]);
   expect(usageLines(e, { container: 'app', resource: 'cpu' })[0].resource).toBe('cpu');
   expect(usageLines(e)[0].points[1].value).toBeNull();
+});
+
+test('the change that the server takes for the cause is listed, also if its clock is a bit late', () => {
+  const changes = { status: 'ready' as const, items: [change('later', 0.2), change('fix', 5)] };
+  const ids = (e: Evidence) => changedBefore(e, START).flatMap((i) => (i.kind === 'change' ? i.change.id : []));
+  expect(ids(evidence({ changes }))).toEqual([]);
+  expect(ids(evidence({ changes, cause: { confidence: 'likely', summary: 'A rollout', reasons: [], missing: [], change: 'later' } }))).toEqual(['later']);
+});
+
+test('a pull request that is still open has changed nothing', () => {
+  const pull = (id: string, more: object) => ({ id, createdAt: time(-60), ...more }) as Schemas['Change'];
+  const items = changedBefore(evidence({ sartorChanges: { status: 'ready', items: [pull('open', {}), pull('merged', { mergedAt: time(-30) })] } }), START);
+  expect(items.map((i) => i.kind === 'sartor' && i.change.id)).toEqual(['merged']);
+});
+
+test('no cause is called certain, whatever a newer server says', () => {
+  expect(causeView({ confidence: 'proven' as never }).title).toBe('Possible cause');
+  expect(causeView({ confidence: 'unknown' }).title).toBe('Cause not known');
 });

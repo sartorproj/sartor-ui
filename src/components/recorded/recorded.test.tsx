@@ -30,3 +30,9 @@ test('a stage says that a change can be overwritten, not that it is', () => {
   expect(renderToStaticMarkup(<StageRow stage={stage} />)).toContain('can be overwritten');
   expect(renderToStaticMarkup(<StageRow stage={{ ...stage, writesTo: [] }} />)).not.toContain('overwritten');
 });
+
+test('fields that stayed the same, and those of a finished rollout, are left out', () => {
+  const html = (more: Partial<ClusterChange>) => renderToStaticMarkup(<ClusterChangeRow change={{ ...change, ...more }} />);
+  expect(html({ fields: [{ path: 'spec.replicas', before: '0', after: '0' }] })).not.toContain('replicas');
+  expect(html({ type: 'rollout', reason: 'Completed', fields: [{ path: 'status.availableReplicas', after: '0' }] })).not.toContain('availableReplicas');
+});

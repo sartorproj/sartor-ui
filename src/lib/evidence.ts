@@ -4,8 +4,8 @@ import { evidenceNote, hasEvidence, type EvidencePart } from './alerts';
 import { CHANGE_TYPES, changeEvent, EVENT_TYPES, gapsBetween, promotionEvent, type ClusterChange, type Promotion, type RecorderGap } from './recorded';
 import type { ChartPoint, TimelineEvent, TimelineRow } from './timeline';
 import type { Schemas } from './v2/client';
+import type { Cause, Evidence } from './v2/newer';
 
-type Evidence = Schemas['AlertEvidence'];
 type Change = Schemas['Change'];
 
 const HOUR = 3_600_000;
@@ -71,17 +71,27 @@ export function evidenceRows(alert: Schemas['Alert'], evidence: Evidence | undef
   ];
 }
 
+const CAUSES: Record<Cause['confidence'], { title: string; mark?: string }> = {
+  likely: { title: 'Likely cause', mark: 'Likely cause' },
+  possible: { title: 'Possible cause', mark: 'Possible cause' },
+  unknown: { title: 'Cause not known' },
+};
+
+/** A word that a newer server adds is not taken for more than "possible". */
+export const causeView = ({ confidence }: Pick<Cause, 'confidence'>) => (Object.hasOwn(CAUSES, confidence) ? CAUSES[confidence] : CAUSES.possible);
+
 export type Nearby = { time: number } & ({ kind: 'change'; change: ClusterChange } | { kind: 'sartor'; change: Change } | { kind: 'promotion'; promotion: Promotion } | { kind: 'gap'; gap: RecorderGap });
 
-/** What changed before the alert, nearest first. Warnings of Kubernetes are signs of the problem and not changes. */
-export function changedBefore({ changes, sartorChanges, promotions }: Evidence, start: number): Nearby[] {
+/** What changed before the alert, nearest first. Warnings of Kubernetes are signs of the problem and not changes, and an open pull request has changed nothing yet. */
+export function changedBefore({ cause, changes, sartorChanges, promotions }: Evidence, start: number): Nearby[] {
   const items: Nearby[] = [
     ...changes.items.filter((c) => c.type !== 'kubernetesEvent').map((change): Nearby => ({ kind: 'change', change, time: Date.parse(change.at) })),
-    ...sartorChanges.items.map((change): Nearby => ({ kind: 'sartor', change, time: Date.parse(sartorTime(change)) })),
+    ...sartorChanges.items.filter((c) => c.mergedAt ?? c.rolledOutAt).map((change): Nearby => ({ kind: 'sartor', change, time: Date.parse(sartorTime(change)) })),
     ...promotions.items.map((promotion): Nearby => ({ kind: 'promotion', promotion, time: Date.parse(promotion.startedAt ?? promotion.createdAt) })),
     ...(changes.gaps ?? []).filter((g) => !g.from || Date.parse(g.from) <= start).map((gap): Nearby => ({ kind: 'gap', gap, time: Math.min(start, gap.to ? Date.parse(gap.to) : start) })),
   ];
-  return items.filter((i) => i.time <= start).sort((a, b) => b.time - a.time);
+  // Clocks differ, so what the server takes for the cause can be a few seconds late.
+  return items.filter((i) => i.time <= start || (i.kind === 'change' && cause?.change === i.change.id)).sort((a, b) => b.time - a.time);
 }
 
 export interface UsageLine {

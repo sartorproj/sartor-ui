@@ -10,7 +10,8 @@ import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { knowsFeature } from '@/lib/features';
 import type { WorkloadRef } from '@/lib/paths';
-import { changesWithGaps } from '@/lib/recorded';
+import { changesWithGaps, PROMOTIONS_LIMITED } from '@/lib/recorded';
+import { seesAllNamespaces } from '@/lib/rights';
 import { useServer } from '@/lib/server';
 import { eventTime } from '@/lib/timeline';
 import type { RecordedFilters } from '@/lib/v2/api';
@@ -43,7 +44,9 @@ function Changes({ filters }: { filters: RecordedFilters }) {
   );
 }
 
-function Promotions({ filters }: { filters: RecordedFilters }) {
+function Promotions({ filters }: { filters: RecordedFilters & { workload: WorkloadRef } }) {
+  const { info } = useServer();
+  const limited = !!info && !seesAllNamespaces(info, filters.workload.cluster);
   const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery(promotionsQuery(filters));
   const promotions = data?.pages.flatMap((p) => p.items);
   return (
@@ -51,7 +54,7 @@ function Promotions({ filters }: { filters: RecordedFilters }) {
       {!promotions ? (
         error ? <ApiProblem error={error} what="the promotions" onRetry={refetch} /> : <Loading what="the promotions" />
       ) : promotions.length === 0 ? (
-        <State kind="empty" title="No promotion is known for this time">Sartor can&apos;t always tell which workloads a promotion changes.</State>
+        <State kind="empty" title="No promotion is known for this time">{limited ? PROMOTIONS_LIMITED : "Sartor can't always tell which workloads a promotion changes."}</State>
       ) : (
         <ul>
           {promotions.map((p) => (
@@ -59,6 +62,7 @@ function Promotions({ filters }: { filters: RecordedFilters }) {
           ))}
         </ul>
       )}
+      {limited && !!promotions?.length && <p className="border-t border-border px-4 py-2.5 text-13 text-muted-foreground">{PROMOTIONS_LIMITED}</p>}
       {promotions && hasNextPage && <ShowMore shown={promotions.length} loading={isFetchingNextPage} onClick={() => fetchNextPage()} />}
     </Panel>
   );

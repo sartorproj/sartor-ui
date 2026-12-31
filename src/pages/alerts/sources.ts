@@ -1,7 +1,8 @@
 import type { AttentionSource, TimelineSource } from '@/areas/types';
 import { alertAttention } from '@/lib/alerts';
 import { knows, needs, whyOff } from '@/lib/features';
-import { alertEvents, CHANGE_TYPES, changeEvent, EVENT_TYPES, gapsBetween, promotionEvent, unreadGap } from '@/lib/recorded';
+import { alertEvents, CHANGE_TYPES, changeEvent, EVENT_TYPES, gapsBetween, promotionEvent, PROMOTIONS_LIMITED, unreadGap } from '@/lib/recorded';
+import { seesAllNamespaces } from '@/lib/rights';
 import { apiV2 } from '@/lib/v2/api';
 import type { Schemas } from '@/lib/v2/client';
 
@@ -74,6 +75,9 @@ export const promotionsTimeline: TimelineSource = {
   load: async (workload, from, to) => {
     const { pages, cut } = await newestPages((token) => apiV2.listPromotions({ workload, ...range(from, to) }, token));
     const promotions = pages.flatMap((p) => p.items);
+    if (promotions.length === 0 && !seesAllNamespaces(await apiV2.getServerInfo(), workload.cluster)) {
+      return { events: [], gaps: [{ from, to, label: 'Not visible', reason: PROMOTIONS_LIMITED }] };
+    }
     return { events: promotions.map(promotionEvent), gaps: cut ? unreadGap(promotions.map((p) => Date.parse(p.createdAt)), from) : [] };
   },
 };

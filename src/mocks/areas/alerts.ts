@@ -1,4 +1,5 @@
 import { ACTOR, identity, randomNumbers, REPOSITORY, resources } from '../fleet.ts';
+import type { Evidence } from '../../lib/v2/newer.ts';
 import { problem, type MockContext, type MockRoute, type Schemas } from '../types.ts';
 import { picked } from './fleet.ts';
 
@@ -233,16 +234,16 @@ function promotionOf(id: string, cluster: string, w: Schemas['WorkloadIdentity']
   };
 }
 
-function evidence({ alert, spec, workload }: Made, { fleet, ago }: MockContext): Schemas['AlertEvidence'] {
+function evidence({ alert, spec, workload }: Made, { fleet, ago }: MockContext): Evidence {
   const { generation, openedAt } = alert;
   const w = alert.workload;
   if (!w || !workload) {
     const none = { status: 'noWorkload' as const };
-    return { generation, complete: true, changes: { ...none, items: [] }, usage: { ...none, containers: [] }, sizing: { ...none, containers: [] }, sartorChanges: { ...none, items: [] }, promotions: { ...none, items: [] }, logs: none };
+    return { generation, complete: true, cause: { confidence: 'unknown', summary: "The alert isn't about a workload that Sartor knows, so it didn't look for a cause", reasons: [], missing: [] }, changes: { ...none, items: [] }, usage: { ...none, containers: [] }, sizing: { ...none, containers: [] }, sartorChanges: { ...none, items: [] }, promotions: { ...none, items: [] }, logs: none };
   }
   if (spec.evidence === 'pending') {
     const none = { status: 'pending' as const };
-    return { generation, complete: false, changes: { ...none, items: [] }, usage: { ...none, containers: [] }, sizing: { ...none, containers: [] }, sartorChanges: { status: 'ready', items: [] }, promotions: { status: 'off', items: [] }, logs: none };
+    return { generation, complete: false, cause: { confidence: 'unknown', summary: 'Sartor is still looking for a cause', reasons: [], missing: ['Changes in the cluster: not read yet', 'Usage and restarts: not read yet'] }, changes: { ...none, items: [] }, usage: { ...none, containers: [] }, sizing: { ...none, containers: [] }, sartorChanges: { status: 'ready', items: [] }, promotions: { status: 'off', items: [] }, logs: none };
   }
   const { cores, gib } = sizeOf(workload);
   const collectedAt = ago(0.1);
@@ -251,13 +252,16 @@ function evidence({ alert, spec, workload }: Made, { fleet, ago }: MockContext):
   const sartorChanges: Schemas['SartorChangeEvidence'] = { status: 'ready', collectedAt, items: mine };
   if (spec.evidence === 'unavailable') {
     const none = { status: 'unavailable' as const, message: 'Prometheus did not answer' };
-    return { generation, complete: true, changes: { status: 'agentTooOld', message: 'The agent has version 0.4.0, and recording needs 0.5.0', items: [] }, usage: { ...none, containers: [] }, sizing, sartorChanges, promotions: { status: 'off', items: [] }, logs: { status: 'gone', message: 'The pod was deleted' } };
+    return { generation, complete: true, cause: { confidence: 'unknown', summary: 'Sartor found nothing that explains it', reasons: [], missing: ['Changes in the cluster: The agent has version 0.4.0, and recording needs 0.5.0', 'Usage and restarts: Prometheus did not answer'] }, changes: { status: 'agentTooOld', message: 'The agent has version 0.4.0, and recording needs 0.5.0', items: [] }, usage: { ...none, containers: [] }, sizing, sartorChanges, promotions: { status: 'off', items: [] }, logs: { status: 'gone', message: 'The pod was deleted' } };
   }
   const changes = changesNear(w, openedAt, alert.id);
   const partial = spec.evidence === 'partial';
   return {
     generation,
     complete: true,
+    cause: partial
+      ? { confidence: 'possible', kind: 'settings', change: changes[2].id, summary: `ConfigMap ${w.name}-settings was changed (data.workers) 48 minutes before the alert`, reasons: ['Nothing else shows that the alert comes from it'], missing: ['Changes in the cluster: The agent was away for a part of the 2 hours', 'Usage and restarts: Prometheus answered with status 403'] }
+      : { confidence: 'likely', kind: 'rollout', change: changes[1].id, summary: `Deployment ${w.name} was rolled out (image of app registry.example.com/${w.name}:2.14.3 → registry.example.com/${w.name}:2.15.0) 11 minutes before the alert`, reasons: ['Containers fail again and again, first seen 3 minutes before the alert: Back-off restarting failed container app', 'Containers were restarted at least 3 times around the alert'], missing: [] },
     changes: partial
       ? { status: 'partial', message: 'The agent was away for a part of the 2 hours', collectedAt, items: changes.slice(2), gaps: [{ cluster: w.cluster, from: hoursAfter(openedAt, -0.6), reason: 'agentAway' }, { cluster: w.cluster, from: hoursAfter(openedAt, -2), to: hoursAfter(openedAt, -1.5), reason: 'forbidden', types: ['node'] }] }
       : { status: 'ready', collectedAt, items: changes },
@@ -331,7 +335,7 @@ function incidents(context: MockContext): Schemas['IncidentList'] {
 
 function routes({ scenario, ago }: MockContext): Schemas['AlertRoute'][] {
   if (scenario.empty) return [];
-  const common = { enabled: true, continue: false, revision: 2, createdAt: ago(600), updatedAt: ago(40), createdBy: ACTOR };
+  const common = { enabled: true, continue: false, revision: 2, createdAt: ago(600), updatedAt: ago(40), createdBy: ACTOR, updatedBy: ACTOR };
   return [
     { ...common, name: 'payments-on-call', description: 'The people who are on call for payments', position: 10, match: { namespaces: ['payments'], severities: ['critical'] }, destinations: [{ integration: 'slack', channel: 'C0EXAMPLE1' }, { integration: 'teams' }], fallback: { integration: 'slack' }, continue: true },
     { ...common, name: 'staging-is-quiet', position: 20, match: { clusters: ['staging'] }, destinations: [] },
@@ -353,7 +357,7 @@ function saveRoute(context: MockContext): object {
   const { params, body, ago } = context;
   const old = routes(context).find((r) => r.name === params.route);
   const input = body as Schemas['AlertRouteInput'];
-  return { ...input, enabled: input.enabled ?? true, continue: input.continue ?? false, match: input.match ?? {}, name: params.route, revision: (old?.revision ?? 0) + 1, createdAt: old?.createdAt ?? ago(0), updatedAt: ago(0), createdBy: old?.createdBy ?? ACTOR } satisfies Schemas['AlertRoute'];
+  return { ...input, enabled: input.enabled ?? true, continue: input.continue ?? false, match: input.match ?? {}, name: params.route, revision: (old?.revision ?? 0) + 1, createdAt: old?.createdAt ?? ago(0), updatedAt: ago(0), createdBy: old?.createdBy ?? ACTOR, updatedBy: ACTOR } satisfies Schemas['AlertRoute'];
 }
 
 const message = (route: Schemas['AlertRoute'], { integration, channel }: Schemas['MessageDestination'], i: number, { ago }: MockContext): Schemas['Message'] => ({
@@ -367,6 +371,8 @@ const message = (route: Schemas['AlertRoute'], { integration, channel }: Schemas
   finishedAt: ago(0),
   ...(integration === 'teams' && { error: 'The webhook answered with status 404' }),
 });
+
+const waiting = ({ id, integration, destination, title, createdAt }: Schemas['Message']): Schemas['Message'] => ({ id, integration, destination, title, createdAt, state: 'pending', attempts: 0 });
 
 const CHANGES_EVERY = 31;
 
@@ -438,7 +444,8 @@ export const alertsRoutes: MockRoute[] = [
   { path: '/alert-routes/:route', answer: forAll(ofRoute((route) => route)) },
   { method: 'PUT', path: '/alert-routes/:route', answer: forAdmins(saveRoute) },
   { method: 'DELETE', path: '/alert-routes/:route', answer: forAdmins(ofRoute(() => new Response(null, { status: 204 }))) },
-  { method: 'POST', path: '/alert-routes/:route/test', answer: forAdmins(ofRoute((route, context) => ({ items: route.destinations.map((d, i) => message(route, d, i, context)) }))) },
+  { method: 'POST', path: '/alert-routes/:route/test', answer: forAdmins(ofRoute((route, context) => ({ items: route.destinations.map((d, i) => waiting(message(route, d, i, context))) }))) },
+  { path: '/messages', answer: forAdmins((context) => ({ items: routes(context).flatMap((route) => route.destinations.map((d, i) => message(route, d, i, context))) }) satisfies Schemas['MessageList']) },
   { path: '/cluster-changes', answer: clusterChanges },
   { path: '/promotions', answer: promotions },
   { path: '/promotion-stages', answer: promotionStages },

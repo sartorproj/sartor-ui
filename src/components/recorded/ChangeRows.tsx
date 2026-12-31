@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { Pill } from '@/components/ops';
 import { distance } from '@/lib/alerts';
-import { changeEvent, fieldName, fieldText, freightText, objectText, promotionPhase, targetText, type ClusterChange, type Promotion, type RecorderGap, gapText } from '@/lib/recorded';
+import { changedFields, changeEvent, endOf, fieldName, fieldText, freightText, objectText, promotionPhase, targetText, type ClusterChange, type Promotion, type RecorderGap, gapText } from '@/lib/recorded';
 import { eventTime } from '@/lib/timeline';
 import type { Schemas } from '@/lib/v2/client';
 
@@ -21,13 +21,14 @@ function When({ time, start }: { time: string; start?: number }) {
 const Quiet = ({ children }: { children: React.ReactNode }) => <p className="text-13 text-muted-foreground">{children}</p>;
 
 /** A change in a cluster: what was changed, from what to what, and by which program. */
-export function ClusterChangeRow({ change, start }: { change: ClusterChange; start?: number }) {
-  const { fields = [], object, manager, message, backfilled } = change;
+export function ClusterChangeRow({ change, start, mark }: { change: ClusterChange; start?: number; mark?: string }) {
+  const fields = endOf(change) ? [] : changedFields(change);
+  const { object, manager, message, backfilled } = change;
   return (
     <li className={row}>
       <When time={change.at} start={start} />
       <div className="min-w-0 [overflow-wrap:anywhere]">
-        <p className="font-medium">{changeEvent(change).label}</p>
+        <p className="font-medium">{changeEvent(change).label} {mark && <Pill tone="info">{mark}</Pill>}</p>
         <Quiet>{[objectText(object), manager && `by ${manager}`].filter(Boolean).join(', ')}</Quiet>
         {message && <p className="mt-1">{message}</p>}
         {fields.length > 0 && (

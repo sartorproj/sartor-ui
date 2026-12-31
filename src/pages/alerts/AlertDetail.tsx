@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
-import { ChangedBefore, EvidenceParts, WhatHappened } from '@/components/alerts/EvidencePanels';
+import { CausePanel, ChangedBefore, EvidenceParts, WhatHappened } from '@/components/alerts/EvidencePanels';
 import { FixPanel } from '@/components/alerts/FixPanel';
 import { LogsPanel } from '@/components/alerts/LogsPanel';
 import { MessagesPanel } from '@/components/alerts/MessagesPanel';
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { serviceName, severityView, stateView } from '@/lib/alerts';
 import { pluralCount } from '@/lib/format';
 import { withClusters, workloadPath } from '@/lib/paths';
+import { seesAllNamespaces } from '@/lib/rights';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { useNow } from '@/lib/useNow';
 import { isMissing, isUnavailable, type Schemas } from '@/lib/v2/client';
@@ -44,6 +45,7 @@ function Sentence({ alert, now }: { alert: Schemas['AlertDetail']; now: number }
 }
 
 function Content({ alert, now, stale }: { alert: Schemas['AlertDetail']; now: number; stale: boolean }) {
+  const { info } = useServer();
   const enabled = useFeature('alertEvidence');
   const { data: evidence, error } = useQuery({ ...alertEvidenceQuery(alert.id, alert.generation), enabled });
   const collected = enabled && !isUnavailable(error);
@@ -65,8 +67,9 @@ function Content({ alert, now, stale }: { alert: Schemas['AlertDetail']; now: nu
           {failed && <Panel title="What happened"><ApiProblem error={error} what="what happened around the alert" /></Panel>}
           {collected && !failed && alert.workload && (
             <>
+              {evidence?.cause && <CausePanel cause={evidence.cause} />}
               <WhatHappened alert={alert} evidence={evidence} now={now} />
-              <ChangedBefore alert={alert} evidence={evidence} />
+              <ChangedBefore alert={alert} evidence={evidence} limited={!!info && !seesAllNamespaces(info, alert.workload.cluster)} />
             </>
           )}
           {alert.workload && <LogsPanel alert={alert} evidence={evidence?.logs} now={now} />}

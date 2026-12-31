@@ -4,14 +4,14 @@ import { Facts, Panel } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { EventList, Timeline } from '@/components/Timeline';
 import { Button } from '@/components/ui/button';
-import { evidenceNote, fixValues, hasEvidence, type EvidencePart } from '@/lib/alerts';
-import { alertSpan, changedBefore, evidenceRows, usageLines, type UsageLine } from '@/lib/evidence';
+import { evidenceNote, fixValues, type EvidencePart } from '@/lib/alerts';
+import { alertSpan, causeView, changedBefore, evidenceRows, usageLines, type UsageLine } from '@/lib/evidence';
+import { PROMOTIONS_LIMITED } from '@/lib/recorded';
 import { formatCpu, formatMemoryBytes, GIB } from '@/lib/resourceUnits';
 import { eventTime, timelineEntries } from '@/lib/timeline';
 import type { Schemas } from '@/lib/v2/client';
+import type { Cause, Evidence } from '@/lib/v2/newer';
 import { Filter } from './Filter';
-
-type Evidence = Schemas['AlertEvidence'];
 
 const RESOURCES = { memory: 'Memory', cpu: 'CPU' } as const;
 const lineKey = (l: UsageLine) => `${l.resource}/${l.container}`;
@@ -21,6 +21,31 @@ function Incomplete({ part, what }: { part: EvidencePart; what: string }) {
   const note = evidenceNote(part);
   if (!note) return null;
   return <State kind={note.kind} title={`${what}: ${/^Sartor/.test(note.title) ? note.title : note.title.charAt(0).toLowerCase() + note.title.slice(1)}`} className="border-t border-border">{part.message}</State>;
+}
+
+const sentenceOf = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
+
+function Points({ title, items }: { title: string; items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <h3 className="text-13 font-medium text-muted-foreground">{title}</h3>
+      <ul className="mt-1 grid list-disc gap-1 pl-5">{items.map((item, i) => <li key={i}>{sentenceOf(item)}</li>)}</ul>
+    </div>
+  );
+}
+
+/** What fixed rules of the server make of the evidence. It is a hint, so what speaks for it and what couldn't be looked at stand next to it. */
+export function CausePanel({ cause }: { cause: Cause }) {
+  return (
+    <Panel title={causeView(cause).title} note={cause.confidence === 'unknown' ? undefined : "From fixed rules, and never certain"}>
+      <div className="grid max-w-[80ch] gap-3 [overflow-wrap:anywhere]">
+        <p className={cause.confidence === 'unknown' ? undefined : 'font-medium'}>{sentenceOf(cause.summary)}</p>
+        <Points title="Why" items={cause.reasons} />
+        <Points title="Sartor couldn't look at everything, so there can be another cause" items={cause.missing} />
+      </div>
+    </Panel>
+  );
 }
 
 /** What happened around the start of the alert, on one axis with the usage. */
@@ -59,7 +84,7 @@ export function WhatHappened({ alert, evidence, now }: { alert: Schemas['AlertDe
 const FIRST = 8;
 
 /** Candidates for a cause, nearest first. That one was near is all that is claimed. */
-export function ChangedBefore({ alert, evidence }: { alert: Schemas['AlertDetail']; evidence?: Evidence }) {
+export function ChangedBefore({ alert, evidence, limited }: { alert: Schemas['AlertDetail']; evidence?: Evidence; limited?: boolean }) {
   const [all, setAll] = useState(false);
   const start = Date.parse(alert.openedAt);
   const items = evidence ? changedBefore(evidence, start) : [];
@@ -75,7 +100,7 @@ export function ChangedBefore({ alert, evidence }: { alert: Schemas['AlertDetail
             <ul>
               {shown.map((item, i) => {
                 switch (item.kind) {
-                  case 'change': return <ClusterChangeRow key={item.change.id} change={item.change} start={start} />;
+                  case 'change': return <ClusterChangeRow key={item.change.id} change={item.change} start={start} mark={evidence?.cause && item.change.id === evidence.cause.change ? causeView(evidence.cause).mark : undefined} />;
                   case 'sartor': return <SartorChangeRow key={item.change.id} change={item.change} start={start} />;
                   case 'promotion': return <PromotionRow key={item.promotion.id} promotion={item.promotion} start={start} />;
                   default: return <GapRow key={`gap/${i}`} gap={item.gap} />;
@@ -88,6 +113,7 @@ export function ChangedBefore({ alert, evidence }: { alert: Schemas['AlertDetail
           <Incomplete part={evidence.changes} what="Changes in the cluster" />
           <Incomplete part={evidence.sartorChanges} what="Changes by Sartor" />
           {!['off', 'notSupported', 'ready'].includes(evidence.promotions.status) && <Incomplete part={evidence.promotions} what="Promotions" />}
+          {limited && !['off', 'notSupported'].includes(evidence.promotions.status) && <p className="border-t border-border px-4 py-2.5 text-13 text-muted-foreground">{PROMOTIONS_LIMITED}</p>}
         </>
       )}
     </Panel>
@@ -112,7 +138,8 @@ export function EvidenceParts({ evidence }: { evidence: Evidence }) {
         facts={PARTS.map(([key, label]) => {
           const part = evidence[key];
           const note = evidenceNote(part);
-          return { label, value: note ? note.row : 'Complete', note: !hasEvidence(part) || part.status === 'partial' ? part.message : undefined };
+          return { label, value: note ? note.row : 'Complete', // The panels of the others say it in full.
+            note: key === 'sizing' && note ? part.message : undefined };
         })}
       />
     </Panel>

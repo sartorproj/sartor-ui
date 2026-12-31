@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { handle } from '@/mocks/handle';
+import type { ScenarioName } from '@/mocks/scenarios';
 import { alertsTimeline, changesTimeline, firingAlerts, kubernetesTimeline, promotionsTimeline } from './sources';
 
 const NOW = Date.parse('2026-12-30T14:00:00Z');
@@ -10,12 +11,12 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-function answer(change: (path: string, response: Response) => Response | Promise<Response> = (_, r) => r) {
+function answer(change: (path: string, response: Response) => Response | Promise<Response> = (_, r) => r, scenario: ScenarioName = 'full') {
   const asked: URL[] = [];
   globalThis.fetch = (async (input: Request) => {
     const url = new URL(input.url, 'http://mock');
     asked.push(url);
-    return change(url.pathname, handle({ method: input.method, url: url.pathname + url.search }, 'full', NOW));
+    return change(url.pathname, handle({ method: input.method, url: url.pathname + url.search }, scenario, NOW));
   }) as unknown as typeof fetch;
   return asked;
 }
@@ -51,4 +52,14 @@ test('a list that never ends is cut, and the rest is a gap', async () => {
   const { gaps } = await promotionsTimeline.load(WORKLOAD, NOW - 7 * DAY, NOW);
   expect(asked).toHaveLength(5);
   expect(gaps).toMatchObject([{ from: NOW - 7 * DAY }]);
+});
+
+test('a key that may not see the project of Kargo gets told, and not that nothing was promoted', async () => {
+  const none = (path: string, r: Response) => (path.endsWith('/promotions') ? Response.json({ items: [] }) : r);
+  const load = async (scenario: ScenarioName) => {
+    answer(none, scenario);
+    return (await promotionsTimeline.load(WORKLOAD, NOW - DAY, NOW)).gaps ?? [];
+  };
+  expect(await load('namespace')).toMatchObject([{ from: NOW - DAY, to: NOW, label: 'Not visible' }]);
+  expect(await load('full')).toEqual([]);
 });

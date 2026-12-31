@@ -110,6 +110,17 @@ test('missing evidence is said, and never looks like nothing happened', async ({
   await expect(page.locator('main')).not.toContainText('Nothing changed');
 });
 
+test('a cause comes with what speaks for it and what could not be looked at', async ({ page }) => {
+  await open(page, '/alerts/alr_0');
+  await expect(panel(page, 'Likely cause')).toContainText('never certain');
+  await expect(panel(page, 'Likely cause')).toContainText('Containers fail again and again');
+  await expect(panel(page, 'Changed before the alert').getByRole('listitem').filter({ hasText: 'Likely cause' })).toHaveCount(1);
+  await open(page, '/alerts/alr_1');
+  await expect(panel(page, 'Possible cause')).toContainText('Prometheus answered with status 403');
+  await open(page, '/alerts/alr_6');
+  await expect(panel(page, 'Cause not known')).toContainText('there can be another cause');
+});
+
 test('a server that can not collect evidence yet leaves its panels out', async ({ page }) => {
   await page.route('**/api/v2/alerts/alr_0/evidence', (route) => route.fulfill({ status: 501, contentType: 'application/problem+json', body: JSON.stringify({ status: 501, code: 'not_implemented' }) }));
   await open(page, '/alerts/alr_0');
@@ -196,6 +207,7 @@ test('a key for one namespace works with its alerts and finds no others', async 
   await open(page, '/alerts/alr_0', { scenario: 'namespace' });
   await expect(page.getByRole('button', { name: 'Show the logs' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open pull request' })).toBeEnabled();
+  await expect(panel(page, 'Changed before the alert')).toContainText("if your key also covers the Kargo project's namespace");
 
   await open(page, '/alerts/alr_6', { scenario: 'namespace' });
   await expect(page.locator('main')).toContainText("This alert isn't there");

@@ -11,7 +11,7 @@ export function MessagesPanel({ messages, now }: { messages: Schemas['AlertMessa
   return (
     <Panel title="Messages" flush>
       {messages.length === 0 ? (
-        <State kind="empty" title="Nobody got a message">No route sends messages about this alert, or no service for messages is connected.</State>
+        <State kind="empty" title="Nobody got a message">No route and no default channel is for this alert, or no service for messages is connected.</State>
       ) : (
         <ul>
           {messages.map((m, i) => {

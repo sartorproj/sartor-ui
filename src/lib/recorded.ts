@@ -34,7 +34,7 @@ export function imageVersion(image: string): string | undefined {
 const isImage = ({ path }: Schemas['ChangedField']) => /(^|\.)image$/.test(path);
 
 /** Rollouts also list what stayed the same. */
-const changedFields = (c: ClusterChange) => (c.fields ?? []).filter((f) => f.withheld || f.before === undefined || f.before !== f.after);
+export const changedFields = (c: ClusterChange) => (c.fields ?? []).filter((f) => f.withheld || f.before === undefined || f.before !== f.after);
 
 /** How a rollout ended. It begins with an entry of its own. */
 const ENDS: Record<string, { label: string; tone: Tone }> = {
@@ -42,7 +42,7 @@ const ENDS: Record<string, { label: string; tone: Tone }> = {
   ProgressDeadlineExceeded: { label: 'is stuck', tone: 'bad' },
 };
 
-const endOf = ({ type, reason }: ClusterChange) => (type === 'rollout' && reason && Object.hasOwn(ENDS, reason) ? ENDS[reason] : undefined);
+export const endOf = ({ type, reason }: ClusterChange) => (type === 'rollout' && reason && Object.hasOwn(ENDS, reason) ? ENDS[reason] : undefined);
 
 export function changeLabel(c: ClusterChange): string {
   const { label } = typeOf(c.type);
@@ -162,6 +162,9 @@ export const unreadGap = (times: number[], from: number): TimelineGap[] => {
   const oldest = Math.min(...times);
   return oldest > from && Number.isFinite(oldest) ? [{ from, to: oldest, reason: 'There is more than fits here. Choose a shorter time to see it.' }] : [];
 };
+
+/** The API leaves them out without a word, so that only the caller's own limits tell that some can be missing. */
+export const PROMOTIONS_LIMITED = "Promotions only show here if your key also covers the Kargo project's namespace.";
 
 export type RecordedRow = { change: ClusterChange; gap?: undefined } | { gap: RecorderGap; change?: undefined };
 

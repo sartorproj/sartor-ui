@@ -195,13 +195,15 @@ export const alertsQuery = (filters: AlertFilters) =>
 export const alertQuery = (id: string) => queryOptions({ queryKey: ['v2', 'alert', id], queryFn: () => apiV2.getAlert(id), refetchInterval: REFRESH_MS, retry: retryUnlessFinal });
 
 const EVIDENCE_PENDING_MS = 5_000;
+const MESSAGE_MS = 2_000;
 
 /** When the alert fires again, there is new evidence. */
 export const alertEvidenceQuery = (id: string, generation: number) =>
   queryOptions({
     queryKey: ['v2', 'alert-evidence', id, generation],
     queryFn: () => apiV2.getAlertEvidence(id),
-    refetchInterval: (query) => (query.state.data?.complete ? false : EVIDENCE_PENDING_MS),
+    // What comes late is added in the hour after the start.
+    refetchInterval: (query) => (query.state.data?.complete ? SERVER_MS : EVIDENCE_PENDING_MS),
     retry: retryUnlessFinal,
   });
 
@@ -219,6 +221,19 @@ export const alertLogsQuery = (id: string, generation: number) =>
 
 export const incidentsQuery = (filters: IncidentFilters) =>
   infiniteQueryOptions({ ...paged, queryKey: ['v2', 'incidents', filters], queryFn: ({ pageParam }) => apiV2.listIncidents(filters, pageParam), refetchInterval: SERVER_MS });
+
+/** What became of messages that were just written, until none of them waits any more. */
+export const testMessagesQuery = (sent: Schemas['Message'][]) =>
+  queryOptions({
+    queryKey: ['v2', 'messages', sent.map((m) => m.id)],
+    queryFn: async () => {
+      const { items } = await apiV2.listMessages();
+      return sent.map((m) => items.find((i) => i.id === m.id) ?? m);
+    },
+    enabled: (query) => (query.state.data ?? sent).some((m) => m.state === 'pending'),
+    refetchInterval: MESSAGE_MS,
+    retry: false,
+  });
 
 export const alertRoutesQuery = () => queryOptions({ queryKey: ['v2', 'alert-routes'], queryFn: apiV2.listAlertRoutes, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
 
