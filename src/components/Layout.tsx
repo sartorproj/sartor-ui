@@ -1,48 +1,15 @@
-import { Link, useLocation } from 'react-router';
-import { Anchor, LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, BarChart3, GitPullRequest, Radar, ScrollText, Server, ShieldCheck, UserCog } from 'lucide-react';
-import { acceptsAgents, keepsAccess, keepsAudit, mayManageAccess, mayReadAudit, mayReadNodes, nodeBlockersMissing } from '@/lib/access';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Link, useLocation, useNavigationType } from 'react-router';
+import { Menu } from 'lucide-react';
+import { AREAS } from '@/areas';
+import { areaAt, GROUPS, phoneAreas, visibleAreas, type NavArea } from '@/areas/navigation';
 import { withClusters } from '@/lib/paths';
-import { useSelectedClusters, useServer, type ServerState } from '@/lib/server';
+import { isSearchKey, SearchContext } from '@/lib/searchContext';
+import { useSelectedClusters, useServer } from '@/lib/server';
+import { cn } from '@/lib/utils';
+import { SearchDialog } from './SearchDialog';
 import { ThemeToggle } from './ThemeToggle';
-
-interface LayoutProps {
-  children: React.ReactNode;
-}
-
-interface NavItem {
-  path: string;
-  label: string;
-  icon: typeof Server;
-  description: string;
-  /** Only for those who can use it. */
-  shown?: (server: ServerState) => boolean;
-}
-
-const navItems: NavItem[] = [
-  { path: '/', label: 'Overview', icon: LayoutDashboard, description: 'Requests, usage and system status' },
-  { path: '/clusters', label: 'Clusters', icon: Server, description: 'State and savings of each cluster', shown: ({ info, showClusters }) => !!info && (showClusters || (acceptsAgents(info) && !info.caller.clusters)) },
-  { path: '/tailorings', label: 'Workloads', icon: Scissors, description: 'Workload optimizations' },
-  { path: '/changes', label: 'Changes', icon: GitPullRequest, description: 'Pull requests and what became of them' },
-  { path: '/policies', label: 'Policies', icon: ShieldCheck, description: 'Settings and limits for many workloads' },
-  { path: '/discovery', label: 'Discovery', icon: Radar, description: 'What every workload of the clusters could save' },
-  { path: '/node-blockers', label: 'Node blockers', icon: Anchor, description: 'What keeps nodes from being removed', shown: ({ info }) => !!info && nodeBlockersMissing(info) === undefined && mayReadNodes(info) },
-  { path: '/fitprofiles', label: 'Fit Profiles', icon: Sparkles, description: 'Optimization strategies' },
-  { path: '/analytics', label: 'Analytics', icon: BarChart3, description: 'Right-sizing savings and resource metrics' },
-  { path: '/costs', label: 'Cost Analysis', icon: DollarSign, description: 'OpenCost cost visibility' },
-  { path: '/generator', label: 'YAML Generator', icon: FileCode, description: 'Generate FitProfile & Tailoring YAML' },
-  { path: '/atelier', label: 'Atelier', icon: Settings, description: 'Global configuration' },
-  { path: '/access', label: 'Access rules', icon: UserCog, description: 'Who has which role, and where', shown: ({ info }) => mayManageAccess(info) && keepsAccess(info) },
-  { path: '/audit', label: 'Audit log', icon: ScrollText, description: 'Who did what', shown: ({ info }) => mayReadAudit(info) && keepsAudit(info) },
-];
-
-/** The navigation item that a page belongs to, where its address starts with something else. */
-function sectionOf(path: string): string {
-  if (/^\/clusters\/[^/]+\/bootstrap-token$/.test(path) || path === '/new-cluster') return '/clusters';
-  if (/^\/clusters\/./.test(path)) return '/tailorings';
-  if (path === '/new-policy' || path === '/overrides') return '/policies';
-  if (path === '/new-access-rule') return '/access';
-  return path;
-}
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog';
 
 function SartorMark({ className }: { className?: string }) {
   return (
@@ -54,63 +21,157 @@ function SartorMark({ className }: { className?: string }) {
   );
 }
 
-export default function Layout({ children }: LayoutProps) {
-  const location = useLocation();
-  const server = useServer();
-  const { info } = server;
+const FOCUS = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
+
+/** All areas by group, in the sidebar and in "More". */
+function NavList({ areas, current, onPick }: { areas: NavArea[]; current?: string; onPick?: () => void }) {
   const [selected] = useSelectedClusters();
-  const section = sectionOf(location.pathname);
-  const isActive = (path: string) => (path === '/' ? section === '/' : section.startsWith(path));
-  const items = navItems.filter((item) => !item.shown || item.shown(server));
+  return GROUPS.map((group) => {
+    const items = areas.filter((area) => area.nav.group === group.id);
+    if (items.length === 0) return null;
+    return (
+      <div key={group.label ?? 'top'} className="mb-3">
+        {group.label && <div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{group.label}</div>}
+        <ul aria-label={group.label}>
+          {items.map(({ id, nav: { icon: Icon, label, to } }) => (
+            <li key={id}>
+              <Link
+                to={withClusters(to, selected)}
+                aria-current={id === current ? 'page' : undefined}
+                onClick={onPick}
+                className={cn(
+                  'flex h-8 items-center gap-2.5 rounded-md px-2.5 pointer-coarse:h-11',
+                  FOCUS,
+                  id === current ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                )}
+              >
+                <Icon aria-hidden className="size-4 shrink-0" />
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  });
+}
+
+/** What the key allows, the version of the server and the theme. */
+function NavFoot() {
+  const { info } = useServer();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      {info && (
+        <div className="min-w-0 text-xs text-muted-foreground">
+          <div className="capitalize">{info.caller.role}</div>
+          <div className="truncate font-mono" title={`Sartor server ${info.version}`}>
+            {info.version}
+          </div>
+        </div>
+      )}
+      <ThemeToggle />
+    </div>
+  );
+}
+
+const phoneItem = (active: boolean) => cn('flex flex-1 flex-col items-center justify-center gap-0.5 text-xs', FOCUS, active ? 'font-medium text-foreground' : 'text-muted-foreground');
+
+function PhoneBar({ areas, current }: { areas: NavArea[]; current?: string }) {
+  const [selected] = useSelectedClusters();
+  const [open, setOpen] = useState(false);
+  const shown = phoneAreas(areas);
+  return (
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex h-(--bottom-bar) border-t border-border bg-sunk lg:hidden">
+      {shown.map(({ id, nav: { icon: Icon, label, to } }) => (
+        <Link key={id} to={withClusters(to, selected)} aria-current={id === current ? 'page' : undefined} className={phoneItem(id === current)}>
+          <Icon aria-hidden className="size-5" />
+          {label}
+        </Link>
+      ))}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger className={phoneItem(!!current && !shown.some((area) => area.id === current))}>
+          <Menu aria-hidden className="size-5" />
+          More
+        </DialogTrigger>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>All pages</DialogTitle>
+          <nav aria-label="All pages">
+            <NavList areas={areas} current={current} onPick={() => setOpen(false)} />
+          </nav>
+          <NavFoot />
+        </DialogContent>
+      </Dialog>
+    </nav>
+  );
+}
+
+/** Another page starts at its top, and screen readers and the Tab key start there too. */
+function useArrival(main: RefObject<HTMLElement | null>) {
+  const { pathname, hash } = useLocation();
+  const type = useNavigationType();
+  const last = useRef(pathname);
+  useEffect(() => {
+    if (last.current === pathname) return;
+    last.current = pathname;
+    if (type !== 'PUSH' || hash) return;
+    window.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  }, [pathname, hash, type, main]);
+}
+
+export default function Layout({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const server = useServer();
+  const [selected] = useSelectedClusters();
+  const [searching, setSearching] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const areas = visibleAreas(AREAS, server);
+  const current = areaAt(AREAS, pathname)?.id;
+  useArrival(main);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isSearchKey(e)) return;
+      e.preventDefault();
+      setSearching(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <nav
-        aria-label="Main"
-        className="fixed inset-y-0 left-0 z-50 flex w-14 flex-col items-center gap-1 border-r border-border bg-panel py-3"
-      >
-        <Link
-          to={withClusters('/', selected)}
-          aria-label="Sartor"
-          title="Sartor resource optimizer"
-          className="mb-3 grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-emerald-400 to-sky-500 text-zinc-950"
+    <SearchContext value={() => setSearching(true)}>
+      <div className="min-h-dvh bg-background text-foreground">
+        <a
+          href="#main"
+          onClick={(e) => {
+            e.preventDefault();
+            main.current?.focus();
+          }}
+          className="fixed left-2 top-2 z-50 -translate-y-16 rounded-md bg-primary px-3 py-2 font-medium text-primary-foreground focus:translate-y-0"
         >
-          <SartorMark className="h-5 w-5" />
-        </Link>
-        {items.map((item) => {
-          const Icon = item.icon;
-          const active = isActive(item.path);
-          return (
-            <Link
-              key={item.path}
-              to={withClusters(item.path, selected)}
-              aria-label={item.label}
-              aria-current={active ? 'page' : undefined}
-              className={`group relative grid h-9 w-9 place-items-center rounded-md transition-colors ${
-                active ? 'bg-accent text-foreground ring-1 ring-border' : 'text-subtle hover:bg-accent/60 hover:text-foreground'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-              >
-                <span className="font-medium">{item.label}</span>
-                <span className="ml-2 text-subtle">{item.description}</span>
-              </span>
-            </Link>
-          );
-        })}
-        <div className="mt-auto flex flex-col items-center gap-2">
-          <ThemeToggle />
-          {info && (
-            <span className="max-w-[3.25rem] truncate font-mono text-[9px] text-subtle" title={`Sartor server ${info.version}`}>
-              {info.version}
+          Skip to the page
+        </a>
+        <nav aria-label="Main" className="fixed inset-y-0 left-0 z-40 flex w-54 flex-col border-r border-border bg-sunk max-lg:hidden">
+          <Link to={withClusters('/', selected)} className={cn('m-2 flex items-center gap-2.5 rounded-md p-1.5 font-semibold', FOCUS)}>
+            <span className="grid size-7 place-items-center rounded-md bg-primary text-primary-foreground">
+              <SartorMark className="size-4" />
             </span>
-          )}
-        </div>
-      </nav>
-      <main className="min-w-0 pl-14">{children}</main>
-    </div>
+            Sartor
+          </Link>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1">
+            <NavList areas={areas} current={current} />
+          </div>
+          <div className="border-t border-border p-3">
+            <NavFoot />
+          </div>
+        </nav>
+        <main ref={main} id="main" tabIndex={-1} className="min-w-0 pb-(--bottom-bar) outline-none lg:ml-54">
+          {children}
+        </main>
+        <PhoneBar areas={areas} current={current} />
+        <SearchDialog areas={areas} open={searching} onOpenChange={setSearching} />
+      </div>
+    </SearchContext>
   );
 }

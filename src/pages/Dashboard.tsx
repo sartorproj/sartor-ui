@@ -78,7 +78,7 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: 'Overview' }]} clusters="switch" description="What your workloads request and use, and what Sartor changed" />
+      <PageHeader crumbs={[{ label: 'Home' }]} clusters="switch" description="What your workloads request and use, and what Sartor changed" />
       <PageBody>
         <ComingWorkloads />
         <FleetOverview />

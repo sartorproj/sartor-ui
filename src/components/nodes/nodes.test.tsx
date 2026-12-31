@@ -7,7 +7,8 @@ import { clusterNotes, hiddenMatch, savingText, togetherText, totalsByCurrency, 
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { cluster, scanOf, serverInfo } from '@/lib/v2/testFixtures';
 import Clusters from '@/pages/Clusters';
-import { BlockersPage, NodesPage } from '@/pages/NodeBlockers';
+import BlockersPage from '@/pages/nodes/Blockers';
+import NodesPage from '@/pages/nodes/Nodes';
 import { NodeBlockersCard } from '../detail/NodeBlockersCard';
 import Layout from '../Layout';
 import { ServerProvider } from '../ServerProvider';
@@ -102,10 +103,10 @@ describe('an empty list says nothing by itself', () => {
   const away = (name: string, state: ClusterNodes['state']): ClusterNodes => ({ cluster: name, state });
 
   test('it is good news only when every cluster was checked completely', () => {
-    expect(whyNoBlockers([ready(EAST, EMPTY)]).good).toBe(true);
+    expect(whyNoBlockers([ready(EAST, EMPTY)]).title).toBe('Nothing holds the nodes');
     for (const other of [away(WEST, 'off'), ready(WEST, { partial: true }), ready(WEST, { missing: ['Pod'] }), ready(WEST, { autoscalers: [] }), { ...ready(WEST), state: 'disconnected' as const }]) {
       const why = whyNoBlockers([ready(EAST, EMPTY), other]);
-      expect(why.good).toBeUndefined();
+      expect(why.kind).toBe('partial');
       expect(why.text).toContain(`only certain for ${EAST}`);
     }
     expect(whyNoBlockers([ready(EAST, { partial: true })]).text).toContain('isn’t certain');
@@ -230,11 +231,11 @@ describe('Blockers', () => {
 
   test('servers that can not do it', () => {
     const info = serverInfo({ missing: [{ feature: 'consolidation', reason: 'It needs agents.' }] });
-    expect(text(<BlockersPage />, { info })).toMatch(/can’t check the nodes It needs agents\./);
-    expect(html(<Layout>x</Layout>, { info })).not.toContain('Node blockers');
-    expect(html(<Layout>x</Layout>)).toContain('Node blockers');
-    expect(text(<BlockersPage />, { state: new ProblemError('x', 501, 'not_implemented') })).toContain('too old for this page');
-    expect(text(<BlockersPage />, { state: new ProblemError('There is nothing at this path', 404, 'not_found') })).toContain('too old for this page');
+    expect(text(<BlockersPage />, { info })).toMatch(/can't check the nodes It needs agents\./);
+    expect(html(<Layout>x</Layout>, { info })).not.toContain('href="/node-blockers"');
+    expect(html(<Layout>x</Layout>)).toContain('href="/node-blockers"');
+    expect(text(<BlockersPage />, { state: new ProblemError('x', 501, 'not_implemented') })).toContain('needs a newer version of Sartor');
+    expect(text(<BlockersPage />, { state: new ProblemError('There is nothing at this path', 404, 'not_found') })).toContain('needs a newer version of Sartor');
   });
 });
 

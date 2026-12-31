@@ -30,7 +30,7 @@ export default function TailoringRedirect() {
   });
   if (data?.length === 1) return <Navigate to={withClusters(workloadPath(data[0]), selected)} replace />;
 
-  const back = withClusters('/tailorings', selected);
+  const back = withClusters('/workloads', selected);
   return (
     <>
       <PageHeader crumbs={[{ label: 'Workloads', to: back }, { label: name }]} />

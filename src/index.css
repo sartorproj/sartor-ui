@@ -7,104 +7,166 @@
   --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Light mode colors */
-  --color-background: hsl(0 0% 98%);
-  --color-foreground: hsl(240 10% 3.9%);
-  --color-panel: hsl(0 0% 100%);
-  --color-card: hsl(0 0% 100%);
-  --color-card-foreground: hsl(240 10% 3.9%);
-  --color-popover: hsl(0 0% 100%);
-  --color-popover-foreground: hsl(240 10% 3.9%);
-  --color-primary: hsl(161 94% 30%);
-  --color-primary-foreground: hsl(0 0% 100%);
-  --color-secondary: hsl(240 4.8% 95.9%);
-  --color-secondary-foreground: hsl(240 5.9% 10%);
-  --color-muted: hsl(240 4.8% 95.9%);
-  --color-muted-foreground: hsl(240 3.8% 40%);
-  --color-subtle: hsl(240 3.8% 46%);
-  --color-accent: hsl(240 4.8% 93%);
-  --color-accent-foreground: hsl(240 5.9% 10%);
-  --color-destructive: hsl(0 72% 51%);
-  --color-destructive-foreground: hsl(0 0% 98%);
-  --color-border: hsl(240 5.9% 90%);
-  --color-input: hsl(240 5.9% 88%);
-  --color-ring: hsl(161 94% 30%);
+  /* The sizes: 12 px (xs), 13 px, 14 px (sm, the text of a page), 16 px (base) and 22 px for titles. */
+  --text-13: 0.8125rem;
+  --text-13--line-height: 1.45;
+  --text-title: 1.375rem;
+  --text-title--line-height: 1.25;
 
-  /* Semantic tones: good = request decrease, warn = increase */
-  --color-good: hsl(161 94% 30%);
-  --color-warn: hsl(32 95% 40%);
-  --color-bad: hsl(0 72% 48%);
-  --color-info: hsl(200 98% 36%);
-  --color-hpa: hsl(201 90% 34%);
-  --color-keda: hsl(263 70% 50%);
-  --color-vpa: hsl(175 84% 28%);
-  /* Usage of the busiest pod, on the Tailoring detail page */
-  --color-busiest: hsl(292 70% 42%);
+  /* Surfaces, from the page up. "sunk" is for the navigation and code. */
+  --color-background: #f5f6f8;
+  --color-panel: #ffffff;
+  --color-card: #ffffff;
+  --color-popover: #ffffff;
+  --color-sunk: #eef0f3;
+  --color-muted: #eef0f3;
+  --color-secondary: #eef0f3;
+  --color-accent: #e3e6eb;
 
-  --color-chart-1: hsl(200 98% 39%);
-  --color-chart-2: hsl(161 94% 30%);
-  --color-chart-3: hsl(32 95% 44%);
-  --color-chart-4: hsl(263 70% 50%);
-  --color-chart-5: hsl(330 81% 50%);
-  --color-chart-usage: hsl(217 91% 50%);
+  /* Two levels of text. "subtle" is the older name of the second one. */
+  --color-foreground: #14171c;
+  --color-card-foreground: #14171c;
+  --color-popover-foreground: #14171c;
+  --color-secondary-foreground: #14171c;
+  --color-accent-foreground: #14171c;
+  --color-muted-foreground: #525a66;
+  --color-subtle: #525a66;
+
+  /* Links, actions and what is selected. Never a state. */
+  --color-primary: #1c5bc7;
+  --color-primary-foreground: #ffffff;
+  --color-ring: #1c5bc7;
+
+  /* "line" is the edge of buttons. "input" has 3:1 to the panel, because only the edge shows where a field is. */
+  --color-border: #dcdfe5;
+  --color-line: #c4c9d2;
+  --color-input: #868e9b;
+
+  /* States, always with a word or an icon. A lower request is good, a higher one a warning. */
+  --color-good: #10704a;
+  --color-warn: #8a5200;
+  --color-bad: #b3261e;
+  --color-info: #1c5bc7;
+  --color-destructive: #b3261e;
+  --color-destructive-foreground: #ffffff;
+
+  /* Kinds of autoscalers, and the usage of the busiest pod. */
+  --color-hpa: #0b628f;
+  --color-keda: #6236c4;
+  --color-vpa: #0d6b62;
+  --color-busiest: #9a1fae;
+
+  --color-chart-1: #1c5bc7;
+  --color-chart-2: #10704a;
+  --color-chart-3: #b06a00;
+  --color-chart-4: #6236c4;
+  --color-chart-5: #b8286f;
+  --color-chart-usage: #1c5bc7;
+
   --radius: 0.5rem;
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 }
 
+/* What the navigation of phones and tablets takes from the bottom of the screen. */
+:root {
+  --bottom-bar: 3.5rem;
+}
+@media (width >= 64rem) {
+  :root {
+    --bottom-bar: 0px;
+  }
+}
+
 .dark {
   color-scheme: dark;
-  --color-background: hsl(240 10% 3.9%);
-  --color-foreground: hsl(240 5.9% 90%);
-  --color-panel: hsl(240 11% 5.3%);
-  --color-card: hsl(240 11% 5.3%);
-  --color-card-foreground: hsl(240 5.9% 90%);
-  --color-popover: hsl(240 6% 8%);
-  --color-popover-foreground: hsl(240 5.9% 90%);
-  --color-primary: hsl(158 64% 52%);
-  --color-primary-foreground: hsl(240 10% 3.9%);
-  --color-secondary: hsl(240 3.7% 15.9%);
-  --color-secondary-foreground: hsl(0 0% 98%);
-  --color-muted: hsl(240 5.9% 10%);
-  --color-muted-foreground: hsl(240 5% 64.9%);
-  --color-subtle: hsl(240 3.8% 46.1%);
-  --color-accent: hsl(240 3.7% 15.9%);
-  --color-accent-foreground: hsl(0 0% 98%);
-  --color-destructive: hsl(0 72% 51%);
-  --color-destructive-foreground: hsl(0 0% 98%);
-  --color-border: hsl(240 3.7% 15.9%);
-  --color-input: hsl(240 3.7% 15.9%);
-  --color-ring: hsl(160 84% 39%);
+  --color-background: #111317;
+  --color-panel: #191c21;
+  --color-card: #191c21;
+  --color-popover: #22262c;
+  --color-sunk: #22262c;
+  --color-muted: #22262c;
+  --color-secondary: #22262c;
+  --color-accent: #2d3239;
 
-  --color-good: hsl(158 64% 52%);
-  --color-warn: hsl(43 96% 56%);
-  --color-bad: hsl(0 91% 71%);
-  --color-info: hsl(198 93% 60%);
-  --color-hpa: hsl(199 95% 74%);
-  --color-keda: hsl(252 95% 85%);
-  --color-vpa: hsl(171 77% 64%);
-  --color-busiest: hsl(292 91% 73%);
+  --color-foreground: #e9ebee;
+  --color-card-foreground: #e9ebee;
+  --color-popover-foreground: #e9ebee;
+  --color-secondary-foreground: #e9ebee;
+  --color-accent-foreground: #e9ebee;
+  --color-muted-foreground: #a7afba;
+  --color-subtle: #a7afba;
 
-  --color-chart-1: hsl(198 93% 60%);
-  --color-chart-2: hsl(158 64% 52%);
-  --color-chart-3: hsl(43 96% 56%);
-  --color-chart-4: hsl(258 90% 76%);
-  --color-chart-5: hsl(330 81% 70%);
-  --color-chart-usage: hsl(199 95% 60%);
+  --color-primary: #86b4ff;
+  --color-primary-foreground: #0d1420;
+  --color-ring: #86b4ff;
+
+  --color-border: #2d3239;
+  --color-line: #444b55;
+  --color-input: #6d7683;
+
+  --color-good: #62cf9c;
+  --color-warn: #f0b454;
+  --color-bad: #ff938a;
+  --color-info: #86b4ff;
+  --color-destructive: #ff938a;
+  --color-destructive-foreground: #2a0d0a;
+
+  --color-hpa: #7cc8f0;
+  --color-keda: #c3aefb;
+  --color-vpa: #62d3c4;
+  --color-busiest: #e79af5;
+
+  --color-chart-1: #86b4ff;
+  --color-chart-2: #62cf9c;
+  --color-chart-3: #f0b454;
+  --color-chart-4: #c3aefb;
+  --color-chart-5: #f59ac4;
+  --color-chart-usage: #86b4ff;
 }
 
 * {
   border-color: var(--color-border);
   scrollbar-width: thin;
-  scrollbar-color: var(--color-border) transparent;
+  scrollbar-color: var(--color-line) transparent;
 }
 
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 0.875rem;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/*
+ * Pages that are not redesigned yet name their own sizes, some as small as 9 px, and capitals for labels. This
+ * brings them to the look of the others without touching these pages. Goes away with the last of them.
+ */
+[class*="text-[9px]"],
+[class*="text-[10px]"],
+[class*="text-[10.5px]"],
+[class*="text-[11px]"],
+[class*="text-[11.5px]"],
+svg text:is([font-size="10"], [font-size="10.5"], [font-size="11"]) {
+  font-size: 0.75rem;
+}
+.uppercase {
+  text-transform: none;
+}
+.tracking-wide,
+.tracking-wider {
+  letter-spacing: normal;
+}
+[class*="text-[12.5px]"] {
+  font-size: 0.8125rem;
+}
+[class*="text-[13.5px]"] {
+  font-size: 0.875rem;
+}
+[class*="text-[15px]"],
+[class*="text-[17px]"] {
+  font-size: 1rem;
 }

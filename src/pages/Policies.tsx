@@ -5,7 +5,6 @@ import { ApiCalls } from '@/components/ApiCall';
 import { ApiProblem, NeedsDatabase } from '@/components/ApiProblem';
 import { DataTable, type TableColumn } from '@/components/DataTable';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
-import { PolicyTabs } from '@/components/policies/PolicyTabs';
 import { Button } from '@/components/ui/button';
 import { keepsPolicies, limitText, mayWritePolicies } from '@/lib/access';
 import type { ApiRequest } from '@/lib/apiCall';
@@ -169,7 +168,6 @@ export default function Policies() {
       />
       {body ? (
         <PageBody>
-          <PolicyTabs active="/policies" />
           {body}
         </PageBody>
       ) : (

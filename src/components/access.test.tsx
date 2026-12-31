@@ -5,10 +5,11 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { accessRule, auditEvent, cluster, granted, serverInfo } from '@/lib/v2/testFixtures';
-import { AccessRulePage, NewAccessRule } from '@/pages/AccessRuleEdit';
-import AccessRules from '@/pages/AccessRules';
-import AuditLog from '@/pages/AuditLog';
-import { BlockersPage, NodesPage } from '@/pages/NodeBlockers';
+import { AccessRulePage, NewAccessRule } from '@/pages/access/AccessRuleEdit';
+import AccessRules from '@/pages/access/AccessRules';
+import AuditLog from '@/pages/access/AuditLog';
+import BlockersPage from '@/pages/nodes/Blockers';
+import NodesPage from '@/pages/nodes/Nodes';
 import { AccessProblem } from './access/AccessRuleForm';
 import { AuditEvents } from './audit/AuditEvents';
 import { ExportStatus } from './audit/AuditExport';
@@ -60,7 +61,7 @@ describe('who sees the pages', () => {
   };
 
   test('only those who may, on servers that have them', () => {
-    expect(nav(ADMIN)).toEqual([true, true]);
+    expect(nav(ADMIN)).toEqual([true, false]);
     expect(nav(granted({ role: 'admin', clusters: ['a'] }))).toEqual([false, true]);
     expect(nav(granted({ role: 'operator' }))).toEqual([false, false]);
     expect(nav(serverInfo())).toEqual([false, false]);
@@ -70,8 +71,8 @@ describe('who sees the pages', () => {
 
   test('others are told why on a direct visit', () => {
     for (const page of [<AccessRules />, <NewAccessRule />, <AuditLog />]) {
-      expect(text(page, { info: OLD })).toContain('too old for this page');
-      expect(text(page, { info: { ...ADMIN, database: 'none' } })).toContain('needs a database');
+      expect(text(page, { info: OLD })).toContain("This server doesn't have");
+      expect(text(page, { info: { ...ADMIN, database: 'none' } })).toContain('Connect the server to a database');
       expect(text(page, { info: granted({ role: 'operator' }) })).toContain('You may not see');
       expect(text(page, { info: serverInfo({ caller: { role: 'admin', grants: [{ role: 'admin' }], authenticated: false } }) })).toContain('no API keys yet');
     }
@@ -90,7 +91,7 @@ describe('who sees the pages', () => {
     expect(html(<Layout>page</Layout>, { info: nsOnly })).not.toContain('href="/node-blockers"');
 
     for (const page of [<BlockersPage />, <NodesPage />]) {
-      expect(text(page, { info: nsOnly })).toContain('right to read at least one whole cluster');
+      expect(text(page, { info: nsOnly })).toContain('Nodes need access to a whole cluster');
     }
     expect(html(<NodeBlockersCard workload={{ cluster: 'example-east', namespace: 'shop', kind: 'Deployment', name: 'web' }} />, { info: nsOnly })).toBe('');
   });
@@ -138,7 +139,7 @@ describe('an access rule', () => {
   test('is not found, or not ready before it was read again', () => {
     const page = (value: unknown) => text(<AccessRulePage />, { url: '/access/r', path: '/access/:rule', data: [[['access-rule', 'r'], value]] });
     expect(page(new ProblemError('gone', 404, 'not_found'))).toContain('There is no access rule r');
-    expect(page(accessRule('r'))).toContain('Loading access rule');
+    expect(page(accessRule('r'))).toContain('Loading the access rule');
   });
 
   test('says what helps when nobody would be admin any more', () => {

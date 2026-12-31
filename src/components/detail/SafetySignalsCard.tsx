@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Scroller } from '@/components/Scroller';
 import { TONE_TEXT } from '@/lib/format';
 import { oomValue, throttlingValue, type ContainerSignals, type SignalValue } from '@/lib/provisioning';
 import { cn } from '@/lib/utils';
@@ -29,7 +30,7 @@ export function SafetySignalsCard({ signals, evidence }: { signals: ContainerSig
   return (
     <Section id="signals" title="OOM kills and throttling" description="Whether a container ran short of memory or CPU in the analysis window, over all its pods." bodyClassName="p-0 pb-3">
       {evidence && <p className="max-w-[1000px] px-5 pt-3 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{evidence}</p>}
-      <div className="overflow-x-auto px-2 pt-3">
+      <Scroller className="px-2 pt-3">
         <table className="w-full min-w-[34rem] text-[13px]">
           <thead>
             <tr>
@@ -50,7 +51,7 @@ export function SafetySignalsCard({ signals, evidence }: { signals: ContainerSig
             ))}
           </tbody>
         </table>
-      </div>
+      </Scroller>
       {signals.length > COLLAPSED_CONTAINERS && (
         <div className="px-5 pt-2">
           <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setShowAll((v) => !v)}>

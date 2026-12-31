@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ClusterNote } from '@/lib/consolidation';
 import { formatCount } from '@/lib/format';
 import { Pill } from '../ops';
+import { Panel } from '../Page';
 import { Button } from '../ui/button';
 
 const SHOWN = 3;
@@ -14,10 +15,10 @@ export function ClusterNodeNotes({ notes, showCluster }: { notes: ClusterNote[];
   const shown = all || notes.length <= SHOWN + 1 ? notes : notes.slice(0, SHOWN);
   const hidden = notes.slice(shown.length).flatMap((n) => n.clusters).length;
   return (
-    <div className="rounded-lg border border-border bg-card text-[13px]">
-      <ul aria-label="Notes about the clusters" className="divide-y divide-border">
+    <Panel aria-label="Notes about the clusters" flush className="text-13">
+      <ul className="divide-y divide-border">
         {shown.map((n) => (
-          <li key={n.clusters[0]} className="flex flex-col gap-1.5 px-5 py-3 sm:flex-row sm:gap-4">
+          <li key={n.clusters[0]} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:gap-4">
             <div className="flex shrink-0 flex-col items-start gap-1 sm:w-[15rem]">
               {showCluster && <span className="font-medium [overflow-wrap:anywhere]">{n.clusters.join(', ')}</span>}
               <Pill tone={n.tone}>{n.label}</Pill>
@@ -38,6 +39,6 @@ export function ClusterNodeNotes({ notes, showCluster }: { notes: ClusterNote[];
           </Button>
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
