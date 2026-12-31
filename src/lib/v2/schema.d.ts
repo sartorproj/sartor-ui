@@ -3480,6 +3480,13 @@ export interface components {
              *     last 30 days that were replaced or removed since.
              */
             ruleChanges: components["schemas"]["RuleChange"][];
+            /**
+             * @description Every value that changes in Git, in all files, also those that follow from the others,
+             *     such as the bounds of a VerticalPodAutoscaler that would otherwise be in the way. Sartor
+             *     writes nothing else. When the files change so that it would, it asks again. Comments
+             *     and formatting aren't in it. Empty when Git has all values already.
+             */
+            fileChanges: components["schemas"]["FileChange"][];
             /** @description `github` or `gitlab`. */
             provider?: string;
             /** @description The branch that Sartor writes to. */
@@ -3493,12 +3500,32 @@ export interface components {
                 [key: string]: string;
             };
             /** @description The HelmRelease or Kustomization of Flux in the file, as `flux` of a `WriteBack`. */
-            flux?: Record<string, never>;
+            flux?: {
+                name?: string;
+                namespace?: string;
+                /** @description The ConfigMap in the file that has the values, if the HelmRelease gets them with `valuesFrom`. */
+                valuesConfigMap?: {
+                    name: string;
+                    /** @default values.yaml */
+                    key: string;
+                };
+            };
             /** @description Where the HPA or ScaledObject is, as `autoscaler` of a `WriteBack`. */
-            autoscalerFile?: Record<string, never>;
+            autoscalerFile?: {
+                /** @description The file. By default that of the resources. */
+                path?: string;
+                /**
+                 * @description Where the Helm values have the list of metrics or triggers, such as
+                 *     `autoscaling.metrics`. Without it, the file has the manifest.
+                 */
+                helmValuePath?: string;
+            };
             /** @description The targets of an HPA or ScaledObject that are replaced together with the requests. */
             scalingTargets?: components["schemas"]["ScalingTargetEdit"][];
-            /** @description The bounds of VerticalPodAutoscalers that are written together with the requests. */
+            /**
+             * @description The bounds that Sartor calculated for VerticalPodAutoscalers. `fileChanges` has those that
+             *     are written, also of other resources.
+             */
             verticalPodAutoscalers?: components["schemas"]["VerticalPodAutoscalerBounds"][];
             /**
              * @description The resources, `cpu` or `memory`, whose requests were calculated for a percentage target of
@@ -3531,6 +3558,35 @@ export interface components {
             /** Format: date-time */
             at: string;
             by: components["schemas"]["AuditActor"];
+        };
+        /** @description One value that changes in Git. */
+        FileChange: {
+            /** @description The file. */
+            path: string;
+            /** @description The manifest in the file. Absent for other files, such as Helm values. */
+            object?: {
+                kind: string;
+                name: string;
+                namespace?: string;
+            };
+            /** @description Which document of the file it is, from 1. Only set when `object` doesn't say it. */
+            document?: number;
+            /**
+             * @description Where the value is, such as `spec.template.spec.containers[name=app].resources.requests.cpu`.
+             *     Items of lists have what identifies them, or their number from 0. A key with other
+             *     characters is in quotes, as in `data["values.yaml"].resources.limits.memory`, which is also
+             *     a value inside of a text.
+             */
+            field: string;
+            /** @description Absent for a new value. */
+            from?: string;
+            /** @description Absent for a value that is removed. */
+            to?: string;
+            /**
+             * @description True for a change that is only made when the open pull request, whose values are too low,
+             *     can't be closed. Then it gets the change, and its branch has the value `from`.
+             */
+            openPullRequest?: boolean;
         };
         ScalingTargetEdit: {
             /** @description `HorizontalPodAutoscaler` or `ScaledObject`. */

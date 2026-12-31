@@ -38,7 +38,11 @@ test('the second of two approvers is told that theirs did not count', async ({ p
 });
 
 test('says what is different when the change is another one by now', async ({ page }) => {
-  await refuse(page, 'change_differs', ({ approval, ...change }) => ({ ...change, written: [{ name: 'app', requests: { cpu: '333m', memory: '512Mi' } }], approval: { ...approval, digest: 'digest-new' } }));
+  await refuse(page, 'change_differs', ({ approval, ...change }) => {
+    const requests: Record<string, string> = { cpu: '333m', memory: '512Mi' };
+    const fileChanges = (approval.fileChanges as { field: string; to: string }[]).map((e) => ({ ...e, to: (e.field.includes('resources.requests.') && requests[e.field.split('.').pop()!]) || e.to }));
+    return { ...change, written: [{ name: 'app', requests }], approval: { ...approval, digest: 'digest-new', fileChanges } };
+  });
   await open(page, '/changes/chg_26', { scenario: 'person' });
   await approve(page).click();
   const note = panel(page).getByRole('alert').filter({ hasText: 'This is different now' });
@@ -50,6 +54,15 @@ test('says what is different when the change is another one by now', async ({ pa
   await note.getByRole('button', { name: 'Show it as it is now' }).click();
   await expect(panel(page).getByRole('alert')).toHaveCount(0);
   await expect(approve(page)).toBeEnabled();
+});
+
+test('lists every value that changes in Git, and marks what else changes', async ({ page }) => {
+  await open(page, '/changes/chg_26', { scenario: 'person' });
+  const list = panel(page).getByRole('region', { name: 'Everything that changes in Git' });
+  await expect(list.getByRole('listitem')).toHaveCount(7);
+  await expect(list.getByRole('listitem').filter({ hasText: 'Also changes' })).toHaveCount(2);
+  await expect(list).toContainText("2 values also change, but aren't among the calculated ones above.");
+  expect(await problems(page)).toEqual([]);
 });
 
 test('says so when only the person who asked is another one', async ({ page }) => {

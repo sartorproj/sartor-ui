@@ -6,6 +6,8 @@ import { APPROVAL_DOCS, approvalState, decisionProblem, exactValues, isPullReque
 import { places, resourceName, scalingTargets, targetLabel, unknownFields, type Difference } from '@/lib/approvalContent';
 import { webUrl } from '@/lib/changeHistory';
 import { actorText } from '@/lib/changePhase';
+import { editedFiles, editValue, type EditedFile } from '@/lib/fileChanges';
+import { pluralCount } from '@/lib/format';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
 import { isProblem, type Schemas } from '@/lib/v2/client';
@@ -62,7 +64,7 @@ function ExactValues({ change }: { change: Change }) {
         </Group>
       )}
       {bounds.length > 0 && (
-        <Group title="Bounds of VerticalPodAutoscalers" hint="A maximum that is higher already stays. If a new request doesn't fit into another bound in the file, that bound moves to it.">
+        <Group title="Bounds calculated for VerticalPodAutoscalers">
           {bounds.map((b) => (
             <li key={`${b.name}/${b.container}`}>
               {b.name}, container {b.container}: {bound('at least', b.minAllowed)}
@@ -90,12 +92,11 @@ function FromTo({ from, to }: { from: string; to: string }) {
   );
 }
 
-function Group({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
       <p className="mb-1.5 text-xs text-muted-foreground">{title}</p>
       <ul className="space-y-1.5 text-13 [overflow-wrap:anywhere]">{children}</ul>
-      {hint && <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -190,6 +191,76 @@ function Where({ change, approval: a }: { change: Change; approval: Approval }) 
         <Rows rows={rows.slice(half)} />
       </div>
     </div>
+  );
+}
+
+function Files({ files }: { files: EditedFile[] }) {
+  return files.map(({ path, parts }) => (
+    <div key={path} className="overflow-hidden rounded-md border border-border">
+      <p className="border-b border-border bg-muted/40 px-3 py-1.5 font-mono text-13 [overflow-wrap:anywhere]">{path}</p>
+      {parts.map(({ label, edits }) => (
+        <div key={label ?? ''} className="border-b border-border/60 last:border-b-0">
+          {label && <p className="px-3 pt-2 text-13 font-medium [overflow-wrap:anywhere]">{label}</p>}
+          <ul className="py-1">
+            {edits.map((e, i) => (
+              <li key={i} className={`grid gap-x-4 gap-y-0.5 px-3 py-1 text-13 lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] ${e.follows ? 'bg-warn/10' : ''}`}>
+                <span className="min-w-0 font-mono text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{e.field}</span>
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-mono [overflow-wrap:anywhere]">
+                    <span className="text-muted-foreground">{e.from === undefined ? <span className="font-sans">not set</span> : editValue(e.from)}</span> <ArrowRight aria-label="to" className="inline h-3 w-3 text-muted-foreground" />{' '}
+                    <span className="font-semibold">{e.to === undefined ? <span className="font-sans">removed</span> : editValue(e.to)}</span>
+                  </span>
+                  {e.follows && (
+                    <Pill tone="warn">
+                      <AlertTriangle aria-hidden /> Also changes
+                    </Pill>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  ));
+}
+
+/** The complete list, so nothing is ever left out of it. */
+function InGit({ change, approval: a }: { change: Change; approval: Approval }) {
+  if (!isPullRequest(a) && a.fileChanges.length === 0) return null;
+  const [certain, otherwise] = [false, true].map((open) => editedFiles(change, a.fileChanges.filter((e) => !!e.openPullRequest === open)));
+  const count = a.fileChanges.filter((e) => !e.openPullRequest).length;
+  const along = [...certain, ...otherwise].flatMap((f) => f.parts.flatMap((p) => p.edits)).filter((e) => e.follows).length;
+  return (
+    <section aria-labelledby="in-git" className="space-y-3 border-t border-border pt-4">
+      <div className="space-y-1">
+        <h3 id="in-git" className="text-13 font-medium">
+          Everything that changes in Git
+        </h3>
+        <p className="text-13 text-muted-foreground">
+          {a.fileChanges.length === 0
+            ? 'Nothing: Git has all these values already.'
+            : `${pluralCount(count, 'value')} in ${pluralCount(certain.length, 'file')}. Sartor writes nothing else. What is above and not in this list stays in Git as it is.`}
+        </p>
+      </div>
+      {along > 0 && (
+        <p className={`flex items-start gap-2 ${WARNING}`}>
+          <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            {along === 1 ? "1 value also changes, but isn't" : `${along} values also change, but aren't`} among the calculated ones above. {along === 1 ? 'It is' : 'They are'} marked in the list.
+          </span>
+        </p>
+      )}
+      <Files files={certain} />
+      {otherwise.length > 0 && (
+        <>
+          <p className="text-13 text-muted-foreground">
+            Sartor closes the open pull request{a.pullRequest ? ` #${a.pullRequest.number}` : ''} first, because its values are too low. Only if it can&apos;t, it changes that one instead:
+          </p>
+          <Files files={otherwise} />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -320,6 +391,7 @@ export function ApprovalPanel({ change, approval, total, outdated, differences =
           <ExactValues change={change} />
           <Who change={change} approval={approval} />
         </div>
+        <InGit change={change} approval={approval} />
         <Where change={change} approval={approval} />
         <Unknown change={change} />
         {pending && (

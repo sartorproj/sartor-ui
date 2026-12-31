@@ -149,7 +149,7 @@ function written(w: Schemas['Workload'], i: number, own: boolean, ago: (hours: n
       ...workload,
       ruleChanges: [{ policy: 'production-guardrails', at: ago(50), by: byAlex }],
       writeBackType: 'flux-helmrelease',
-      flux: { name: w.name, namespace: 'gitops', valuesConfigMap: { name: `${w.name}-values`, key: 'values.yaml' } } as never, // The specification doesn't list the fields of this and of `autoscalerFile`.
+      flux: { name: w.name, namespace: 'gitops', valuesConfigMap: { name: `${w.name}-values`, key: 'values.yaml' } },
     };
   }
   if (i !== 26) return { ...workload, ruleChanges: [], writeBackType: 'helm', helmValuePath: 'resources' };
@@ -164,8 +164,32 @@ function written(w: Schemas['Workload'], i: number, own: boolean, ago: (hours: n
     scalingTargets: [{ kind: 'HorizontalPodAutoscaler', name: w.name, resource: 'cpu', from: [{ averageUtilization: 70 }], to: { averageUtilization: 85 } }],
     verticalPodAutoscalers: [{ name: w.name, container: 'app', minAllowed: { cpu: '100m', memory: '256Mi' }, maxAllowed: { cpu: '2' } }],
     alignedResources: ['cpu'],
-    autoscalerFile: { path: `apps/${w.name}/autoscaling.yaml`, helmValuePath: 'autoscaling.metrics' } as never,
+    autoscalerFile: { path: `apps/${w.name}/autoscaling.yaml`, helmValuePath: 'autoscaling.metrics' },
   };
+}
+
+/** Every value that changes in Git. For the change with everything, some only move along with the calculated ones. */
+function fileChanges(w: Schemas['Workload'], own: boolean, all: boolean): Schemas['FileChange'][] {
+  const path = `apps/${w.name}/values.yaml`;
+  const [from, to] = [resources(w.savings.cpu!.currentPerPodCores, w.savings.memory!.currentPerPodGiB), resources(w.savings.cpu!.recommendedPerPodCores, w.savings.memory!.recommendedPerPodGiB)];
+  const requests = (['cpu', 'memory'] as const).map((r): Schemas['FileChange'] => ({
+    path,
+    ...(own && { object: { kind: 'ConfigMap', name: `${w.name}-values`, namespace: 'gitops' } }),
+    field: `${own ? 'data["values.yaml"].' : ''}resources.requests.${r}`,
+    from: from[r],
+    to: to[r],
+  }));
+  if (!all) return requests;
+  const vpa = { path: `apps/${w.name}/vpa.yaml`, object: { kind: 'VerticalPodAutoscaler', name: w.name, namespace: w.namespace } };
+  const policy = 'spec.resourcePolicy.containerPolicies[containerName=app]';
+  return [
+    ...requests,
+    { path, field: 'worker.resources.requests.cpu', from: from.cpu, to: to.cpu },
+    { path: `apps/${w.name}/autoscaling.yaml`, field: 'autoscaling.metrics[type=Resource,name=cpu].resource.target.averageUtilization', from: '70', to: '85' },
+    { ...vpa, field: `${policy}.minAllowed.cpu`, from: '250m', to: '100m' },
+    { ...vpa, field: `${policy}.minAllowed.memory`, from: '4Gi', to: '256Mi' },
+    { ...vpa, field: `${policy}.controlledValues`, to: 'RequestsAndLimits' },
+  ];
 }
 
 /** The changes without a pull request: people have to approve them where people can sign in. */
@@ -176,6 +200,7 @@ function waiting({ caller, signIn }: Scenario, w: Schemas['Workload'], i: number
     waitingFor: { code: 'approval', message: 'Somebody has to approve these values.' },
     approval: {
       ...written(w, i, own, ago),
+      fileChanges: fileChanges(w, own, i === 26),
       state: 'pending',
       digest: `digest-${i}`,
       applyWith: 'pullRequest',

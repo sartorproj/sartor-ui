@@ -237,6 +237,7 @@ describe('approvals', () => {
     path: 'apps/api.yaml',
     requesters: [],
     requesterUnknown: false,
+    fileChanges: [],
     ruleChanges: [],
     allowSelf: false,
     policies: [{ name: 'careful', updatedAt: '2026-01-01T00:00:00Z', updatedBy: { kind: 'person', name: 'Kim' } }],
@@ -312,8 +313,8 @@ describe('approvals', () => {
           writeBackType: 'flux-helmrelease',
           helmValuePath: 'api.resources',
           containerPaths: { app: 'api.app.resources' },
-          flux: { name: 'release', namespace: 'gitops', valuesConfigMap: { name: 'api-values', key: 'v.yaml' } } as never,
-          autoscalerFile: { path: 'apps/hpa.yaml', helmValuePath: 'autoscaling.metrics' } as never,
+          flux: { name: 'release', namespace: 'gitops', valuesConfigMap: { name: 'api-values', key: 'v.yaml' } },
+          autoscalerFile: { path: 'apps/hpa.yaml', helmValuePath: 'autoscaling.metrics' },
         }),
       }),
     );
@@ -333,6 +334,38 @@ describe('approvals', () => {
     ])
       expect(t).toContain(part);
     expect(t).not.toContain("doesn't know what it means");
+  });
+
+  test('lists everything that changes in Git, and marks what else changes', () => {
+    const path = 'apps/api.yaml';
+    const vpa = { path, object: { kind: 'VerticalPodAutoscaler', name: 'api', namespace: 'shop' } };
+    const policy = 'spec.resourcePolicy.containerPolicies[containerName=app]';
+    const c = change({
+      approval: approval({
+        verticalPodAutoscalers: [{ name: 'api', container: 'app', minAllowed: { cpu: '101m' } }],
+        fileChanges: [
+          { path, object: { kind: 'Deployment', name: 'api' }, field: 'spec.template.spec.containers[name=app].resources.requests.cpu', from: '1', to: '253m' },
+          { ...vpa, field: `${policy}.minAllowed.cpu`, from: '500m', to: '101m' },
+          { ...vpa, field: `${policy}.minAllowed.memory`, from: '2Gi', to: '1000000001' },
+          { path: 'apps/other.yaml', document: 2, field: 'debug', from: '', openPullRequest: true },
+        ],
+      }),
+    });
+    const t = panel(c);
+    for (const part of [
+      '3 values in 1 file. Sartor writes nothing else.',
+      "2 values also change, but aren't among the calculated ones",
+      'Deployment api spec.template',
+      'VerticalPodAutoscaler api in shop',
+      `${policy}.minAllowed.memory 2Gi 1000000001 Also changes`,
+      "Only if it can't, it changes that one instead: apps/other.yaml document 2 debug \"\" removed Also changes",
+    ])
+      expect(t).toContain(part);
+    expect(t).not.toContain('101m Also changes');
+    expect(panel(change())).toContain('Nothing: Git has all these values already.');
+
+    const more = { ...c, approval: approval({ ...c.approval, digest: 'd2', fileChanges: [{ ...c.approval!.fileChanges[0], from: '2' }, ...c.approval!.fileChanges.slice(1)] }) };
+    expect(differences(c, more)).toEqual([{ what: 'apps/api.yaml, Deployment api, spec.template.spec.containers[name=app].resources.requests.cpu', before: 'replaces 1', after: 'replaces 2' }]);
   });
 
   test('names what it does not know', () => {

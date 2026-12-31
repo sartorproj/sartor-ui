@@ -1,5 +1,6 @@
 import { approvalState, exactTarget, exactValues, isPullRequest, requestersText, RESOURCES, rulesThatChanged, when, type Approval } from './approval';
 import { actorText } from './changePhase';
+import { editValue, isCalculated, partLabel } from './fileChanges';
 import type { Schemas } from './v2/client';
 
 type Change = Schemas['Change'];
@@ -50,8 +51,7 @@ export function places(change: Change): Place[] {
   if (a.writeBackType) add('Kind of file', named(TYPES, a.writeBackType), false);
   add('Path in the Helm values', a.helmValuePath);
   for (const [container, path] of Object.entries(a.containerPaths ?? {})) add(`Path for ${container}`, path);
-  // The specification doesn't list the fields of these here, but says that they are those of a WriteBack.
-  const { flux, autoscalerFile: scaling }: Pick<Schemas['WriteBack'], 'flux'> & { autoscalerFile?: Schemas['WriteBack']['autoscaler'] } = a;
+  const { flux, autoscalerFile: scaling } = a;
   add('Flux object', [flux?.namespace, flux?.name].filter(Boolean).join('/'));
   if (flux?.valuesConfigMap) add('Values in the ConfigMap', [flux.valuesConfigMap.name, flux.valuesConfigMap.key].filter(Boolean).join(', '));
   add('File with the scaling targets', scaling?.path ?? (scalingTargets(change).length > 0 ? change.autoscaling?.path : undefined));
@@ -84,6 +84,7 @@ const APPROVAL: Record<keyof Approval, Shape> = {
   ruleChanges: { policy: true, deleted: true, at: true, by: true },
   scalingTargets: { kind: true, name: true, resource: true, container: true, from: TARGET_VALUE, to: TARGET_VALUE },
   verticalPodAutoscalers: { name: true, container: true, minAllowed: true, maxAllowed: true },
+  fileChanges: { path: true, object: { kind: true, name: true, namespace: true }, document: true, field: true, from: true, to: true, openPullRequest: true },
   alignedResources: true,
   provider: true,
   headBranch: true,
@@ -132,6 +133,13 @@ function content(change: Change): Map<string, string> {
     for (const [bound, values] of [['Minimum', v.minAllowed], ['Maximum', v.maxAllowed]] as const) {
       for (const [resource, value] of Object.entries(values ?? {})) add(`${bound} of the VerticalPodAutoscaler ${v.name} for ${v.container}, ${resourceName(resource)}`, value);
     }
+  }
+  for (const e of a.fileChanges) {
+    const where = [e.path, partLabel(e), e.field].filter(Boolean).join(', ');
+    const from = e.from === undefined ? 'nothing' : editValue(e.from);
+    // The new value of a calculated one is compared above.
+    const what = isCalculated(change, e) ? `replaces ${from}` : `from ${from} to ${e.to === undefined ? 'nothing' : editValue(e.to)}`;
+    add(`${where}${e.openPullRequest ? ', in the open pull request' : ''}`, what);
   }
   if (a.alignedResources?.length) add('Calculated for a target in percent', a.alignedResources.map(resourceName).join(', '));
   add('Applied with', isPullRequest(a) ? 'A pull request' : a.applyWith);
