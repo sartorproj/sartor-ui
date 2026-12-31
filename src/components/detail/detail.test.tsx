@@ -23,7 +23,7 @@ import { SummaryCard } from './SummaryCard';
 import { LEGACY_USAGE_NOTE, UsageSection } from './UsageSection';
 import { ServerContext, serverState } from '@/lib/server';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
-import { agent, cluster, serverInfo, setTailoring, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
+import { agent, autoscaling, cluster, scalingTarget, serverInfo, setTailoring, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
 import { CompactSelect } from './primitives';
 import { errorMessage, USAGE_WINDOWS, usageQueryOptions } from './usageQueries';
 import { EMBEDDED_EXPLANATION, EXPLANATION_NOT_RECORDED_RESPONSE, USAGE_SERIES_RESPONSE } from '@/lib/serverContract.fixtures';
@@ -283,6 +283,52 @@ describe('TailoringDetail page', () => {
     expect(t).toContain(ADVICE_ONLY);
   });
 
+  describe('scaling targets', () => {
+    const withTargets = (over: Partial<Schemas['Autoscaling']> = {}) =>
+      page(tailoring(HPA_STATUS), (client) => {
+        client.setQueriesData<Schemas['WorkloadDetail']>({ queryKey: ['v2', 'workload'] }, (w) => w && { ...w, autoscaling: autoscaling(over) });
+      });
+
+    test('are left out when the server sends none', () => {
+      expect(page(tailoring(HPA_STATUS))).not.toContain('Scaling targets');
+    });
+
+    test('show the target before and after, the values and the possible saving', () => {
+      const t = withTargets();
+      expect(t).toMatch(/70% of 1000m → to 700m per pod Can be converted/);
+      expect(t).toMatch(/CPU request 1000m 100m 250m/);
+      expect(t).toMatch(/−1.5 cores instead of −1 core with the recommendation/);
+      expect(t).toContain('This replaces the recommendation and isn’t added to it.');
+      expect(t).toContain('Percentages stay as they are until a policy or an override turns converting on.');
+    });
+
+    test('do not call it a saving when the recommendation requests less', () => {
+      const cost = { reclaimablePerHour: 0, increasePerHour: 0, netPerHour: 0, reclaimablePerMonth: 0, increasePerMonth: 0, netPerMonth: 1 };
+      const t = withTargets({ savings: { replicas: 2, cpuCores: 0.6, cost } });
+      expect(t).toContain('Converting requests more than the recommendation.');
+      expect(t).toContain('−600m −1 core with the recommendation, so +400m');
+    });
+
+    test('say that the recommendation includes converted targets', () => {
+      const t = withTargets({ utilizationTargets: 'convert', targets: [scalingTarget({ state: 'converted' })], containers: undefined, savings: undefined });
+      expect(t).toContain('700m per pod');
+      expect(t).toContain('The recommendation and its savings include the converted targets.');
+      expect(t).not.toMatch(/Requests with the conversion|undefined/);
+    });
+
+    test('show why the server converts nothing', () => {
+      const t = withTargets({ utilizationTargets: 'convert', message: 'Write-back to Git is off.' });
+      expect(t).toContain('Write-back to Git is off.');
+      expect(t).not.toContain('Percentages stay as they are');
+    });
+
+    test('say why a target stays', () => {
+      const t = withTargets({ targets: [scalingTarget({ state: 'notConvertible', reason: 'NotLowered', after: undefined })], containers: undefined, savings: undefined });
+      expect(t).toContain('Converting wouldn’t lower the request.');
+      expect(t).not.toMatch(/Requests with the conversion|Percentages stay|undefined/);
+    });
+  });
+
   test('a Tailoring that was never analysed', () => {
     const t = page(tailoring({ lastAnalysis: undefined }));
     expect(t).toContain('No Analysis Available');
@@ -311,6 +357,12 @@ describe('TailoringDetail page', () => {
     const never = page(tailoring({ lastAnalysis: undefined, conditions }));
     expect(never).toContain('No Analysis Available');
     expect(never).toContain(shown);
+  });
+
+  test('says when only the requests of a change are live', () => {
+    const waiting = (status: string) => [...OK, condition('AutoscalerNotUpdated', status, 'RequestsOnly', 'The requests of !7 are live, but not the scaling target.')];
+    expect(page(tailoring({ conditions: waiting('True') }))).toContain('Only the requests of the last change are live : The requests of !7 are live, but not the scaling target.');
+    expect(page(tailoring({ conditions: waiting('False') }))).not.toContain('Only the requests of the last change');
   });
 
   test('a missing target is named once when Ready repeats it', () => {

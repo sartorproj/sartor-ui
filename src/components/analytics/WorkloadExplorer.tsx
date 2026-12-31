@@ -13,6 +13,7 @@ import { EmptyState } from '../ops';
 import { PricingNote } from '../PricingNote';
 import { RunningTimeNote } from '../RunningTimeNote';
 import { ClusterBars } from './ClusterBars';
+import { ConvertedTotals } from './ConvertedTotals';
 import { SavingsHeadline } from './SavingsHeadline';
 import { SavingsMap } from './SavingsMap';
 import { errorMessage, type WorkloadExplorer } from './useWorkloadExplorer';
@@ -50,6 +51,7 @@ function filterChips(f: WorkloadFilters): Chip[] {
   for (const a of f.autoscalers) chips.push({ key: `a:${a}`, label: a === 'none' ? 'no autoscaler' : a, remove: { autoscalers: toggleValue(f.autoscalers, a) } });
   if (f.conflicts !== undefined) chips.push({ key: 'conflicts', label: f.conflicts ? 'has conflicts' : 'no conflicts', remove: { conflicts: undefined } });
   if (f.included !== undefined) chips.push({ key: 'included', label: f.included ? 'included' : 'excluded', remove: { included: undefined } });
+  if (f.convertible !== undefined) chips.push({ key: 'convertible', label: `scaling target ${f.convertible ? 'can' : 'can’t'} be converted`, remove: { convertible: undefined } });
   if (f.search) chips.push({ key: 'search', label: `“${f.search}”`, remove: { search: '' } });
   return chips;
 }
@@ -246,6 +248,7 @@ export function WorkloadExplorerMain({ explorer, after }: { explorer: WorkloadEx
         </Banner>
       )}
       <SavingsHeadline report={explorer.report} loading={!explorer.report && !explorer.page.error} />
+      <ConvertedTotals totals={explorer.convertedTotals} normal={explorer.report?.totals} currency={explorer.report?.pricing?.currency} />
       <PricingNote pricing={explorer.report?.pricing} className="border-b border-border px-5 py-2" />
       <AttentionBanner explorer={explorer} />
       <div className={cn('grid shrink-0 grid-cols-1 gap-5 border-b border-border px-5 py-4', showClusters && 'lg:grid-cols-[minmax(0,1fr)_300px]')}>

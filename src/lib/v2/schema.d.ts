@@ -1261,6 +1261,7 @@ export interface components {
             autoscalers: string[];
             /** @description How many conflicts there are between its autoscalers and the recommendation. */
             autoscalerConflicts: number;
+            autoscaling?: components["schemas"]["Autoscaling"];
             pullRequest?: components["schemas"]["PullRequest"];
             gitOps?: components["schemas"]["GitOps"];
             signals?: components["schemas"]["Signals"];
@@ -1379,6 +1380,11 @@ export interface components {
             total: number;
             /** @description The savings on all pages. */
             totals: components["schemas"]["Amounts"];
+            /**
+             * @description What `totals` would be with every `convertible` target converted, which can
+             *     be less. Only with the filter `convertible=true`.
+             */
+            convertedTotals?: components["schemas"]["Amounts"];
             pricing?: components["schemas"]["Pricing"];
         };
         WorkloadDetail: components["schemas"]["Workload"] & {
@@ -1419,6 +1425,138 @@ export interface components {
             reason: string;
             message: string;
         };
+        /**
+         * @description What replacing the percentage targets for cpu and memory with fixed values
+         *     would allow, whether that is turned on or not. Absent when no HPA or
+         *     ScaledObject scales the workload on cpu or memory, and before the first analysis.
+         */
+        Autoscaling: {
+            utilizationTargets: components["schemas"]["UtilizationTargetMode"];
+            cpuRequestFloor: components["schemas"]["CPURequestFloor"];
+            /** @description Why nothing is converted although it is turned on, such as when write-back to Git is off. */
+            message?: string;
+            targets: components["schemas"]["AutoscalingTarget"][];
+            /**
+             * @description The values that the containers would get with the conversion, only for the
+             *     resources whose targets are `convertible`. The recommendation has those
+             *     without it. These can be higher, because the cpu request then doesn't go
+             *     below the usage at which pods are added. They are also at most
+             *     `maxChangePercent` away from the current values where they are sized from
+             *     usage. The recommendation for a percentage target isn't limited like that,
+             *     only what is written to Git.
+             */
+            containers?: {
+                name: string;
+                recommended: components["schemas"]["ContainerResources"];
+            }[];
+            /**
+             * @description What the workload would save with the conversion, for all replicas
+             *     together. It replaces `savings` of the workload and isn't added to it. It
+             *     can be less than that: the conversion is for not scaling earlier.
+             *     All containers that count there count here: those in `containers` with
+             *     the values from there, the others with their recommendation. Negative
+             *     when the requests go up in total. Absent when nothing is `convertible`,
+             *     or when the workload isn't included in the savings.
+             */
+            savings?: {
+                /**
+                 * Format: int32
+                 * @description The same number as `replicas` of the workload.
+                 */
+                replicas: number;
+                /**
+                 * Format: double
+                 * @description Replaces `savings.cpu.netCores` of the workload. Absent when no cpu
+                 *     target is `convertible`, so that number stays.
+                 */
+                cpuCores?: number;
+                /**
+                 * Format: double
+                 * @description Replaces `savings.memory.netGiB` of the workload. Absent when no memory
+                 *     target is `convertible`, so that number stays.
+                 */
+                memoryGiB?: number;
+                /**
+                 * @description Replaces `savings.cost` of the workload, for cpu and memory together. A
+                 *     resource without a `convertible` target counts with its recommendation.
+                 *     Absent when there is no price.
+                 */
+                cost?: components["schemas"]["Cost"];
+            };
+        };
+        /** @description A cpu or memory target of an HPA or ScaledObject. */
+        AutoscalingTarget: {
+            /** @description The object that has the target. For the HPA that KEDA generates, that is the ScaledObject. */
+            autoscaler: {
+                /** @description `HorizontalPodAutoscaler` or `ScaledObject`. */
+                kind: string;
+                name: string;
+            };
+            /** @enum {string} */
+            resource: "cpu" | "memory";
+            /** @description Set when the target is for one container. Otherwise it is for the whole pod. */
+            container?: string;
+            before: components["schemas"]["AutoscalingTargetValue"];
+            /** @description The fixed value that stands for the same usage. Absent when it isn't known, and for `fixed`. */
+            after?: components["schemas"]["AutoscalingTargetValue"];
+            /** @description The request that the percentage refers to, of a whole running pod with its sidecars or of `container`. */
+            requestBase?: string;
+            /**
+             * @description `convertible` when converting would allow a lower request than the current
+             *     one, which can still be higher than the recommendation, `notConvertible`
+             *     or `waiting` with a `reason`, `fixed` when it is a fixed value already, and
+             *     `converted` when the recommendation includes the conversion, which a pull
+             *     request then writes together with the requests.
+             * @enum {string}
+             */
+            state: "converted" | "convertible" | "notConvertible" | "waiting" | "fixed";
+            /**
+             * @description Not convertible: `ContainerWithoutRequest`, `VPAActive`,
+             *     `SeveralAutoscalers`, `OwnedByOtherTool`, `NotLowered` when the request
+             *     wouldn't go down, `LimitTooLow` when a limit or guardrail leaves too little
+             *     room, `FixedReplicas`, `UnsupportedKind` or `MetricsOnly`.
+             *     Only with `convert`, because of the file in Git: `AutoscalerNotInGit` when it
+             *     isn't known where the target is, `PercentageOnly` when the Helm chart only
+             *     takes a percentage, `ListNotInFile` when the file lacks the list of targets,
+             *     `OldAPIVersion`, `SharedFile` when other workloads get their target from the
+             *     same place, or `NotEditable`, such as for a value from a variable.
+             *     Waiting: `RolloutInProgress`, `Paused`, `NoRunningPods`,
+             *     `RequestNotConfirmed` when the numbers of the autoscaler don't confirm
+             *     `requestBase`, `GitDiffersFromCluster` when Git has another target than the
+             *     cluster, or `GitUnavailable`. There can be others.
+             */
+            reason?: string;
+            message?: string;
+        };
+        /** @description One of the two is set. */
+        AutoscalingTargetValue: {
+            /**
+             * Format: int32
+             * @description In percent of the request.
+             */
+            averageUtilization?: number;
+            /** @description The usage per pod, such as `700m`. */
+            averageValue?: string;
+        };
+        /**
+         * @description `keep` leaves percentage targets of HPAs and ScaledObjects as they are.
+         *     `convert` replaces them with the amount they stand for, so that lower requests
+         *     don't make the workload scale earlier. The cpu request then doesn't go below
+         *     that amount, so `convert` can also recommend more than `keep`, mostly for
+         *     nearly idle workloads. The change happens in Git, in the same commit as the
+         *     requests. When it isn't possible, the workload is sized as with `keep`, and
+         *     `autoscaling` of the workload says why.
+         * @enum {string}
+         */
+        UtilizationTargetMode: "keep" | "convert";
+        /**
+         * @description `scalingPoint` keeps the cpu request at or above the usage at which pods are
+         *     added, but not above the request now. `usage` sizes it from the usage only.
+         *     For targets that Sartor didn't convert, `scalingPoint` only applies when it is
+         *     set, or with `utilizationTargets: convert`.
+         * @enum {string}
+         */
+        CPURequestFloor: "scalingPoint" | "usage";
         Autoscaler: {
             kind: string;
             name?: string;
@@ -1686,7 +1824,7 @@ export interface components {
             mergeCommit?: string;
             /**
              * Format: date-time
-             * @description When the new values were first seen in the cluster.
+             * @description When the new values were first seen in the cluster, including the scaling targets.
              */
             rolledOutAt?: string;
             /** Format: int32 */
@@ -1697,6 +1835,21 @@ export interface components {
             before: components["schemas"]["NamedResources"][];
             /** @description The resources that Sartor wrote. */
             written: components["schemas"]["NamedResources"][];
+            /**
+             * @description The scaling targets that the change converts, in the same commit as the
+             *     resources. Absent when it changes none.
+             */
+            autoscaling?: {
+                /** @description The file with the targets, which can be another one than that of the resources. */
+                path: string;
+                /** @description With `before` and `after`. The state is `converted`. */
+                targets: components["schemas"]["AutoscalingTarget"][];
+                /**
+                 * Format: date-time
+                 * @description When all of them were first seen in the cluster.
+                 */
+                liveAt?: string;
+            };
             /** @description The signals of the containers before the change, to compare with those in `verification`. */
             baseline?: components["schemas"]["ContainerSignals"][];
             /** @description The time that `baseline` covers, as a Go duration. */
@@ -1793,6 +1946,7 @@ export interface components {
             /** @description The containers to leave as they are. */
             excludeContainers?: string[];
             recommendationPolicy?: components["schemas"]["RecommendationPolicy"];
+            autoscaling?: components["schemas"]["AutoscalingSettings"];
             /**
              * Format: int32
              * @description How much a value has to change, in percent, before there is a pull request.
@@ -1800,6 +1954,11 @@ export interface components {
             minChangePercent?: number;
             /** @description The time between two pull requests for a workload, such as `7d`. */
             cooldownPeriod?: string;
+        };
+        /** @description As `spec.autoscaling` of a Tailoring. Each value is decided on its own. */
+        AutoscalingSettings: {
+            utilizationTargets?: components["schemas"]["UtilizationTargetMode"];
+            cpuRequestFloor?: components["schemas"]["CPURequestFloor"];
         };
         /** @description As `spec.recommendationPolicy` of a Tailoring. Each value is decided on its own. */
         RecommendationPolicy: {
@@ -1835,7 +1994,7 @@ export interface components {
             maxMemory?: string;
             /**
              * Format: int32
-             * @description How far one pull request can move a request, in percent of its value now.
+             * @description How far one change can move a request or limit, up or down, in percent of its value now.
              */
             maxChangePercent?: number;
         };
@@ -2015,6 +2174,20 @@ export interface components {
                 };
             };
             includeInitContainers?: boolean;
+            /**
+             * @description Where the HorizontalPodAutoscaler or ScaledObject is, for
+             *     `utilizationTargets: convert`. Without it, it is looked for in the file at
+             *     `path`. For Helm values it is always needed.
+             */
+            autoscaler?: {
+                /** @description The file. By default that of the resources. */
+                path?: string;
+                /**
+                 * @description Where the Helm values have the list of metrics or triggers, such as
+                 *     `autoscaling.metrics`. Without it, the file has the manifest.
+                 */
+                helmValuePath?: string;
+            };
         };
         /** @description Where a value comes from. */
         SettingSource: {
@@ -2089,7 +2262,11 @@ export interface components {
             };
             /** @description All settings that have a value, sorted by name. */
             settings: components["schemas"]["EffectiveSetting"][];
-            /** @description The guardrails that apply, sorted by name. `overrode` has those that are less strict. */
+            /**
+             * @description The guardrails that apply, sorted by name. `overrode` has those that don't
+             *     count. `maxChangePercent` always has a value, also one that a strategy, the
+             *     Atelier or the default sets. From 100 on it is no limit, neither up nor down.
+             */
             guardrails: components["schemas"]["EffectiveSetting"][];
         };
         /** @description The prices of the Atelier. Absent when it sets none. */
@@ -2515,6 +2692,12 @@ export interface components {
                 cooldownPeriod?: string;
                 /** Format: int32 */
                 minChangePercent?: number;
+                /**
+                 * Format: int32
+                 * @description How far one pull request moves a value, up or down, where nobody chose
+                 *     it for the workload. 100 is no limit, and 50 the default.
+                 */
+                maxChangePercent?: number;
                 baseBranch?: string;
                 branchPrefix?: string;
                 labels?: string[];
@@ -3040,6 +3223,8 @@ export interface operations {
                 autoscaler?: components["schemas"]["AutoscalerFilter"][];
                 /** @description Whether its autoscalers conflict with the recommendation. */
                 conflicts?: boolean;
+                /** @description Whether at least one of its scaling targets is `convertible`. */
+                convertible?: boolean;
                 /** @description Whether it counts in the savings. */
                 included?: boolean;
                 /**

@@ -130,6 +130,7 @@ function AutoscalerDetail({ row }: { row: WorkloadSavingsRow }) {
         </div>
       )}
       {overview && overview.names.length > 0 && <p className="mt-2 break-all font-mono text-[11px] text-subtle">{overview.names.join(', ')}</p>}
+      {row.convertible && <p className="mt-2 text-xs text-muted-foreground">A scaling target can be converted; open the workload for details.</p>}
       {row.autoscalerConflicts > 0 && (
         <div className="mt-2 space-y-1 text-xs text-warn">
           {query.isLoading && <Skeleton className="h-4" />}

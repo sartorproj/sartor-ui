@@ -285,6 +285,12 @@ describe('generator forms', () => {
     expect(writeBack({ writeBackType: 'helm', severalContainers: true })).toContain('Add container');
   });
 
+  test('where the autoscaler is, with a path in the values only for Helm', () => {
+    expect(writeBack({})).toContain('File of the Autoscaler');
+    expect(writeBack({})).not.toContain('Value Path of the Autoscaler');
+    expect(writeBack({ writeBackType: 'helm' })).toContain('Value Path of the Autoscaler');
+  });
+
   test('the address of GitLab', () => {
     expect(text(<AtelierForm value={EMPTY_ATELIER} onChange={() => {}} />)).not.toContain('GitLab URL');
     expect(text(<AtelierForm value={{ ...EMPTY_ATELIER, gitProvider: 'gitlab' }} onChange={() => {}} />)).toContain('GitLab URL');

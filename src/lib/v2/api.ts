@@ -65,6 +65,7 @@ function filterParams(f: Partial<WorkloadFilters>): NonNullable<operations['list
     autoscaler: f.autoscalers,
     conflicts: f.conflicts,
     included: f.included,
+    convertible: f.convertible,
     search: f.search?.trim() || undefined,
   };
 }
@@ -118,6 +119,7 @@ export const apiV2 = {
       total: Math.max(page.total, kept.length),
       truncated: !!pageToken,
       totals: normalizeAmounts(page.totals),
+      convertedTotals: page.convertedTotals && normalizeAmounts(page.convertedTotals),
       pricing: normalizePricing(page.pricing),
     };
   },

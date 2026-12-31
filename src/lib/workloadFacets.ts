@@ -2,7 +2,7 @@ import { AUTOSCALER_FILTERS, WORKLOAD_DIRECTIONS, type AutoscalerFilter, type Wo
 import { isFiniteNumber } from './format';
 import type { WorkloadFilters } from './workloadQuery';
 
-export type FacetKey = 'cluster' | 'namespace' | 'kind' | 'direction' | 'autoscaler' | 'conflicts' | 'included' | 'search';
+export type FacetKey = 'cluster' | 'namespace' | 'kind' | 'direction' | 'autoscaler' | 'conflicts' | 'included' | 'convertible' | 'search';
 
 /**
  * Whether a row passes the filters, as the server decides it: values within a
@@ -19,6 +19,7 @@ export function matchesWorkloadFilters(row: WorkloadSavingsRow, f: WorkloadFilte
   if (ignore !== 'direction' && f.directions.length > 0 && (row.direction === null || !f.directions.includes(row.direction))) return false;
   if (ignore !== 'conflicts' && f.conflicts !== undefined && row.autoscalerConflicts > 0 !== f.conflicts) return false;
   if (ignore !== 'included' && f.included !== undefined && row.included !== f.included) return false;
+  if (ignore !== 'convertible' && f.convertible !== undefined && (row.convertible === true) !== f.convertible) return false;
   if (ignore !== 'autoscaler' && f.autoscalers.length > 0) {
     const none = row.autoscalerKinds.length === 0 && f.autoscalers.includes('none');
     if (!none && !row.autoscalerKinds.some((k) => (f.autoscalers as string[]).includes(k))) return false;
@@ -43,6 +44,7 @@ export interface WorkloadFacets {
   autoscalers: FacetValue<AutoscalerFilter>[];
   conflicts: { yes: number; no: number };
   included: { yes: number; no: number };
+  convertible: { yes: number; no: number };
 }
 
 function tally(rows: WorkloadSavingsRow[], f: WorkloadFilters, facet: FacetKey, keys: (r: WorkloadSavingsRow) => string[]) {
@@ -80,6 +82,7 @@ export function workloadFacets(rows: WorkloadSavingsRow[], f: WorkloadFilters): 
   const autoscalers = tally(rows, f, 'autoscaler', (r) => (r.autoscalerKinds.length === 0 ? ['none'] : r.autoscalerKinds));
   const conflicts = tally(rows, f, 'conflicts', (r) => [r.autoscalerConflicts > 0 ? 'yes' : 'no']);
   const included = tally(rows, f, 'included', (r) => [r.included ? 'yes' : 'no']);
+  const convertible = tally(rows, f, 'convertible', (r) => [r.convertible ? 'yes' : 'no']);
 
   return {
     clusters: sortedValues(tally(rows, f, 'cluster', (r) => [r.cluster]), f.clusters),
@@ -92,6 +95,7 @@ export function workloadFacets(rows: WorkloadSavingsRow[], f: WorkloadFilters): 
     autoscalers: AUTOSCALER_FILTERS.map((value) => ({ value, count: autoscalers.get(value) ?? 0 })),
     conflicts: { yes: conflicts.get('yes') ?? 0, no: conflicts.get('no') ?? 0 },
     included: { yes: included.get('yes') ?? 0, no: included.get('no') ?? 0 },
+    convertible: { yes: convertible.get('yes') ?? 0, no: convertible.get('no') ?? 0 },
   };
 }
 

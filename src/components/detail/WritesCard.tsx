@@ -26,7 +26,7 @@ function Waiting({ change }: { change: Schemas['Change'] }) {
 }
 
 /** Whether Sartor opens pull requests for the workload, and in plain words why not. */
-export function WritesCard({ settings, workload }: { settings: Schemas['EffectiveSettings']; workload: WorkloadRef }) {
+export function WritesCard({ settings, workload, beyond = [] }: { settings: Schemas['EffectiveSettings']; workload: WorkloadRef; beyond?: string[] }) {
   const { writes, tailoring } = settings;
   const { data: waiting = [] } = useQuery(waitingChangesQuery(workload));
   const file = writes.writeBack;
@@ -36,7 +36,12 @@ export function WritesCard({ settings, workload }: { settings: Schemas['Effectiv
         {writes.enabled ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-good" /> : <CircleSlash className="mt-0.5 h-4 w-4 shrink-0 text-warn" />}
         {writes.enabled ? 'Sartor opens pull requests for this workload.' : 'Sartor opens no pull requests for this workload.'}
       </p>
-      {writes.enabled && waiting.length === 0 && <p className="mt-1 pl-6 text-[13px] text-muted-foreground">{nextText(settings.settings)}</p>}
+      {writes.enabled && waiting.length === 0 && <p className="mt-1 pl-6 text-[13px] text-muted-foreground">{nextText(settings)}</p>}
+      {writes.enabled && beyond.length > 0 && (
+        <p className="mt-1 pl-6 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+          {waiting.length ? 'One' : 'The next'} pull request goes only part of the way to the recommendation: {beyond.join(', ')}.
+        </p>
+      )}
       {!writes.enabled && writes.blockedBy.length === 0 && <p className="mt-1 pl-6 text-[13px] text-muted-foreground">The server doesn&apos;t say why.</p>}
       {writes.blockedBy.length > 0 && (
         <ul className="mt-2 space-y-2 pl-6 text-[13px]">
@@ -78,6 +83,17 @@ export function WritesCard({ settings, workload }: { settings: Schemas['Effectiv
             <>
               {' '}
               (<Source source={writes.writeBackSource} />)
+            </>
+          )}
+          {file.autoscaler && (
+            <>
+              . The scaling targets are in <span className="font-mono text-foreground">{file.autoscaler.path ?? file.path}</span>
+              {file.autoscaler.helmValuePath && (
+                <>
+                  {' at '}
+                  <span className="font-mono text-foreground">{file.autoscaler.helmValuePath}</span>
+                </>
+              )}
             </>
           )}
         </p>

@@ -207,7 +207,7 @@ export function FilterSidebar({
   const { showClusters } = useServer();
   const active = activeFilterCount(filters);
   const countOf = <T extends string>(list: FacetValue<T>[] | undefined, value: T) => list?.find((v) => v.value === value)?.count ?? (list ? 0 : undefined);
-  const flag = (key: 'conflicts' | 'included', value: boolean) => onChange({ [key]: filters[key] === value ? undefined : value });
+  const flag = (key: 'conflicts' | 'included' | 'convertible', value: boolean) => onChange({ [key]: filters[key] === value ? undefined : value });
 
   return (
     <aside aria-label="Filters" className={cn('flex w-64 shrink-0 flex-col overflow-y-auto border-r border-border bg-panel', className)}>
@@ -319,6 +319,16 @@ export function FilterSidebar({
             onToggle={() => onChange({ autoscalers: toggleValue(filters.autoscalers, k) })}
           />
         ))}
+        {(filters.convertible !== undefined || !!facets?.convertible.yes) && (
+          <FacetRow
+            label="Target can be converted"
+            title="A percentage target could become a fixed value, which allows lower requests"
+            count={facets?.convertible.yes}
+            loading={facetsLoading}
+            checked={filters.convertible === true}
+            onToggle={() => flag('convertible', true)}
+          />
+        )}
       </Section>
 
       <Section title="Workload kind">

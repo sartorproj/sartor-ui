@@ -68,8 +68,10 @@ export function useWorkloadExplorer() {
   const filters = filtersOf(state);
   // Rows that match can be among those the scan of all workloads left out.
   const narrowed = !!scan.data?.truncated && hasActiveFilters(filters);
-  const narrowedScan = useQuery({ ...workloadsQuery(filters), enabled: narrowed, placeholderData: keepPreviousData });
+  const narrowedScan = useQuery({ ...workloadsQuery(filters), enabled: narrowed || filters.convertible === true, placeholderData: keepPreviousData });
   const page = narrowed ? narrowedScan : scan;
+  // Only the server knows these totals.
+  const convertedTotals = filters.convertible && !narrowedScan.isPlaceholderData ? narrowedScan.data?.convertedTotals : undefined;
   const found = page.data;
   // The parsed state changes with the URL only.
   const report = useMemo(() => found && workloadReport(found, state), [found, state]);
@@ -148,6 +150,7 @@ export function useWorkloadExplorer() {
     dismissNotice,
     page,
     report,
+    convertedTotals,
     pastEnd,
     lastOffset: report ? lastPageOffset(report.available, state.limit) : 0,
     scan,

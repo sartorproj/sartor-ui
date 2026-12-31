@@ -11,6 +11,7 @@ import {
   type WorkloadSavingsRow,
 } from '../api';
 import { workloadPath, type WorkloadRef } from '../paths';
+import { isConvertible } from '../scalingTargets';
 import type { Schemas } from './client';
 
 // Workloads without a Tailoring go by their own name.
@@ -52,6 +53,7 @@ export function workloadSummary(w: Schemas['Workload']): TailoringSummary {
     consecutiveFailures: w.consecutiveFailures,
     autoscalerKinds: w.autoscalers,
     autoscalerConflicts: w.autoscalerConflicts,
+    convertible: isConvertible(w.autoscaling),
     provisioning: w.provisioning,
     oomKills: w.signals?.oomKills,
     maxCpuThrottledPercent: w.signals?.maxCpuThrottledPercent,
@@ -82,7 +84,7 @@ export function workloadRow(w: Schemas['Workload']): WorkloadSavingsRow {
     autoscalerKinds: w.autoscalers,
     autoscalerConflicts: w.autoscalerConflicts,
   });
-  return { ...row, ref: workloadRef(w) };
+  return { ...row, ref: workloadRef(w), convertible: isConvertible(w.autoscaling) };
 }
 
 /** The workload and its recommendation in the form of a Tailoring, which the detail page is made for. */

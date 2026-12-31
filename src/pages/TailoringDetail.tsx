@@ -12,6 +12,8 @@ import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } fr
 import { SummaryCard } from '@/components/detail/SummaryCard';
 import { InlineNote, WarningList } from '@/components/detail/primitives';
 import { WorkloadSettings } from '@/components/detail/WorkloadSettings';
+import { scalingTargetsView } from '@/lib/scalingTargets';
+import { ScalingTargetsCard } from '@/components/detail/ScalingTargetsCard';
 import { AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
 import { ChangeHistoryCard } from '@/components/detail/ChangeHistoryCard';
 import { ConfidenceCard } from '@/components/detail/ConfidenceCard';
@@ -304,6 +306,7 @@ export default function TailoringDetail() {
         )
       : undefined;
 
+  const targets = workload && scalingTargetsView(workload, containers);
   const profile = profileRecommendation(tailoring, fitProfile);
   const policyStrategy = ref ? undefined : (workload?.strategy ?? recommendation?.strategy);
   const strategy = !ref ? policyStrategy : profile?.applied ? `sized with the recommended ${profile.recommended?.strategy} strategy` : (fitProfile?.spec?.strategy ?? recommendation?.strategy)?.trim();
@@ -340,7 +343,7 @@ export default function TailoringDetail() {
       <PageBody>
         <DetailHeader cluster={showClusters ? target.cluster : undefined} tailoring={tailoring} ctx={ctx} strategy={strategy} hasTailoring={!!ref} />
         <DeployedBy view={gitOpsView(tailoring.status.gitOps)} />
-        <WorkloadSettings workload={target} part="writes" />
+        <WorkloadSettings workload={target} part="writes" containers={containers} signals={signals} />
         {!tailoring.status.lastAnalysis ? (
           <>
             {status.length > 0 && (
@@ -370,6 +373,7 @@ export default function TailoringDetail() {
               shift={ctx.shift}
               note={(explanation.containers.length === 0 && explanation.reason) || NO_SUGGESTION_NOTE}
             />
+            {targets && <ScalingTargetsCard view={targets} />}
             {profile && <ProfileRecommendationCard view={profile} />}
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
               <RecommendationCard

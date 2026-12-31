@@ -184,7 +184,8 @@ describe('conflicts and conditions', () => {
   });
 
   test('scalingPointShift reads a true ScalingPointShifted condition', () => {
-    expect(scalingPointShift(normalizeConditions([{ type: 'ScalingPointShifted', status: 'True', message: 'shifted' }]))).toBe('shifted');
+    expect(scalingPointShift(normalizeConditions([{ type: 'ScalingPointShifted', status: 'True', message: 'shifted' }]))).toEqual({ text: 'shifted', expected: false });
+    expect(scalingPointShift(normalizeConditions([{ type: 'ScalingPointShifted', status: 'True', reason: 'SizedForUtilizationTarget', message: 'earlier' }]))).toEqual({ text: 'earlier', expected: true });
     expect(scalingPointShift(normalizeConditions([{ type: 'ScalingPointShifted', status: 'False', message: 'kept' }]))).toBeUndefined();
   });
 

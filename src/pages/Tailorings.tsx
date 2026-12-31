@@ -21,6 +21,7 @@ import { displayText, formatCount, pluralCount } from '@/lib/format';
 import { gitOpsText, gitOpsTools, gitOpsView, summaryChangeLabel } from '@/lib/gitops';
 import { listConfidence } from '@/lib/confidence';
 import { provisioningBadge } from '@/lib/provisioning';
+import { CONVERTIBLE_LABEL } from '@/lib/scalingTargets';
 
 const PR_TONES: Record<string, PillTone> = { open: 'info', merged: 'good', closed: 'neutral' };
 
@@ -237,6 +238,9 @@ export default function Tailorings() {
             {
               key: 'autoscalers',
               label: 'Autoscalers',
+              filterable: tailorings.some((t) => t.convertible),
+              filterAllLabel: 'All Autoscalers',
+              getFilterValue: (t) => (t.convertible ? CONVERTIBLE_LABEL : ''),
               render: (t) => <TailoringAutoscalers summary={t} />,
             },
             {

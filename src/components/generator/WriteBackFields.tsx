@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { hasHelmValues, isFluxType, MAX_CONTAINER_PATHS, WRITE_BACK_TYPES, type WriteBackErrors, type WriteBackInput, type WriteBackType } from '@/lib/generatorYaml';
 
-type TextKey = 'repository' | 'filePath' | 'helmValuePath' | 'fluxName' | 'fluxNamespace' | 'valuesConfigMap' | 'valuesKey';
+type TextKey = 'repository' | 'filePath' | 'helmValuePath' | 'fluxName' | 'fluxNamespace' | 'valuesConfigMap' | 'valuesKey' | 'autoscalerPath' | 'autoscalerValuePath';
 
 const FLUX_VERSION = 'Needs a Sartor version with Flux write-back.';
 
@@ -144,6 +144,12 @@ export function WriteBackFields({ value, onChange, errors }: { value: WriteBackI
           </Button>
         </fieldset>
       )}
+
+      <div className={row}>
+        {field('autoscalerPath', 'File of the Autoscaler', 'manifests/hpa.yaml', 'To convert percentage targets, when the HPA or ScaledObject isn’t in the file above')}
+        {hasHelmValues(type) &&
+          field('autoscalerValuePath', 'Value Path of the Autoscaler', 'autoscaling.metrics', 'The list of metrics or triggers in the values. Converting targets in Helm values needs it. Leave it empty when the file is a manifest.')}
+      </div>
     </>
   );
 }

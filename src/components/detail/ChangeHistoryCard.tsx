@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { ExternalLink, GitPullRequest } from 'lucide-react';
 import { Link } from 'react-router';
-import type { ChangeVerificationView, ChangeView } from '@/lib/changeHistory';
+import type { ChangedTargets, ChangeVerificationView, ChangeView } from '@/lib/changeHistory';
 import { TONE_TEXT } from '@/lib/format';
+import { RESOURCE_LABELS } from '@/lib/tailoringDetail';
 import { cn } from '@/lib/utils';
 import { Pill, type PillTone } from '../ops';
 import { Button } from '../ui/button';
@@ -54,6 +55,27 @@ function Verification({ verification: v }: { verification: ChangeVerificationVie
   );
 }
 
+function Targets({ scaling: { path, targets, liveAt } }: { scaling: ChangedTargets }) {
+  return (
+    <div className="mt-3">
+      <p className="mb-1 text-[11.5px] text-subtle [overflow-wrap:anywhere]">
+        Scaling targets{path && <> in <span className="font-mono">{path}</span></>}
+        {liveAt && ` · in the cluster since ${day(liveAt)}`}
+      </p>
+      <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+        {targets.map((t) => (
+          <BeforeAfter
+            key={t.key}
+            label={`${RESOURCE_LABELS[t.resource]}${t.container ? ` of container ${t.container}` : ''}, ${t.autoscaler}`}
+            before={[t.before, t.base].filter(Boolean).join(' ')}
+            after={t.after ?? 'Not known'}
+          />
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 /** The values before and after, per container, and how the workload did with them. */
 export function ChangeValues({ change }: { change: ChangeView }) {
   const multi = change.containers.length > 1;
@@ -75,6 +97,7 @@ export function ChangeValues({ change }: { change: ChangeView }) {
           </div>
         ))
       )}
+      {change.scaling && <Targets scaling={change.scaling} />}
       {change.verification && <Verification verification={change.verification} />}
     </>
   );

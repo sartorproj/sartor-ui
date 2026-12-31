@@ -47,7 +47,7 @@ export function EffectiveSettingsCard({ settings }: { settings: Schemas['Effecti
     <Section
       id="settings"
       title="Settings"
-      description="The first that sets something wins: the Tailoring, the override, the policies from the highest priority down, then the Atelier."
+      description="The first that sets something wins: the Tailoring, the override, the policies from the highest priority down, then the Atelier. What none of them sets has a built-in default."
       bodyClassName="p-0 pb-2"
     >
       <div className="px-5 pt-3 text-[13px] text-muted-foreground">
@@ -68,7 +68,7 @@ export function EffectiveSettingsCard({ settings }: { settings: Schemas['Effecti
           </>
         )}
       </div>
-      <Table caption="Guardrails" rows={settings.guardrails} overrode="Less strict" />
+      <Table caption="Guardrails" rows={settings.guardrails} overrode="Not used" />
       <Table caption="Settings" rows={settings.settings} overrode="Instead of" />
     </Section>
   );

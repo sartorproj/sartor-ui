@@ -214,7 +214,7 @@ function DeleteOverride({ workload, override, onClose }: { workload: WorkloadRef
 }
 
 function OverrideValues({ override: o }: { override: Override }) {
-  const rows = [...Object.entries(flatten(o.settings)).map(([name, value]) => [settingLabel(name), settingValue(name, value)]), ...(o.writeBack ? [['File in Git', `${o.writeBack.path} in ${o.writeBack.repository}`]] : [])];
+  const rows = [...Object.entries(flatten(o.settings)).map(([name, value]) => [settingLabel(name), settingValue(name, value)]), ...(o.writeBack ? [['File in Git', `${o.writeBack.path} in ${o.writeBack.repository}`]] : []), ...(o.writeBack?.autoscaler ? [['Scaling targets in Git', [o.writeBack.autoscaler.path ?? o.writeBack.path, o.writeBack.autoscaler.helmValuePath].filter(Boolean).join(' at ')]] : [])];
   return (
     <div className="space-y-2 text-[13px]">
       {o.paused && <Pill tone="warn">Paused</Pill>}

@@ -1,5 +1,6 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Info } from 'lucide-react';
 import { RESOURCE_LABELS, type FitCell, type FitModel } from '@/lib/tailoringDetail';
+import type { ScalingPointShift } from '@/lib/scaling';
 import { cn } from '@/lib/utils';
 import { Eyebrow } from '../ops';
 import { CONTROLLER_CELL, CONTROLLER_TEXT } from './controllerStyles';
@@ -40,7 +41,7 @@ export function AutoscalingFitSection({
 }: {
   model: FitModel;
   conflicts: string[];
-  shift?: string;
+  shift?: ScalingPointShift;
   loading?: boolean;
   /** Shown in place of the suggestions when there are none. */
   note?: string;
@@ -138,11 +139,11 @@ export function AutoscalingFitSection({
             </li>
           ))}
           {shift && (
-            <li className="flex items-start gap-2 text-warn">
-              <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <li className={cn('flex items-start gap-2', shift.expected ? 'text-foreground' : 'text-warn')}>
+              {shift.expected ? <Info aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
               <span className="min-w-0 [overflow-wrap:anywhere]">
-                <b className="font-semibold">Scaling point shifted: </b>
-                <span className="text-muted-foreground">{shift}</span>
+                <b className="font-semibold">Pods are added at a different usage: </b>
+                <span className="text-muted-foreground">{shift.text}</span>
               </span>
             </li>
           )}

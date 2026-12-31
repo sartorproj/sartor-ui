@@ -63,6 +63,26 @@ export const SETTING_FIELDS: readonly SizingField[] = [
   { path: 'recommendationPolicy.runtimeMemoryCap.enabled', label: 'Respect the memory cap of the runtime', kind: 'select', options: YES_NO },
   { path: 'recommendationPolicy.runtimeMemoryCap.overheadPercent', label: 'Overhead above that cap', kind: 'integer', min: 0, max: 1000, unit: '%' },
   { path: 'recommendationPolicy.runtimeMemoryCap.minOverhead', label: 'Least overhead above that cap', kind: 'quantity', example: '64Mi' },
+  {
+    path: 'autoscaling.utilizationTargets',
+    label: 'Percentage targets of autoscalers',
+    kind: 'select',
+    options: [
+      { value: 'keep', label: 'Keep' },
+      { value: 'convert', label: 'Convert to fixed values' },
+    ],
+    hint: 'For HPA and KEDA. Converting changes the target in Git, in the same pull request as the requests. Where that isn’t possible, the percentage stays, and the page of the workload says why.',
+  },
+  {
+    path: 'autoscaling.cpuRequestFloor',
+    label: 'Lowest CPU request with a fixed target',
+    kind: 'select',
+    options: [
+      { value: 'scalingPoint', label: 'The usage at which pods are added' },
+      { value: 'usage', label: 'What the usage needs' },
+    ],
+    hint: 'For converted targets, and for those that were fixed before when it is set here. It never raises the request above the one now.',
+  },
 ];
 
 export const GUARDRAIL_FIELDS: readonly SizingField[] = [
@@ -70,7 +90,7 @@ export const GUARDRAIL_FIELDS: readonly SizingField[] = [
   { path: 'maxCPU', label: 'Highest CPU request', kind: 'quantity', example: '4' },
   { path: 'minMemory', label: 'Lowest memory request', kind: 'quantity', example: '64Mi' },
   { path: 'maxMemory', label: 'Highest memory request', kind: 'quantity', example: '8Gi' },
-  { path: 'maxChangePercent', label: 'Largest change per pull request', kind: 'integer', min: 1, max: 99, unit: '%' },
+  { path: 'maxChangePercent', label: 'Largest change per pull request', kind: 'integer', min: 1, max: 99, unit: '%', hint: 'Up or down. Without one, the limit of the strategy or the Atelier counts, or else 50%' },
 ];
 
 const FIELDS = new Map([...SETTING_FIELDS, ...GUARDRAIL_FIELDS].map((f) => [f.path, f]));
@@ -84,6 +104,7 @@ export function settingValue(name: string, value: unknown): string {
   if (value === undefined || value === null || value === '') return DASH;
   if (name === 'writes' && typeof value === 'boolean') return value ? 'On' : 'Off';
   const field = fieldOf(name);
+  if (field?.path === 'maxChangePercent' && Number(value) >= 100) return 'No limit';
   const option = field?.options?.find((o) => o.value === String(value));
   if (option) return option.label;
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';

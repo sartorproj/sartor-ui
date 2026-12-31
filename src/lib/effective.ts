@@ -1,4 +1,7 @@
+import { THROTTLED_SHORT_PERCENT, type ContainerSignals } from './provisioning';
+import { formatResource, memoryUnitFor } from './resourceUnits';
 import { settingValue } from './sizing';
+import { FIELDS, type ContainerResources, type ResourceField } from './tailoringDetail';
 import type { Schemas } from './v2/client';
 
 type Source = Schemas['SettingSource'];
@@ -11,7 +14,7 @@ const SOURCES: Record<string, string> = {
   policy: 'Policy',
   atelier: 'Atelier',
   namespace: 'Namespace',
-  default: 'Built in',
+  default: 'Built-in default',
   workload: 'Annotation of the workload',
 };
 
@@ -77,15 +80,45 @@ export const isComing = ({ tailoring, policies, writes }: Schemas['EffectiveSett
 
 export const isAnalyzed = (blocks: Block[]) => !blocks.some((b) => b.code === 'noTailoring');
 
+/** How far one pull request moves a value; undefined without a limit, or when the server doesn't say. */
+function changeLimit(guardrails: Schemas['EffectiveSetting'][]) {
+  const found = guardrails.find((s) => s.name === 'maxChangePercent');
+  // 0 only counts for the analysis: what is written then has no limit.
+  if (!found || typeof found.value !== 'number' || found.value <= 0 || found.value >= 100) return undefined;
+  return { percent: found.value, chosen: found.source.type !== 'default' && found.source.type !== 'atelier' };
+}
+
+/** The recommended values that are further away than one pull request goes, such as "CPU request of app (200m to 66m)". */
+export function beyondOneChange(guardrails: Schemas['EffectiveSetting'][], containers: ContainerResources[], signals: ContainerSignals[] = []): string[] {
+  const limit = changeLimit(guardrails);
+  if (!limit) return [];
+  return containers.flatMap(({ name, current, recommended }) => {
+    const signal = signals.find((s) => s.name === name);
+    const short = { cpu: (signal?.throttledPercent ?? 0) >= THROTTLED_SHORT_PERCENT, memory: (signal?.oomKills ?? 0) > 0 };
+    return (Object.keys(FIELDS) as ResourceField[]).flatMap((field) => {
+      const [from, to] = [current[field], recommended[field]];
+      const { resource, label } = FIELDS[field];
+      if (!from || to === undefined || (to > from && !limit.chosen && short[resource])) return [];
+      const rounding = resource === 'cpu' ? 0.001 : 1;
+      if (Math.abs(to - from) <= (from * limit.percent) / 100 + rounding) return [];
+      const unit = resource === 'memory' ? memoryUnitFor(from, to) : undefined;
+      return [`${label} of ${name} (${formatResource(resource, from, unit)} to ${formatResource(resource, to, unit)})`];
+    });
+  });
+}
+
 /** When the next pull request comes, if nothing stops it. */
-export function nextText(settings: Schemas['EffectiveSetting'][]): string {
+export function nextText({ settings, guardrails }: Pick<Schemas['EffectiveSettings'], 'settings' | 'guardrails'>): string {
   const value = (name: string) => {
     const found = settings.find((s) => s.name === name);
     return found && settingValue(name, found.value);
   };
   const [change, cooldown] = [value('minChangePercent'), value('cooldownPeriod')];
+  const limit = changeLimit(guardrails);
   return [
     change ? `There is one when a recommendation differs by at least ${change} from the values now` : 'There is one when a recommendation differs enough from the values now',
     cooldown ? `, and not sooner than ${cooldown} after the last one.` : '.',
+    limit ? ` Each moves a value by at most ${limit.percent}%, so a bigger change takes several.` : '',
+    limit && !limit.chosen ? ' Raises after an OOM kill or with heavy throttling go all the way at once.' : '',
   ].join('');
 }
