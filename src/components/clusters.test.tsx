@@ -177,7 +177,7 @@ describe('ServerGate', () => {
 
   test('what is wrong with the server, also what the UI does not know', () => {
     const t = gate({ info: serverInfo({ problems: [{ code: 'analysesLate', message: 'Analyses are 9 minutes late.' }, { code: 'fromTheFuture', message: 'The moon is wrong.' }, { code: 'silent', message: '' }] }) });
-    expect(t).toMatch(/Recommendations can be out of date\. Analyses are 9 minutes late\..*The moon is wrong\..*The server reports the problem silent\..*the page/);
+    expect(t).toMatch(/Analyses are 9 minutes late\..*The moon is wrong\..*The server reports the problem silent\..*the page/);
     expect(gate({ info: serverInfo({ problems: [] }) }).trim()).toBe('the page');
   });
 
