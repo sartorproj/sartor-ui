@@ -23,6 +23,7 @@ test('a gap says from when to when, also with open ends', () => {
   expect(text({ from: change.at })).toContain('Since ');
   expect(text({ to: change.at })).toContain('Until ');
   expect(text({})).toContain('Not recorded');
+  expect(text({ reason: 'somethingNew' })).toContain('Reason: somethingNew.');
 });
 
 test('a stage says that a change can be overwritten, not that it is', () => {

@@ -100,6 +100,7 @@ const GAPS: Record<string, string> = {
   bufferFull: 'There were more changes than the agent could keep',
   watchFailed: 'The agent got no changes from Kubernetes',
   forbidden: 'The agent may not read them',
+  refused: 'The database could not store them',
   expired: 'Changes are kept for 30 days',
 };
 

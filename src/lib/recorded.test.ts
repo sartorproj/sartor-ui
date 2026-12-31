@@ -47,7 +47,9 @@ describe('gaps', () => {
     expect(gapText(gap({ reason: 'watchFailed' }))).toBe('The agent got no changes from Kubernetes.');
     expect(gapText(gap({ reason: 'forbidden', types: ['node'] }))).toBe('The agent may not read them. Only changes of nodes can be missing.');
     expect(gapText(gap({ reason: 'bufferFull', dropped: 1 }))).toEndWith('At least 1 change is missing.');
+    expect(gapText(gap({ reason: 'refused', dropped: 2 }))).toBe('The database could not store them. At least 2 changes are missing.');
     expect(gapText(gap({ reason: 'constructor' }))).toBe('Reason: constructor.');
+    expect(gapsBetween([gap({ reason: 'somethingNew' })], ms(8), ms(12))).toMatchObject([{ reason: 'Reason: somethingNew.' }]);
   });
 
   test('open ends reach to the end of the time, and other times are left out', () => {
