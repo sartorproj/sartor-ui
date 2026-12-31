@@ -29,7 +29,7 @@ export default function Overrides() {
       sortable: true,
       render: (o) => (
         <div className="max-w-[18rem]">
-          <Link to={`${withClusters(workloadPath(o.workload), selected)}#override`} className="block truncate font-medium text-foreground hover:underline" title={o.workloadName}>
+          <Link to={`${withClusters(workloadPath(o.workload, 'settings'), selected)}#override`} className="block truncate font-medium text-foreground hover:underline" title={o.workloadName}>
             {o.workloadName}
           </Link>
           <div className="truncate text-xs text-subtle">{[o.workload.kind, o.workload.component].filter(Boolean).join(' · ')}</div>

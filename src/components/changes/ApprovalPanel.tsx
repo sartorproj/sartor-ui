@@ -9,9 +9,9 @@ import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
 import type { Schemas } from '@/lib/v2/client';
 import { changeQuery } from '@/lib/v2/queries';
-import { Section } from '../detail/primitives';
 import { FormField } from '../FormField';
 import { Pill } from '../ops';
+import { Panel } from '../Page';
 import { Button } from '../ui/button';
 import { Textarea } from '../ui/textarea';
 
@@ -25,23 +25,23 @@ function ExactValues({ change }: { change: Change }) {
   const { autoscaling } = change;
   return (
     <div className="space-y-4">
-      {change.written.length === 0 && !autoscaling && <p className="text-[13px] text-warn">The server doesn&apos;t say which values this change has.</p>}
+      {change.written.length === 0 && !autoscaling && <p className="text-13 text-warn">The server doesn&apos;t say which values this change has.</p>}
       {exactValues(change).map(({ container, values }) => (
         <div key={container}>
-          <p className="mb-1.5 text-xs text-subtle [overflow-wrap:anywhere]">
+          <p className="mb-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
             Container <span className="font-mono text-foreground">{container}</span>
           </p>
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
             {values.map((v) => (
-              <div key={v.what} className="min-w-0 text-[13px]">
-                <dt className="text-xs text-subtle">{v.what}</dt>
+              <div key={v.what} className="min-w-0 text-13">
+                <dt className="text-xs text-muted-foreground">{v.what}</dt>
                 <dd className="flex flex-wrap items-center gap-x-1.5 font-mono [overflow-wrap:anywhere]">
                   <span className="text-muted-foreground">{v.before}</span>
                   {v.after === undefined ? (
-                    <span className="font-sans text-xs text-subtle">stays as it is</span>
+                    <span className="font-sans text-xs text-muted-foreground">stays as it is</span>
                   ) : (
                     <>
-                      <ArrowRight aria-label="to" className="h-3 w-3 shrink-0 text-subtle" />
+                      <ArrowRight aria-label="to" className="h-3 w-3 shrink-0 text-muted-foreground" />
                       <span className="font-semibold text-foreground">{v.after}</span>
                     </>
                   )}
@@ -53,16 +53,16 @@ function ExactValues({ change }: { change: Change }) {
       ))}
       {autoscaling && (
         <div>
-          <p className="mb-1.5 text-xs text-subtle [overflow-wrap:anywhere]">
+          <p className="mb-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
             Scaling targets in <span className="font-mono text-foreground">{autoscaling.path}</span>
           </p>
-          <ul className="space-y-1.5 text-[13px]">
+          <ul className="space-y-1.5 text-13">
             {autoscaling.targets.map((t, i) => (
               <li key={i} className="[overflow-wrap:anywhere]">
                 {t.autoscaler.kind} {t.autoscaler.name}, {t.resource === 'cpu' ? 'CPU' : 'memory'}
                 {t.container && ` of the container ${t.container}`}:{' '}
                 <span className="font-mono">
-                  <span className="text-muted-foreground">{exactTarget(t.before)}</span> <ArrowRight aria-label="to" className="inline h-3 w-3 text-subtle" /> <span className="font-semibold">{exactTarget(t.after)}</span>
+                  <span className="text-muted-foreground">{exactTarget(t.before)}</span> <ArrowRight aria-label="to" className="inline h-3 w-3 text-muted-foreground" /> <span className="font-semibold">{exactTarget(t.after)}</span>
                 </span>
               </li>
             ))}
@@ -93,7 +93,7 @@ function Facts({ approval: a }: { approval: Approval }) {
             <Link to={`/policies/${encodeURIComponent(p.name)}`} className="text-primary underline underline-offset-2">
               {p.name}
             </Link>
-            <span className="text-subtle">, changed by {actorText(p.updatedBy)} on {when(p.updatedAt)}</span>
+            <span className="text-muted-foreground">, changed by {actorText(p.updatedBy)} on {when(p.updatedAt)}</span>
           </li>
         ))}
       </ul>,
@@ -106,10 +106,10 @@ function Facts({ approval: a }: { approval: Approval }) {
   if (a.endedAt) rows.push(['Ended on', when(a.endedAt)]);
   if (a.message) rows.push(['Why it ended', a.message]);
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[12.5px]">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-13">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
-          <dt className="text-subtle">{label}</dt>
+          <dt className="text-muted-foreground">{label}</dt>
           <dd className="[overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
@@ -149,7 +149,7 @@ function Decide({ change, approval, onDecided, onStale }: { change: Change; appr
   const tooLong = text.length > MAX_COMMENT ? `At most ${MAX_COMMENT} characters` : undefined;
   return (
     <div className="space-y-3">
-      {why && <p className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{why}</p>}
+      {why && <p className="text-13 text-muted-foreground [overflow-wrap:anywhere]">{why}</p>}
       {(approve || reject) && (
         <>
           <FormField label="Comment" error={tooLong ?? (missing && !text ? 'Say why you reject it' : undefined)} hint={approve ? 'Needed to reject. Everybody who can see the change can read it.' : 'Everybody who can see the change can read it.'}>
@@ -167,11 +167,11 @@ function Decide({ change, approval, onDecided, onStale }: { change: Change; appr
               </Button>
             )}
           </div>
-          {approve && <p className="text-xs text-subtle">Sartor applies exactly these values once, in the way shown here. Anything else needs another approval.</p>}
+          {approve && <p className="text-xs text-muted-foreground">Sartor applies exactly these values once, in the way shown here. Anything else needs another approval.</p>}
         </>
       )}
       {decide.error && (
-        <p role="alert" className="text-[13px] text-bad [overflow-wrap:anywhere]">
+        <p role="alert" className="text-13 text-bad [overflow-wrap:anywhere]">
           {decisionProblem(decide.error, decide.variables.doing)}
         </p>
       )}
@@ -187,11 +187,13 @@ export function ApprovalPanel({ change, approval, total, outdated, checking, onN
   const pending = approval.state === 'pending';
   const refreshLists = () => {
     for (const key of ['change', 'changes-all', 'pending-approvals', 'changes-waiting', 'changes', 'audit-events']) client.invalidateQueries({ queryKey: ['v2', key] });
+    client.invalidateQueries({ queryKey: ['attention', 'approvals-waiting'] });
   };
   return (
-    <Section id="approval" title="Approval" description={hint} actions={<Pill tone={tone}>{label}</Pill>}>
+    <Panel id="approval" title="Approval" note={<Pill tone={tone}>{label}</Pill>}>
       <div className="space-y-5">
-        {total && <p className="text-[13px] text-muted-foreground">In total, rounded: {total}</p>}
+        {hint && <p className="text-muted-foreground">{hint}</p>}
+        {total && <p className="text-13 text-muted-foreground">In total, rounded: {total}</p>}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <ExactValues change={change} />
           <Facts approval={approval} />
@@ -199,7 +201,7 @@ export function ApprovalPanel({ change, approval, total, outdated, checking, onN
         {pending && (
           <div className="border-t border-border pt-4">
             {outdated && (
-              <div role="alert" className="mb-3 space-y-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[13px] text-warn">
+              <div role="alert" className="mb-3 space-y-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-13 text-warn">
                 <p>This changed after the page loaded it. The values here are the old ones and can&apos;t be approved any more.</p>
                 <Button variant="outline" size="sm" onClick={onNewest}>
                   Show it as it is now
@@ -207,12 +209,12 @@ export function ApprovalPanel({ change, approval, total, outdated, checking, onN
               </div>
             )}
             {approval.requesterUnknown && (
-              <p role="status" className="mb-3 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[13px] text-warn">
+              <p role="status" className="mb-3 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-13 text-warn">
                 <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
                 Somebody asked for this change with an API key or another credential whose person Sartor doesn&apos;t know. It could be you, and nothing keeps you from approving it.
               </p>
             )}
-            {!signIn && <p className="text-[13px] text-muted-foreground">Nobody can sign in to this server, so nobody can decide.</p>}
+            {!signIn && <p className="text-13 text-muted-foreground">Nobody can sign in to this server, so nobody can decide.</p>}
             <fieldset disabled={outdated || checking} className="min-w-0">
               <Decide
                 change={change}
@@ -227,6 +229,6 @@ export function ApprovalPanel({ change, approval, total, outdated, checking, onN
           </div>
         )}
       </div>
-    </Section>
+    </Panel>
   );
 }

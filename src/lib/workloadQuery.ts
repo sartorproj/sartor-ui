@@ -56,7 +56,11 @@ export const WORKLOAD_SORT_KEYS = [
   'memory.netGiB',
   'memory.netPercent',
   'autoscalerConflicts',
+  'cost.netPerMonth',
 ] as const;
+
+/** The parameters of a view in the URL. Other parts of a page can have more. */
+export const WORKLOAD_PARAMS = ['cluster', 'namespace', 'kind', 'direction', 'autoscalerKind', 'conflicts', 'included', 'convertible', 'search', 'sort', 'order', 'limit', 'offset'] as const;
 
 const TEXT_SORT_KEYS = new Set(['cluster', 'namespace', 'tailoring', 'workloadKind', 'workloadName', 'workloadNamespace']);
 

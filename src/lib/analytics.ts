@@ -1,5 +1,4 @@
 import { notReadyCause, tailoringAnalysisState, type TailoringSummary } from './api';
-import { isProblem, type Schemas } from './v2/client';
 
 /** The parts of a query result the analytics views render from. */
 export interface QueryView<T> {
@@ -114,37 +113,4 @@ export function analysisHealth(summaries: TailoringSummary[], now: Date = new Da
   health.failingByReason = byCount(failing);
   health.warningByReason = byCount(warning);
   return health;
-}
-
-export function isOpenCostReady(current?: Schemas['CurrentCosts']): boolean {
-  return !!current;
-}
-
-export function openCostProblem(current: Schemas['CurrentCosts'] | undefined, error?: unknown): string | undefined {
-  if (current) return undefined;
-  if (isProblem(error, 'opencost_not_found')) return 'OpenCost integration is not enabled. Configure it in your Atelier resource.';
-  if (isProblem(error, 'forbidden')) return "You may not read the costs of OpenCost, which can be of any cluster. They need a role for all clusters and namespaces.";
-  if (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return `Unable to check OpenCost status: ${message || 'Unknown error'}`;
-  }
-  return undefined;
-}
-
-/** The id of the Resources & cost section of the analytics page. */
-export const ANALYTICS_RESOURCES_SECTION = 'resources';
-
-/**
- * Links from when the analytics page had Savings / Biggest gains / Resources
- * & cost sub-tabs carry ?view=. They land on the one page, keeping the other
- * parameters; ?view=resources jumps to its section. undefined when there is
- * nothing to rewrite.
- */
-export function legacyAnalyticsView(search: string, hash: string): { search: string; hash: string } | undefined {
-  const params = new URLSearchParams(search);
-  const view = params.get('view');
-  if (view === null) return undefined;
-  params.delete('view');
-  const rest = params.toString();
-  return { search: rest ? `?${rest}` : '', hash: view.trim().toLowerCase() === ANALYTICS_RESOURCES_SECTION ? `#${ANALYTICS_RESOURCES_SECTION}` : hash };
 }

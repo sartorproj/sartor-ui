@@ -30,7 +30,7 @@ export function NewToken({ created: { token, personalToken: t }, onDone }: { cre
   return (
     <Section title={`The token ${t.name}`} description={`It works until ${new Date(t.expiresAt).toLocaleString()}.`}>
       <div className="space-y-3">
-        <p role="alert" className="flex items-start gap-2 text-[13px] text-warn">
+        <p role="alert" className="flex items-start gap-2 text-13 text-warn">
           <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
           Copy it now: it is shown only once. Whoever has it can {t.access === 'write' ? 'do what you can' : 'read what you can'}.
         </p>
@@ -75,7 +75,7 @@ function CreateToken({ onCreated }: { onCreated: (created: Schemas['NewPersonalT
           <TextField label="Days it works" value={days} onChange={setDays} error={checked ? errors.days : undefined} inputMode="numeric" hint="At most 90. It also pauses when you haven't signed in for some time." />
         </div>
         {create.error && (
-          <p role="alert" className="text-[13px] text-bad [overflow-wrap:anywhere]">
+          <p role="alert" className="text-13 text-bad [overflow-wrap:anywhere]">
             Could not create the token: {errorMessage(create.error)}
           </p>
         )}
@@ -95,12 +95,12 @@ function TokenRow({ token: t }: { token: Token }) {
     onSettled: () => client.invalidateQueries({ queryKey: personalTokensQuery().queryKey }),
   });
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 py-3 text-[13px] first:border-t-0">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 py-3 text-13 first:border-t-0">
       <div className="min-w-0 flex-1 basis-56">
         <p className="flex flex-wrap items-center gap-2 font-medium [overflow-wrap:anywhere]">
           {t.name} <Pill tone={t.access === 'write' ? 'info' : 'neutral'}>{t.access}</Pill>
         </p>
-        <p className="text-xs text-subtle">
+        <p className="text-xs text-muted-foreground">
           created {day(t.createdAt)} · works until {day(t.expiresAt)} · {t.lastUsedAt ? `last used ${new Date(t.lastUsedAt).toLocaleString()}` : 'not used yet'}
         </p>
         {revoke.error && (

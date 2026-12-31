@@ -1,4 +1,5 @@
 import {
+  BadRequestError,
   normalizeAmounts,
   normalizeFleet,
   normalizePricing,
@@ -14,11 +15,13 @@ import {
 } from '../api';
 import { kindSelector, type WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
-import { workloadRow } from './adapters';
+import { withPhase, workloadRow } from './adapters';
 import { done, etagOf, isUnavailable, ProblemError, unwrap, v2, type Schemas } from './client';
 import type { operations } from './schema';
 
 const PAGE = 1000;
+/** More than one a day for half a year. */
+const RECENT_CHANGES = 200;
 export const MAX_WORKLOADS = 10_000;
 
 export interface DiscoveredFilters {
@@ -102,6 +105,27 @@ export type AuditFilters = Omit<NonNullable<operations['listAuditEvents']['param
 export type ExportFormat = 'jsonl' | 'csv';
 
 const NO_SIGN_IN: Schemas['Session'] = { signIn: { enabled: false, providers: [], recovery: false } };
+/** How long a server that refused `phase` isn't asked with it. It can be updated while the page is open. */
+const REFUSED_MS = 10 * 60_000;
+let refusedPhaseAt = -Infinity;
+
+/** Older servers refuse `phase` and answer with all changes that have a pull request. The caller has to filter them. */
+async function getChanges(query: NonNullable<operations['listChanges']['parameters']['query']>): Promise<Schemas['ChangeList']> {
+  const get = async (q: typeof query) => {
+    const list = await unwrap(v2.GET('/changes', { params: { query: q } }));
+    return { ...list, items: list.items.map(withPhase) };
+  };
+  if (!query.phase) return get(query);
+  const { phase, ...rest } = query;
+  if (Date.now() - refusedPhaseAt < REFUSED_MS) return get(rest);
+  try {
+    return await get({ ...rest, phase });
+  } catch (error) {
+    if (!(error instanceof BadRequestError) || !error.message.includes('no parameter "phase"')) throw error;
+    refusedPhaseAt = Date.now();
+    return get(rest);
+  }
+}
 
 type BlockerQuery = NonNullable<operations['listConsolidationBlockers']['parameters']['query']>;
 type NodeQuery = NonNullable<operations['listConsolidationNodes']['parameters']['query']>;
@@ -197,25 +221,28 @@ export const apiV2 = {
 
   /** One page of the changes of a workload, newest first. */
   listChanges: (w: WorkloadRef, pageToken?: string): Promise<Schemas['ChangeList']> =>
-    unwrap(
-      v2.GET('/changes', {
-        params: { query: { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, pageSize: 20, pageToken } },
-      }),
-    ),
+    getChanges({ cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, pageSize: 20, pageToken }),
+
+  /** The newest changes of a workload in one go, with those that have no pull request. */
+  listRecentChanges: async (w: WorkloadRef): Promise<{ items: Schemas['Change'][]; more: boolean }> => {
+    const query = { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, phase: ['all' as const], pageSize: RECENT_CHANGES };
+    const { items, nextPageToken } = await getChanges(query);
+    return { items, more: !!nextPageToken };
+  },
 
   /** Changes that are ready but have no pull request yet. */
   listWaitingChanges: async (w: WorkloadRef): Promise<Schemas['Change'][]> => {
     const query = { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name, component: w.component || undefined, phase: ['proposed' as const], pageSize: 5 };
-    const { items } = await unwrap(v2.GET('/changes', { params: { query } }));
-    // Older servers ignore the phase.
+    const { items } = await getChanges(query);
+    // Older servers don't filter by the phase.
     return items.filter((c) => c.phase === 'proposed');
   },
 
   /** One page of the changes of all workloads, newest first. */
   listAllChanges: ({ clusters, namespace, phases, approval, since }: ChangeFilters, pageToken?: string) =>
-    unwrap(v2.GET('/changes', { params: { query: { cluster: clusters, namespace: namespace || undefined, phase: phases, approval, since, pageSize: 50, pageToken } } })),
+    getChanges({ cluster: clusters, namespace: namespace || undefined, phase: phases, approval, since, pageSize: 50, pageToken }),
 
-  getChange: (change: string) => unwrap(v2.GET('/changes/{change}', { params: { path: { change } } })),
+  getChange: async (change: string) => withPhase(await unwrap(v2.GET('/changes/{change}', { params: { path: { change } } }))),
 
   /** How many changes wait for an approval. */
   countPendingApprovals: async () => ({ total: (await unwrap(v2.GET('/changes', { params: { query: { approval: ['pending'], pageSize: 1 } } }))).total }),

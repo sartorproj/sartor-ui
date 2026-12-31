@@ -28,7 +28,7 @@ async function newest(name: string): Promise<AccessRule | undefined> {
 /** Why a rule wasn't saved or deleted. */
 export function AccessProblem({ error, doing }: { error: unknown; doing: 'save' | 'delete' }) {
   return (
-    <p role="alert" className="text-[13px] text-bad [overflow-wrap:anywhere]">
+    <p role="alert" className="text-13 text-bad [overflow-wrap:anywhere]">
       {isProblem(error, 'last_admin')
         ? `Nothing was ${doing}d: nobody would have the role admin for all clusters any more, and then nobody could change these rules. First give it to somebody else, with a rule or with "server keys create".`
         : `Could not ${doing} the access rule: ${errorMessage(error)}`}
@@ -40,7 +40,7 @@ export function AccessProblem({ error, doing }: { error: unknown; doing: 'save' 
 export function OwnRule({ subject, caller }: { subject: AccessRule['subject']; caller?: Schemas['Caller'] }) {
   if (!isAbout(subject, caller)) return null;
   return (
-    <p role="status" className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-[13px] text-warn">
+    <p role="status" className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-13 text-warn">
       <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
       This rule is for {subject.type === 'person' ? 'you' : subject.type !== 'apiKey' ? 'a group that you are in' : 'the API key that this UI uses'}. A change counts at once, and can take away what you see and may do here.
     </p>
@@ -147,7 +147,7 @@ export function AccessRuleForm({ rule }: { rule?: AccessRule }) {
           )}
         </div>
         {draft.role && input.subject.id && !isReplaced(input.subject, signIn?.providers) && (
-          <p role="status" className="mt-4 rounded-md bg-muted px-3 py-2 text-[13px] [overflow-wrap:anywhere]">
+          <p role="status" className="mt-4 rounded-md bg-muted px-3 py-2 text-13 [overflow-wrap:anywhere]">
             {ruleSentence({ ...input, subject })}
           </p>
         )}
@@ -157,7 +157,7 @@ export function AccessRuleForm({ rule }: { rule?: AccessRule }) {
       )}
       {save.error && <AccessProblem error={save.error} doing="save" />}
       {checked && !valid && (
-        <p role="alert" className="text-[13px] text-bad">
+        <p role="alert" className="text-13 text-bad">
           Correct the fields marked in red.
         </p>
       )}
@@ -168,7 +168,7 @@ export function AccessRuleForm({ rule }: { rule?: AccessRule }) {
         <Button asChild variant="ghost">
           <Link to="/access">Cancel</Link>
         </Button>
-        <span className="text-xs text-subtle">It counts from the next request on.</span>
+        <span className="text-xs text-muted-foreground">It counts from the next request on.</span>
       </div>
     </form>
   );

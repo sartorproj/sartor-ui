@@ -39,11 +39,11 @@ function Person({ user: u }: { user: User }) {
   const disabled = u.active === false;
   const active = u.sessions + u.personalTokens > 0;
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 py-3 text-[13px] first:border-t-0">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 py-3 text-13 first:border-t-0">
       <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
         <p className="font-medium">
           {u.name}
-          {own && <span className="font-normal text-subtle"> (you)</span>}
+          {own && <span className="font-normal text-muted-foreground"> (you)</span>}
           {disabled && (
             <Pill tone="warn" className="ml-2" title="The identity provider has disabled them, so they can do nothing here">
               Disabled
@@ -56,10 +56,10 @@ function Person({ user: u }: { user: User }) {
           )}
         </p>
         <p className="text-xs text-muted-foreground">{[u.email, u.userName !== u.email && u.userName, providerName(signIn?.providers, u.provider)].filter(Boolean).join(' · ')}</p>
-        <p className="text-xs text-subtle" title={groups.slice(0, 200).join(', ')}>
+        <p className="text-xs text-muted-foreground" title={groups.slice(0, 200).join(', ')}>
           {groups.length > 0 ? `Groups: ${groups.slice(0, GROUPS).join(', ')}${groups.length > GROUPS ? ` and ${groups.length - GROUPS} more` : ''}` : 'No groups'}
         </p>
-        <p className="text-xs text-subtle">
+        <p className="text-xs text-muted-foreground">
           {u.lastSignInAt ? `last signed in ${new Date(u.lastSignInAt).toLocaleString()}` : 'never signed in'} · {count(u.sessions, 'session')} · {count(u.personalTokens, 'personal token')}
         </p>
         {end.error && (
@@ -121,7 +121,7 @@ function List() {
             ))}
           </ul>
           {isFetchNextPageError && (
-            <p role="alert" className="text-[13px] text-bad">
+            <p role="alert" className="text-13 text-bad">
               Could not load more: {errorMessage(error)}
             </p>
           )}

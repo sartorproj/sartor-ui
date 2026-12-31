@@ -43,7 +43,7 @@ for (const theme of ['light', 'dark'] as Theme[]) {
 
 test('the account is under More on a phone, and a page chosen there closes both', async ({ page }) => {
   await open(page, '/changes', { size: 'phone', scenario: 'person' });
-  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: 'Account of Alex Moreno' }).click();
   await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
   await expect.soft(page).toHaveScreenshot('account-phone.png');
@@ -159,7 +159,7 @@ test('another page starts at its top, and Back goes to where one was', async ({ 
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await expect(page.locator('main')).toBeFocused();
   await page.goBack();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/need attention/);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
 });
 

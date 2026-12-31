@@ -162,7 +162,7 @@ export function SubjectField({ value, name, onChange, error }: { value: Subject;
   const [kept] = useState(value.type);
   if (!signIn && value.type === 'apiKey') return <KeyField value={value} onChange={onChange} error={error} />;
   const kinds = kindsFor(signIn?.providers ?? [], kept);
-  if (!signIn || !kinds.some((k) => k.value === value.type)) return <FormField label="Who">{(props) => <p {...props} className="text-[13px] [overflow-wrap:anywhere]">{subjectText({ ...value, name })}</p>}</FormField>;
+  if (!signIn || !kinds.some((k) => k.value === value.type)) return <FormField label="Who">{(props) => <p {...props} className="text-13 [overflow-wrap:anywhere]">{subjectText({ ...value, name })}</p>}</FormField>;
   const fromSignIn = signIn.providers.filter((p) => !p.scim || p.id === value.provider);
   const choose = (type: string) => {
     const [only, ...others] = signIn.providers.filter((p) => !p.scim);

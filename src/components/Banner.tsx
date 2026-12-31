@@ -8,7 +8,7 @@ export function Banner({ tone = 'info', children, onDismiss }: { tone?: 'info' |
       role={tone === 'info' ? 'status' : 'alert'}
       className={cn(
         'flex items-start gap-2 border-b px-5 py-2 text-xs',
-        tone === 'bad' && 'border-bad/30 bg-bad/10 text-[13px] text-bad',
+        tone === 'bad' && 'border-bad/30 bg-bad/10 text-13 text-bad',
         tone === 'warn' && 'border-warn/30 bg-warn/10 text-warn',
         tone === 'info' && 'border-info/30 bg-info/10 text-info',
       )}

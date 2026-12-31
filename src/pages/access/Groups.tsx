@@ -38,7 +38,7 @@ function List() {
         <>
           <ul aria-label="Groups">
             {groups.map((g) => (
-              <li key={g.id} className="border-t border-border/60 py-3 text-[13px] first:border-t-0 [overflow-wrap:anywhere]">
+              <li key={g.id} className="border-t border-border/60 py-3 text-13 first:border-t-0 [overflow-wrap:anywhere]">
                 <p className="font-medium">
                   {g.name}
                   {g.adminGroup && (
@@ -50,7 +50,7 @@ function List() {
                 <p className="text-xs text-muted-foreground">
                   {g.members === 1 ? '1 active person' : `${g.members} active people`} · {providerName(signIn?.providers, g.provider)}
                 </p>
-                <p className="text-xs text-subtle">
+                <p className="text-xs text-muted-foreground">
                   Id {g.id}
                   {g.externalId && ` · at the identity provider ${g.externalId}`}
                 </p>
@@ -58,7 +58,7 @@ function List() {
             ))}
           </ul>
           {isFetchNextPageError && (
-            <p role="alert" className="text-[13px] text-bad">
+            <p role="alert" className="text-13 text-bad">
               Could not load more: {errorMessage(error)}
             </p>
           )}

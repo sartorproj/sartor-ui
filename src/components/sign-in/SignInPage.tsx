@@ -8,8 +8,8 @@ import { isProblem } from '@/lib/v2/client';
 import { sessionQuery } from '@/lib/v2/queries';
 import { errorMessage } from '../detail/usageQueries';
 import { FormField } from '../FormField';
-import { PageLoading } from '../ops';
 import { ServerProblem } from '../ServerGate';
+import { Loading } from '../State';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 
@@ -51,7 +51,7 @@ function Recovery() {
     if (key.trim() && !recover.isPending) recover.mutate();
   };
   return (
-    <details className="border-t border-border pt-4 text-[13px] text-muted-foreground">
+    <details className="border-t border-border pt-4 text-13 text-muted-foreground">
       <summary className="cursor-pointer select-none hover:text-foreground">Use the recovery key</summary>
       <form onSubmit={submit} className="mt-3 space-y-3">
         <FormField label="Recovery key" error={recover.error ? recoveryProblem(recover.error) : undefined} hint="For when nobody can sign in, or nobody is admin. It makes you admin for one hour.">
@@ -82,7 +82,9 @@ export function SignInPage() {
         <ServerProblem error={error} onRetry={() => refetch()} />
       </main>
     ) : (
-      <PageLoading label="Connecting to the Sartor server" />
+      <main className="min-h-screen bg-background text-foreground">
+        <Loading what="how to sign in" />
+      </main>
     );
   }
   if (!needsSignIn(session)) return <Navigate to={back} replace />;
@@ -92,7 +94,7 @@ export function SignInPage() {
     <Card>
       <h1 className="text-lg font-semibold">Sign in to Sartor</h1>
       {problem && (
-        <p role="alert" className="rounded-md border border-bad/30 bg-bad/10 px-3 py-2 text-[13px] text-bad [overflow-wrap:anywhere]">
+        <p role="alert" className="rounded-md border border-bad/30 bg-bad/10 px-3 py-2 text-13 text-bad [overflow-wrap:anywhere]">
           {problem}
         </p>
       )}
@@ -104,7 +106,7 @@ export function SignInPage() {
           </a>
         </Button>
       ))}
-      {providers.length === 0 && <p className="text-[13px] text-muted-foreground">The server has no identity provider to sign in with.</p>}
+      {providers.length === 0 && <p className="text-13 text-muted-foreground">The server has no identity provider to sign in with.</p>}
       {recovery && <Recovery />}
     </Card>
   );

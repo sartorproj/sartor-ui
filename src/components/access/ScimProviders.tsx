@@ -11,7 +11,7 @@ import { ApiProblem } from '../ApiProblem';
 import { CopyButton } from '../CopyButton';
 import { Section } from '../detail/primitives';
 import { errorMessage } from '../detail/usageQueries';
-import { PageLoading } from '../ops';
+import { Loading } from '../State';
 import { Button } from '../ui/button';
 
 type Provider = Schemas['ScimProvider'];
@@ -30,10 +30,13 @@ function Limited({ provider: p }: { provider: Provider }) {
   const confirm = useMutation({
     mutationFn: () => apiV2.confirmScimSync(p.id),
     // It can change what everybody may do, also whoever is signed in here.
-    onSettled: () => client.invalidateQueries({ queryKey: ['v2'] }),
+    onSettled: () => {
+      client.invalidateQueries({ queryKey: ['v2'] });
+      client.invalidateQueries({ queryKey: ['attention', 'groups'] });
+    },
   });
   return (
-    <div role="status" className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-[13px] text-warn">
+    <div role="status" className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-13 text-warn">
       <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
       <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
         <p>
@@ -76,7 +79,7 @@ export function ScimNotices({ linkToRules = false }: { linkToRules?: boolean }) 
       {data.items.map(
         (p) =>
           p.groupRulesWithoutEffect > 0 && (
-            <div key={`${p.id}-rules`} role="status" className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-[13px] text-warn">
+            <div key={`${p.id}-rules`} role="status" className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-13 text-warn">
               <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
               <p className="min-w-0 [overflow-wrap:anywhere]">
                 {p.groupRulesWithoutEffect === 1 ? '1 access rule' : `${p.groupRulesWithoutEffect} access rules`} for groups of {p.name} {p.groupRulesWithoutEffect === 1 ? 'has' : 'have'} no effect, because {p.name} now sends its groups by itself. Replace {p.groupRulesWithoutEffect === 1 ? 'it' : 'them'} with rules for the groups it sends.
@@ -107,17 +110,17 @@ export function ScimProviders() {
         error ? (
           <ApiProblem error={error} what="the identity providers" onRetry={refetch} />
         ) : (
-          <PageLoading label="Loading identity providers" />
+          <Loading what="the identity providers" rows={2} />
         )
       ) : (
         <ul aria-label="Identity providers">
           {data.items.map((p) => (
-            <li key={p.id} className="space-y-1 border-t border-border/60 py-3 text-[13px] first:border-t-0 first:pt-0 last:pb-0 [overflow-wrap:anywhere]">
+            <li key={p.id} className="space-y-1 border-t border-border/60 py-3 text-13 first:border-t-0 first:pt-0 last:pb-0 [overflow-wrap:anywhere]">
               <p className="font-medium">{p.name}</p>
               <p className="text-xs text-muted-foreground">
                 {count(p.users, 'person', 'people')} · {count(p.groups, 'group', 'groups')} · {p.lastRequestAt ? `last request ${new Date(p.lastRequestAt).toLocaleString()}` : 'has never sent anything'}
               </p>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-subtle">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span className="min-w-0">
                   Address to enter there: <code className="text-foreground">{p.baseUrl}</code>
                 </span>

@@ -11,6 +11,8 @@ import { isProblem, ProblemError } from '@/lib/v2/client';
 import { serverInfoQuery } from '@/lib/v2/queries';
 import { NoAccess } from './sign-in/NoAccess';
 import { EmptyState, PageBody, PageHeader, PageLoading } from './ops';
+import { Page, Panel } from './Page';
+import { Loading, State } from './State';
 import { Button } from './ui/button';
 
 const code = 'whitespace-nowrap rounded bg-muted px-1 font-mono text-foreground';
@@ -31,15 +33,19 @@ export function ServerProblem({ error, onRetry }: { error: unknown; onRetry?: ()
     );
   } else if (isSignedOut(error)) {
     // The next answer about the session leads to the page for signing in.
-    return <PageLoading label="Checking who is signed in" />;
+    return <Loading what="who is signed in" />;
   } else if (isProblem(error, 'several_credentials')) {
-    body = (
-      <EmptyState icon={<KeyRound />} title="The UI sends an API key although people sign in">
+    return (
+      <Page title="Sartor">
+        <Panel flush>
+          <State kind="off" title="The UI sends an API key although people sign in">
         <p className="[overflow-wrap:anywhere]">{message(error)}</p>
         <p className="mt-1">
           Set <code className={code}>SARTOR_SIGN_IN=true</code> for the container of the UI, so that everybody has their own rights.
         </p>
-      </EmptyState>
+          </State>
+        </Panel>
+      </Page>
     );
   } else if (status === 401) {
     body = (

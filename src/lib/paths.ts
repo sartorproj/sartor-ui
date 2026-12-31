@@ -8,9 +8,10 @@ const COMMON_GROUPS = new Set(['', 'apps', 'batch']);
 /** The kind as the API v2 takes it: "Deployment", or "Cluster.postgresql.cnpg.io". */
 export const kindSelector = ({ kind, group = '' }: Pick<WorkloadRef, 'kind' | 'group'>): string => (COMMON_GROUPS.has(group) ? kind : `${kind}.${group}`);
 
-export function workloadPath(w: WorkloadRef): string {
+/** The page of a workload, or one of its tabs. */
+export function workloadPath(w: WorkloadRef, tab?: string): string {
   const [cluster, namespace, kind, name] = [w.cluster, w.namespace, kindSelector(w), w.name].map(encodeURIComponent);
-  const path = `/clusters/${cluster}/namespaces/${namespace}/workloads/${kind}/${name}`;
+  const path = `/clusters/${cluster}/namespaces/${namespace}/workloads/${kind}/${name}${tab ? `/${tab}` : ''}`;
   return w.component ? `${path}?component=${encodeURIComponent(w.component)}` : path;
 }
 

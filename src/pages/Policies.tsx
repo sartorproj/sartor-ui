@@ -65,7 +65,7 @@ const columns: TableColumn<PolicyRow>[] = [
           {!p.enabled && <Pill>Off</Pill>}
         </span>
         {p.description && (
-          <span className="truncate text-xs text-subtle" title={p.description}>
+          <span className="truncate text-xs text-muted-foreground" title={p.description}>
             {p.description}
           </span>
         )}
@@ -92,7 +92,7 @@ const columns: TableColumn<PolicyRow>[] = [
       </span>
     ),
   },
-  { key: 'mode', label: 'Pull requests', sortable: true, render: (p) => (p.mode ? <Pill tone={p.mode === 'write' ? 'good' : 'warn'}>{modeText(p.mode)}</Pill> : <span className="whitespace-nowrap text-subtle">{modeText(p.mode)}</span>) },
+  { key: 'mode', label: 'Pull requests', sortable: true, render: (p) => (p.mode ? <Pill tone={p.mode === 'write' ? 'good' : 'warn'}>{modeText(p.mode)}</Pill> : <span className="whitespace-nowrap text-muted-foreground">{modeText(p.mode)}</span>) },
   {
     key: 'sets',
     label: 'Sets',
@@ -109,7 +109,7 @@ const columns: TableColumn<PolicyRow>[] = [
     render: (p) => (
       <div className="max-w-[14rem] text-muted-foreground">
         <div className="whitespace-nowrap">{new Date(p.updatedAt).toLocaleDateString()}</div>
-        <div className="truncate text-xs text-subtle" title={actorText(p.updatedBy)}>
+        <div className="truncate text-xs text-muted-foreground" title={actorText(p.updatedBy)}>
           {actorText(p.updatedBy)}
         </div>
       </div>
@@ -136,7 +136,7 @@ export default function Policies() {
     });
     body = (
       <>
-        {limit && <p className="text-xs text-subtle [overflow-wrap:anywhere]">You may only see {limit}, so only policies that can apply there are listed.</p>}
+        {limit && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">You may only see {limit}, so only policies that can apply there are listed.</p>}
         <Conflicts conflicts={guardrailConflicts(data.items, presets?.items ?? [])} />
         {rows.length === 0 ? (
           <EmptyState icon={<ShieldCheck />} title="No policies yet">

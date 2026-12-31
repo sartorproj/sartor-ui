@@ -75,7 +75,7 @@ describe('the gate', () => {
 
   test('a session that ended does not look like a missing API key', () => {
     const gate = <ServerGate>{page}</ServerGate>;
-    expect(text(gate, { session: null, error: new ProblemError('Sign in', 401, 'sign_in_required') })).toContain('Checking who is signed in');
+    expect(text(gate, { session: null, error: new ProblemError('Sign in', 401, 'sign_in_required') })).toContain('Loading who is signed in');
     expect(text(gate, { session: null, error: new ProblemError('Two', 400, 'several_credentials') })).toContain('SARTOR_SIGN_IN=true');
   });
 

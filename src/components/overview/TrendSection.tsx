@@ -34,9 +34,9 @@ function TrendChart({ title, now, timestamps, lines, unit, format, stepped }: Tr
   const days = dayTicks(from, to);
   return (
     <figure className="min-w-0">
-      <figcaption className="mb-1 text-[12.5px]">
+      <figcaption className="mb-1 text-13">
         <span className="font-semibold text-foreground">{title}</span>
-        <span className="block truncate font-mono text-[11.5px] text-muted-foreground">{now}</span>
+        <span className="block truncate font-mono text-xs text-muted-foreground">{now}</span>
       </figcaption>
       <div role="img" aria-label={`${title}: ${now}`} className="h-[150px] w-full">
         <ResponsiveContainer width="100%" height="100%">
@@ -53,7 +53,7 @@ function TrendChart({ title, now, timestamps, lines, unit, format, stepped }: Tr
               axisLine={false}
               minTickGap={24}
               height={22}
-              tick={{ fontSize: 11, fill: 'var(--color-subtle)' }}
+              tick={{ fontSize: 12, fill: 'var(--color-subtle)' }}
             />
             <YAxis
               domain={domain}
@@ -63,7 +63,7 @@ function TrendChart({ title, now, timestamps, lines, unit, format, stepped }: Tr
               tickLine={false}
               axisLine={false}
               width={Y_AXIS_WIDTH}
-              tick={{ fontSize: 11, fill: 'var(--color-subtle)' }}
+              tick={{ fontSize: 12, fill: 'var(--color-subtle)' }}
             />
             {domain[0] < 0 && <ReferenceLine y={0} stroke="var(--color-subtle)" />}
             <Tooltip
@@ -98,7 +98,7 @@ function TrendChart({ title, now, timestamps, lines, unit, format, stepped }: Tr
         </ResponsiveContainer>
       </div>
       {lines.length > 1 && (
-        <div className="mt-1 flex gap-4 text-[11.5px] text-muted-foreground">
+        <div className="mt-1 flex gap-4 text-xs text-muted-foreground">
           {lines.map((l) => (
             <span key={l.label} className="inline-flex items-center gap-1.5">
               <span aria-hidden className="w-4" style={{ borderTop: `2px solid ${l.color}` }} />

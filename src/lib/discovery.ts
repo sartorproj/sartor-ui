@@ -1,5 +1,4 @@
-import type { DiscoveryReport, DiscoveryWorkload, TailoringSummary } from './api';
-import { tailoringPath, workloadPath } from './paths';
+import type { DiscoveryReport, DiscoveryWorkload } from './api';
 import { recommendationConfidence, type ConfidenceView } from './confidence';
 import { pluralCount } from './format';
 import { containerSignals, sizingSummary, type ContainerSignals, type SizingSummary } from './provisioning';
@@ -17,8 +16,6 @@ export interface DiscoveryRow {
   confidence?: ConfidenceView;
   /** What the low confidence keeps out of the totals; undefined when everything counts. */
   notCounted?: 'all' | 'decreases';
-  /** Path of the Tailoring that targets the workload; undefined when none is known. */
-  tailoring?: string;
   cluster: string;
 }
 
@@ -27,12 +24,9 @@ export const DISCOVERY_VIEWS = [
   { value: 'under', label: 'Under-provisioned', matches: (r: DiscoveryRow) => r.workload.provisioning === 'underProvisioned' },
   { value: 'lowConfidence', label: 'Low confidence', matches: (r: DiscoveryRow) => r.confidence?.held === true },
   { value: 'signalsUnknown', label: 'Signals unknown', matches: (r: DiscoveryRow) => r.sizing?.unknown !== undefined },
-  { value: 'untailored', label: 'No Tailoring', matches: (r: DiscoveryRow) => r.tailoring === undefined },
 ] as const;
 
 export type DiscoveryView = (typeof DISCOVERY_VIEWS)[number]['value'];
-
-const targetKey = (kind: string, namespace: string, name: string) => `${kind.toLowerCase()}/${namespace}/${name}`;
 
 /** The signals of all containers as the Tailoring list has them: undefined when no container has the value. */
 function summarizeSignals(signals: ContainerSignals[]) {
@@ -54,26 +48,19 @@ function notCounted({ cost, cpuCores, memoryGiB }: DiscoveryWorkload, confidence
   return grows ? 'decreases' : 'all';
 }
 
-export function discoveryRows(report: DiscoveryReport, tailorings: TailoringSummary[] = []): DiscoveryRow[] {
-  const byTarget = new Map(tailorings.map((t) => [targetKey(t.targetKind, t.targetNamespace || t.namespace, t.targetName), t.path ?? tailoringPath(t.namespace, t.name, t.cluster)]));
+export function discoveryRows(report: DiscoveryReport): DiscoveryRow[] {
   return report.workloads.map((workload) => {
     const signals = containerSignals(workload) ?? [];
     const confidence = recommendationConfidence(workload);
     const cluster = workload.cluster ?? report.cluster;
-    const base = targetKey(workload.kind, workload.namespace, workload.name);
-    const key = cluster ? `${cluster}\0${base}` : base;
     return {
-      key,
+      key: [cluster, workload.namespace, workload.group, workload.kind, workload.name, workload.component].join('\0'),
       workload,
       signals,
       sizing: sizingSummary({ provisioning: workload.provisioning, ...summarizeSignals(signals) }),
       confidence,
       notCounted: notCounted(workload, confidence),
       cluster,
-      tailoring:
-        workload.tailoringRef && workload.cluster
-          ? workloadPath({ cluster: workload.cluster, namespace: workload.namespace, group: workload.group, kind: workload.kind, name: workload.name, component: workload.component })
-          : byTarget.get(base),
     };
   });
 }
@@ -112,6 +99,8 @@ const SKIP_REASONS: Record<string, { label: string; missing?: boolean }> = {
   noMetrics: { label: 'No usage data' },
   scaledToZero: { label: 'Scaled to zero' },
   suspended: { label: 'Suspended' },
+  notSupported: { label: 'Not supported' },
+  noPermission: { label: 'No permission', missing: true },
   timeout: { label: 'Not scanned in time', missing: true },
   failed: { label: 'Failed', missing: true },
 };
@@ -121,7 +110,7 @@ export function skipReason(reason: string): { label: string; missing?: boolean }
   return Object.hasOwn(SKIP_REASONS, reason) ? SKIP_REASONS[reason] : { label: reason };
 }
 
-/** What makes the whole report less reliable, for the top of the page. */
+/** What makes the whole report less reliable, for its panel. */
 export function reportWarnings(report: DiscoveryReport): string[] {
   const missing = report.skipped.filter((s) => skipReason(s.reason).missing).length;
   return [

@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 export function CoverageNote({ coverage, className }: { coverage?: Schemas['Coverage']; className?: string }) {
   if (!coverage) return null;
   return (
-    <p className={cn('flex items-start gap-1.5 text-xs text-subtle', className)}>
+    <p className={cn('flex items-start gap-1.5 text-xs text-muted-foreground', className)}>
       <EyeOff aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       {coverage.namespaces === 0
         ? 'There are no workloads here that you may see.'
