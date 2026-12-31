@@ -18,6 +18,8 @@ const PAGES: Record<string, string> = {
   savings: '/savings',
   'not-followed': '/workloads/not-followed',
   'left-out': '/workloads/left-out',
+  'node-blockers': '/node-blockers',
+  nodes: '/node-blockers/nodes',
   costs: '/savings/costs',
   generator: '/generator',
   settings: '/settings',
