@@ -1080,7 +1080,7 @@ export interface components {
                 label: string;
                 /**
                  * Format: date-time
-                 * @description When the backend was last asked through the agent.
+                 * @description When Sartor last checked whether the usage can be read.
                  */
                 checkedAt?: string;
                 /** @description What went wrong then. Absent when all was well. */
@@ -1097,7 +1097,7 @@ export interface components {
          */
         AgentState: "waiting" | "connected" | "disconnected" | "unreachable" | "tooOld" | "certificateRevoked" | "certificateExpired";
         AgentProblem: {
-            /** @description `tokenReused`, `otherCluster`, `clusterRegistered`, `duplicateAgents`, `agentTooOld`, `controllerRunning` when a controller in the cluster keeps the server from analyzing it, or `controllerUnknown` when the agent can't tell whether there is one. */
+            /** @description `tokenReused`, `otherCluster`, `clusterRegistered`, `duplicateAgents`, `agentTooOld`, `controllerRunning` when a controller in the cluster keeps the server from analyzing it, `controllerUnknown` when the agent can't tell whether there is one, `metricsUnavailable` when the usage of the workloads can't be read, for example because the metrics label is wrong, or `databaseRestored` when the database is older than what Sartor did last for the cluster. It then compares each Tailoring with Git before it writes, and removes the problem when that is done. */
             code: string;
             message: string;
             /** Format: int64 */
@@ -1702,7 +1702,12 @@ export interface components {
             };
         };
         ChangeDetail: components["schemas"]["Change"] & {
-            /** @description What happened to it, the oldest first. Without a database only what its times tell. */
+            /**
+             * @description What happened to it, the oldest first. `closed`, `ignored` and an
+             *     `opened` after them have the time when Sartor noticed it, and are
+             *     missing without a database, if that was before it had audit events, or if a
+             *     controller that the server has replaced knew it first.
+             */
             events: components["schemas"]["ChangeEvent"][];
         };
         ChangeEvent: {

@@ -6,7 +6,7 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 
 - 📊 **Overview** - Requested, recommended, limited and used CPU and memory over time with the changes Sartor merged, monthly savings and efficiency, the largest open recommendations, and system status
 - 🖥️ **Clusters** - Every cluster the server knows, problems first: the state and version of its agent, the last contact, workloads, savings, open PRs and the last analysis. With several clusters, a switch in the header limits the other pages to one. With an admin key, the UI also adds clusters and shows the commands for the agent
-- ✂️ **Tailorings** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
+- ✂️ **Workloads** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
 - 🔀 **Changes** - Every pull request that Sartor opened and what became of it, and the changes that wait for one with the reason
 - 🛡️ **Policies** - Settings, limits and whether there are pull requests, for many workloads at once, and the overrides of single workloads. Before a policy or an override is saved or deleted, the UI shows what changes for which workloads
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
@@ -163,7 +163,7 @@ scripts/update-api.sh v1.2.3   # from a tag, branch or commit
 API v2 endpoints used (`/api/v2/...`, `GET` where nothing else is said):
 - `server-info` - Version, database, missing features and what the API key allows
 - `clusters` - All clusters with the state of their agents
-- `workloads` - All workloads with a Tailoring: savings, state and the last pull request
+- `workloads` - All workloads that a Tailoring or a policy applies to: savings, state and the last pull request
 - `clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}` - One workload, with `/recommendation`, `/metrics` and `/forecast`
 - `changes` and `changes/{change}` - What Sartor wrote or is about to write to Git, and what happened to one change
 - `policies`, `policies/{policy}` (also `PUT` and `DELETE`), `policy-presets` and `POST policies:preview` - The policies, and which workloads a change of one affects

@@ -16,7 +16,7 @@ function Waiting({ change }: { change: Schemas['Change'] }) {
       <Hourglass className="mt-0.5 h-4 w-4 shrink-0 text-info" />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         A change is ready but has no pull request yet. <span className="text-muted-foreground">{wait ? waitText(wait) : 'It comes within a few minutes.'}</span>
-        {wait?.until && <span className="text-muted-foreground"> Sartor tries again on {new Date(wait.until).toLocaleString()}.</span>}{' '}
+        {wait?.until && <span className="text-muted-foreground"> Sartor goes on within a few minutes after {new Date(wait.until).toLocaleString()}.</span>}{' '}
         <Link to={`/changes/${encodeURIComponent(change.id)}`} className="text-primary hover:underline">
           Show the change
         </Link>
