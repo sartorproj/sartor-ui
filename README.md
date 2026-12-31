@@ -12,6 +12,7 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
 - 📈 **Analytics** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
 - 📡 **Discovery** - What right-sizing every workload of the cluster would save, with or without a Tailoring, and which GPU nodes could be removed or replaced by a smaller type
+- ⚓ **Node blockers** - What keeps Karpenter or the Cluster Autoscaler from removing nodes, how to fix it, and what that could save
 - 📝 **YAML Generator** - Create FitProfile, Tailoring and Atelier resources, with Prometheus or ClickHouse (OpenTelemetry or SigNoz tables) as the metrics source, GitHub or GitLab as the Git provider, write-back to manifests, Helm values, kustomize or Flux, and the prices of CPU, memory and GPUs
 - ⚙️ **Atelier** - View global configuration, the metrics source and connection status, with the reason when Git is not connected and a warning before its token expires
 
@@ -80,6 +81,7 @@ The UI needs a Sartor server with the API v2, of the same release or newer. Part
 - **Verified savings** count a merged change only after its rollout was watched for 3 days without more OOM kills or throttling than before.
 - **Running time of jobs**: a CronJob, Job or ScaledJob has no replicas, so its row shows how long all its pods run together per day, for example `8h 20m/day`. Savings count only this time, and a large job that runs briefly saves little. The time is an average over the analysis window, so it is too low for a job that is newer than the window.
 - **Deployed by** names the Flux or Argo CD resource that deploys a workload, and warns when a merge may not reach it, for example because a HelmRelease is suspended. *None found* means that Sartor looked and found no tool; *Not checked* means that it did not look. Whether a resource of Flux is suspended or ready is shown only when the Atelier has `flux.enabled`.
+- **Node blockers** need an agent that collects the nodes, which is off by default. The page says for each cluster why nothing or nothing new is known, so an empty list isn't taken for good news. The amount in a row is what goes when only that blocker is fixed. One node can have several blockers, so the total counts each node once and isn't the sum of the rows. The amounts are apart from the savings for CPU, memory and GPUs, because they can be about the same nodes, and clusters with different currencies have a total each. The page of a workload shows the blockers that hold its pods. Sartor only reports them and changes nothing.
 - **Discovery** needs a server that runs with `--auto-discover`, and with `--auto-discover-cluster` when the Atelier sets `prometheus.clusterLabel` or, for ClickHouse, `metricsSource.clickhouse.clusterAttribute`. Decreases with a low confidence are shown apart and are not part of the net savings. With several clusters, the page combines the scans of the clusters the switch shows in one list, and a cluster without a scan is named next to the ones with a report.
 - **GPU savings** are only shown for whole nodes that can be removed or replaced by a smaller type. GPUs that become free on a node that stays are shown as GPU hours, because the bill stays the same. *Unknown* means that the metrics or missing prices don't allow an answer, *None* that Sartor looked and found nothing. The amounts cover all clusters in the metrics and overlap with the CPU and memory savings, so don't add them up. Without GPU metrics, and with a server that doesn't report GPUs, these parts are left out. Sartor changes no GPU request or node.
 - **URLs** of the metrics source and OpenCost are shown as the server sends them, without credentials. The YAML generator does not fill them in.
@@ -178,6 +180,9 @@ API v2 endpoints used (`/api/v2/...`, `GET` where nothing else is said):
 - `discovery` - The scan of each cluster: off, pending, failed or ready, with its totals
 - `discovery/workloads` - Every workload a scan analysed, with or without a Tailoring
 - `discovery/skipped` - The workloads a scan left out, and why
+- `consolidation` - The state and the last report on the nodes of each cluster
+- `consolidation/blockers` - What keeps nodes from being removed, also for one workload
+- `consolidation/nodes` - The nodes, whether each could go, and what holds it
 - `fit-profiles` and `clusters/{cluster}/namespaces/{namespace}/fit-profiles/{name}` - The Fit Profiles of the clusters shown, and one of them
 - `strategies` and `strategies/{name}` - The strategies a FitProfile can use
 - `settings` - The configuration of the server: metrics source, Git provider, Argo CD, Flux and OpenCost

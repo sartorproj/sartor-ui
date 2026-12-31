@@ -28,4 +28,7 @@ export function mayChangePolicy(info: Info, { scope }: Pick<Schemas['Policy'], '
 /** Policies and overrides are kept in the database. */
 export const keepsPolicies = (info: Info): boolean => info?.database !== 'none' && !info?.missing.some((m) => m.feature === 'policies');
 
+/** Why the server can't say what holds nodes; undefined when it can, or doesn't say. */
+export const nodeBlockersMissing = (info: Info): string | undefined => info?.missing.find((m) => m.feature === 'consolidation')?.reason;
+
 export const acceptsAgents = (info: Info): boolean => !!info && !info.missing.some((m) => m.feature === 'agents');
