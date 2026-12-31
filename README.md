@@ -59,7 +59,7 @@ Without a Sartor server, start it with invented data:
 bun run dev:mock
 ```
 
-`?mock=<name>` in the address of any page switches to another state of the server, until the browser is closed: `full` (three clusters), `one` (one cluster), `empty` (just installed), `nodb` (no database), `viewer` (may only look), `limited` (a key for one cluster), `many` (thousands of alerts), `previous` (the release before, without alerts and integrations), `down` and `old` (without the API v2). The data is in `src/mocks`, typed by the API; nothing can be changed there, and it is not part of a production build. A new endpoint is one more entry in the list of routes of its area in `src/mocks/areas`. A test compares every answer with `api/v2.yaml`, also with values that only a description lists, such as `ok` or `underProvisioned`.
+`?mock=<name>` in the address of any page switches to another state of the server, until the browser is closed: `full` (three clusters), `one` (one cluster), `empty` (just installed), `nodb` (no database), `viewer` (may only look), `limited` (a key for one cluster), `namespace` (a key for one namespace), `many` (thousands of alerts), `previous` (the release before, without alerts and integrations), `down` and `old` (without the API v2). The data is in `src/mocks`, typed by the API; nothing can be changed there, and it is not part of a production build. A new endpoint is one more entry in the list of routes of its area in `src/mocks/areas`. A test compares every answer with `api/v2.yaml`, also with values that only a description lists, such as `ok` or `underProvisioned`.
 
 `/dev/components` shows every shared component in all its states, in development only.
 

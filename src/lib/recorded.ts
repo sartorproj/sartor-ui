@@ -33,11 +33,24 @@ export function imageVersion(image: string): string | undefined {
 
 const isImage = ({ path }: Schemas['ChangedField']) => /(^|\.)image$/.test(path);
 
+/** Rollouts also list what stayed the same. */
+const changedFields = (c: ClusterChange) => (c.fields ?? []).filter((f) => f.withheld || f.before === undefined || f.before !== f.after);
+
+/** How a rollout ended. It begins with an entry of its own. */
+const ENDS: Record<string, { label: string; tone: Tone }> = {
+  Completed: { label: 'is ready', tone: 'good' },
+  ProgressDeadlineExceeded: { label: 'is stuck', tone: 'bad' },
+};
+
+const endOf = ({ type, reason }: ClusterChange) => (type === 'rollout' && reason && Object.hasOwn(ENDS, reason) ? ENDS[reason] : undefined);
+
 export function changeLabel(c: ClusterChange): string {
   const { label } = typeOf(c.type);
   switch (c.type) {
     case 'rollout': {
-      const versions = [...new Set((c.fields ?? []).filter(isImage).flatMap((f) => (f.after ? [imageVersion(f.after)] : [])))];
+      const end = endOf(c);
+      if (end) return `${c.revision ? `Revision ${c.revision}` : label} ${end.label}`;
+      const versions = [...new Set(changedFields(c).filter(isImage).flatMap((f) => (f.after ? [imageVersion(f.after)] : [])))];
       return versions.length === 1 && versions[0] ? `Version ${versions[0]}` : c.revision ? `Revision ${c.revision}` : label;
     }
     case 'config':
@@ -64,7 +77,7 @@ export function fieldName(path: string): string {
 export const objectText = ({ kind, namespace, name }: Schemas['ChangedObject']): string => `${kind} ${namespace ? `${namespace}/` : ''}${name}`;
 
 export function changeDetail(c: ClusterChange): string {
-  const fields = c.fields ?? [];
+  const fields = endOf(c) ? [] : changedFields(c);
   return [
     c.message,
     fields.length > 0 && `${fields.slice(0, 2).map((f) => `${fieldName(f.path)} ${fieldText(f)}`).join('; ')}${fields.length > 2 ? `; and ${fields.length - 2} more` : ''}`,
@@ -77,7 +90,7 @@ export function changeDetail(c: ClusterChange): string {
     .join(' ');
 }
 
-export const changeEvent = (c: ClusterChange): TimelineEvent => ({ id: c.id, time: Date.parse(c.at), label: changeLabel(c), detail: changeDetail(c), tone: typeOf(c.type).tone });
+export const changeEvent = (c: ClusterChange): TimelineEvent => ({ id: c.id, time: Date.parse(c.at), label: changeLabel(c), detail: changeDetail(c), tone: (endOf(c) ?? typeOf(c.type)).tone });
 
 const GAPS: Record<string, string> = {
   off: 'Recording is turned off',

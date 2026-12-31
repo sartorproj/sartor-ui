@@ -38,12 +38,15 @@ export function workload(over: Partial<Schemas['Workload']> = {}): Schemas['Work
   };
 }
 
-export const serverInfo = (over: Partial<Schemas['ServerInfo']> = {}): Schemas['ServerInfo'] => ({
+/** Without `grants` it is the caller as older servers describe them. */
+type AnyCaller = Omit<Schemas['Caller'], 'grants'> & Partial<Pick<Schemas['Caller'], 'grants'>>;
+
+export const serverInfo = ({ caller = { role: 'viewer', authenticated: true }, ...over }: Partial<Omit<Schemas['ServerInfo'], 'caller'>> & { caller?: AnyCaller } = {}): Schemas['ServerInfo'] => ({
   version: '0.4.0',
   cluster: 'example-east',
   database: 'ready',
   missing: [],
-  caller: { role: 'viewer', authenticated: true },
+  caller: caller as Schemas['Caller'],
   ...over,
 });
 

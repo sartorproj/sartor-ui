@@ -5,6 +5,8 @@ type Info = components['schemas']['ServerInfo'];
 export interface Scenario {
   description: string;
   clusters: string[];
+  /** The only ones that the caller sees. */
+  namespaces?: string[];
   database: Info['database'];
   caller: Info['caller'];
   /** The server has nothing to show yet. */
@@ -20,9 +22,9 @@ export interface Scenario {
 const CLUSTERS = ['prod-east', 'prod-west', 'staging'];
 
 /** With the rights as newer servers list them, which others don't send. */
-function caller(role: 'viewer' | 'operator' | 'admin', clusters?: string[]): Info['caller'] {
+function caller(role: 'viewer' | 'operator' | 'admin', clusters?: string[], namespaces?: string[]): Info['caller'] {
   const limit = clusters && { clusters };
-  const answer = { role, authenticated: true, ...limit, grants: [{ role, ...limit }] };
+  const answer = { role, authenticated: true, ...limit, grants: [{ role, ...limit, ...(namespaces && { namespaces }) }] };
   return answer;
 }
 
@@ -35,6 +37,7 @@ export const SCENARIOS = {
   nodb: { ...full, description: 'A server without a database', clusters: ['prod-east'], database: 'none' },
   viewer: { ...full, description: 'Someone who may only look', caller: caller('viewer') },
   limited: { ...full, description: 'A key for one of the clusters', clusters: ['prod-west'], caller: caller('admin', ['prod-west']) },
+  namespace: { ...full, description: 'A key for one namespace', clusters: ['prod-east'], namespaces: ['shop'], caller: caller('operator', ['prod-east'], ['shop']) },
   many: { ...full, description: 'Thousands of alerts', moreAlerts: 3000 },
   previous: { ...full, description: 'A server of the release before, without alerts and integrations', previous: true },
   down: { ...full, description: "The server doesn't answer", server: 'down' },

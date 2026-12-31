@@ -65,6 +65,7 @@ function makeAlerts({ scenario, fleet, ago }: MockContext): Made[] {
     const { cluster } = spec;
     if (cluster ? !scenario.clusters.includes(cluster) : limited) return [];
     const workload = fleet.workloads.find((w) => w.name === spec.workload && w.cluster === cluster);
+    if (scenario.namespaces && !workload) return [];
     const ended = spec.lasted === undefined ? undefined : ago(spec.opened - spec.lasted);
     const receiver = spec.receiver ?? 'alertmanager';
     return [
@@ -381,7 +382,7 @@ function clusterChanges(context: MockContext): Schemas['ClusterChangeList'] {
     .sort((a, b) => (a.at < b.at ? 1 : -1));
   const gaps = scenario.clusters.filter(inCluster).flatMap((cluster): Schemas['RecorderGap'][] => [
     ...(cluster === 'prod-west' ? [{ cluster, from: ago(5), reason: 'agentAway' }] : []),
-    ...(cluster === 'prod-east' ? [{ cluster, from: ago(15), to: ago(12), reason: 'bufferFull', dropped: 180 }, { cluster, from: ago(100), to: ago(90), reason: 'forbidden', types: ['node' as const] }] : []),
+    ...(cluster === 'prod-east' ? [{ cluster, from: ago(15), to: ago(12), reason: 'bufferFull', ...(!scenario.namespaces && { dropped: 180 }) }, { cluster, from: ago(100), to: ago(90), reason: 'forbidden', types: ['node' as const] }] : []),
     ...(cluster === 'staging' ? [{ cluster, to: ago(80), reason: 'agentTooOld' }] : []),
   ]);
   return { ...pageOf(context, items), gaps: gaps.filter((g) => (!g.types || g.types.some((t) => oneOf(types, t))) && inTime(context, g.from ?? '0', g.to)) };

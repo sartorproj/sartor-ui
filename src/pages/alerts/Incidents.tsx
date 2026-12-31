@@ -24,6 +24,9 @@ const STATES = [
   { value: 'unknown', label: 'Private, state unknown' },
 ] as const;
 
+/** Some services have long random ids, which only fill the row. */
+const shownId = (id?: string) => (id && id.length <= 20 ? id : undefined);
+
 function IncidentRow({ incident, now }: { incident: Schemas['Incident']; now: number }) {
   const state = incidentView(incident);
   return (
@@ -33,7 +36,7 @@ function IncidentRow({ incident, now }: { incident: Schemas['Incident']; now: nu
           {incident.title}
         </ExternalLink>
         <div className="mt-0.5 text-13 text-muted-foreground [overflow-wrap:anywhere]">
-          {[serviceName(incident.receiver), incident.externalId, !incident.restricted && severityView(incident.severity).label].filter(Boolean).join(' · ')}
+          {[serviceName(incident.receiver), shownId(incident.externalId), !incident.restricted && severityView(incident.severity).label].filter(Boolean).join(' · ')}
         </div>
         {incident.restricted && <p className="mt-0.5 text-13 text-muted-foreground">Private in {serviceName(incident.receiver)}, so Sartor knows no more than this.</p>}
       </TableCell>

@@ -2,6 +2,9 @@
 
 export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral';
 
+/** Messages of the server begin in lower case when they come from an error. */
+export const sentence = (text: string): string => text.replace(/^[a-z]+(?=[\s,:])/, (word) => word.charAt(0).toUpperCase() + word.slice(1));
+
 export const DASH = '—';
 /** U+2212, which lines up with "+" in tabular figures. */
 export const MINUS = '−';

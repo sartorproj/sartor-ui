@@ -186,6 +186,21 @@ test('a key for one cluster gets no tabs that lead nowhere', async ({ page }) =>
   await expect(page.locator('main')).toContainText('only for those who see all clusters');
 });
 
+test('a key for one namespace works with its alerts and finds no others', async ({ page }) => {
+  await open(page, '/alerts', { scenario: 'namespace' });
+  const table = page.getByRole('table').first();
+  await expect(table).toContainText('checkout-api');
+  for (const hidden of ['ledger', 'fraud-scoring', 'Certificate ends', 'A probe failed']) await expect(table).not.toContainText(hidden);
+  await expect(page.locator('main').getByRole('link', { name: 'Incidents' })).toHaveCount(0);
+
+  await open(page, '/alerts/alr_0', { scenario: 'namespace' });
+  await expect(page.getByRole('button', { name: 'Show the logs' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open pull request' })).toBeEnabled();
+
+  await open(page, '/alerts/alr_6', { scenario: 'namespace' });
+  await expect(page.locator('main')).toContainText("This alert isn't there");
+});
+
 test('servers of before show no alerts and no integrations, and everything else works', async ({ page }) => {
   for (const path of ['/', '/clusters/prod-east/namespaces/shop/workloads/Deployment/checkout-api']) {
     await open(page, path, { scenario: 'previous' });

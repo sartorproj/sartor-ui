@@ -12,6 +12,7 @@ import { StageRow } from '@/components/recorded/ChangeRows';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { ago } from '@/lib/alerts';
+import { sentence } from '@/lib/format';
 import { contactText, integrationState, kindText, type Integration } from '@/lib/integrations';
 import { withClusters } from '@/lib/paths';
 import { managesAlerts } from '@/lib/rights';
@@ -31,7 +32,7 @@ function Clusters({ clusters, now }: { clusters: Schemas['IntegrationCluster'][]
             <li key={c.cluster} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-t border-border px-4 py-2.5">
               <div className="min-w-0 [overflow-wrap:anywhere]">
                 <p className="font-medium">{c.cluster}</p>
-                <p className="text-13 text-muted-foreground">{[c.message, c.lastContactAt && `Last contact ${ago(c.lastContactAt, now)}`].filter(Boolean).join('. ')}</p>
+                <p className="text-13 text-muted-foreground">{[c.message && sentence(c.message), c.lastContactAt && `Last contact ${ago(c.lastContactAt, now)}`].filter(Boolean).join('. ')}</p>
               </div>
               <Pill tone={state.tone}>{state.label}</Pill>
             </li>
@@ -67,7 +68,7 @@ function Problem({ integration: i }: { integration: Integration }) {
   if (i.state !== 'failed') return null;
   return (
     <Panel flush>
-      <State kind="partial" title={`${i.name} doesn't work`}>{i.message ?? 'The last check failed.'}</State>
+      <State kind="partial" title={`${i.name} doesn't work`}>{i.message ? sentence(i.message) : 'The last check failed.'}</State>
     </Panel>
   );
 }

@@ -1,6 +1,6 @@
 import type { AttentionItem } from '@/areas/types';
 import { ago } from './alerts';
-import type { Tone } from './format';
+import { sentence, type Tone } from './format';
 import type { Schemas } from './v2/client';
 
 export type Integration = Schemas['IntegrationStatus'];
@@ -49,8 +49,8 @@ const LATEST = (i: Integration) => [i.checkedAt, i.lastSignalAt, ...(i.clusters 
 
 /** One line about an integration: what is wrong, or when Sartor last heard of it. */
 export function contactText(i: Integration, now: number): string | undefined {
-  if (i.state === 'failed') return i.message ?? 'Sartor could not reach it';
-  if (i.message) return i.message;
+  if (i.message) return sentence(i.message);
+  if (i.state === 'failed') return 'Sartor could not reach it';
   if (i.state === 'notConfigured') return undefined;
   const latest = LATEST(i);
   if (!latest) return i.testable ? 'Nobody has tested it yet' : undefined;
@@ -67,7 +67,7 @@ export function settingsRows(settings: Schemas['Settings'] | undefined): Row[] {
   const { gitProvider: git, argoCD, flux, openCost } = settings;
   const to = '/settings';
   return [
-    { id: 'git', name: git.type ? (GIT_NAMES[git.type] ?? git.type) : 'Git', state: !git.type ? 'notConfigured' : git.connected ? 'connected' : 'failed', text: git.connected ? undefined : git.message, to },
+    { id: 'git', name: git.type ? (GIT_NAMES[git.type] ?? git.type) : 'Git', state: !git.type ? 'notConfigured' : git.connected ? 'connected' : 'failed', text: git.connected || !git.type ? undefined : sentence(git.message || 'Sartor could not reach it'), to },
     { id: 'argocd', name: 'Argo CD', state: connection(argoCD), to },
     { id: 'flux', name: 'Flux', state: connection(flux), to },
     { id: 'opencost', name: 'OpenCost', state: connection(openCost), to },
@@ -103,7 +103,7 @@ export function integrationAttention(items: Integration[]): AttentionItem[] {
     .map((i) => ({
       id: `integration:${i.id}`,
       title: `${i.name} doesn't work`,
-      text: i.message ? (/[.!?]$/.test(i.message) ? i.message : `${i.message}.`) : 'The last check failed.',
+      text: i.message ? sentence(/[.!?]$/.test(i.message) ? i.message : `${i.message}.`) : 'The last check failed.',
       tone: 'warn',
       since: i.checkedAt ? Date.parse(i.checkedAt) : undefined,
       action: { label: 'Open the connection', to: integrationPath(i.id) },

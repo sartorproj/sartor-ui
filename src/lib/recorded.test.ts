@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { alertEvents, CHANGE_TYPES, changeDetail, changeLabel, changesWithGaps, EVENT_TYPES, fieldName, fieldText, freightText, gapsBetween, gapText, imageVersion, promotionEvent, promotionPhase, unreadGap, type ClusterChange, type Promotion, type RecorderGap } from './recorded';
+import { alertEvents, CHANGE_TYPES, changeDetail, changeEvent, changeLabel, changesWithGaps, EVENT_TYPES, fieldName, fieldText, freightText, gapsBetween, gapText, imageVersion, promotionEvent, promotionPhase, unreadGap, type ClusterChange, type Promotion, type RecorderGap } from './recorded';
 
 const at = (hour: number) => `2026-12-30T${String(hour).padStart(2, '0')}:00:00Z`;
 const ms = (hour: number) => Date.parse(at(hour));
@@ -17,6 +17,11 @@ describe('changes', () => {
 
   test('a rollout is called after its version, if it has just one', () => {
     expect(changeLabel(change({ fields: [image('cart:2')] }))).toBe('Version 2');
+    // A restart lists the image too, and it is the same.
+    const same = change({ revision: '4', fields: [{ ...image('cart:2'), before: 'cart:2' }, { path: 'spec.replicas', before: '1', after: '1' }] });
+    expect([changeLabel(same), changeDetail(same)]).toEqual(['Revision 4', 'Deployment shop/cart.']);
+    const ends = (reason: string) => changeEvent(change({ revision: '4', reason, fields: [{ path: 'status.availableReplicas', after: '1' }] }));
+    expect(['Completed', 'ProgressDeadlineExceeded'].map((r) => [ends(r).label, ends(r).tone])).toEqual([['Revision 4 is ready', 'good'], ['Revision 4 is stuck', 'bad']]);
     expect(changeLabel(change({ fields: [image('cart:2'), image('proxy:7')], revision: '42' }))).toBe('Revision 42');
     expect(changeLabel(change())).toBe('New version');
     expect(changeLabel(change({ type: 'kubernetesEvent', reason: 'BackOff', count: 6 }))).toBe('BackOff, 6×');

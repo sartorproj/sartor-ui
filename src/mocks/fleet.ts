@@ -187,6 +187,6 @@ function makeCluster(name: string, workloads: Schemas['Workload'][], ago: (hours
 }
 
 export function makeFleet(scenario: Scenario, now: number, ago: (hours: number) => string): MockFleet {
-  const workloads = scenario.empty ? [] : makeWorkloads(scenario.clusters, ago);
+  const workloads = scenario.empty ? [] : makeWorkloads(scenario.clusters, ago).filter((w) => !scenario.namespaces || scenario.namespaces.includes(w.namespace));
   return { now, workloads, changes: makeChanges(workloads, ago), clusters: scenario.clusters.map((name) => makeCluster(name, workloads, ago)) };
 }
