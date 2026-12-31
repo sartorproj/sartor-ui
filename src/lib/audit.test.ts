@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { actionChoices, actionText, attempts, auditFilters, fromLocal, localTime, objectPath, objectText, resultOf, uniqueEvents, valueText } from './audit';
+import { actionChoices, actionText, attempts, auditFilters, fromLocal, localTime, objectPath, objectText, removedMembers, resultOf, uniqueEvents, valueText } from './audit';
 import { exportName, readExport, rowReader } from './auditExport';
 import { auditEvent } from './v2/testFixtures';
 
@@ -61,6 +61,8 @@ describe('events', () => {
   test('repeated refusals', () => {
     expect(attempts(auditEvent({ action: 'access.refused', details: { attempts: 3 } }))).toBe(3);
     expect(attempts(auditEvent({ details: { attempts: 3 } }))).toBe(0);
+    expect(removedMembers(auditEvent({ action: 'scim.remove_members', details: { members: 0 } }))).toBe(0);
+    expect(removedMembers(auditEvent({ details: { members: 3 } }))).toBeUndefined();
   });
 
   test('an event on two pages is shown once', () => {

@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { Panel } from '@/components/Page';
 import { State } from '@/components/State';
-import { keepsAccess, keepsAudit, knowsGrants, mayManageAccess, mayReadAudit } from '@/lib/access';
+import { isPerson, keepsAccess, keepsAudit, knowsGrants, mayManageAccess, mayReadAudit } from '@/lib/access';
 import { useServer } from '@/lib/server';
 
 const PAGES = {
   access: { what: 'the access rules', keeps: keepsAccess, may: mayManageAccess, needs: 'the role admin for all clusters' },
+  people: { what: 'the people', keeps: keepsAccess, may: mayManageAccess, needs: 'the role admin for all clusters' },
+  groups: { what: 'the groups', keeps: keepsAccess, may: mayManageAccess, needs: 'the role admin for all clusters' },
   audit: { what: 'the audit log', keeps: keepsAudit, may: mayReadAudit, needs: 'the role admin' },
 };
 
@@ -37,7 +39,7 @@ export function AccessGate({ page, children }: { page: keyof typeof PAGES; child
     <Panel flush>
       <State kind="forbidden" title={`You may not see ${what}`}>
         {info.caller.authenticated
-          ? `That needs ${needs}. This UI, or its API key, has less.`
+          ? `That needs ${needs}. ${isPerson(info) ? 'Your access rules give you less.' : 'This UI, or its API key, has less.'}`
           : `That needs an API key with ${needs}, and this server has no API keys yet. "server keys create" makes one.`}
       </State>
     </Panel>

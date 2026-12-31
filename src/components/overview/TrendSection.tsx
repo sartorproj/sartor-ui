@@ -53,7 +53,7 @@ function TrendChart({ title, now, timestamps, lines, unit, format, stepped }: Tr
               axisLine={false}
               minTickGap={24}
               height={22}
-              tick={{ fontSize: 12, fill: 'var(--color-subtle)' }}
+              tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }}
             />
             <YAxis
               domain={domain}
@@ -63,9 +63,9 @@ function TrendChart({ title, now, timestamps, lines, unit, format, stepped }: Tr
               tickLine={false}
               axisLine={false}
               width={Y_AXIS_WIDTH}
-              tick={{ fontSize: 12, fill: 'var(--color-subtle)' }}
+              tick={{ fontSize: 12, fill: 'var(--color-muted-foreground)' }}
             />
-            {domain[0] < 0 && <ReferenceLine y={0} stroke="var(--color-subtle)" />}
+            {domain[0] < 0 && <ReferenceLine y={0} stroke="var(--color-muted-foreground)" />}
             <Tooltip
               cursor={{ stroke: 'var(--color-border)' }}
               isAnimationActive={false}

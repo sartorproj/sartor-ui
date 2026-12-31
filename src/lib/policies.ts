@@ -99,8 +99,8 @@ export function parsePolicy(draft: PolicyDraft, base: Policy | undefined, others
   if (include.length > 1 && include.some(isEmpty)) errors.include = 'An empty row matches every workload. Fill it in or remove it.';
   if (exclude.some(isEmpty)) errors.exclude = 'An empty row leaves out every workload. Fill it in or remove it.';
   if (clusters && (include.length === 0 || include.some((s) => !s.clusters?.every((c) => named(c)))))
-    errors.include = `The API key is limited to ${clusters.join(', ')}, so every row has to name only these clusters.`;
-  if (clusters && exclude.some((s) => s.clusters?.some((c) => !named(c)))) errors.exclude ??= `The API key is limited to ${clusters.join(', ')}, so no other cluster can be named.`;
+    errors.include = `You administer only ${clusters.join(', ')}, so every row has to name only these clusters.`;
+  if (clusters && exclude.some((s) => s.clusters?.some((c) => !named(c)))) errors.exclude ??= `You administer only ${clusters.join(', ')}, so no other cluster can be named.`;
 
   const kept: Partial<PolicyInput> = base ? omit(inputOf(base), 'mode', 'preset', 'description') : {};
   const input: PolicyInput = {

@@ -138,8 +138,8 @@ export default function Costs() {
   } else if (!known && isProblem(error, 'forbidden')) {
     body = (
       <Panel flush>
-        <State kind="forbidden" title="This key can’t read costs">
-          OpenCost names clusters in its own way, so its costs can be of any cluster. They need a key for all clusters and namespaces.
+        <State kind="forbidden" title="You may not read the costs">
+          OpenCost names clusters in its own way, so its costs can be of any cluster. They need a role for all clusters and namespaces.
         </State>
       </Panel>
     );

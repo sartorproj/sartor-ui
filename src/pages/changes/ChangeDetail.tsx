@@ -1,6 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import { Link, useParams } from 'react-router';
+import { ApprovalPanel } from '@/components/changes/ApprovalPanel';
 import { PhasePill } from '@/components/changes/PhasePill';
 import { ChangeValues } from '@/components/detail/ChangeHistoryCard';
 import { errorMessage } from '@/components/detail/usageQueries';
@@ -8,6 +10,8 @@ import { Facts, Page, Panel, type Fact } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import type { Tailoring } from '@/lib/api';
+import { isOther, isPullRequest, requestedByText, when } from '@/lib/approval';
+import { differences } from '@/lib/approvalContent';
 import { changeHistory } from '@/lib/changeHistory';
 import { actorText, changePhase, waitText } from '@/lib/changePhase';
 import { changeRequestLabel } from '@/lib/fleet';
@@ -16,8 +20,6 @@ import { useSelectedClusters, useServer } from '@/lib/server';
 import { changeRecord } from '@/lib/v2/adapters';
 import { isFinal, isMissing, isUnavailable, type Schemas } from '@/lib/v2/client';
 import { changeQuery } from '@/lib/v2/queries';
-
-const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Somebody else does this at the Git provider, so its time is when Sartor noticed it. */
 const NOTICED: ReadonlySet<string> = new Set(['closed', 'ignored']);
@@ -52,9 +54,27 @@ const tooOld = (error: unknown) => isUnavailable(error) || (isMissing(error) && 
 
 export default function ChangeDetail() {
   const { change: id = '' } = useParams();
+  return <ChangePage key={id} id={id} />;
+}
+
+function ChangePage({ id }: { id: string }) {
+  const client = useQueryClient();
   const { showClusters, info } = useServer();
   const [selected] = useSelectedClusters();
-  const { data: change, error, refetch } = useQuery(changeQuery(id));
+  const { data: latest, error, refetch, isFetchedAfterMount } = useQuery(changeQuery(id));
+  // While somebody can be about to approve it, nothing on the page changes by itself.
+  const [shown, setShown] = useState(latest);
+  const [version, setVersion] = useState(0);
+  const [compared, setCompared] = useState(false);
+  const other = !!latest && isOther(shown, latest);
+  const [askedAgain, setAskedAgain] = useState(false);
+  if (latest && latest !== shown && !other) {
+    setShown(latest);
+    if (latest.approval?.state !== 'pending') setAskedAgain(false);
+    else if (shown?.approval?.state === 'approved') setAskedAgain(true);
+  }
+  if (isFetchedAfterMount && !error && !compared) setCompared(true);
+  const change = shown;
   const all = withClusters('/changes', selected);
   const crumbs = [{ label: 'Changes', to: all }];
   if (!change) {
@@ -85,7 +105,7 @@ export default function ChangeDetail() {
                 </Button>
               }
             >
-              If it was about to update an open pull request, it is now part of that one. It may also have been removed, or the API key doesn&apos;t allow it.
+              If it was about to update an open pull request, it is now part of that one. It may also have been removed, or you may not see it.
             </State>
           ) : (
             <State kind="away" title="The change can't be loaded" action={!isFinal(error) && <Button onClick={() => refetch()}>Try again</Button>}>
@@ -101,6 +121,7 @@ export default function ChangeDetail() {
   const name = `${w.name}${w.component ? `/${w.component}` : ''}`;
   const request = change.number === undefined ? undefined : changeRequestLabel({ provider: change.provider ?? '', number: change.number });
   const { label, hint } = changePhase(change.phase);
+  const requestedBy = requestedByText(change);
   const facts: Fact[] = [
     { label: 'State', value: <PhasePill phase={change.phase} /> },
     {
@@ -112,7 +133,8 @@ export default function ChangeDetail() {
       ),
     },
     ...(showClusters ? [{ label: 'Cluster', value: w.cluster }] : []),
-    {
+    // For another way to apply it, the approval says which.
+    ...(!view.url && change.approval && !isPullRequest(change.approval) ? [] : [{
       label: 'Pull request',
       value: view.url ? (
         <a href={view.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
@@ -121,21 +143,21 @@ export default function ChangeDetail() {
         </a>
       ) : request ? (
         view.title
-      ) : change.phase === 'withdrawn' ? (
+      ) : change.phase === 'withdrawn' || change.phase === 'rejected' ? (
         'None'
       ) : (
         'None yet'
       ),
-    },
+    }]),
     { label: 'Created', value: when(change.createdAt) },
-    ...(change.requestedBy ? [{ label: 'Requested by', value: actorText(change.requestedBy) }] : []),
+    ...(requestedBy ? [{ label: 'Requested by', value: requestedBy }] : []),
   ];
   return (
     <Page title={`${request ?? 'Change'} for ${name}`} sentence={`${hint ?? label}.`} crumbs={crumbs}>
       <Panel>
         <Facts facts={facts} />
       </Panel>
-      {change.waitingFor && (
+      {change.waitingFor && !(change.waitingFor.code === 'approval' && change.approval) && (
         <Panel flush>
           <State kind="partial" title="Sartor waits with this change">
             {waitText(change.waitingFor)}
@@ -143,9 +165,33 @@ export default function ChangeDetail() {
           </State>
         </Panel>
       )}
-      <Panel title="Requests and limits" note={view.total}>
-        <ChangeValues change={view} />
-      </Panel>
+      {change.approval && (
+        <ApprovalPanel
+          // Another request starts without the comment and the problems of the one before.
+          key={`${change.approval.digest} ${version}`}
+          change={change}
+          approval={change.approval}
+          total={view.total}
+          outdated={other || isMissing(error)}
+          differences={other && !isMissing(error) ? differences(change, latest) : undefined}
+          checking={!compared}
+          uncheckedBecause={!compared && error && !isMissing(error) ? errorMessage(error) : undefined}
+          askedAgain={askedAgain}
+          onNewest={() => {
+            // What is kept of a change that is gone must not be shown again while the server is asked.
+            if (isMissing(error)) client.resetQueries({ queryKey: changeQuery(id).queryKey });
+            setShown(isMissing(error) ? undefined : latest);
+            setVersion((v) => v + 1);
+          }}
+          onStale={refetch}
+        />
+      )}
+      {/* The approval has the exact values. These are rounded, and only one of the two is approved. */}
+      {change.approval?.state !== 'pending' && (
+        <Panel title="Requests and limits" note={view.total}>
+          <ChangeValues change={view} />
+        </Panel>
+      )}
       <Panel title="What happened" note={info?.database === 'none' ? 'Without a database only the times of the change are known.' : 'The oldest first'}>
         <Events events={change.events} phase={change.phase} />
         {change.events.at(-1)?.phase !== change.phase && <p className="mt-3 text-muted-foreground">{[label, hint].filter(Boolean).join(': ')}</p>}

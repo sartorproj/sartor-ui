@@ -15,6 +15,11 @@ test('names with * stand for any characters, and nothing else in them is special
   expect(covers('*', '')).toBe(true);
   expect(covers('prod-*', 'prod-eu-*')).toBe(true);
   expect(covers('prod-eu-*', 'prod-*')).toBe(false);
+  expect(covers('a*a', 'a')).toBe(false);
+  expect(covers('a*b*c', 'axbyc')).toBe(true);
+  expect(covers('a**b', 'ab')).toBe(true);
+  expect(covers('*a*a*a*a*a*a*a*b', 'a'.repeat(63))).toBe(false);
+  expect(covers('*a*a*a*a*a*a*a*b*', 'a'.repeat(200))).toBe(false);
   expect(meet('prod-*', 'prod-1')).toBe(true);
   expect(meet('prod-1', 'prod-2')).toBe(false);
 });
@@ -79,7 +84,7 @@ test('a policy also says that it is about namespaces the caller does not see, an
 test('an admin of clusters with a pattern can name any of them in a policy', () => {
   const draft = policyDraft(policy('p', { scope: { include: [{ clusters: ['prod-1'] }] } }), ['prod-*']);
   expect(parsePolicy(draft, undefined, [], ['prod-*']).errors.include).toBeUndefined();
-  expect(parsePolicy(draft, undefined, [], ['test-*']).errors.include).toContain('limited to test-*');
+  expect(parsePolicy(draft, undefined, [], ['test-*']).errors.include).toContain('only test-*');
 });
 
 describe('access rules', () => {
@@ -96,15 +101,23 @@ describe('access rules', () => {
   test('name what is missing or too much', () => {
     const { errors } = parseRule({ ...draft, name: 'Not Good', subject: { type: 'apiKey', id: '' }, role: '', namespaces: Array.from({ length: 101 }, (_, i) => `n${i}`).join(',') });
     expect(Object.keys(errors).sort()).toEqual(['name', 'namespaces', 'role', 'subject']);
+    expect(parseRule({ ...draft, clusters: ' , ', namespaces: ',,' }).errors).toEqual({
+      clusters: 'Name a cluster, or leave this empty for all',
+      namespaces: 'Name a namespace, or leave this empty for all',
+    });
+    expect(parseRule({ ...draft, role: 'admin', clusters: ' , ', namespaces: ',,' }).errors).toEqual({});
   });
 
   test('an API key can never approve', () => {
     expect(roleOptions('apiKey').map((r) => r.value)).toEqual(['viewer', 'operator', 'admin']);
     expect(roleOptions('group').map((r) => r.value)).toContain('approver');
+    expect(roleOptions('group').find((r) => r.value === 'operator')?.label).toContain('reads logs');
+    expect(roleOptions('group').find((r) => r.value === 'approver')?.label).toContain('reads logs');
   });
 
   test('are said in a sentence', () => {
-    expect(ruleSentence(accessRule('r', { clusters: ['a'], namespaces: ['x'] }))).toBe('The API key ci may change how workloads are sized and write to Git in namespace x in cluster a.');
+    expect(ruleSentence(accessRule('r', { clusters: ['a'], namespaces: ['x'] }))).toBe('The API key ci may change how workloads are sized, write to Git and read logs in namespace x in cluster a.');
+    expect(ruleSentence(accessRule('r', { role: 'approver' }))).toContain('read logs and decide about changes');
     expect(subjectText({ type: 'apiKey', id: 'key_9' })).toBe('API key key_9');
     expect(subjectText({ type: 'group', id: 'g', name: 'Team' })).toBe('group Team');
   });

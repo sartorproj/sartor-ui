@@ -42,7 +42,7 @@ export function PolicyPreview({ preview, deleting }: { preview: Preview; deletin
         <span className="text-muted-foreground">
           {!deleting && `The policy applies to ${pluralCount(preview.matching, 'workload')}. `}
           {preview.changed > 0 && 'The recommendations follow with the next analysis.'}
-          {limit && ` Only workloads in ${limit} are counted, because the API key is limited to them.`}
+          {limit && ` Only workloads in ${limit} are counted, because you may see no others.`}
         </span>
       </p>
       {first.length > 0 && (

@@ -4,7 +4,7 @@ import type { Schemas } from './v2/client';
 type Phase = Schemas['ChangePhase'];
 
 const PHASES: Record<Phase, { label: string; tone: Tone; hint: string }> = {
-  proposed: { label: 'Waiting', tone: 'info', hint: 'There is no pull request yet' },
+  proposed: { label: 'Waiting', tone: 'info', hint: 'Nothing is written yet' },
   opened: { label: 'Open', tone: 'info', hint: 'The pull request is open' },
   merged: { label: 'Merged', tone: 'info', hint: "The new values aren't in the cluster yet" },
   rolledOut: { label: 'Rolled out', tone: 'info', hint: 'The pods have the new values, and Sartor watches them' },
@@ -13,7 +13,7 @@ const PHASES: Record<Phase, { label: string; tone: Tone; hint: string }> = {
   inconclusive: { label: 'Inconclusive', tone: 'warn', hint: "Sartor couldn't tell how the workload runs, or the values never arrived" },
   closed: { label: 'Closed', tone: 'neutral', hint: 'The pull request was closed without merging it' },
   ignored: { label: 'Ignored', tone: 'neutral', hint: 'The pull request was closed with the label sartor-ignore, so there is no other one' },
-  withdrawn: { label: 'Withdrawn', tone: 'neutral', hint: 'The change was given up before there was a pull request' },
+  withdrawn: { label: 'Withdrawn', tone: 'neutral', hint: 'The change was given up before anything was written' },
   rejected: { label: 'Rejected', tone: 'neutral', hint: 'Somebody decided against it' },
 };
 
@@ -67,12 +67,16 @@ export interface ChangeFilter {
   label: string;
   /** None for everything that has a pull request. */
   phases?: Array<Phase | 'all'>;
+  /** Instead of phases. */
+  approval?: Array<'pending' | 'approved'>;
 }
 
 export const CHANGE_FILTERS: readonly ChangeFilter[] = [
   { value: '', label: 'All', phases: ['all'] },
   { value: 'pull-request', label: 'With a pull request' },
   { value: 'waiting', label: 'Waiting for a pull request', phases: ['proposed'] },
+  { value: 'approval', label: 'Waiting for an approval', approval: ['pending'] },
+  { value: 'approved', label: 'Approved, not written yet', approval: ['approved'] },
   { value: 'open', label: 'Open', phases: ['opened'] },
   { value: 'rollout', label: 'Merged, being watched', phases: ['merged', 'rolledOut'] },
   { value: 'regressed', label: 'Regressed', phases: ['regressed'] },
@@ -86,5 +90,6 @@ export const CHANGE_FILTERS: readonly ChangeFilter[] = [
 export function actorText({ kind, name }: Schemas['AuditActor']): string {
   if (kind === 'apiKey') return /^api key\b/i.test(name) ? name : `API key ${name}`;
   if (kind === 'agent') return `agent ${name}`;
+  if (kind === 'recovery') return 'the recovery key';
   return name || kind;
 }

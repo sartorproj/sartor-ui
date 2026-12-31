@@ -43,7 +43,7 @@ export function serverInfo({ scenario }: MockContext): Schemas['ServerInfo'] {
     database: scenario.database,
     ...(!scenario.previous && { features: FEATURES }),
     missing,
-    problems: [],
+    problems: scenario.problems ?? [],
     caller: scenario.caller,
   };
 }
@@ -185,12 +185,16 @@ function changeList(context: MockContext): Schemas['ChangeList'] {
   const { query } = context;
   const inCluster = picked(context);
   const phases = query.getAll('phase');
+  const approvals = query.getAll('approval');
   const is = (parameter: string, value: string) => !query.get(parameter) || query.get(parameter)!.split('.')[0] === value;
   const since = Date.parse(query.get('since') ?? '') || 0;
   const mine = allChanges(context).filter(
     ({ workload: w, createdAt }) => inCluster(w.cluster) && is('namespace', w.namespace) && is('kind', w.kind) && is('name', w.name) && Date.parse(createdAt) >= since,
   );
-  const items = mine.filter((c) => (phases.length === 0 ? c.phase !== 'proposed' : phases.includes('all') || phases.includes(c.phase)));
+  const items = mine.filter((c) => {
+    if (approvals.length > 0) return c.phase === 'proposed' && approvals.includes(c.approval?.state ?? '') && (phases.length === 0 || phases.includes(c.phase));
+    return phases.length === 0 ? c.phase !== 'proposed' : phases.includes('all') || phases.includes(c.phase);
+  });
   const counts: Record<string, number> = {};
   for (const { phase } of items) counts[phase] = (counts[phase] ?? 0) + 1;
   const start = Number(query.get('pageToken') ?? 0);
@@ -202,7 +206,7 @@ function changeDetail(context: MockContext): object {
   const change = allChanges(context).find((c) => c.id === context.params.change);
   if (!change) return problem(404, 'not_found', 'There is no such change');
   const sartor: Schemas['AuditActor'] = { kind: 'system', name: 'Sartor' };
-  const events: Schemas['ChangeEvent'][] = [{ time: change.createdAt, phase: 'opened', actor: sartor }];
+  const events: Schemas['ChangeEvent'][] = [{ time: change.createdAt, phase: change.approval ? 'proposed' : 'opened', actor: sartor }];
   if (change.mergedAt) events.push({ time: change.mergedAt, phase: 'merged', actor: sartor });
   if (change.rolledOutAt) events.push({ time: change.rolledOutAt, phase: 'rolledOut', actor: sartor });
   const { verification: v } = change;

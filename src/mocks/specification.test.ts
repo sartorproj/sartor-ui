@@ -91,7 +91,7 @@ function problems(value: unknown, schema: Schema, at: string): string[] {
 }
 
 /** Values that a description lists. Those after "such as" are only examples, one alone is something else, and where there can be others any text fits. */
-const valuesIn = (description: string): string[] => (/such as|\bname\b|`id` of|^As in|there can be others/i.test(description) ? [] : [...description.matchAll(/`([A-Za-z][\w.]*)`/g)].map((m) => m[1]));
+const valuesIn = (description: string): string[] => (/such as|\bname\b|`id` of|^The id of|^As in|there can be others/i.test(description) ? [] : [...description.matchAll(/`([A-Za-z][\w.]*)`/g)].map((m) => m[1]));
 
 /** What newer servers send and the copy of the specification doesn't have yet. Remove it after an update of `api/v2.yaml`. */
 const NEWER = new Set<string>();

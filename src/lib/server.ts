@@ -6,6 +6,8 @@ import type { Schemas } from './v2/client';
 export interface ServerState {
   /** Undefined until the server answered. */
   info?: Schemas['ServerInfo'];
+  /** Undefined for servers without sign-in, and until it is known. */
+  signIn?: Schemas['SignIn'];
   clusters: Schemas['Cluster'][];
   /** The server can't read its agents now, so clusters can be missing and none has an agent. */
   agentsUnavailable: boolean;
@@ -17,9 +19,9 @@ export const ServerContext = createContext<ServerState>({ clusters: [], agentsUn
 
 export const useServer = () => useContext(ServerContext);
 
-export function serverState(info: Schemas['ServerInfo'] | undefined, list?: Schemas['ClusterList']): ServerState {
+export function serverState(info: Schemas['ServerInfo'] | undefined, list?: Schemas['ClusterList'], session?: Schemas['Session']): ServerState {
   const clusters = list?.items ?? [];
-  return { info, clusters, agentsUnavailable: list?.agentsUnavailable === true, showClusters: clusters.length > 1 };
+  return { info, signIn: session?.signIn.enabled ? session.signIn : undefined, clusters, agentsUnavailable: list?.agentsUnavailable === true, showClusters: clusters.length > 1 };
 }
 
 /** The clusters picked with the cluster switch; none means all. */

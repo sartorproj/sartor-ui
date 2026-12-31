@@ -4,7 +4,8 @@ import { Link, useNavigate } from 'react-router';
 import { differences, inputOf, modeText, parsePolicy, policyDraft, type Policy, type PolicyDraft, type PolicyInput } from '@/lib/policies';
 import { policyClusters } from '@/lib/access';
 import { useServer } from '@/lib/server';
-import { GUARDRAIL_FIELDS, SETTING_FIELDS } from '@/lib/sizing';
+import { keepsApprovals } from '@/lib/approval';
+import { GUARDRAIL_FIELDS, isApprovalField, SETTING_FIELDS } from '@/lib/sizing';
 import { apiV2 } from '@/lib/v2/api';
 import { isMissing, isOutdated, isProblem, ProblemError } from '@/lib/v2/client';
 import { policiesQuery, policyPresetsQuery } from '@/lib/v2/queries';
@@ -43,7 +44,7 @@ async function newest(name: string): Promise<Policy | undefined> {
 
 /** Creates a policy, or changes the given one. */
 export function PolicyForm({ policy }: { policy?: Policy }) {
-  const { info } = useServer();
+  const { info, signIn } = useServer();
   const clusters = policyClusters(info);
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -111,6 +112,8 @@ export function PolicyForm({ policy }: { policy?: Policy }) {
     save.reset();
   };
 
+  // What the policy has already stays visible, so that it can be taken away.
+  const guardrailFields = GUARDRAIL_FIELDS.filter((f) => !isApprovalField(f) || keepsApprovals(info, signIn) || Object.keys(draft.guardrails).some((path) => path.startsWith('approval.')));
   const shown = checked ? errors : { settings: errors.settings, guardrails: errors.guardrails, priority: errors.priority?.startsWith('The policy') ? errors.priority : undefined };
   const preset = presets?.items.find((p) => p.name === draft.preset);
   const taken = others.filter((p) => p.name !== request.name);
@@ -149,7 +152,7 @@ export function PolicyForm({ policy }: { policy?: Policy }) {
             <fieldset className="min-w-0">
               <legend className="font-medium">Guardrails</legend>
               <p className="mb-3 mt-1 text-13 text-muted-foreground">Limits for what Sartor recommends and writes. Those of all matching policies apply, and the strictest wins.</p>
-              <SizingFields fields={GUARDRAIL_FIELDS} drafts={draft.guardrails} onChange={(guardrails) => set({ guardrails })} errors={shown.guardrails} preset={preset?.guardrails} />
+              <SizingFields fields={guardrailFields} drafts={draft.guardrails} onChange={(guardrails) => set({ guardrails })} errors={shown.guardrails} preset={preset?.guardrails} />
             </fieldset>
           </div>
         </StepPanel>
@@ -182,7 +185,7 @@ export function PolicyForm({ policy }: { policy?: Policy }) {
         )}
         {!!error && (
           <p role="alert" className="text-bad [overflow-wrap:anywhere]">
-            {current?.error ? 'Could not load the preview, so nothing can be saved' : 'Could not save the policy'}: {errorMessage(error)}
+            {current?.error ? 'Could not load the preview, so nothing can be saved' : 'Could not save the policy'}: {isProblem(error, 'approvals_unavailable') ? 'nobody can sign in to this server, so nobody could approve anything.' : errorMessage(error)}
             {error instanceof ProblemError && error.policy && (
               <>
                 {' '}

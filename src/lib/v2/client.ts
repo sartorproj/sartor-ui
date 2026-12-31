@@ -6,8 +6,10 @@ export type Schemas = components['schemas'];
 
 const origin = () => (typeof location === 'undefined' ? 'http://localhost' : location.origin);
 
+export const API_BASE = `${import.meta.env.VITE_API_URL || origin()}/api/v2`;
+
 export const v2 = createClient<paths>({
-  baseUrl: `${import.meta.env.VITE_API_URL || origin()}/api/v2`,
+  baseUrl: API_BASE,
   // Looked up for every request, so that tests can replace it.
   fetch: (request) => globalThis.fetch(request),
 });
@@ -61,7 +63,7 @@ function problemOf(status: number, body: unknown): Error {
   if (status === 404 && !code) return new EndpointUnavailableError();
   if (!code) return new ProblemError(status === 502 || status === 503 || status === 504 ? `The Sartor server can't be reached (status ${status})` : `The request failed with status ${status}`, status);
   const choices = Array.isArray(raw.choices) ? raw.choices.filter((c): c is string => typeof c === 'string') : [];
-  if (status === 400 && choices.length === 0) return new BadRequestError(detail);
+  if (status === 400 && choices.length === 0 && code !== 'several_credentials') return new BadRequestError(detail);
   return new ProblemError(detail ?? nonEmptyString(raw.title) ?? `The request failed with status ${status}`, status, code, choices, nonEmptyString(raw.policy));
 }
 
