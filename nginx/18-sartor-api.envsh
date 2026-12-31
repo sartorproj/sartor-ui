@@ -85,9 +85,12 @@ case "${SARTOR_SIGN_IN:-false}" in
         SARTOR_API_KEY=""
         SARTOR_MAX_ROLE=""
         ;;
-    false) ;;
-    *) echo "$sartor_me: SARTOR_SIGN_IN must be true or false; using false" >&2 ;;
+    false) SARTOR_SIGN_IN=false ;;
+    *)
+        echo "$sartor_me: SARTOR_SIGN_IN must be true or false; using false" >&2
+        SARTOR_SIGN_IN=false
+        ;;
 esac
 
-export SARTOR_API_URL SARTOR_API_KEY SARTOR_MAX_ROLE SARTOR_RESOLVERS
+export SARTOR_API_URL SARTOR_API_KEY SARTOR_MAX_ROLE SARTOR_SIGN_IN SARTOR_RESOLVERS
 unset sartor_me sartor_resolvers sartor_nl sartor_cr

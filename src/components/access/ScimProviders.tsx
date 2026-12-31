@@ -72,17 +72,6 @@ export function ScimNotices({ linkToRules = false }: { linkToRules?: boolean }) 
   if (!data) return null;
   return (
     <>
-      {data.items.map(
-        (p) =>
-          p.adminGroupProblem && (
-            <div key={`${p.id}-admin`} role="alert" className="flex items-start gap-2 rounded-lg border border-bad/30 bg-bad/10 px-5 py-3 text-[13px] text-bad">
-              <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-              <p className="min-w-0 [overflow-wrap:anywhere]">
-                <span className="font-medium">{p.name}:</span> {p.adminGroupProblem.message}
-              </p>
-            </div>
-          ),
-      )}
       {data.items.filter((p) => p.limitedSince).map((p) => <Limited key={`${p.id}-limited`} provider={p} />)}
       {data.items.map(
         (p) =>

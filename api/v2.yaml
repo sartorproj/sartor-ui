@@ -2025,7 +2025,7 @@ components:
             `too_many_webhooks`, `revision_required`, `priority_taken`, `too_many_policies`,
             `agents_required`, `cluster_exists`, `last_admin`, `too_many_access_rules`, `too_many_exports`,
             `sign_in_required`, `sign_in_not_configured`, `session_required`, `several_credentials`, `cross_origin`, `personal_token_invalid`,
-            `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `scim_not_configured`, `idp_token_invalid`,
+            `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `scim_not_configured`, `idp_token_invalid`, `identity_provider_unavailable`,
             `change_differs`, `already_decided`, `approval_ended`, `own_request` or `approvals_unavailable`. There can be others.
         detail: {type: string}
         choices:
@@ -2069,7 +2069,8 @@ components:
           type: string
           description: >-
             `analysesLate` when analyses are repeated much later than `--analysis-interval` says, for example because the
-            servers can't keep up. There can be others.
+            servers can't keep up. `adminGroupMissing` when nobody has the role `admin` from the group in the settings of
+            the sign-in, which only callers with that role everywhere see. There can be others.
         message: {type: string}
     MissingFeature:
       type: object
@@ -2123,17 +2124,18 @@ components:
             the caller when its `subject` has the same `provider`, one of these as `id`, and the
             type `scimGroup` if that provider has `scim`, or else `group`.
           items: {type: string}
-        groupDetails:
-          type: array
-          description: The same groups as `groups`, with their names when the identity provider sends them over SCIM.
-          items: {$ref: "#/components/schemas/GroupDetail"}
+        groupDetails: {$ref: "#/components/schemas/GroupDetails"}
         noAccess: {$ref: "#/components/schemas/NoAccess"}
+    GroupDetails:
+      type: array
+      description: The same groups as in `groups`, in the same order, with their names.
+      items: {$ref: "#/components/schemas/GroupDetail"}
     GroupDetail:
       type: object
       required: [id]
       properties:
         id: {type: string}
-        name: {type: string, description: Absent for groups from the sign-in.}
+        name: {type: string, description: "What it is called now. Absent for a group from the sign-in, of which only the id is known."}
     NoAccess:
       type: object
       description: Why somebody who signed in has no rights.
@@ -2267,10 +2269,7 @@ components:
             The ids of their groups: the `id` of those in `GET /groups` if the identity provider uses
             SCIM, or else what it sent at the last sign-in.
           items: {type: string}
-        groupDetails:
-          type: array
-          description: The same groups as `groups`, with their names when the identity provider sends them over SCIM.
-          items: {$ref: "#/components/schemas/GroupDetail"}
+        groupDetails: {$ref: "#/components/schemas/GroupDetails"}
         active:
           type: boolean
           description: False when the identity provider has disabled them. Then they can do nothing here.
@@ -2315,18 +2314,6 @@ components:
         baseUrl: {type: string, description: The address to enter at the identity provider.}
         users: {type: integer, description: How many people it has sent and not deleted.}
         groups: {type: integer, description: How many groups it has sent and not deleted.}
-        groupRulesWithoutEffect:
-          type: integer
-          description: How many access rules are for a `group` from the sign-in of this provider and have no effect any more.
-        adminGroupProblem:
-          type: object
-          description: Why the admin group in the settings of the server currently gives nobody access.
-          required: [code, message]
-          properties:
-            code:
-              type: string
-              description: "`not_sent`, `deleted`, `recreated` or `empty`. There can be others."
-            message: {type: string}
         lastRequestAt:
           type: string
           format: date-time
@@ -2337,6 +2324,25 @@ components:
           description: |
             Since when its groups give no more than the role `viewer`, because the database was
             restored from a backup. Absent when they give their full rights.
+        groupRulesWithoutEffect:
+          type: integer
+          description: How many access rules are for a `group` of it. They have no effect, because only a `scimGroup` counts.
+        adminGroupProblem: {$ref: "#/components/schemas/AdminGroupProblem"}
+    AdminGroupProblem:
+      type: object
+      description: |
+        Why nobody has the role `admin` from the group in the settings of the server. Absent when
+        somebody has, and when that group is of another identity provider. Use the recovery key
+        or an API key with the role `admin` then.
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: |
+            `not_sent` when the identity provider hasn't sent the group yet, `deleted` when it has
+            deleted it, `recreated` when it has deleted it and created another one with the same
+            `externalId`, which doesn't count, or `empty` when nobody active is in it. There can be others.
+        message: {type: string, description: What to do about it.}
     ScimProviderList:
       type: object
       required: [items]

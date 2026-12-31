@@ -1501,7 +1501,7 @@ export interface components {
              *     `too_many_webhooks`, `revision_required`, `priority_taken`, `too_many_policies`,
              *     `agents_required`, `cluster_exists`, `last_admin`, `too_many_access_rules`, `too_many_exports`,
              *     `sign_in_required`, `sign_in_not_configured`, `session_required`, `several_credentials`, `cross_origin`, `personal_token_invalid`,
-             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `scim_not_configured`, `idp_token_invalid`,
+             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `scim_not_configured`, `idp_token_invalid`, `identity_provider_unavailable`,
              *     `change_differs`, `already_decided`, `approval_ended`, `own_request` or `approvals_unavailable`. There can be others.
              */
             code: string;
@@ -1528,7 +1528,7 @@ export interface components {
          */
         DatabaseState: "none" | "ready" | "unavailable";
         ServerProblem: {
-            /** @description `analysesLate` when analyses are repeated much later than `--analysis-interval` says, for example because the servers can't keep up. There can be others. */
+            /** @description `analysesLate` when analyses are repeated much later than `--analysis-interval` says, for example because the servers can't keep up. `adminGroupMissing` when nobody has the role `admin` from the group in the settings of the sign-in, which only callers with that role everywhere see. There can be others. */
             code: string;
             message: string;
         };
@@ -1575,13 +1575,14 @@ export interface components {
              *     type `scimGroup` if that provider has `scim`, or else `group`.
              */
             groups?: string[];
-            /** @description The same groups as `groups`, with their names when the identity provider sends them over SCIM. */
-            groupDetails?: components["schemas"]["GroupDetail"][];
+            groupDetails?: components["schemas"]["GroupDetails"];
             noAccess?: components["schemas"]["NoAccess"];
         };
+        /** @description The same groups as in `groups`, in the same order, with their names. */
+        GroupDetails: components["schemas"]["GroupDetail"][];
         GroupDetail: {
             id: string;
-            /** @description Absent for groups from the sign-in. */
+            /** @description What it is called now. Absent for a group from the sign-in, of which only the id is known. */
             name?: string;
         };
         /** @description Why somebody who signed in has no rights. */
@@ -1698,8 +1699,7 @@ export interface components {
              *     SCIM, or else what it sent at the last sign-in.
              */
             groups: string[];
-            /** @description The same groups as `groups`, with their names when the identity provider sends them over SCIM. */
-            groupDetails: components["schemas"]["GroupDetail"][];
+            groupDetails: components["schemas"]["GroupDetails"];
             /** @description False when the identity provider has disabled them. Then they can do nothing here. */
             active: boolean;
             /** @description Whether the identity provider has sent them over SCIM. If it uses SCIM, nobody else can sign in. */
@@ -1748,14 +1748,6 @@ export interface components {
             users: number;
             /** @description How many groups it has sent and not deleted. */
             groups: number;
-            /** @description How many access rules are for a `group` from the sign-in of this provider and have no effect any more. */
-            groupRulesWithoutEffect: number;
-            /** @description Why the admin group in the settings of the server currently gives nobody access. */
-            adminGroupProblem?: {
-                /** @description `not_sent`, `deleted`, `recreated` or `empty`. There can be others. */
-                code: string;
-                message: string;
-            };
             /**
              * Format: date-time
              * @description When it last sent or asked for something, to about a minute. Absent when it never did.
@@ -1767,6 +1759,24 @@ export interface components {
              *     restored from a backup. Absent when they give their full rights.
              */
             limitedSince?: string;
+            /** @description How many access rules are for a `group` of it. They have no effect, because only a `scimGroup` counts. */
+            groupRulesWithoutEffect: number;
+            adminGroupProblem?: components["schemas"]["AdminGroupProblem"];
+        };
+        /**
+         * @description Why nobody has the role `admin` from the group in the settings of the server. Absent when
+         *     somebody has, and when that group is of another identity provider. Use the recovery key
+         *     or an API key with the role `admin` then.
+         */
+        AdminGroupProblem: {
+            /**
+             * @description `not_sent` when the identity provider hasn't sent the group yet, `deleted` when it has
+             *     deleted it, `recreated` when it has deleted it and created another one with the same
+             *     `externalId`, which doesn't count, or `empty` when nobody active is in it. There can be others.
+             */
+            code: string;
+            /** @description What to do about it. */
+            message: string;
         };
         ScimProviderList: {
             items: components["schemas"]["ScimProvider"][];

@@ -151,17 +151,16 @@ describe('groups that an identity provider sends', () => {
     }
   });
 
-  test('an admin learns about admin group problems and rules without effect', () => {
+  test('an admin learns about rules without effect', () => {
     const notice: NonNullable<Setup['data']>[number] = [
       ['scim-providers'],
-      { items: [provider({ groupRulesWithoutEffect: 2, adminGroupProblem: { code: 'something_new', message: 'The admin group has no active members.' } })] },
+      { items: [provider({ groupRulesWithoutEffect: 2 })] },
     ];
     for (const page of [<Groups />, <AccessRules />]) {
       const data: Setup['data'] = [notice, [['access-rules'], { items: [] }], [['groups', ''], pages([])]];
       const t = text(page, { session: scimSession(), data });
-      expect(t).toContain('Example ID: The admin group has no active members.');
       expect(t).toContain('2 access rules for groups of Example ID have no effect');
-      expect(text(page, { session: scimSession(), data, caller: person({}, { role: 'viewer' }) })).not.toContain('no active members');
+      expect(text(page, { session: scimSession(), data, caller: person({}, { role: 'viewer' }) })).not.toContain('have no effect');
     }
     expect(text(<Groups />, { session: scimSession(), data: [notice, [['groups', ''], pages([])]] })).toContain('Open access rules');
   });

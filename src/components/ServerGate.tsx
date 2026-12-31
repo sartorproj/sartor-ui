@@ -80,12 +80,27 @@ export function ServerProblem({ error, onRetry }: { error: unknown; onRetry?: ()
 /** Shows the page once the server answered, and what is wrong with the server. */
 export function ServerGate({ children }: { children: ReactNode }) {
   const { data: info, error, refetch } = useQuery(serverInfoQuery());
-  const { clusters, agentsUnavailable } = useServer();
+  const { clusters, agentsUnavailable, signIn } = useServer();
   if (!info) return error ? <ServerProblem error={error} onRetry={() => refetch()} /> : <PageLoading label="Connecting to the Sartor server" />;
   if (info.caller.role === 'none') return <NoAccess caller={info.caller} />;
   if (seesNothing(info)) return <ServerProblem error={new ProblemError(info.caller.clusters?.length === 0 ? "The key isn't for any cluster." : 'It has no role anywhere.', 403)} />;
+  const problems = error ? [] : (info.problems ?? []);
+  const noAdmins = problems.filter((p) => p.code === 'adminGroupMissing');
   return (
     <>
+      {noAdmins.map(({ message }, i) => (
+        <Banner key={`admins-${i}`} tone="bad">
+          <span className="font-medium">Nobody is admin through the admin group.</span> {message.replace(/\.?$/, '.')}
+          {signIn?.providers.some((p) => p.scim) && (
+            <>
+              {' '}
+              <Link to="/groups" className="whitespace-nowrap underline underline-offset-2">
+                Show the groups
+              </Link>
+            </>
+          )}
+        </Banner>
+      ))}
       {error ? (
         <Banner tone="warn">The Sartor server doesn&apos;t answer, so what you see can be out of date: {message(error)}</Banner>
       ) : (
@@ -101,7 +116,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
           You use the recovery key and are admin{info.caller.expiresAt && ` until ${new Date(info.caller.expiresAt).toLocaleTimeString(undefined, { timeStyle: 'short' })}`}. Give somebody the role admin with an <Link to="/access" className="underline underline-offset-2">access rule</Link>, sign out, and take the recovery key away from the server.
         </Banner>
       )}
-      {!error && info.problems?.map(({ code, message }, i) => (
+      {problems.filter((p) => p.code !== 'adminGroupMissing').map(({ code, message }, i) => (
         <Banner key={`${code}-${i}`} tone="warn">
           {message || `The server reports the problem ${code}.`}
         </Banner>
