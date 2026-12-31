@@ -16,10 +16,12 @@ const CALCULATED = 'Recommendations calculated';
  * What the conditions say went wrong, with the server's message: a failure, an
  * analysis that did not use a setting, or changes that are not written to Git.
  * Conditions with a place of their own on the page are left out, and so is a
- * Ready condition that repeats another failure.
+ * Ready condition that repeats another failure. What it repeats of the warning
+ * about the pull request is left out too: that is next to the pull request.
  */
 export function statusWarnings(tailoring: Pick<Tailoring, 'status'>): SummaryWarning[] {
-  const conditions = normalizeConditions(tailoring.status.conditions);
+  const { prWarning } = tailoring.status;
+  const conditions = normalizeConditions(tailoring.status.conditions).map((c) => (c.type === 'Ready' && prWarning && c.message?.includes(prWarning) ? { ...c, message: c.message.replace(prWarning, () => '').replace(/[\s.]+$/, '') } : c));
   const targets = conditions.find((c) => c.type === 'AutoscalerNotUpdated' && c.status === 'True');
   const notLive: SummaryWarning[] = targets
     ? [{ key: 'condition-AutoscalerNotUpdated', title: 'Only the requests of the last change are live', detail: targets.message ? `: ${targets.message}` : '', severe: false }]

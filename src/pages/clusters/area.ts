@@ -1,6 +1,7 @@
 import { Network } from 'lucide-react';
 import type { Area } from '@/areas/types';
 import { acceptsAgents } from '@/lib/access';
+import { clusterAttention } from './attention';
 
 export const clusters: Area = {
   id: 'clusters',
@@ -13,4 +14,5 @@ export const clusters: Area = {
     '/new-cluster': () => import('./ClusterRegistration').then((m) => ({ default: m.NewCluster })),
     '/clusters/:cluster/bootstrap-token': () => import('./ClusterRegistration').then((m) => ({ default: m.NewBootstrapToken })),
   },
+  attention: [clusterAttention],
 };

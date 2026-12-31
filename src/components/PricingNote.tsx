@@ -8,7 +8,7 @@ export function PricingNote({ pricing, className }: { pricing?: SavingsPricing; 
   const priced = isPriced(pricing);
   if (!pricing || (!priced && !pricing.note)) return null;
   return (
-    <div className={cn('space-y-1 text-xs text-subtle', className)}>
+    <div className={cn('space-y-1 text-xs text-muted-foreground', className)}>
       {priced && (
         <p>
           {priceSourceText(pricing)}: {unitPriceText(pricing)}. A month is 730 hours.

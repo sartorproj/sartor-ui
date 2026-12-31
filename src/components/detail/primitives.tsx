@@ -30,10 +30,10 @@ export function Section({
     <section id={id} aria-labelledby={headingId} className={cn('min-w-0 rounded-lg border border-border bg-card', className)}>
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-5 py-3">
         <div className="min-w-0">
-          <h2 id={headingId} className="text-[14px] font-semibold text-foreground">
+          <h2 id={headingId} className="text-sm font-semibold text-foreground">
             {title}
           </h2>
-          {description && <p className="mt-0.5 text-[12px] text-subtle">{description}</p>}
+          {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
         </div>
         {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
       </header>
@@ -52,12 +52,12 @@ export function ScoreMeter({ label, value, unit, note, tone = 'neutral' }: { lab
       <Eyebrow id={labelId}>{label}</Eyebrow>
       <div className={cn('mt-1 font-mono text-2xl tabular-nums', tone === 'neutral' ? 'text-foreground' : TONE_TEXT[tone])}>
         {value}
-        <span className={cn(unit !== '%' && 'ml-1.5 text-[12px] text-subtle')}>{unit}</span>
+        <span className={cn(unit !== '%' && 'ml-1.5 text-xs text-muted-foreground')}>{unit}</span>
       </div>
       <div role="meter" aria-labelledby={labelId} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
         <div className={cn('h-full rounded-full', METER_FILL[tone])} style={{ width: `${value}%` }} />
       </div>
-      {note && <div className="mt-1.5 text-[11px] text-subtle">{note}</div>}
+      {note && <div className="mt-1.5 text-xs text-muted-foreground">{note}</div>}
     </div>
   );
 }
@@ -80,7 +80,7 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex shrink-0 overflow-hidden rounded-md border border-border text-[12px]">
+    <div role="group" aria-label={label} className="inline-flex shrink-0 overflow-hidden rounded-md border border-border text-xs">
       {options.map((o, i) => (
         <button
           key={o.value}
@@ -90,7 +90,7 @@ export function Segmented<T extends string>({
           className={cn(
             'whitespace-nowrap px-3 py-1 transition-colors',
             i > 0 && 'border-l border-border',
-            o.value === value ? 'bg-accent text-foreground' : 'text-subtle hover:text-foreground',
+            o.value === value ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
           {o.label}
@@ -120,20 +120,20 @@ export function CompactSelect({
   const selected = items.find((o) => o.value === value) ?? items[0];
   const encode = (v: string) => (v === '' ? EMPTY_OPTION_VALUE : v);
   return (
-    <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-subtle">
+    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <span id={labelId} className="shrink-0">
         {label}
       </span>
       <Select value={encode(selected?.value ?? value)} onValueChange={(v) => onChange(v === EMPTY_OPTION_VALUE ? '' : v)}>
         <SelectTrigger
           aria-labelledby={labelId}
-          className="h-7 w-auto min-w-0 max-w-[14rem] gap-1.5 border-border px-1.5 font-mono text-[12px] text-foreground [&>span]:truncate"
+          className="h-7 w-auto min-w-0 max-w-[14rem] gap-1.5 border-border px-1.5 font-mono text-xs text-foreground [&>span]:truncate"
         >
           <SelectValue>{selected?.label}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {items.map((o) => (
-            <SelectItem key={o.value} value={encode(o.value)} className="font-mono text-[12px]">
+            <SelectItem key={o.value} value={encode(o.value)} className="font-mono text-xs">
               {o.label}
             </SelectItem>
           ))}
@@ -155,7 +155,7 @@ export function BasisTag({ basis }: { basis: ExplanationBasis }) {
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-3 tracking-wide',
+        'inline-flex shrink-0 items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-semibold leading-3',
         BASIS_CLASSES[basis],
       )}
     >
@@ -167,7 +167,7 @@ export function BasisTag({ basis }: { basis: ExplanationBasis }) {
 export function WarningList({ warnings, className }: { warnings: SummaryWarning[]; className?: string }) {
   if (warnings.length === 0) return null;
   return (
-    <ul aria-label="Warnings" className={cn('flex flex-col gap-1 text-[12px]', className)}>
+    <ul aria-label="Warnings" className={cn('flex flex-col gap-1 text-xs', className)}>
       {warnings.map((w) => (
         <li key={w.key} className={cn('flex items-start gap-2', w.severe ? 'text-bad' : 'text-warn')}>
           <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -184,7 +184,7 @@ export function WarningList({ warnings, className }: { warnings: SummaryWarning[
 /** A short note in place of a section's content, e.g. on an older server. */
 export function InlineNote({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div role="status" className={cn('flex items-start gap-2 rounded-md border border-dashed border-border px-3 py-2.5 text-[12.5px] text-muted-foreground', className)}>
+    <div role="status" className={cn('flex items-start gap-2 rounded-md border border-dashed border-border px-3 py-2.5 text-13 text-muted-foreground', className)}>
       <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <div className="min-w-0 [overflow-wrap:anywhere]">{children}</div>
     </div>

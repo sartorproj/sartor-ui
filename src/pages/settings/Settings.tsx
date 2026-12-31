@@ -17,6 +17,7 @@ import { settingValue } from '@/lib/sizing';
 import { atelierSummary } from '@/lib/v2/adapters';
 import { isProblem, type Schemas } from '@/lib/v2/client';
 import { clustersQuery, discoveryQuery, settingsQuery } from '@/lib/v2/queries';
+import type { Settings as SettingsV2 } from '@/lib/v2/settings';
 
 const STATES: Record<ConnectionState, { tone: 'good' | 'bad' | 'neutral'; word: string }> = {
   works: { tone: 'good', word: 'Works' },
@@ -36,7 +37,7 @@ interface Row extends Connection {
 /** The server hides credentials in URLs, and sends an empty one when it cannot tell what to hide. */
 const address = (url: unknown) => displayText(url, '') || 'The address is not set, or not a valid URL.';
 
-function connectionsOf(settings: Schemas['Settings'], info: Schemas['ServerInfo'] | undefined, clusters: Schemas['Cluster'][] | undefined, scans: Schemas['ClusterDiscovery'][] | undefined): Row[] {
+function connectionsOf(settings: SettingsV2, info: Schemas['ServerInfo'] | undefined, clusters: Schemas['Cluster'][] | undefined, scans: Schemas['ClusterDiscovery'][] | undefined): Row[] {
   const source = metricsSource(atelierSummary(settings));
   const each = source.clusters ?? [];
   const { argoCD, flux, openCost } = settings;
@@ -168,7 +169,7 @@ function HowToChange() {
           <Link to="/generator?kind=atelier" className="text-primary underline underline-offset-2">
             YAML generator
           </Link>{' '}
-          writes an Atelier. Tokens and passwords belong into Secrets, never into this UI.
+          writes an Atelier. Tokens and passwords belong into Secrets, never into this UI. After you replace a token in its Secret, Sartor checks it again by itself.
         </p>
       </div>
     </Panel>
@@ -186,12 +187,17 @@ function sentenceOf(rows: Row[]): string {
   return rows.some((r) => r.state === 'off') ? 'Everything works. Sartor only recommends and opens no pull requests.' : 'All connections work.';
 }
 
+const awaitsCheck = (settings: SettingsV2) => {
+  const { type, connected, reason } = settings.gitProvider;
+  return metricsSource(atelierSummary(settings)).connected === undefined || (!!type && connected === undefined && !reason);
+};
+
 export default function Settings() {
   const { info } = useServer();
   const { data: settings, error, refetch, dataUpdatedAt } = useQuery({
     ...settingsQuery(),
     // The first check comes soon after the start.
-    refetchInterval: ({ state }) => (state.data && metricsSource(atelierSummary(state.data)).connected === undefined ? 10_000 : false),
+    refetchInterval: ({ state }) => (state.data && awaitsCheck(state.data) ? 10_000 : false),
   });
   const { data: clusters } = useQuery(clustersQuery());
   const looks = !!info && !info.missing.some((m) => m.feature === 'discovery');

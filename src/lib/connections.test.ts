@@ -46,7 +46,33 @@ describe('the metrics', () => {
 
 test('Git that nobody checked is not disconnected', () => {
   expect(gitConnection(settings(), serverInfo()).state).toBe('unchecked');
-  expect(gitConnection(settings({}, { connected: true, checkedBy: 'server', checkedAt: AT }), serverInfo())).toMatchObject({ state: 'works', checked: { by: 'server', at: AT } });
+  expect(gitConnection(settings({}, {}), serverInfo())).toMatchObject({ state: 'unchecked', text: 'The server checks it soon after it starts.' });
+});
+
+describe('Git, checked by the server', () => {
+  const git = (over: Partial<Settings['gitProvider']>) => gitConnection(settings({}, { checkedAt: AT, message: 'What happened', ...over }), serverInfo());
+  const server = { by: 'server', at: AT };
+
+  test('works, or fails with the sentence of the server', () => {
+    expect(git({ connected: true, message: undefined })).toEqual({ label: 'GitHub', state: 'works', text: 'GitHub accepts the token.', warning: undefined, checked: server });
+    for (const reason of ['TokenExpired', 'TokenRefused', 'TokenNotAllowed', 'Unreachable', 'ConnectionFailed', 'SecretNamespaceNotAllowed', 'SomethingNew'])
+      expect(git({ connected: false, reason })).toMatchObject({ state: 'failed', text: 'What happened.', checked: server });
+    expect(git({ connected: false, reason: 'TokenNotAllowed', message: undefined }).text).toBe('The token lacks a right that pull requests need.');
+  });
+
+  test('works, with something to do', () => {
+    for (const reason of ['RepositoryNotAllowed', 'TokenExpiresSoon', 'SomethingNew']) expect(git({ connected: true, reason })).toMatchObject({ state: 'works', warning: 'What happened.' });
+    expect(git({ reason: 'SomethingNew', checkedAt: undefined })).toMatchObject({ state: 'unchecked', warning: 'SomethingNew: What happened.' });
+  });
+
+  test('a rate limit is not a problem', () => {
+    expect(git({ connected: true, reason: 'RateLimited' })).toMatchObject({ state: 'works', text: 'What happened.', warning: undefined });
+    expect(git({ reason: 'RateLimited', checkedAt: undefined })).toMatchObject({ state: 'unchecked', warning: undefined, text: expect.stringContaining('What happened') });
+  });
+
+  test('a server that opens no pull requests has it turned off', () => {
+    expect(git({ reason: 'WriteBackDisabled', checkedAt: undefined })).toMatchObject({ state: 'off' });
+  });
 });
 
 test('who checked, and when', () => {

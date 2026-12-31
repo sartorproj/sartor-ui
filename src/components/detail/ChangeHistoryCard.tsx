@@ -7,7 +7,7 @@ import { RESOURCE_LABELS } from '@/lib/tailoringDetail';
 import { cn } from '@/lib/utils';
 import { Pill, type PillTone } from '../ops';
 import { Button } from '../ui/button';
-import { Section } from './primitives';
+import { Panel } from '../Page';
 
 const STATE_TONES: Record<string, PillTone> = { merged: 'good', open: 'info', closed: 'neutral' };
 
@@ -16,10 +16,10 @@ const day = (d: Date) => d.toLocaleString(undefined, { dateStyle: 'medium', time
 function BeforeAfter({ label, before, after, children }: { label: string; before: string; after: string; children?: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-subtle">{label}</dt>
-      <dd className="font-mono text-[12.5px] tabular-nums">
-        <span className="text-subtle">{before}</span>
-        <span aria-hidden className="text-subtle"> → </span>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="font-mono text-13 tabular-nums">
+        <span className="text-muted-foreground">{before}</span>
+        <span aria-hidden className="text-muted-foreground"> → </span>
         <span className="sr-only"> to </span>
         <span className="text-foreground">{after}</span>
         {children}
@@ -32,13 +32,13 @@ function Verification({ verification: v }: { verification: ChangeVerificationVie
   const multi = v.evidence.length > 1;
   return (
     <div className="mt-3 rounded-md border border-border bg-panel px-3 py-2.5">
-      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground">
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-13 text-muted-foreground">
         <Pill tone={v.tone}>{v.label}</Pill>
         <span className="min-w-0 [overflow-wrap:anywhere]">{v.message ?? 'After the merge'}</span>
       </p>
       {v.evidence.map((e) => (
         <div key={e.container} className="mt-2">
-          {multi && <div className="mb-1 font-mono text-[11.5px] text-subtle">{e.container || '(unnamed)'}</div>}
+          {multi && <div className="mb-1 font-mono text-xs text-muted-foreground">{e.container || '(unnamed)'}</div>}
           <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
             {e.signals.map((s) => (
               <BeforeAfter key={s.label} {...s} />
@@ -47,7 +47,7 @@ function Verification({ verification: v }: { verification: ChangeVerificationVie
         </div>
       ))}
       {v.evidence.length > 0 && (
-        <p className="mt-1.5 text-[11.5px] text-subtle">
+        <p className="mt-1.5 text-xs text-muted-foreground">
           {v.baselinePeriod ? `In the ${v.baselinePeriod} before the merge` : 'Before the merge'} → since the rollout.
         </p>
       )}
@@ -58,7 +58,7 @@ function Verification({ verification: v }: { verification: ChangeVerificationVie
 function Targets({ scaling: { path, targets, liveAt } }: { scaling: ChangedTargets }) {
   return (
     <div className="mt-3">
-      <p className="mb-1 text-[11.5px] text-subtle [overflow-wrap:anywhere]">
+      <p className="mb-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
         Scaling targets{path && <> in <span className="font-mono">{path}</span></>}
         {liveAt && ` · in the cluster since ${day(liveAt)}`}
       </p>
@@ -82,15 +82,15 @@ export function ChangeValues({ change }: { change: ChangeView }) {
   return (
     <>
       {change.containers.length === 0 ? (
-        <p className="mt-1.5 text-[12px] text-subtle">The values were not recorded for this change.</p>
+        <p className="mt-1.5 text-xs text-muted-foreground">The values were not recorded for this change.</p>
       ) : (
         change.containers.map((c) => (
           <div key={c.name} className="mt-2">
-            {multi && <div className="mb-1 font-mono text-[11.5px] text-subtle">{c.name || '(unnamed)'}</div>}
+            {multi && <div className="mb-1 font-mono text-xs text-muted-foreground">{c.name || '(unnamed)'}</div>}
             <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
               {c.values.map((v) => (
                 <BeforeAfter key={v.field} label={v.label} before={v.before} after={v.written}>
-                  <span className={cn('ml-2 text-[11.5px]', TONE_TEXT[v.tone])}>{v.change}</span>
+                  <span className={cn('ml-2 text-xs', TONE_TEXT[v.tone])}>{v.change}</span>
                 </BeforeAfter>
               ))}
             </dl>
@@ -105,8 +105,8 @@ export function ChangeValues({ change }: { change: ChangeView }) {
 
 function Change({ change }: { change: ChangeView }) {
   return (
-    <li className="border-t border-border px-5 py-3 first:border-0">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
+    <li className="border-t border-border px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13">
         {change.url ? (
           <a href={change.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
             {change.title}
@@ -120,7 +120,7 @@ function Change({ change }: { change: ChangeView }) {
           {change.state}
         </Pill>
         {change.otherTarget && <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">for {change.otherTarget}, the target at that time</span>}
-        <span className="text-subtle">
+        <span className="text-muted-foreground">
           {[
             change.createdAt && `opened ${day(change.createdAt)}`,
             change.mergedAt && `merged ${day(change.mergedAt)}`,
@@ -156,27 +156,27 @@ export interface ChangeHistoryCardProps {
 /** What Sartor wrote to Git for this workload: the values before and after, per pull or merge request. */
 export function ChangeHistoryCard({ changes, kept, onMore, loadingMore, error }: ChangeHistoryCardProps) {
   return (
-    <Section id="changes" title="Change history" description={`What Sartor wrote to Git for this workload and how it did after the merge, newest first. ${kept}`} bodyClassName="p-0">
+    <Panel id="changes" title="Change history" note={kept} flush>
       <ul>
         {changes.map((c) => (
           <Change key={c.key} change={c} />
         ))}
       </ul>
       {error && (
-        <p role="alert" className="border-t border-border px-5 py-2.5 text-[12.5px] text-warn first:border-0 [overflow-wrap:anywhere]">
+        <p role="alert" className="border-t border-border px-4 py-2.5 text-13 text-warn [overflow-wrap:anywhere]">
           Could not load the changes: {error}
         </p>
       )}
       {onMore && (
-        <div className="border-t border-border px-5 py-2">
+        <div className="border-t border-border px-2 py-2">
           <Button variant="ghost" size="sm" onClick={onMore} disabled={loadingMore}>
             {loadingMore ? 'Loading…' : 'Show older changes'}
           </Button>
         </div>
       )}
       {changes.some((c) => c.state === 'open') && (
-        <p className="border-t border-border px-5 py-2.5 text-[11.5px] text-subtle">Without --track-pull-requests the controller does not notice a merge, and the change stays listed as open.</p>
+        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">Without --track-pull-requests the controller does not notice a merge, and the change stays listed as open.</p>
       )}
-    </Section>
+    </Panel>
   );
 }

@@ -42,21 +42,37 @@ export function serverInfo({ scenario }: MockContext): Schemas['ServerInfo'] {
   };
 }
 
+/** Newer servers say when an open pull request has values that may be too low. */
+const withWarning = (w: Schemas['Workload']): Schemas['Workload'] =>
+  w.name === 'cart' && w.pullRequest?.state === 'open'
+    ? {
+        ...w,
+        pullRequest: {
+          ...w.pullRequest,
+          ...{ warning: `Check pull request #${w.pullRequest.number} before merging it: it lowers the memory request of container app from 2048Mi to 900Mi. Sartor can't tell now whether that is enough and doesn't raise it. The reason: the scaling target in Git is not the one in the cluster.` },
+        },
+      }
+    : w;
+
 function workloadList(context: MockContext): Schemas['WorkloadList'] {
   const { fleet, query } = context;
   const inCluster = picked(context);
   const search = query.get('search')?.toLowerCase() ?? '';
   const directions = query.getAll('direction');
-  const items = fleet.workloads.filter((w) => inCluster(w.cluster) && w.name.includes(search) && (directions.length === 0 || directions.includes(w.savings.direction ?? '')));
-  return { items, total: items.length, totals: amountsOf(items), pricing: PRICING };
+  const autoscalers = query.getAll('autoscaler');
+  const scaled = (w: Schemas['Workload']) => autoscalers.length === 0 || (w.autoscalers.length === 0 ? autoscalers.includes('none') : w.autoscalers.some((kind) => autoscalers.includes(kind)));
+  const items = fleet.workloads.filter((w) => inCluster(w.cluster) && scaled(w) && w.name.includes(search) && (directions.length === 0 || directions.includes(w.savings.direction ?? '')));
+  return { items: items.map(withWarning), total: items.length, totals: amountsOf(items), pricing: PRICING };
 }
 
-function workloadDetail(w: Schemas['Workload'], { ago }: MockContext): Schemas['WorkloadDetail'] {
+function workloadDetail(w: Schemas['Workload'], { fleet, ago }: MockContext): Schemas['WorkloadDetail'] {
+  const open = fleet.changes.find((c) => c.phase === 'opened' && c.workload.cluster === w.cluster && c.workload.name === w.name);
   return {
-    ...w,
+    ...withWarning(w),
+    ...(open && { pullRequest: { provider: open.provider!, number: open.number!, url: open.url!, state: 'open' } }),
     conditions: [{ type: 'Ready', status: w.ready!.status, reason: w.ready!.reason!, message: w.ready!.message ?? '', lastTransitionTime: ago(30) }],
     autoscalerDetails: w.autoscalers.map((kind) => ({ kind: kind === 'HPA' ? 'HorizontalPodAutoscaler' : 'ScaledObject', name: w.name })),
-    containerSignals: [{ name: 'app', cpuThrottledPercent: w.signals?.maxCpuThrottledPercent, oomKills: w.signals?.oomKills, restarts: w.signals?.oomKills }],
+    containerSignals: [{ name: 'app', cpuThrottledPercent: w.signals?.maxCpuThrottledPercent, oomKills: w.signals?.oomKills, restarts: w.signals?.oomKills, ...(w.signals?.oomKills && { lastOOMKill: ago(31) }) }],
     pricing: PRICING,
     writeBack: writeBackOf(w),
   };
@@ -64,6 +80,7 @@ function workloadDetail(w: Schemas['Workload'], { ago }: MockContext): Schemas['
 
 function recommendation(w: Schemas['Workload'], { ago }: MockContext): Schemas['Recommendation'] {
   const { cores, newCores, gib, newGib } = sizesOf(w);
+  if (w.analyzed?.status !== 'True') return { workload: identity(w), tailoring: w.tailoring, containers: [], estimatedSaving: {}, reason: 'Sartor has not analyzed the workload yet.', applicable: false };
   return {
     workload: identity(w),
     tailoring: w.tailoring,
@@ -86,20 +103,31 @@ function recommendation(w: Schemas['Workload'], { ago }: MockContext): Schemas['
   };
 }
 
+const DAY = 86_400;
+
+/** Seconds between two points, for a time of so many hours. */
+const stepFor = (hours: number) => (hours <= 6 ? 60 : hours <= 24 ? 300 : hours <= 168 ? 3600 : 4 * 3600);
+
 function usage(w: Schemas['Workload'], { fleet, query }: MockContext): Schemas['UsageSeries'] {
   const memory = query.get('resource') === 'memory';
   const { newCores, newGib } = sizesOf(w);
-  const usual = memory ? newGib * 1024 ** 3 : newCores;
+  const usual = memory ? newGib * 1024 : newCores;
   const random = randomNumbers(11);
-  const start = Math.floor(fleet.now / 3_600_000) * 3600 - 168 * 3600;
-  const hours = Array.from({ length: 168 }, (_, i) => start + i * 3600);
+  const hours = parseInt(query.get('window') ?? '') || 168;
+  const step = stepFor(hours);
+  const end = Math.floor(fleet.now / 1000 / step) * step;
+  const times = Array.from({ length: (hours * 3600) / step }, (_, i) => end - hours * 3600 + (i + 1) * step);
+  /** Between -1 at night and 1 in the afternoon. */
+  const busy = (time: number) => Math.sin(((time % DAY) / DAY) * 2 * Math.PI - Math.PI * 0.75);
+  const pods = w.replicas ?? 1;
+  const scaled = w.autoscalers.length > 0 ? (time: number) => Math.max(1, pods + Math.round(busy(time) * 2)) : () => pods;
   return {
     aggregation: query.get('aggregation') ?? 'max',
     resourceType: memory ? 'memory' : 'cpu',
-    unit: memory ? 'bytes' : 'cores',
-    stepSeconds: 3600,
-    points: hours.map((timestamp, i) => ({ timestamp, value: +(usual * (0.6 + 0.2 * Math.sin((i / 24) * 2 * Math.PI) + 0.08 * random())).toPrecision(5) })),
-    podCount: hours.map((timestamp) => ({ timestamp, value: w.replicas ?? 1 })),
+    unit: memory ? 'MiB' : 'cores',
+    stepSeconds: step,
+    points: times.map((timestamp) => ({ timestamp, value: +(usual * (0.6 + 0.2 * busy(timestamp) + 0.08 * random())).toPrecision(5) })),
+    podCount: times.map((timestamp) => ({ timestamp, value: scaled(timestamp) })),
   };
 }
 
@@ -118,25 +146,59 @@ function effectiveSettings(w: Schemas['Workload']): Schemas['EffectiveSettings']
   };
 }
 
-function changeList(context: MockContext): Schemas['ChangeList'] {
-  const { fleet, query } = context;
-  const inCluster = picked(context);
-  const phases = query.getAll('phase');
-  const name = query.get('name');
-  const mine = fleet.changes.filter((c) => inCluster(c.workload.cluster) && (!name || c.workload.name === name));
-  const items = mine.filter((c) => (phases.length === 0 ? c.phase !== 'proposed' : phases.includes('all') || phases.includes(c.phase)));
-  const counts: Record<string, number> = {};
-  for (const { phase } of mine) counts[phase] = (counts[phase] ?? 0) + 1;
-  return { items, total: items.length, phases: counts };
+/** The changes of the fleet, and those that one workload had before, so that there is a history to look at. */
+function allChanges({ fleet, ago }: MockContext): Schemas['Change'][] {
+  const latest = fleet.changes.find((c) => c.workload.name === 'checkout-api');
+  if (!latest) return fleet.changes;
+  const [{ requests }] = latest.before;
+  const earlier = (days: number, number: number, before: Schemas['ResourceValues'], written: Schemas['ResourceValues'], verification: { phase: 'Verified' | 'Regressed'; message: string }): Schemas['Change'] => ({
+    ...latest,
+    id: `chg_${number}`,
+    phase: verification.phase === 'Verified' ? 'verified' : 'regressed',
+    number,
+    url: `https://github.com/${REPOSITORY}/pull/${number}`,
+    state: 'merged',
+    createdAt: ago(days * 24),
+    mergedAt: ago(days * 24 - 5),
+    rolledOutAt: ago(days * 24 - 5.2),
+    before: [{ name: 'app', requests: before, limits: { memory: before.memory } }],
+    written: [{ name: 'app', requests: written, limits: { memory: written.memory } }],
+    verification: { ...verification, checkedAt: ago(days * 24 - 30) },
+  });
+  const small = { cpu: '250m', memory: '768Mi' };
+  return [
+    ...fleet.changes,
+    earlier(5, 471, small, requests!, { phase: 'Verified', message: 'No OOM kills, restarts or throttling in 24 hours.' }),
+    earlier(12, 438, { cpu: '1', memory: '2Gi' }, small, { phase: 'Regressed', message: 'More OOM kills than before: 3 instead of 0.' }),
+  ].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
-function changeDetail({ fleet, params }: MockContext): object {
-  const change = fleet.changes.find((c) => c.id === params.change);
+function changeList(context: MockContext): Schemas['ChangeList'] {
+  const { query } = context;
+  const inCluster = picked(context);
+  const phases = query.getAll('phase');
+  const is = (parameter: string, value: string) => !query.get(parameter) || query.get(parameter)!.split('.')[0] === value;
+  const since = Date.parse(query.get('since') ?? '') || 0;
+  const mine = allChanges(context).filter(
+    ({ workload: w, createdAt }) => inCluster(w.cluster) && is('namespace', w.namespace) && is('kind', w.kind) && is('name', w.name) && Date.parse(createdAt) >= since,
+  );
+  const items = mine.filter((c) => (phases.length === 0 ? c.phase !== 'proposed' : phases.includes('all') || phases.includes(c.phase)));
+  const counts: Record<string, number> = {};
+  for (const { phase } of items) counts[phase] = (counts[phase] ?? 0) + 1;
+  const start = Number(query.get('pageToken') ?? 0);
+  const end = start + (Number(query.get('pageSize')) || 50);
+  return { items: items.slice(start, end), total: items.length, phases: counts, ...(end < items.length && { nextPageToken: String(end) }) };
+}
+
+function changeDetail(context: MockContext): object {
+  const change = allChanges(context).find((c) => c.id === context.params.change);
   if (!change) return problem(404, 'not_found', 'There is no such change');
   const sartor: Schemas['AuditActor'] = { kind: 'system', name: 'Sartor' };
   const events: Schemas['ChangeEvent'][] = [{ time: change.createdAt, phase: 'opened', actor: sartor }];
   if (change.mergedAt) events.push({ time: change.mergedAt, phase: 'merged', actor: sartor });
   if (change.rolledOutAt) events.push({ time: change.rolledOutAt, phase: 'rolledOut', actor: sartor });
+  const { verification: v } = change;
+  if (typeof v?.checkedAt === 'string') events.push({ time: v.checkedAt, phase: change.phase, actor: sartor, message: String(v.message) });
   return { ...change, events } satisfies Schemas['ChangeDetail'];
 }
 

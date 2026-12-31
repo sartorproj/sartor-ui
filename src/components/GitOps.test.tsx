@@ -6,15 +6,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AtelierSummary, Tailoring } from '@/lib/api';
 import { gitOpsText, gitOpsTools, gitOpsView, gitProviderLabel, statusChangeLabel, summaryChangeLabel } from '@/lib/gitops';
 import Atelier from '@/pages/settings/Settings';
-import Dashboard from '@/pages/Dashboard';
-import TailoringDetail from '@/pages/TailoringDetail';
-import Tailorings from '@/pages/Tailorings';
+import Workload from '@/pages/workloads/Workload';
 import { AtelierForm } from './generator/AtelierForm';
 import { WriteBackFields } from './generator/WriteBackFields';
 import { EMPTY_ATELIER } from '@/lib/atelierYaml';
 import { EMPTY_WRITE_BACK } from '@/lib/generatorYaml';
-import type { Schemas } from '@/lib/v2/client';
-import { scanOf, settingsOf, setTailoring, workload, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
+import { settingsOf, setTailoring, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
 import { DeployedBy, GitOpsCell } from './GitOps';
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
@@ -148,38 +145,8 @@ describe('DeployedBy', () => {
   });
 });
 
-describe('Tailorings page', () => {
-  const list = (...rows: Array<Partial<Schemas['Workload']>>) => page(<Tailorings />, [[['v2', 'workloads', {}], scanOf(rows.map(workload))]]);
-  const pullRequest = { state: 'open', number: 12, url: 'https://github.com/example/platform/pull/12' };
-
-  test('no owner column before a workload was checked', () => {
-    const t = text(list({ pullRequest }));
-    expect(t).toContain('open PR #12');
-    expect(t).not.toContain('Deployed By');
-    expect(t).not.toContain('Not checked');
-  });
-
-  test('owners, and rows without them', () => {
-    const t = text(list({ gitOps: { owners: [HELM_RELEASE], warnings: [] } }, { name: 'b' }, { name: 'c', gitOps: { owners: [], warnings: [] } }));
-    for (const shown of ['Deployed By', 'Flux apps/example-api', 'Not checked', 'None found']) expect(t).toContain(shown);
-  });
-
-  test('a merge request, and links only to web addresses', () => {
-    const prUrl = 'https://gitlab.example.com/group/project/-/merge_requests/7';
-    const h = html(list({ pullRequest: { provider: 'gitlab', state: 'merged', number: 7, url: prUrl } }));
-    expect(h).toContain('MR !7');
-    expect(h).toContain(`href="${prUrl}"`);
-    for (const url of ['javascript:alert(1)', '', undefined]) {
-      const unsafe = html(list({ pullRequest: { number: 7, url } }));
-      expect(unsafe).toContain('PR #7');
-      expect(unsafe).not.toContain('javascript:');
-      expect(unsafe).not.toContain('href="#"');
-    }
-  });
-});
-
-describe('TailoringDetail page', () => {
-  const detail = (status: Record<string, unknown>) => {
+describe('Workload page', () => {
+  const detail = (status: Record<string, unknown>, tab = '') => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const path = setTailoring(client, {
       metadata: { name: 'example-api', namespace: 'apps' },
@@ -188,9 +155,9 @@ describe('TailoringDetail page', () => {
     } as unknown as Tailoring);
     return text(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[path]}>
+        <MemoryRouter initialEntries={[path + tab]}>
           <Routes>
-            <Route path={WORKLOAD_ROUTE} element={<TailoringDetail />} />
+            <Route path={WORKLOAD_ROUTE} element={<Workload />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -198,15 +165,17 @@ describe('TailoringDetail page', () => {
   };
 
   test('says "Not checked" before the first analysis', () => {
-    expect(detail({})).toContain('Deployed by Not checked');
+    expect(detail({}, '/settings')).toContain('Deployed by Not checked');
   });
 
   test('a merge request and its owner', () => {
-    const t = detail({ prNumber: 7, prState: 'open', prUrl: 'https://git.example.com/a/7', changes: [{ prNumber: 7, provider: 'gitlab', state: 'open' }], gitOps: { owners: [HELM_RELEASE], warnings: [SUSPENDED] } });
+    const status = { prNumber: 7, prState: 'open', prUrl: 'https://git.example.com/a/7', changes: [{ prNumber: 7, provider: 'gitlab', state: 'open' }], gitOps: { owners: [HELM_RELEASE], warnings: [SUSPENDED] } };
+    const t = detail(status);
     expect(t).toContain('MR !7 open');
     expect(t).not.toContain('PR #7');
-    expect(t).toContain('Deployed by Flux HelmRelease apps/example-api');
+    expect(t).toContain('Deployed by Flux.');
     expect(t).toContain(SUSPENDED.message);
+    expect(detail(status, '/settings')).toContain('Deployed by Flux HelmRelease apps/example-api');
   });
 });
 
@@ -263,15 +232,6 @@ describe('Atelier', () => {
   test('Flux only when Sartor may read it', () => {
     expect(show({ fluxEnabled: true })).toContain('Flux');
     for (const fluxEnabled of [false, undefined]) expect(show({ fluxEnabled })).not.toContain('Flux');
-  });
-
-  test('the overview counts merge requests on GitLab', () => {
-    const pullRequest = { state: 'open', number: 12 };
-    const overview = (gitProviderType?: string) =>
-      text(page(<Dashboard />, [[['v2', 'settings'], settingsOf({ ...atelier, gitProviderType } as AtelierSummary)], [['v2', 'workloads', {}], scanOf([workload({ pullRequest })])]]));
-    expect(overview('gitlab')).toContain('Open MRs');
-    expect(overview('github')).toContain('Open PRs');
-    expect(overview(undefined)).toContain('Open PRs');
   });
 });
 

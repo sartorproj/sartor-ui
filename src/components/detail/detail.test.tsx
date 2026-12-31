@@ -15,7 +15,7 @@ import {
   type ContainerResources,
 } from '@/lib/tailoringDetail';
 import FitProfileDetail from '@/pages/policies/FitProfileDetail';
-import TailoringDetail from '@/pages/TailoringDetail';
+import Workload from '@/pages/workloads/Workload';
 import { ADVICE_ONLY, AutoscalingFitSection, NO_SUGGESTION_NOTE } from './AutoscalingFitSection';
 import { CalculationCard } from './CalculationCard';
 import { COLLAPSED_CONTAINERS, RecommendationCard } from './RecommendationCard';
@@ -254,17 +254,17 @@ describe('UsageSection', () => {
   });
 });
 
-describe('TailoringDetail page', () => {
-  function page(t: Tailoring, setup: (client: QueryClient) => void = () => {}, clusters?: Schemas['Cluster'][]) {
+describe('Workload page', () => {
+  function page(t: Tailoring, setup: (client: QueryClient) => void = () => {}, clusters?: Schemas['Cluster'][], tab = '') {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
     const path = setTailoring(client, t);
     setup(client);
     return text(
       <QueryClientProvider client={client}>
         <ServerContext value={clusters ? serverState(serverInfo(), { items: clusters }) : { clusters: [], agentsUnavailable: false, showClusters: true }}>
-          <MemoryRouter initialEntries={[path]}>
+          <MemoryRouter initialEntries={[path + tab]}>
             <Routes>
-              <Route path={WORKLOAD_ROUTE} element={<TailoringDetail />} />
+              <Route path={WORKLOAD_ROUTE} element={<Workload />} />
             </Routes>
           </MemoryRouter>
         </ServerContext>
@@ -272,25 +272,35 @@ describe('TailoringDetail page', () => {
     );
   }
 
-  test('sections in order, without tabs', () => {
+  const tab = (path: string, t: Tailoring, setup?: (client: QueryClient) => void) => page(t, setup, undefined, `/${path}`);
+
+  test('what is on which tab', () => {
     const withExplanation = tailoring(HPA_STATUS);
     Object.assign(withExplanation.status.lastAnalysis!, { explanation: EMBEDDED_EXPLANATION });
-    const t = page(withExplanation);
-    const order = ['Over-provisioned', 'Autoscaling fit', 'Recommendation', 'How it was calculated', 'Usage'].map((s) => t.indexOf(s));
+    const t = tab('sizing', withExplanation);
+    const order = ['Over-provisioned', 'Recommendation', 'How it was calculated'].map((s) => t.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const timeline = page(withExplanation);
+    expect(timeline).toMatch(/Timeline Sizing Usage Scaling Settings/);
+    expect(timeline).toMatch(/CPU request per pod .* recommended .*Autoscaler HPA/);
+    expect(timeline).toContain('Newest first');
+    expect(timeline).not.toContain('How it was calculated');
+    expect(tab('usage', withExplanation)).toContain('Busiest pod');
+    const scaling = tab('scaling', withExplanation);
+    expect(scaling).toContain('Autoscaling fit');
     expect(t).toContain('780m ÷ 20 replicas = 39m');
-    expect(t).toContain(ADVICE_ONLY);
+    expect(scaling).toContain(ADVICE_ONLY);
   });
 
   describe('scaling targets', () => {
     const withTargets = (over: Partial<Schemas['Autoscaling']> = {}) =>
-      page(tailoring(HPA_STATUS), (client) => {
+      tab('scaling', tailoring(HPA_STATUS), (client) => {
         client.setQueriesData<Schemas['WorkloadDetail']>({ queryKey: ['v2', 'workload'] }, (w) => w && { ...w, autoscaling: autoscaling(over) });
       });
 
     test('are left out when the server sends none', () => {
-      expect(page(tailoring(HPA_STATUS))).not.toContain('Scaling targets');
+      expect(tab('scaling', tailoring(HPA_STATUS))).not.toContain('Scaling targets');
     });
 
     test('show the target before and after, the values and the possible saving', () => {
@@ -331,7 +341,7 @@ describe('TailoringDetail page', () => {
 
   test('a Tailoring that was never analysed', () => {
     const t = page(tailoring({ lastAnalysis: undefined }));
-    expect(t).toContain('No Analysis Available');
+    expect(t).toContain('Not analyzed yet');
     expect(t).not.toMatch(/\b0m\b|NaN|undefined/);
   });
 
@@ -355,8 +365,22 @@ describe('TailoringDetail page', () => {
     const conditions = [...OK.filter((c) => c.type !== type), condition(type, status, reason, message)];
     expect(page(tailoring({ conditions }))).toContain(shown);
     const never = page(tailoring({ lastAnalysis: undefined, conditions }));
-    expect(never).toContain('No Analysis Available');
+    expect(never).toContain('Not analyzed yet');
     expect(never).toContain(shown);
+  });
+
+  test('an open pull request with values that may be too low', () => {
+    const prWarning = "Check pull request #1 before merging it: it lowers the cpu request of container app from 200m to 120m. The reason: <b>$& isn't comparable</b>.";
+    const ready = (rest = '') => ({ prNumber: 1, prState: 'open', prWarning, conditions: [OK[0], OK[1], condition('Ready', 'True', 'Ready', `Recommendations calculated${rest}. ${prWarning}`)] });
+    for (const over of [ready(), { ...ready(), lastAnalysis: undefined }]) {
+      const t = page(tailoring(over));
+      expect(t).toMatch(/PR #1 open.*Needs attention Check the open pull request before you merge it : Check pull request #1 before merging it: it lowers the cpu request/);
+      expect(t).toContain("&lt;b&gt;$& isn't comparable&lt;/b&gt;");
+      expect(t.match(/before merging it/g)).toHaveLength(1);
+      expect(t).not.toContain('Git write-back');
+    }
+    expect(page(tailoring(ready('. The cooldown is not over')))).toContain('Git write-back : Recommendations calculated. The cooldown is not over');
+    expect(page(tailoring({ prNumber: 1, prState: 'open' }))).not.toContain('Check the open pull request');
   });
 
   test('says when only the requests of a change are live', () => {
@@ -377,31 +401,32 @@ describe('TailoringDetail page', () => {
   test('an unnamed container', () => {
     const t = tailoring();
     t.status.lastAnalysis!.containers![0].name = '';
-    expect(page(t)).not.toMatch(/NaN|undefined/);
+    for (const path of ['', '/sizing', '/usage', '/scaling']) expect(page(t, undefined, undefined, path)).not.toMatch(/NaN|undefined/);
   });
 
-  test('an analysis without a recorded explanation shows the server reason in both sections', () => {
+  test('an analysis without a recorded explanation shows the server reason on both tabs', () => {
     const withExplanation = tailoring(HPA_STATUS);
     Object.assign(withExplanation.status.lastAnalysis!, { explanation: EXPLANATION_NOT_RECORDED_RESPONSE.data });
-    const t = page(withExplanation);
-    expect(t.match(/did not record an explanation/g)).toHaveLength(2);
+    for (const path of ['sizing', 'scaling']) expect(tab(path, withExplanation).match(/did not record an explanation/g)).toHaveLength(1);
   });
 
-  test('an analysis that predates explanations says so in both sections, without asking for a newer server', () => {
-    const t = page(tailoring(HPA_STATUS));
-    expect(t.match(/did not record an explanation/g)).toHaveLength(2);
-    expect(t).not.toContain('newer Sartor server');
+  test('an analysis that predates explanations says so on both tabs, without asking for a newer server', () => {
+    for (const path of ['sizing', 'scaling']) {
+      const t = tab(path, tailoring(HPA_STATUS));
+      expect(t.match(/did not record an explanation/g)).toHaveLength(1);
+      expect(t).not.toContain('newer Sartor server');
+    }
   });
 
   test('a very long name still renders', () => {
     const long = tailoring();
     long.metadata.name = `example-api-${'x'.repeat(200)}`;
-    expect(() => page(long)).not.toThrow();
+    for (const path of ['', '/sizing', '/usage', '/scaling', '/settings']) expect(() => page(long, undefined, undefined, path)).not.toThrow();
   });
 
   test('with several clusters the breadcrumb and the header name the cluster', () => {
     const t = page(tailoring(), () => {}, [cluster('example-east'), cluster('example-west')]);
-    expect(t).toContain('Workloads / example-east / example-api');
+    expect(t).toContain('Workloads / example-east / ');
     expect(t).toContain('cluster example-east');
   });
 
@@ -410,9 +435,9 @@ describe('TailoringDetail page', () => {
     expect(page(tailoring(), (c) => c.setQueryData(['v2', 'clusters'], { items: [away] }, { updatedAt: Date.parse('2026-01-01T05:00:00Z') }), [away, cluster('example-west')])).toContain('example-east (unreachable, last contact 5 hours ago)');
   });
 
-  test('the breadcrumb is Workloads / name, and the namespace is shown in the header', () => {
+  test('the breadcrumb is Workloads / name, and the namespace is in the sentence', () => {
     const t = page(tailoring(), () => {}, [cluster('example-east')]);
-    expect(t).toContain('Workloads / example-api');
+    expect(t).toContain('Workloads / example-api Deployment in namespace apps.');
     expect(t).not.toContain('example-east');
     expect(t).toContain('namespace apps');
   });

@@ -64,7 +64,7 @@ function FleetTooltip({ resource, row, visible, marker }: FleetTooltipProps) {
           <span className="font-mono text-foreground">{isFiniteNumber(row[s]) ? formatFleetAmount(resource, row[s]) : 'no data'}</span>
         </div>
       ))}
-      {used !== undefined && <div className="mt-1 border-t border-border pt-1 text-subtle">{formatPercent(used)} of requests used</div>}
+      {used !== undefined && <div className="mt-1 border-t border-border pt-1 text-muted-foreground">{formatPercent(used)} of requests used</div>}
       {marker && <div className={cn('mt-1 border-t border-border pt-1', TONE_TEXT[markerTone(marker)])}>Merge: {markerLabel(marker, resource)}</div>}
     </div>
   );
@@ -98,9 +98,9 @@ export function FleetChart({ resource, timestamps, data, visible, zoomed, missin
 
   return (
     <figure className="min-w-0">
-      <figcaption className="mb-1 flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
+      <figcaption className="mb-1 flex flex-wrap items-baseline gap-x-2 text-13">
         <span className="font-semibold text-foreground">{title}</span>
-        <span className="text-subtle">{unit.label}</span>
+        <span className="text-muted-foreground">{unit.label}</span>
         {fitted && fitted.domain[0] > 0 && (
           <span className="text-warn">Axis starts at {formatFleetAmount(resource, fitted.domain[0], unit)}, not at zero</span>
         )}
@@ -120,7 +120,7 @@ export function FleetChart({ resource, timestamps, data, visible, zoomed, missin
               axisLine={false}
               minTickGap={24}
               height={24}
-              tick={{ fontSize: 11, fill: 'var(--color-subtle)' }}
+              tick={{ fontSize: 12, fill: 'var(--color-subtle)' }}
             />
             <YAxis
               domain={domain}
@@ -131,7 +131,7 @@ export function FleetChart({ resource, timestamps, data, visible, zoomed, missin
               tickLine={false}
               axisLine={false}
               width={Y_AXIS_WIDTH}
-              tick={{ fontSize: 11, fill: 'var(--color-subtle)' }}
+              tick={{ fontSize: 12, fill: 'var(--color-subtle)' }}
             />
             <Tooltip
               cursor={{ stroke: 'var(--color-border)' }}

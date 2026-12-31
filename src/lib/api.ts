@@ -185,6 +185,8 @@ export interface Tailoring {
     prUrl?: string;
     prNumber?: number;
     commitSHA?: string;
+    /** What to check before merging the open pull request. */
+    prWarning?: string;
     branchName?: string;
     ignored?: boolean;
     mergedAt?: string;

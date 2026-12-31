@@ -35,7 +35,7 @@ function SeriesToggle({ series, on, onToggle }: { series: FleetSeriesName; on: b
       aria-pressed={on}
       title={`${on ? 'Hide' : 'Show'} ${FLEET_SERIES_LABELS[series]}`}
       onClick={onToggle}
-      className={cn('inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-[11.5px] hover:bg-accent', on ? 'text-foreground' : 'text-subtle line-through')}
+      className={cn('inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-xs hover:bg-accent', on ? 'text-foreground' : 'text-muted-foreground line-through')}
     >
       <span aria-hidden className="w-4" style={{ borderTop: `${series === 'requested' ? 3 : 2}px ${dash ? 'dashed' : 'solid'} ${color}`, opacity: on ? 1 : 0.35 }} />
       {FLEET_SERIES_LABELS[series]}
@@ -47,7 +47,7 @@ function SeriesToggle({ series, on, onToggle }: { series: FleetSeriesName; on: b
 function LoadProgress({ progress }: { progress?: FleetProgress }) {
   const percent = progress ? Math.round((progress.loadedDays / Math.max(1, progress.days)) * 100) : 0;
   return (
-    <div role="status" className="mb-3 text-[12px] text-muted-foreground">
+    <div role="status" className="mb-3 text-xs text-muted-foreground">
       <div className="mb-1.5">
         {progress
           ? progress.missing.length > 0
@@ -66,7 +66,7 @@ function Notes({ report }: { report: FleetReport }) {
   const notes = fleetNotes(report);
   if (notes.length === 0) return null;
   return (
-    <ul className="mt-3 space-y-0.5 text-[12px] text-subtle">
+    <ul className="mt-3 space-y-0.5 text-xs text-muted-foreground">
       {notes.map((n) => (
         <li key={n}>{n}</li>
       ))}
@@ -111,7 +111,7 @@ export function FleetSection({ report, error, onRetry, noTailorings }: FleetSect
   } else if (!progress && !hasFleetData(report)) {
     body = (
       <>
-        <p className="py-10 text-center text-[13px] text-subtle">No requests or usage recorded for these workloads in this window.</p>
+        <p className="py-10 text-center text-13 text-muted-foreground">No requests or usage recorded for these workloads in this window.</p>
         <Notes report={report} />
       </>
     );
@@ -146,7 +146,7 @@ export function FleetSection({ report, error, onRetry, noTailorings }: FleetSect
         {report.errors.length > 0 && (
           <InlineNote className="mt-3">
             Some values could not be read: {fleetErrorTitle(report.errors)}.
-            {report.errors[0].message && <span className="block font-mono text-[11.5px] text-subtle">{report.errors[0].message}</span>}
+            {report.errors[0].message && <span className="block font-mono text-xs text-muted-foreground">{report.errors[0].message}</span>}
           </InlineNote>
         )}
         {error ? <InlineNote className="mt-3">The last refresh failed, so this can be out of date: {error instanceof Error ? error.message : String(error)}</InlineNote> : null}

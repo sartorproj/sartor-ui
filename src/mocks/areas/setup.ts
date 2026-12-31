@@ -68,13 +68,13 @@ function settings({ scenario, ago }: MockContext): Settings | ReturnType<typeof 
   if (scenario.atelier === 'none') return problem(404, 'atelier_not_found', 'There is no Atelier');
   if (!scenario.atelier) {
     const seen = scenario.clusters.map((cluster) => ({ cluster, source: 'central', type: 'prometheus', connected: true, checkedAt: ago(0.1) }));
-    return { ...checked, metricsSource: { ...checked.metricsSource, checkedBy: 'server', checkedAt: ago(0.05), clusters: seen } };
+    return { ...checked, gitProvider: { ...checked.gitProvider, checkedAt: ago(0.02) }, metricsSource: { ...checked.metricsSource, checkedBy: 'server', checkedAt: ago(0.05), clusters: seen } };
   }
   const found = { unknown: {}, working: { connected: true, checkedAt: ago(0.05) }, failing: { connected: false, checkedAt: ago(0.05), message: 'dial tcp: lookup prometheus.monitoring.svc: no such host' } };
   return {
     name: 'default',
     metricsSource: { type: 'prometheus', url: 'http://prometheus.monitoring.svc:9090', checkedBy: 'server', ...found[scenario.atelier] },
-    gitProvider: { type: 'github', connected: false },
+    gitProvider: { type: 'github', ...(scenario.recommends && { reason: 'WriteBackDisabled', message: "This server opens no pull requests, so the connection isn't checked" }) },
     argoCD: { enabled: false },
     flux: { enabled: false },
     openCost: { enabled: false },
@@ -85,7 +85,7 @@ function settings({ scenario, ago }: MockContext): Settings | ReturnType<typeof 
 const checked: Settings = {
   name: 'default',
   metricsSource: { type: 'prometheus', url: 'http://prometheus.monitoring:9090', connected: true },
-  gitProvider: { type: 'github', connected: false, reason: 'ConnectionFailed', message: 'The token is expired or revoked.' },
+  gitProvider: { type: 'github', connected: false, reason: 'TokenRefused', message: 'The Git provider refuses the credentials: they are invalid, expired or revoked. Replace them in the Secret' },
   argoCD: { enabled: true, connected: true },
   flux: { enabled: true },
   openCost: { enabled: true, connected: true, url: 'http://opencost:9003' },

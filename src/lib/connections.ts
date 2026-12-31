@@ -1,10 +1,11 @@
 import { formatDistance } from 'date-fns';
 import { formatCount, pluralCount } from './format';
 import type { ClusterMetrics } from './api';
-import { gitConnectionNotice, gitProviderLabel } from './gitops';
+import { gitConnectionNotice, gitProviderLabel, NOTHING_TO_DO } from './gitops';
 import { metricsSource } from './metricsSource';
 import { atelierSummary } from './v2/adapters';
 import type { Schemas } from './v2/client';
+import { sentence } from './words';
 import type { Settings } from './v2/settings';
 
 /**
@@ -85,14 +86,18 @@ export function metricsConnection(settings: Settings, { clusters = [], scans = [
 
 /** Git, which is only needed for pull requests. */
 export function gitConnection(settings: Settings, info: Schemas['ServerInfo'] | undefined): Connection {
-  const label = gitProviderLabel(settings.gitProvider.type) ?? 'Git';
+  const { type, connected, reason = '', checkedAt } = settings.gitProvider;
+  const label = gitProviderLabel(type) ?? 'Git';
+  if (recommendsOnly(info) || reason === 'WriteBackDisabled') return { label, state: 'off', text: 'Pull requests are turned off, so Sartor only recommends.' };
   const notice = gitConnectionNotice(atelierSummary(settings));
-  const said = notice && [notice.title, notice.message].filter(Boolean).join(': ');
-  if (recommendsOnly(info)) return { label, state: 'off', text: 'Pull requests are turned off, so Sartor only recommends.' };
-  const { connected, checkedBy, checkedAt } = settings.gitProvider;
-  const checked = { by: checkedBy ?? 'controller', at: checkedAt };
-  if (connected) return { label, state: 'works', text: `${label} accepts the token.`, warning: said, checked };
-  return said ? { label, state: 'failed', text: said, checked } : { label, state: 'unchecked', text: `Whether ${label} accepts the token is not known. The first pull request shows it.` };
+  // The server has whole sentences, and those of a controller need the title.
+  const said = notice && sentence(checkedAt && notice.message ? notice.message : [notice.title, notice.message].filter(Boolean).join(': '));
+  const checked = checkedAt ? { by: 'server', at: checkedAt } : connected || said ? { by: 'controller' } : undefined;
+  if (connected === false && !NOTHING_TO_DO.has(reason) && (said || checkedAt)) return { label, state: 'failed', text: said ?? `${label} doesn't accept the token.`, checked };
+  const waits = NOTHING_TO_DO.has(reason);
+  if (connected) return { label, state: 'works', text: waits && said ? said : `${label} accepts the token.`, warning: waits ? undefined : said, checked };
+  if (said) return { label, state: 'unchecked', text: said, warning: waits ? undefined : said };
+  return { label, state: 'unchecked', text: connected === undefined ? 'The server checks it soon after it starts.' : `Whether ${label} accepts the token is not known. The first pull request shows it.` };
 }
 
 /** A tool that is turned on in the Atelier. */

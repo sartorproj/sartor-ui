@@ -2,12 +2,12 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { FleetQuery, FleetReport } from '@/lib/api';
-import { fleetNamespaces, fleetQueryFor, fleetRefetchInterval, keepLoadedSteps, parseFleetView, serializeFleetView, type FleetViewState } from '@/lib/fleet';
+import { fleetQueryFor, fleetRefetchInterval, keepLoadedSteps, parseFleetView, serializeFleetView, type FleetViewState } from '@/lib/fleet';
+import { replaceParams } from '@/lib/params';
 import { apiV2 } from '@/lib/v2/api';
 import { retryUnlessFinal } from '@/lib/v2/client';
-import { workloadsQuery } from '@/lib/v2/queries';
 
-function useFleetReport(query: FleetQuery, enabled = true) {
+export function useFleetReport(query: FleetQuery, enabled = true) {
   return useQuery({
     queryKey: ['v2', 'fleet', query],
     queryFn: () => apiV2.getFleet(query),
@@ -18,7 +18,7 @@ function useFleetReport(query: FleetQuery, enabled = true) {
   });
 }
 
-/** State and queries of the overview's fleet section; the view lives in the URL. */
+/** State and queries of the savings over time; the view lives in the URL. */
 export function useFleetOverview() {
   const [searchParams, setSearchParams] = useSearchParams();
   const paramsKey = searchParams.toString();
@@ -30,12 +30,8 @@ export function useFleetOverview() {
   const fallback = useFleetReport(fleetQueryFor(view, 'all'), noTailorings);
   const fleet = noTailorings ? fallback : primary;
 
-  const scan = useQuery(workloadsQuery());
-  const rows = scan.data?.rows;
-  const namespaces = useMemo(() => fleetNamespaces(rows ?? [], view), [rows, view]);
-
   const update = useCallback(
-    (change: Partial<FleetViewState>) => setSearchParams(serializeFleetView({ ...view, ...change }), { replace: true }),
+    (change: Pick<Partial<FleetViewState>, 'window' | 'scope'>) => setSearchParams((current) => replaceParams(current, ['window', 'scope'], serializeFleetView({ ...view, ...change, clusters: [], namespaces: [] })), { replace: true }),
     [view, setSearchParams],
   );
 
@@ -45,10 +41,6 @@ export function useFleetOverview() {
     workloads: primary.data?.workloads,
     noTailorings,
     fleet,
-    scan,
-    namespaces,
     update,
   };
 }
-
-export type FleetOverviewState = ReturnType<typeof useFleetOverview>;

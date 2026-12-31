@@ -35,6 +35,10 @@ export const clustersQuery = () =>
 export const savingsQuery = (clusters: string[] = []) =>
   queryOptions({ queryKey: ['v2', 'savings', clusters], queryFn: () => apiV2.getSavings(clusters), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
 
+/** What merged changes saved, and what became of each. */
+export const verifiedSavingsQuery = (clusters: string[] = []) =>
+  queryOptions({ queryKey: ['v2', 'verified-savings', clusters], queryFn: () => apiV2.getVerifiedSavings(clusters), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
 export const workloadQuery = (w: WorkloadRef | undefined) =>
   queryOptions({ queryKey: ['v2', 'workload', w], queryFn: w ? () => apiV2.getWorkload(w) : skipToken, retry: retryUnlessFinal });
 
@@ -49,6 +53,10 @@ export const changesQuery = (w: WorkloadRef) =>
     getNextPageParam: (last) => last.nextPageToken,
     retry: retryUnlessFinal,
   });
+
+/** For the timeline, which shows all that happened in its time at once. */
+export const recentChangesQuery = (w: WorkloadRef) =>
+  queryOptions({ queryKey: ['v2', 'changes-recent', w], queryFn: () => apiV2.listRecentChanges(w), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
 
 export const waitingChangesQuery = (w: WorkloadRef) =>
   queryOptions({ queryKey: ['v2', 'changes-waiting', w], queryFn: () => apiV2.listWaitingChanges(w), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
@@ -115,10 +123,11 @@ export const discoveryQuery = (clusters: string[] = []) =>
     retry: retryUnlessFinal,
   });
 
+/** Those without a Tailoring; a policy can still apply to them. */
 export const discoveredWorkloadsQuery = (clusters: string[] = []) =>
   queryOptions({
     queryKey: ['v2', 'discovery-workloads', clusters],
-    queryFn: () => apiV2.listDiscoveredWorkloads({ clusters }),
+    queryFn: () => apiV2.listDiscoveredWorkloads({ clusters, managed: false }),
     refetchInterval: SERVER_MS,
     staleTime: 10_000,
     retry: retryUnlessFinal,

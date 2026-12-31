@@ -98,6 +98,10 @@ const NEWER = new Set([
   '/server-info 200.caller.grants: not in the specification',
   '/settings 200.metricsSource.connected: missing',
   ...['checkedBy', 'checkedAt', 'clusters'].map((name) => `/settings 200.metricsSource.${name}: not in the specification`),
+  '/settings 200.gitProvider.connected: missing',
+  '/settings 200.gitProvider.checkedAt: not in the specification',
+  '/workloads 200.items[].pullRequest.warning: not in the specification',
+  '/clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name} 200.pullRequest.warning: not in the specification',
 ]);
 
 const ask = (path: string, scenario: ScenarioName) => handle({ method: 'GET', url: `/api/v2${path}` }, scenario, NOW);
