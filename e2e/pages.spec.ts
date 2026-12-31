@@ -14,6 +14,7 @@ const PAGES: Record<string, string> = {
   'workload-sizing': `${WORKLOAD}/sizing`,
   'workload-usage': `${WORKLOAD}/usage`,
   'workload-scaling': `${WORKLOAD}/scaling`,
+  'workload-forecast': '/clusters/prod-east/namespaces/shop/workloads/Deployment/catalog/scaling',
   'workload-settings': `${WORKLOAD}/settings`,
   changes: '/changes',
   change: '/changes/chg_4',

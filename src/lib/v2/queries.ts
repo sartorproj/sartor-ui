@@ -45,6 +45,12 @@ export const workloadQuery = (w: WorkloadRef | undefined) =>
 export const recommendationQuery = (w: WorkloadRef) =>
   queryOptions({ queryKey: ['v2', 'recommendation', w], queryFn: () => apiV2.getRecommendation(w), retry: retryUnlessFinal });
 
+/** The server makes a new forecast once an hour. */
+const FORECAST_MS = 5 * 60_000;
+
+export const scalingForecastQuery = (w: WorkloadRef) =>
+  queryOptions({ queryKey: ['v2', 'scaling-forecast', w], queryFn: () => apiV2.getScalingForecast(w), refetchInterval: FORECAST_MS, retry: retryUnlessFinal });
+
 export const changesQuery = (w: WorkloadRef) =>
   infiniteQueryOptions({
     queryKey: ['v2', 'changes', w],

@@ -1,4 +1,5 @@
 import { ACTOR, amountsOf, identity, PRICING, randomNumbers, REPOSITORY, resources } from '../fleet.ts';
+import { autoscalingOf, forecastSeries } from './forecast.ts';
 import { problem, type MockContext, type MockRoute, type Schemas } from '../types.ts';
 
 const WORKLOAD = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name';
@@ -42,14 +43,14 @@ export function serverInfo({ scenario }: MockContext): Schemas['ServerInfo'] {
   };
 }
 
-/** Newer servers say when an open pull request has values that may be too low. */
+/** One open pull request has values that may be too low. */
 const withWarning = (w: Schemas['Workload']): Schemas['Workload'] =>
   w.name === 'cart' && w.pullRequest?.state === 'open'
     ? {
         ...w,
         pullRequest: {
           ...w.pullRequest,
-          ...{ warning: `Check pull request #${w.pullRequest.number} before merging it: it lowers the memory request of container app from 2048Mi to 900Mi. Sartor can't tell now whether that is enough and doesn't raise it. The reason: the scaling target in Git is not the one in the cluster.` },
+          warning: `Check pull request #${w.pullRequest.number} before merging it: it lowers the memory request of container app from 2048Mi to 900Mi. Sartor can't tell now whether that is enough and doesn't raise it. The reason: the scaling target in Git is not the one in the cluster.`,
         },
       }
     : w;
@@ -65,7 +66,8 @@ function workloadList(context: MockContext): Schemas['WorkloadList'] {
   return { items: items.map(withWarning), total: items.length, totals: amountsOf(items), pricing: PRICING };
 }
 
-function workloadDetail(w: Schemas['Workload'], { fleet, ago }: MockContext): Schemas['WorkloadDetail'] {
+function workloadDetail(w: Schemas['Workload'], context: MockContext): Schemas['WorkloadDetail'] {
+  const { fleet, ago } = context;
   const open = fleet.changes.find((c) => c.phase === 'opened' && c.workload.cluster === w.cluster && c.workload.name === w.name);
   return {
     ...withWarning(w),
@@ -74,6 +76,7 @@ function workloadDetail(w: Schemas['Workload'], { fleet, ago }: MockContext): Sc
     autoscalerDetails: w.autoscalers.map((kind) => ({ kind: kind === 'HPA' ? 'HorizontalPodAutoscaler' : 'ScaledObject', name: w.name })),
     containerSignals: [{ name: 'app', cpuThrottledPercent: w.signals?.maxCpuThrottledPercent, oomKills: w.signals?.oomKills, restarts: w.signals?.oomKills, ...(w.signals?.oomKills && { lastOOMKill: ago(31) }) }],
     pricing: PRICING,
+    autoscaling: autoscalingOf(w, context),
     writeBack: writeBackOf(w),
   };
 }
@@ -215,6 +218,7 @@ export const fleetRoutes: MockRoute[] = [
   ofWorkload('/recommendation', recommendation),
   ofWorkload('/metrics', usage),
   ofWorkload('/forecast', () => ({ history: [], forecast: [], level: 0.9, model: 'none', sampleInterval: '1h', fallbackReason: 'there is not enough history.' }) satisfies Schemas['Forecast']),
+  ofWorkload('/scaling-forecast', forecastSeries),
   ofWorkload('/effective-settings', effectiveSettings),
   ofWorkload('/override', () => problem(404, 'not_found', 'The workload has no override')),
   { path: '/changes', answer: changeList },

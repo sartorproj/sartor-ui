@@ -98,11 +98,8 @@ export function withPhase<T extends Schemas['Change']>(change: T): T {
   return { ...change, phase };
 }
 
-/** What to check before merging the open pull request. Newer servers send it, and the copy of the specification doesn't have it yet. */
-export function pullRequestWarning({ pullRequest }: Pick<Schemas['Workload'], 'pullRequest'>): string | undefined {
-  const { warning } = (pullRequest ?? {}) as { warning?: unknown };
-  return typeof warning === 'string' && warning.trim() ? warning.trim() : undefined;
-}
+/** What to check before merging the open pull request. */
+export const pullRequestWarning = ({ pullRequest }: Pick<Schemas['Workload'], 'pullRequest'>): string | undefined => pullRequest?.warning?.trim() || undefined;
 
 /** The workload and its recommendation in the form of a Tailoring, which the detail page is made for. */
 export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommendation'], ownCluster?: string): Tailoring {
