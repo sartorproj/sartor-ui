@@ -35,7 +35,7 @@ export function serverInfo({ scenario }: MockContext): Schemas['ServerInfo'] {
     version: '0.5.0',
     cluster: scenario.clusters[0],
     database: scenario.database,
-    missing: scenario.database === 'none' ? ['policies', 'agents', 'audit'].map((feature) => ({ feature, reason })) : [],
+    missing: scenario.database === 'none' ? ['policies', 'agents', 'auditEvents', 'consolidation'].map((feature) => ({ feature, reason })) : [],
     problems: [],
     caller: scenario.caller,
   };
@@ -132,9 +132,9 @@ function changeList(context: MockContext): Schemas['ChangeList'] {
 function changeDetail({ fleet, params }: MockContext): object {
   const change = fleet.changes.find((c) => c.id === params.change);
   if (!change) return problem(404, 'not_found', 'There is no such change');
-  const sartor: Schemas['AuditActor'] = { kind: 'server', name: 'Sartor' };
+  const sartor: Schemas['AuditActor'] = { kind: 'system', name: 'Sartor' };
   const events: Schemas['ChangeEvent'][] = [{ time: change.createdAt, phase: 'opened', actor: sartor }];
-  if (change.mergedAt) events.push({ time: change.mergedAt, phase: 'merged', actor: { kind: 'git', name: 'dana' } });
+  if (change.mergedAt) events.push({ time: change.mergedAt, phase: 'merged', actor: sartor });
   if (change.rolledOutAt) events.push({ time: change.rolledOutAt, phase: 'rolledOut', actor: sartor });
   return { ...change, events } satisfies Schemas['ChangeDetail'];
 }
@@ -151,7 +151,7 @@ export const fleetRoutes: MockRoute[] = [
   ofWorkload('', workloadDetail),
   ofWorkload('/recommendation', recommendation),
   ofWorkload('/metrics', usage),
-  ofWorkload('/forecast', () => problem(404, 'no_forecast', 'There is not enough history for a forecast')),
+  ofWorkload('/forecast', () => ({ history: [], forecast: [], level: 0.9, model: 'none', sampleInterval: '1h', fallbackReason: 'there is not enough history.' }) satisfies Schemas['Forecast']),
   ofWorkload('/effective-settings', effectiveSettings),
   ofWorkload('/override', () => problem(404, 'not_found', 'The workload has no override')),
   { path: '/changes', answer: changeList },

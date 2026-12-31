@@ -28,8 +28,10 @@ export async function open(page: Page, path: string, { theme = 'light', size = '
 /** The part of the screen beside the navigation, which has its own picture: a new entry there would change all others. */
 export async function besideNavigation(page: Page) {
   const { width, height } = page.viewportSize()!;
-  const left = (await page.locator('main').evaluate((main) => main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft))) ?? 0;
-  return { clip: { x: left, y: 0, width: width - left, height } };
+  const nav = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
+  const below = nav.y > 0;
+  const x = below ? 0 : nav.width;
+  return { clip: { x, y: 0, width: width - x, height: below ? nav.y : height } };
 }
 
 /** What axe finds, short enough to be read in the log of CI. */

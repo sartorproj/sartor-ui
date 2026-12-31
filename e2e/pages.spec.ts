@@ -5,20 +5,23 @@ const WORKLOAD = '/clusters/prod-east/namespaces/shop/workloads/Deployment/check
 
 /** One of each kind of page. The name is the one of its picture. */
 const PAGES: Record<string, string> = {
-  overview: '/',
+  home: '/',
   clusters: '/clusters',
-  workloads: '/tailorings',
+  workloads: '/workloads',
   workload: WORKLOAD,
   changes: '/changes',
   change: '/changes/chg_4',
   policies: '/policies',
   policy: '/policies/production-guardrails',
+  overrides: '/overrides',
   'fit-profiles': '/fitprofiles',
-  analytics: '/analytics',
+  savings: '/savings',
   discovery: '/discovery',
-  costs: '/costs',
+  'node-blockers': '/node-blockers',
+  nodes: '/node-blockers/nodes',
+  costs: '/savings/costs',
   generator: '/generator',
-  settings: '/atelier',
+  settings: '/settings',
 };
 
 const VIEWS = (['light', 'dark'] as Theme[]).flatMap((theme) => (Object.keys(SIZES) as Array<keyof typeof SIZES>).map((size) => ({ theme, size })));
@@ -38,22 +41,15 @@ for (const [name, path] of Object.entries(PAGES)) {
   }
 }
 
-for (const theme of ['light', 'dark'] as Theme[]) {
-  test(`navigation, ${theme}`, async ({ page }) => {
-    await open(page, '/changes', { theme });
-    await expect(page.getByRole('navigation', { name: 'Main' })).toHaveScreenshot(`navigation-wide-${theme}.png`);
-  });
-}
-
 /** What a page looks like when something is missing. */
 const STATES: Array<[name: string, path: string, view: View]> = [
-  ['empty-overview', '/', { scenario: 'empty' }],
-  ['empty-workloads', '/tailorings', { scenario: 'empty' }],
+  ['empty-home', '/', { scenario: 'empty' }],
+  ['empty-workloads', '/workloads', { scenario: 'empty' }],
   ['nodb-policies', '/policies', { scenario: 'nodb' }],
   ['viewer-policies', '/policies', { scenario: 'viewer' }],
-  ['limited-costs', '/costs', { scenario: 'limited' }],
-  ['down-overview', '/', { scenario: 'down' }],
-  ['old-overview', '/', { scenario: 'old' }],
+  ['limited-costs', '/savings/costs', { scenario: 'limited' }],
+  ['down-home', '/', { scenario: 'down' }],
+  ['old-home', '/', { scenario: 'old' }],
   ['missing-page', '/nothing-here', {}],
 ];
 

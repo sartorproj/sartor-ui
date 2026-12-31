@@ -103,7 +103,7 @@ function discoveredWorkloads(context: MockContext): Schemas['DiscoveredWorkloadL
       tailoring: w.tailoring,
       replicas: w.replicas ?? 1,
       containers: [{ name: 'app', current: { requests: { cpu: '1', memory: '2Gi' } }, recommended: { requests: { cpu: '400m', memory: '1Gi' } } }],
-      provisioning: w.provisioning ?? 'over',
+      provisioning: w.provisioning ?? 'unknown',
       protected: false,
       confidence: { score: 80, level: 'high' },
       savings: { cpuCores: w.savings.cpu?.netCores ?? 0, memoryGiB: w.savings.memory?.netGiB ?? 0, requestedCpuCores: w.savings.cpu?.totalRequestedCores ?? 1, requestedMemoryGiB: w.savings.memory?.totalRequestedGiB ?? 1, cost: w.savings.cost },
@@ -115,7 +115,7 @@ function discoveredWorkloads(context: MockContext): Schemas['DiscoveredWorkloadL
 
 /** OpenCost knows nothing of the clusters of a key. */
 const forAllClusters = (answer: (context: MockContext) => object) => (context: MockContext) =>
-  context.scenario.caller.clusters ? problem(403, 'cluster_scope', 'Keys that are limited to clusters cannot read the costs') : answer(context);
+  context.scenario.caller.clusters ? problem(403, 'forbidden', 'Keys that are limited to clusters cannot read the costs') : answer(context);
 
 function costs({ query }: MockContext): Schemas['Costs'] {
   const amounts = (total: number): Schemas['CostAmounts'] => ({ total, cpu: total * 0.5, memory: total * 0.3, gpu: 0, storage: total * 0.1, network: total * 0.05, loadBalancer: total * 0.05, shared: 0, external: 0, cpuCores: total / 10, memoryGiB: total / 4, efficiency: 0.42, cpuEfficiency: 0.38, memoryEfficiency: 0.49 });

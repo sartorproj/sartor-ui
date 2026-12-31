@@ -13,7 +13,7 @@ if ((import.meta.env.DEV || import.meta.env.MODE === 'mock') && location.pathnam
   const { ThemeProvider } = await import('./components/ThemeProvider.tsx')
   root.render(
     <StrictMode>
-      <ThemeProvider defaultTheme="dark" storageKey="sartor-ui-theme">
+      <ThemeProvider>
         <ComponentPage />
       </ThemeProvider>
     </StrictMode>,

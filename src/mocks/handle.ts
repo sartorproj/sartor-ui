@@ -1,11 +1,15 @@
+import { accessRoutes } from './areas/access.ts';
+import { alertsRoutes } from './areas/alerts.ts';
 import { fleetRoutes } from './areas/fleet.ts';
+import { integrationsRoutes } from './areas/integrations.ts';
+import { nodesRoutes } from './areas/nodes.ts';
 import { savingsRoutes } from './areas/savings.ts';
 import { setupRoutes } from './areas/setup.ts';
 import { makeFleet } from './fleet.ts';
 import { SCENARIOS, type ScenarioName } from './scenarios.ts';
 import { problem, type MockRoute } from './types.ts';
 
-const ROUTES: MockRoute[] = [...fleetRoutes, ...savingsRoutes, ...setupRoutes];
+export const ROUTES: MockRoute[] = [...fleetRoutes, ...savingsRoutes, ...setupRoutes, ...alertsRoutes, ...nodesRoutes, ...integrationsRoutes, ...accessRoutes];
 
 const BASE = '/api/v2';
 
@@ -34,7 +38,7 @@ export function handle({ method, url, body }: MockRequest, name: ScenarioName, n
   const scenario = SCENARIOS[name];
   const { pathname, searchParams } = new URL(url, 'http://mock');
   if (!pathname.startsWith(`${BASE}/`) || ('server' in scenario && scenario.server === 'old')) return new Response('404 page not found', { status: 404, headers: { 'content-type': 'text/plain' } });
-  if ('server' in scenario && scenario.server === 'down') return problem(503, 'unavailable', 'The server is starting');
+  if ('server' in scenario && scenario.server === 'down') return problem(503, 'database_unavailable', 'The database is not available, so API keys cannot be checked');
 
   const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
   const path = pathname.slice(BASE.length);

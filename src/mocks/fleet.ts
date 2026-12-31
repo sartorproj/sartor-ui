@@ -116,7 +116,7 @@ function makeWorkloads(clusters: string[], ago: (hours: number) => string): Sche
         consecutiveFailures: 0,
         containers: i % 3 === 0 ? 2 : 1,
         replicas,
-        provisioning: tooSmall ? 'under' : 'over',
+        provisioning: !analyzed ? 'unknown' : tooSmall ? 'underProvisioned' : 'overProvisioned',
         savings: analyzed ? savingsOf(cores, newCores, gib, newGib, replicas) : { included: false, excludedReason: 'noAnalysis' },
         confidence: { score: tooSmall ? 88 : 55 + i * 2, level: i < 4 ? 'medium' : 'high' },
         autoscalers: i % 4 === 0 ? ['HPA'] : i % 5 === 2 ? ['KEDA'] : [],
