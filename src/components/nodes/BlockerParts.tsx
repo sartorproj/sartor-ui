@@ -54,8 +54,8 @@ export function BlockerHolds({ blocker: b }: { blocker: Blocker }) {
   );
 }
 
-export function BlockerFix({ fix }: Pick<Blocker, 'fix'>) {
-  if (!fix) return <span className="text-subtle">Goes by itself</span>;
+export function BlockerFix({ fix, effect }: Pick<Blocker, 'fix' | 'effect'>) {
+  if (!fix) return <span className="text-subtle">{effect === 'temporary' ? 'Goes by itself' : 'No fix known'}</span>;
   return (
     <div className="min-w-[13rem] [overflow-wrap:anywhere]">
       <p>{fix.text}</p>

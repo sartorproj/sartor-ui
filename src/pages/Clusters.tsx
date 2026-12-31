@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { acceptsAgents, mayAddClusters, nodeBlockersMissing } from '@/lib/access';
 import { agentState } from '@/lib/agent';
 import { clusterViews, type ClusterView } from '@/lib/clusters';
-import { age, clusterNotes, savingText, type ClusterNodes } from '@/lib/consolidation';
+import { age, clusterNotes, notSureNodes, savingText, type ClusterNodes } from '@/lib/consolidation';
 import { changeTone, DASH, formatCompactAmount, formatCount, pluralCount, TONE_TEXT } from '@/lib/format';
 import { withClusters } from '@/lib/paths';
 import { formatMoney } from '@/lib/pricing';
@@ -75,7 +75,7 @@ function NodesCell({ cluster, nodes, now }: { cluster: string; nodes?: ClusterNo
           <span className="text-xs text-subtle">{saving.nodes}</span>
         </>
       ) : (
-        <span className="text-xs text-subtle">{report?.autoscalers.length ? 'None could go' : (note?.label ?? 'Not checked')}</span>
+        <span className="text-xs text-subtle">{report?.autoscalers.length ? (notSureNodes(report) > 0 ? 'Not known' : 'None could go') : (note?.label ?? 'Not checked')}</span>
       )}
       {saving && nodes?.state !== 'ready' && <span className="text-xs text-warn">{note?.label}</span>}
     </Link>

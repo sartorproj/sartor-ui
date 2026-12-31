@@ -31,7 +31,7 @@ export function NodeBlockersCard({ workload }: { workload: WorkloadRef }) {
           <li key={b.id} className="grid gap-x-6 gap-y-3 py-4 first:pt-0 last:pb-0 lg:grid-cols-[minmax(0,2fr)_5rem_minmax(0,1.6fr)_minmax(0,1.2fr)]">
             <BlockerWhat blocker={b} />
             <BlockerHolds blocker={b} />
-            <BlockerFix fix={b.fix} />
+            <BlockerFix fix={b.fix} effect={b.effect} />
             <BlockerSaving blocker={b} />
           </li>
         ))}

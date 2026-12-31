@@ -892,7 +892,8 @@ paths:
           in: query
           description: |
             `true` lists the blockers that were gone in the last 30 days instead of those
-            that are there. They have what was known when they were last seen.
+            that are there. They have what was known when they were last seen. What was
+            `temporary` isn't kept.
           schema: {type: boolean, default: false}
         - name: sort
           in: query
@@ -2510,6 +2511,7 @@ components:
           allOf: [{$ref: "#/components/schemas/TailoringRef"}]
           description: Absent when the workload has none.
         phase: {$ref: "#/components/schemas/ChangePhase"}
+        message: {type: string, description: "Why the change was withdrawn; absent otherwise."}
         waitingFor: {$ref: "#/components/schemas/ChangeWait"}
         requestedBy: {$ref: "#/components/schemas/AuditActor"}
         provider: {type: string, description: "The Git provider, such as `github` or `gitlab`."}
@@ -3720,7 +3722,7 @@ components:
         cluster: {type: string}
         id:
           type: string
-          description: Stays the same as long as the blocker is there. Unique in the cluster.
+          description: Stays the same as long as the blocker is there. Unique across all clusters.
         code: {$ref: "#/components/schemas/ConsolidationBlockerCode"}
         autoscaler: {$ref: "#/components/schemas/ConsolidationAutoscaler"}
         effect: {$ref: "#/components/schemas/ConsolidationEffect"}

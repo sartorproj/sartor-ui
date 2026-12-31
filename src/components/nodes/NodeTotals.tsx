@@ -22,8 +22,8 @@ export function NodeTotals({ items, now }: { items: ClusterNodes[]; now: number 
             <StatTile
               key={t.key}
               label={totals.length > 1 ? `If all is fixed, ${t.clusters.length === 1 ? t.clusters[0] : pluralCount(t.clusters.length, 'cluster')}` : 'If all is fixed'}
-              value={saving?.amount ?? (saving ? 'No price' : 'Nothing')}
-              detail={saving?.nodes ?? 'no node could go'}
+              value={saving?.amount ?? (saving ? 'No price' : t.notSure > 0 ? 'Not known' : 'Nothing')}
+              detail={[saving?.nodes ?? (t.notSure > 0 ? undefined : 'no node could go'), t.notSure > 0 && `${pluralCount(t.notSure, 'node')} can’t be judged`].filter(Boolean).join(', ')}
               title={totals.length > 1 ? t.clusters.join(', ') : undefined}
             />
           );

@@ -20,6 +20,8 @@ import { withClusters } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
 import type { BlockerFilters, NodeFilters } from '@/lib/v2/api';
+import { EndpointUnavailableError } from '@/lib/api';
+import { isMissing } from '@/lib/v2/client';
 import { blockersQuery, consolidationQuery, nodesQuery } from '@/lib/v2/queries';
 
 const TABS = [
@@ -84,7 +86,8 @@ function NodesFrame({ active, children }: { active: string; children: (clusters:
       </EmptyState>
     );
   } else if (!data) {
-    if (error) body = <ApiProblem error={error} what="what keeps nodes from being removed" onRetry={refetch} />;
+    // A cluster that isn't there is no error, so 404 is a server without the endpoint.
+    if (error) body = <ApiProblem error={isMissing(error) ? new EndpointUnavailableError() : error} what="what keeps nodes from being removed" onRetry={refetch} />;
   } else {
     const items = data.items;
     body = (
@@ -164,14 +167,15 @@ function Paged({ query, noun, rows, empty, children }: { query: { error: unknown
 }
 
 function CurrencyNote({ clusters, sort }: { clusters: ClusterNodes[]; sort: string }) {
-  if (sort === 'nodes' || sort === 'since' || sort === 'name' || totalsByCurrency(clusters).length < 2) return null;
-  return <p className="text-xs text-subtle">The clusters have different currencies, and the amounts are sorted as plain numbers. Pick a cluster to compare them.</p>;
+  const totals = totalsByCurrency(clusters);
+  if (sort === 'nodes' || sort === 'since' || sort === 'name' || totals.length < 2) return null;
+  return <p className="text-xs text-subtle">The clusters {totals.every((t) => t.currency) ? 'have' : 'may have'} different currencies, and the amounts are sorted as plain numbers. Pick a cluster to compare them.</p>;
 }
 
 const blockerColumns = (cluster: boolean, search: string): TableColumn<Blocker>[] => [
   { key: 'object', label: 'Blocker', className: 'align-top', render: (b) => <BlockerWhat blocker={b} cluster={cluster} hidden={hiddenMatch(b, search)} /> },
   { key: 'nodes', label: 'Holds', className: 'align-top', render: (b) => <BlockerHolds blocker={b} /> },
-  { key: 'fix', label: 'Fix', className: 'align-top', render: (b) => <BlockerFix fix={b.fix} /> },
+  { key: 'fix', label: 'Fix', className: 'align-top', render: (b) => <BlockerFix fix={b.fix} effect={b.effect} /> },
   { key: 'alone', label: 'Saves if only this is fixed', className: 'align-top', render: (b) => <BlockerSaving blocker={b} /> },
 ];
 

@@ -87,7 +87,7 @@ export const AUTOSCALER_FILTERS = [{ value: '', label: 'All' }, ...Object.entrie
 export const picked = <T extends string>(options: readonly { value: string }[], value: string | null): T[] | undefined =>
   value && options.some((o) => o.value === value) ? [value as T] : undefined;
 
-/** The nodes that a blocker holds. Its id is only unique in its cluster. */
+/** The nodes that a blocker holds. */
 export const blockerNodesPath = ({ cluster, id }: { cluster: string; id: string }) => `/node-blockers/nodes?${new URLSearchParams({ cluster, blocker: id })}`;
 
 /** "PodDisruptionBudget shop/cart" */
@@ -135,15 +135,19 @@ export function togetherText({ alone, together, currency }: Blocker): string | u
   return text && `With the other blockers of its nodes: ${[text.amount, text.nodes].filter(Boolean).join(', ')}`;
 }
 
+export const notSureNodes = ({ totals }: Report): number => totals.outcomes.notSure ?? 0;
+
 export interface CurrencyTotal extends Saving {
   key: string;
   currency?: string;
   clusters: string[];
+  /** Nodes that nobody can say it for. */
+  notSure: number;
 }
 
 /**
- * What could go in all clusters. Amounts in different currencies aren't added, and neither are those of clusters whose
- * prices have no currency, because it could be another one in each.
+ * What could go in all clusters. Amounts in different currencies aren't added. Prices without a currency are the own ones
+ * of the server's Atelier, which are the same for every cluster.
  */
 export function totalsByCurrency(items: ClusterNodes[]): CurrencyTotal[] {
   const totals = new Map<string, CurrencyTotal>();
@@ -151,9 +155,9 @@ export function totalsByCurrency(items: ClusterNodes[]): CurrencyTotal[] {
     if (!report?.autoscalers.length) continue;
     const { currency } = report.pricing;
     const { removable: r } = report.totals;
-    const key = currency ? `currency ${currency}` : `cluster ${cluster}`;
-    const before = totals.get(key) ?? { key, currency, clusters: [], nodes: 0, withoutPrice: 0, perMonth: 0 };
-    totals.set(key, { ...before, clusters: [...before.clusters, cluster], nodes: before.nodes + r.nodes, withoutPrice: before.withoutPrice + r.withoutPrice, perMonth: before.perMonth + r.perMonth });
+    const key = currency ?? '';
+    const before = totals.get(key) ?? { key, currency, clusters: [], notSure: 0, nodes: 0, withoutPrice: 0, perMonth: 0 };
+    totals.set(key, { ...before, clusters: [...before.clusters, cluster], notSure: before.notSure + notSureNodes(report), nodes: before.nodes + r.nodes, withoutPrice: before.withoutPrice + r.withoutPrice, perMonth: before.perMonth + r.perMonth });
   }
   return [...totals.values()].sort((a, b) => b.clusters.length - a.clusters.length || a.key.localeCompare(b.key));
 }
@@ -209,7 +213,7 @@ function clusterNote({ cluster, state, message, report }: ClusterNodes, now: num
   const texts = [
     state !== 'ready' && (message || shown.text),
     report?.autoscalers.length === 0 && 'Neither Karpenter nor the Cluster Autoscaler runs here, so nothing removes nodes, and there are no amounts.',
-    report?.missing?.length && `The agent couldn’t read: ${report.missing.join(', ')}.`,
+    report?.missing?.length && !report.notes?.some((n) => report.missing!.every((kind) => n.includes(kind))) && `The agent couldn’t read: ${report.missing.join(', ')}.`,
     incomplete && !report.missing?.length && !report.notes?.length && 'The report isn’t complete.',
     ...(report?.notes ?? []),
   ].filter((t): t is string => !!t);

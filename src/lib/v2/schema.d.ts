@@ -1874,6 +1874,8 @@ export interface components {
             /** @description Absent when the workload has none. */
             tailoring?: components["schemas"]["TailoringRef"];
             phase: components["schemas"]["ChangePhase"];
+            /** @description Why the change was withdrawn; absent otherwise. */
+            message?: string;
             waitingFor?: components["schemas"]["ChangeWait"];
             requestedBy?: components["schemas"]["AuditActor"];
             /** @description The Git provider, such as `github` or `gitlab`. */
@@ -2791,7 +2793,7 @@ export interface components {
         };
         ConsolidationBlocker: {
             cluster: string;
-            /** @description Stays the same as long as the blocker is there. Unique in the cluster. */
+            /** @description Stays the same as long as the blocker is there. Unique across all clusters. */
             id: string;
             code: components["schemas"]["ConsolidationBlockerCode"];
             autoscaler: components["schemas"]["ConsolidationAutoscaler"];
@@ -4543,7 +4545,8 @@ export interface operations {
                 effect?: components["schemas"]["ConsolidationEffect"][];
                 /**
                  * @description `true` lists the blockers that were gone in the last 30 days instead of those
-                 *     that are there. They have what was known when they were last seen.
+                 *     that are there. They have what was known when they were last seen. What was
+                 *     `temporary` isn't kept.
                  */
                 resolved?: boolean;
                 /**

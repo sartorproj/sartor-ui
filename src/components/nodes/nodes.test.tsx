@@ -11,6 +11,7 @@ import { BlockersPage, NodesPage } from '@/pages/NodeBlockers';
 import { NodeBlockersCard } from '../detail/NodeBlockersCard';
 import Layout from '../Layout';
 import { ServerProvider } from '../ServerProvider';
+import { NodeTotals } from './NodeTotals';
 
 const NOW = Date.parse('2026-01-05T12:00:00Z');
 const NONE = { nodes: 0, withoutPrice: 0, perMonth: 0 };
@@ -148,6 +149,8 @@ describe('notes about the clusters', () => {
 
   test('what a report lacks', () => {
     expect(clusterNotes([ready(EAST, { partial: true })], NOW)[0].texts).toEqual(['The report isn’t complete.']);
+    const said = 'These kinds couldn\'t be read: PersistentVolume.';
+    expect(clusterNotes([ready(EAST, { partial: true, missing: ['PersistentVolume'], notes: [said] })], NOW)[0].texts).toEqual([said]);
     expect(clusterNotes([ready(EAST, { partial: true, missing: ['PersistentVolume'], notes: ['Check the pool.'] })], NOW)[0].texts).toEqual(['The agent couldn’t read: PersistentVolume.', 'Check the pool.']);
   });
 });
@@ -159,15 +162,19 @@ describe('amounts', () => {
     expect(savingText({ nodes: 1, withoutPrice: 1, perMonth: 0 }, 'USD')).toEqual({ nodes: '1 node without a price' });
   });
 
-  test('different currencies are never added, and neither are unknown ones', () => {
+  test('different currencies are never added, and own prices without one are the same everywhere', () => {
     const own = { pricing: { source: 'own' as const } };
     const totals = totalsByCurrency([ready('a'), ready('b'), ready('c', { pricing: { source: 'list', currency: 'EUR' } }), ready('d', own), ready('e', own), ready('f', { autoscalers: [] })]);
     expect(totals.map((t) => [t.clusters.join(), t.currency, t.perMonth, t.nodes])).toEqual([
+      ['d,e', undefined, 1176, 4],
       ['a,b', 'USD', 1176, 4],
-      ['d', undefined, 588, 2],
-      ['e', undefined, 588, 2],
       ['c', 'EUR', 588, 2],
     ]);
+  });
+
+  test('nodes that can’t be judged aren’t said to stay', () => {
+    const items = [ready(EAST, { totals: { nodes: 4, blocked: 2, removable: NONE, outcomes: { notSure: 3 } } })];
+    expect(text(<NodeTotals items={items} now={NOW} />)).toMatch(/Not known 3 nodes can’t be judged/);
   });
 
   test('the total is the one of the server, not the sum of the rows', () => {
@@ -200,6 +207,7 @@ describe('Blockers', () => {
     const others = [{ id: 'b2', code: 'doNotDisrupt' as const, effect: 'blocks' as const, object: { kind: 'Deployment', namespace: 'shop', name: 'web' } }];
     expect(row({ ...none, reason: 'otherBlockers', otherBlockers: others, otherBlockerCount: 5 })).toContain('only together with Deployment shop/web and 4 more');
     expect(row({ ...none, effect: 'temporary', reason: 'temporary', fix: undefined })).toMatch(/Temporary.*Goes by itself/);
+    expect(row({ ...none, effect: 'mayBlock', reason: 'notSure', fix: undefined })).toMatch(/May block.*No fix known/);
   });
 
   test('a match in the workloads that are not listed is explained', () => {
@@ -226,6 +234,7 @@ describe('Blockers', () => {
     expect(html(<Layout>x</Layout>, { info })).not.toContain('Node blockers');
     expect(html(<Layout>x</Layout>)).toContain('Node blockers');
     expect(text(<BlockersPage />, { state: new ProblemError('x', 501, 'not_implemented') })).toContain('too old for this page');
+    expect(text(<BlockersPage />, { state: new ProblemError('There is nothing at this path', 404, 'not_found') })).toContain('too old for this page');
   });
 });
 
