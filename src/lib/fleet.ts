@@ -7,7 +7,6 @@ import {
   type FleetScope,
   type FleetValues,
   type FleetWindow,
-  type WorkloadSavingsRow,
 } from './api';
 import { changeTone, formatAmount, formatCompactAmount, formatCount, formatSignedAmount, isFiniteNumber, pluralCount, type Tone } from './format';
 import { niceScale } from './usageSeries';
@@ -317,47 +316,6 @@ export function fleetErrorTitle(errors: FleetReport['errors']): string {
   return [...new Set(names)].join(', ');
 }
 
-/** The namespaces of the Tailorings in the picked clusters, plus the selected ones so they can be cleared. */
-export function fleetNamespaces(rows: WorkloadSavingsRow[], view: FleetFilters): string[] {
-  const inCluster = view.clusters.length > 0 ? rows.filter((r) => view.clusters.includes(r.cluster)) : rows;
-  const names = inCluster.map((r) => r.workloadNamespace).filter((v) => isFilterableValue('namespace', v));
-  return [...new Set([...names, ...view.namespaces])].sort((a, b) => a.localeCompare(b));
-}
-
-export interface FleetMover {
-  row: WorkloadSavingsRow;
-  requested: number;
-  recommended: number;
-  /** recommended - requested. */
-  change: number;
-}
-
-type FleetFilters = Pick<FleetViewState, 'clusters' | 'namespaces'>;
-
-const inTotals = (row: WorkloadSavingsRow, view: FleetFilters) =>
-  row.included &&
-  (view.clusters.length === 0 || view.clusters.includes(row.cluster)) &&
-  (view.namespaces.length === 0 || view.namespaces.includes(row.workloadNamespace));
-
-/** What applying every open recommendation would save in a month; undefined without a price. */
-export function openSavingsPerMonth(rows: WorkloadSavingsRow[], view: FleetFilters): number | undefined {
-  const costs = rows.filter((row) => row.cost && inTotals(row, view)).map((row) => row.cost!.netPerMonth);
-  return costs.length > 0 ? costs.reduce((sum, v) => sum + v, 0) : undefined;
-}
-
-/** The workloads whose recommendation changes total requests the most, in either direction. */
-export function topMovers(rows: WorkloadSavingsRow[], view: FleetFilters, resource: FleetResourceName, limit = 5): FleetMover[] {
-  const movers: FleetMover[] = [];
-  for (const row of rows) {
-    if (!row.tailoring || !inTotals(row, view)) continue;
-    const requested = resource === 'cpu' ? row.cpu?.totalRequestedCores : row.memory?.totalRequestedGiB;
-    const net = resource === 'cpu' ? row.cpu?.netCores : row.memory?.netGiB;
-    if (!isFiniteNumber(requested) || !isFiniteNumber(net) || net === 0) continue;
-    movers.push({ row, requested, recommended: requested - net, change: -net });
-  }
-  return movers.sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, limit);
-}
-
 /** A text version of a chart for screen readers. */
 export function fleetChartSummary(resource: FleetResourceName, timestamps: number[], values: FleetResource): string {
   const requested = fleetChange(timestamps, values.requested);
@@ -388,7 +346,7 @@ function sumKnown(events: FleetEvent[], field: 'cpuCores' | 'memoryGiB'): number
 }
 
 /** Orders by CPU change, then memory, in either direction; unknown sizes come last. */
-export function byEventSize(a: FleetEvent, b: FleetEvent): number {
+function byEventSize(a: FleetEvent, b: FleetEvent): number {
   return Math.abs(b.cpuCores ?? 0) - Math.abs(a.cpuCores ?? 0) || Math.abs(b.memoryGiB ?? 0) - Math.abs(a.memoryGiB ?? 0) || b.time - a.time;
 }
 

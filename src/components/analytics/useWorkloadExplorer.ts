@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
@@ -18,14 +18,14 @@ import {
   serializeWorkloadViewState,
   withFilters,
   withSort,
+  WORKLOAD_PARAMS,
   type WorkloadFilters,
   type WorkloadViewState,
 } from '@/lib/workloadQuery';
+import { replaceParams } from '@/lib/params';
 import { workloadReport } from '@/lib/workloadReport';
 import { workloadsQuery } from '@/lib/v2/queries';
 import type { SavingsMapView } from './SavingsMap';
-
-const SEARCH_DEBOUNCE_MS = 300;
 
 interface NoticeState {
   workloadNotice?: string;
@@ -48,8 +48,7 @@ export function useWorkloadExplorer() {
 
   const write = useCallback(
     (next: WorkloadViewState, options: { replace?: boolean; notice?: string } = {}) => {
-      const params = serializeWorkloadViewState(next);
-      setSearchParams(params, { replace: options.replace, state: options.notice ? { workloadNotice: options.notice } : null });
+      setSearchParams((current) => replaceParams(current, WORKLOAD_PARAMS, serializeWorkloadViewState(next)), { replace: options.replace, state: options.notice ? { workloadNotice: options.notice } : null });
     },
     [setSearchParams],
   );
@@ -76,31 +75,10 @@ export function useWorkloadExplorer() {
   // The parsed state changes with the URL only.
   const report = useMemo(() => found && workloadReport(found, state), [found, state]);
 
-  const [draft, setDraft] = useState<{ value: string; base: string } | null>(null);
-  const searchValue = draft && draft.base === state.search ? draft.value : state.search;
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const latest = useRef(state);
-  useEffect(() => {
-    latest.current = state;
-  }, [state]);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const onSearch = useCallback(
-    (value: string) => {
-      setDraft({ value, base: latest.current.search });
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        if (value.trim() !== latest.current.search) write(withFilters(latest.current, { search: value.trim() }), { replace: latest.current.search !== '' });
-      }, SEARCH_DEBOUNCE_MS);
-    },
-    [write],
-  );
-
   const updateFilters = useCallback((change: Partial<WorkloadFilters>) => write(withFilters(state, change)), [state, write]);
-  const resetFilters = useCallback(() => {
-    clearTimeout(timer.current);
-    setDraft(null);
-    write(withFilters(state, EMPTY_FILTERS));
-  }, [state, write]);
+  const onSearch = useCallback((search: string) => write(withFilters(state, { search }), { replace: true }), [state, write]);
+  /** The clusters stay: they are chosen for all pages. */
+  const resetFilters = useCallback(() => write(withFilters(state, { ...EMPTY_FILTERS, clusters: state.clusters })), [state, write]);
   const setSort = useCallback((sort: string) => write(withSort(state, sort)), [state, write]);
   const setOffset = useCallback((offset: number) => write({ ...state, offset: Math.max(0, offset) }), [state, write]);
   const setLimit = useCallback((limit: number) => write({ ...state, limit, offset: Math.floor(state.offset / limit) * limit }), [state, write]);
@@ -156,7 +134,6 @@ export function useWorkloadExplorer() {
     scan,
     scanError: scan.error && !scan.data ? errorMessage(scan.error) : undefined,
     derived,
-    searchValue,
     onSearch,
     updateFilters,
     resetFilters,
