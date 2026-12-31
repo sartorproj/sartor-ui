@@ -51,7 +51,7 @@ function events({ scenario, ago }: MockContext): Schemas['AuditEvent'][] {
     {
       id: 'evt_1',
       time: ago(2),
-      action: 'accessRule.updated',
+      action: 'access_rule.update',
       result: 'succeeded',
       actor: ACTOR,
       object: { type: 'accessRule', id: 'shop-operators', name: 'shop-operators' },
@@ -60,7 +60,7 @@ function events({ scenario, ago }: MockContext): Schemas['AuditEvent'][] {
     {
       id: 'evt_2',
       time: ago(18),
-      action: 'policy.updated',
+      action: 'policy.update',
       result: 'succeeded',
       actor: ACTOR,
       object: { type: 'policy', id: 'production-guardrails', name: 'production-guardrails', cluster: 'prod-east' },
@@ -69,7 +69,7 @@ function events({ scenario, ago }: MockContext): Schemas['AuditEvent'][] {
     {
       id: 'evt_3',
       time: ago(45),
-      action: 'override.updated',
+      action: 'override.update',
       result: 'succeeded',
       actor: ACTOR,
       object: { type: 'workload', id: 'checkout-api', name: 'checkout-api', cluster: 'prod-east', namespace: 'shop' },
