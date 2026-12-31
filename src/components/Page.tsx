@@ -114,7 +114,7 @@ export function Page({
       </header>
       {clusters === 'switch' && <SwitchedNotes />}
       {tabs ?? <AreaTabs />}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-8 sm:px-6 [nav+&]:pt-4">{children}</div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-8 sm:px-6 [:not(header)+&]:pt-4">{children}</div>
     </>
   );
 }
