@@ -142,14 +142,14 @@ function mayDecide({ grants, credential }: Scenario['caller'], cluster: string, 
 }
 
 /** What newer servers say about the content of an approval, in the parts that this page has to show. */
-function written(w: Schemas['Workload'], i: number, own: boolean, ago: (hours: number) => string) {
+function written(w: Schemas['Workload'], i: number, own: boolean, ago: (hours: number) => string): Partial<Schemas['ChangeApproval']> & Pick<Schemas['ChangeApproval'], 'ruleChanges'> {
   const workload = { provider: 'github', headBranch: `sartor/${w.namespace}-${w.name}`, containerPaths: { app: 'resources' } };
   if (own) {
     return {
       ...workload,
       ruleChanges: [{ policy: 'production-guardrails', at: ago(50), by: byAlex }],
       writeBackType: 'flux-helmrelease',
-      flux: { name: w.name, namespace: 'gitops', valuesConfigMap: { name: `${w.name}-values`, key: 'values.yaml' } },
+      flux: { name: w.name, namespace: 'gitops', valuesConfigMap: { name: `${w.name}-values`, key: 'values.yaml' } } as never, // The specification doesn't list the fields of this and of `autoscalerFile`.
     };
   }
   if (i !== 26) return { ...workload, ruleChanges: [], writeBackType: 'helm', helmValuePath: 'resources' };
@@ -164,7 +164,7 @@ function written(w: Schemas['Workload'], i: number, own: boolean, ago: (hours: n
     scalingTargets: [{ kind: 'HorizontalPodAutoscaler', name: w.name, resource: 'cpu', from: [{ averageUtilization: 70 }], to: { averageUtilization: 85 } }],
     verticalPodAutoscalers: [{ name: w.name, container: 'app', minAllowed: { cpu: '100m', memory: '256Mi' }, maxAllowed: { cpu: '2' } }],
     alignedResources: ['cpu'],
-    autoscalerFile: { path: `apps/${w.name}/autoscaling.yaml`, helmValuePath: 'autoscaling.metrics' },
+    autoscalerFile: { path: `apps/${w.name}/autoscaling.yaml`, helmValuePath: 'autoscaling.metrics' } as never,
   };
 }
 

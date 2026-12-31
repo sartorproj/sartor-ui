@@ -227,6 +227,7 @@ describe('approvals', () => {
     path: 'apps/api.yaml',
     requesters: [],
     requesterUnknown: false,
+    ruleChanges: [],
     allowSelf: false,
     policies: [{ name: 'careful', updatedAt: '2026-01-01T00:00:00Z', updatedBy: { kind: 'person', name: 'Kim' } }],
     requestedAt: '2026-01-01T00:00:00Z',
@@ -301,8 +302,8 @@ describe('approvals', () => {
           writeBackType: 'flux-helmrelease',
           helmValuePath: 'api.resources',
           containerPaths: { app: 'api.app.resources' },
-          flux: { name: 'release', namespace: 'gitops', valuesConfigMap: { name: 'api-values', key: 'v.yaml' } },
-          autoscalerFile: { path: 'apps/hpa.yaml', helmValuePath: 'autoscaling.metrics' },
+          flux: { name: 'release', namespace: 'gitops', valuesConfigMap: { name: 'api-values', key: 'v.yaml' } } as never,
+          autoscalerFile: { path: 'apps/hpa.yaml', helmValuePath: 'autoscaling.metrics' } as never,
         }),
       }),
     );

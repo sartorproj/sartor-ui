@@ -3,44 +3,7 @@ import { actorText } from './changePhase';
 import type { Tone } from './format';
 import { isMissing, isProblem, type Schemas } from './v2/client';
 
-export type TargetValue = Schemas['AutoscalingTargetValue'];
-
-export interface ApprovedTarget {
-  kind: string;
-  name: string;
-  resource: string;
-  container?: string;
-  from: TargetValue[];
-  to: TargetValue;
-}
-
-export interface RuleChange {
-  /** Without it, the override of the workload. */
-  policy?: string;
-  deleted?: boolean;
-  at: string;
-  by: Schemas['AuditActor'];
-}
-
-/** From sartor#130. Until `api/v2.yaml` has them, and absent with a server before that. */
-interface NewerApproval {
-  /** Who changed which rule that can be the reason for the change. They are in `requesters` too. */
-  ruleChanges?: RuleChange[];
-  scalingTargets?: ApprovedTarget[];
-  verticalPodAutoscalers?: Array<{ name: string; container: string; minAllowed?: Record<string, string>; maxAllowed?: Record<string, string> }>;
-  /** The requests that are calculated for a scaling target in percent. */
-  alignedResources?: string[];
-  provider?: string;
-  headBranch?: string;
-  writeBackType?: string;
-  helmValuePath?: string;
-  /** By container, in the Helm values. */
-  containerPaths?: Record<string, string>;
-  flux?: Schemas['WriteBack']['flux'];
-  autoscalerFile?: Schemas['WriteBack']['autoscaler'];
-}
-
-export type Approval = Schemas['ChangeApproval'] & NewerApproval;
+export type Approval = Schemas['ChangeApproval'];
 
 /** What to do when nobody else can approve. */
 export const APPROVAL_DOCS = 'https://github.com/sartorproj/sartor/blob/main/docs/policies.md#approvals';
@@ -82,7 +45,7 @@ export function isOther(shown: Change | undefined, latest: Change): boolean {
   return latest.approval.state === 'pending' && whoAsked(latest.approval) !== whoAsked(shown.approval);
 }
 
-const whoAsked = ({ requesterUnknown, requesters, allowSelf, ruleChanges = [] }: Approval): string =>
+const whoAsked = ({ requesterUnknown, requesters, allowSelf, ruleChanges }: Approval): string =>
   JSON.stringify([requesterUnknown, allowSelf, requesters.map((r) => [r.kind, r.id, r.name]), ruleChanges.map((r) => [r.policy, !!r.deleted, r.at, r.by.kind, r.by.id, r.by.name])]);
 
 export interface ExactValue {
@@ -128,14 +91,14 @@ export function decisionProblem(error: unknown, doing: 'approve' | 'reject'): st
 
 const isSame = (a: Schemas['AuditActor'], b: Schemas['AuditActor']): boolean => a.kind === b.kind && (a.id || b.id ? a.id === b.id : a.name === b.name);
 
-const did = ({ policy, deleted }: RuleChange): string => `${deleted ? 'deleted' : 'changed'} ${policy === undefined ? 'the override' : `the policy ${policy}`}`;
+const did = ({ policy, deleted }: Schemas['RuleChange']): string => `${deleted ? 'deleted' : 'changed'} ${policy === undefined ? 'the override' : `the policy ${policy}`}`;
 
 const joined = (parts: string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join());
 
 /** The people who can't approve the change because of what they did, and what that was if it wasn't asking for it. */
 export function requestersText({ approval, requestedBy }: Pick<Change, 'approval' | 'requestedBy'>): string | undefined {
   if (!approval) return undefined;
-  const { requesters, requesterUnknown, ruleChanges = [] }: Approval = approval;
+  const { requesters, requesterUnknown, ruleChanges } = approval;
   const names = requesters.map((actor) => {
     const rules = requestedBy && isSame(requestedBy, actor) ? [] : ruleChanges.filter((r) => isSame(r.by, actor));
     return `${actorText(actor)}${rules.length > 0 ? `, who ${joined([...new Set(rules.map(did))])}` : ''}`;
@@ -150,7 +113,7 @@ export const requestedByText = (change: Pick<Change, 'approval' | 'requestedBy'>
 /** Why somebody can't approve it who has the role for that. */
 export function ownReason({ approval, requestedBy }: Pick<Change, 'approval' | 'requestedBy'>, me: string | undefined): string {
   const isMe = (actor: Schemas['AuditActor'] | undefined) => !!me && actor?.kind === 'person' && actor.id === me;
-  const { ruleChanges = [] }: Partial<Approval> = approval ?? {};
+  const ruleChanges = approval?.ruleChanges ?? [];
   const rules = [...new Set(ruleChanges.filter((r) => isMe(r.by)).map(did))];
   const so = 'so somebody else has to approve it.';
   if (rules.length > 0) return `You ${isMe(requestedBy) ? 'asked for this change and ' : ''}${joined(rules)}${isMe(requestedBy) ? ',' : ', which can be the reason for this change,'} ${so}`;

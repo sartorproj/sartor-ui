@@ -137,7 +137,7 @@ const PolicyLink = ({ name }: { name: string }) => (
 /** Who asked, which rules are behind it, and what was decided. */
 function Who({ change, approval: a }: { change: Change; approval: Approval }) {
   const rows: Row[] = [['Asked for by', `${requestersText(change) ?? 'Sartor itself'}${a.allowSelf && a.requesters.length > 0 ? ` (${a.requesters.length > 1 ? 'they' : 'who'} can also approve it)` : ''}`]];
-  if (a.ruleChanges?.length) {
+  if (a.ruleChanges.length > 0) {
     rows.push([
       'Rules that changed',
       <ul>
@@ -346,7 +346,7 @@ export function ApprovalPanel({ change, approval, total, outdated, differences =
             {approval.requesterUnknown && (
               <p role="status" className={`mb-3 flex items-start gap-2 ${WARNING}`}>
                 <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-                Somebody asked for this change{approval.ruleChanges?.length ? ', or changed a rule behind it,' : ''} with an API key or another credential whose person Sartor doesn&apos;t know. It could be you, and nothing keeps you from approving it.
+                Somebody asked for this change{approval.ruleChanges.length > 0 ? ', or changed a rule behind it,' : ''} with an API key or another credential whose person Sartor doesn&apos;t know. It could be you, and nothing keeps you from approving it.
               </p>
             )}
             {!signIn && <p className="text-13 text-muted-foreground">Nobody can sign in to this server, so nobody can decide.</p>}

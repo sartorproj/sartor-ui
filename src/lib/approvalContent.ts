@@ -1,4 +1,4 @@
-import { approvalState, exactTarget, exactValues, isPullRequest, requestersText, RESOURCES, when, type Approval, type ApprovedTarget } from './approval';
+import { approvalState, exactTarget, exactValues, isPullRequest, requestersText, RESOURCES, when, type Approval } from './approval';
 import { actorText } from './changePhase';
 import type { Schemas } from './v2/client';
 
@@ -6,9 +6,7 @@ type Change = Schemas['Change'];
 
 export const resourceName = (name: string): string => (Object.hasOwn(RESOURCES, name) ? RESOURCES[name as keyof typeof RESOURCES] : name);
 
-const approvalOf = (change: Change): Approval | undefined => change.approval;
-
-export interface ShownTarget extends Omit<ApprovedTarget, 'from' | 'to'> {
+export interface ShownTarget extends Omit<Schemas['ScalingTargetEdit'], 'from' | 'to'> {
   /** What is replaced. A target with another value stays as it is. */
   from: string;
   to: string;
@@ -16,7 +14,7 @@ export interface ShownTarget extends Omit<ApprovedTarget, 'from' | 'to'> {
 
 /** Every scaling target that is written: all that the approval has, and those of the change that it doesn't have. */
 export function scalingTargets(change: Change): ShownTarget[] {
-  const shown = (approvalOf(change)?.scalingTargets ?? []).map(({ from, to, ...t }): ShownTarget => ({ ...t, from: from.map(exactTarget).join(' or ') || 'unknown', to: exactTarget(to) }));
+  const shown = (change.approval?.scalingTargets ?? []).map(({ from, to, ...t }): ShownTarget => ({ ...t, from: from.map(exactTarget).join(' or ') || 'unknown', to: exactTarget(to) }));
   const key = (t: Pick<ShownTarget, 'kind' | 'name' | 'resource' | 'container'>) => JSON.stringify([t.kind, t.name, t.resource, t.container ?? '']);
   const known = new Set(shown.map(key));
   const converted = (change.autoscaling?.targets ?? []).map(({ autoscaler, resource, container, before, after }): ShownTarget => ({ ...autoscaler, resource, container, from: exactTarget(before), to: exactTarget(after) }));
@@ -39,7 +37,7 @@ export interface Place {
 
 /** Where the values are written, as far as the server says it. */
 export function places(change: Change): Place[] {
-  const a = approvalOf(change);
+  const a = change.approval;
   if (!a) return [];
   const out: Place[] = [];
   const add = (label: string, value: string | undefined, code = true) => value && out.push({ label, value, code });
@@ -52,10 +50,12 @@ export function places(change: Change): Place[] {
   if (a.writeBackType) add('Kind of file', named(TYPES, a.writeBackType), false);
   add('Path in the Helm values', a.helmValuePath);
   for (const [container, path] of Object.entries(a.containerPaths ?? {})) add(`Path for ${container}`, path);
-  add('Flux object', [a.flux?.namespace, a.flux?.name].filter(Boolean).join('/'));
-  if (a.flux?.valuesConfigMap) add('Values in the ConfigMap', [a.flux.valuesConfigMap.name, a.flux.valuesConfigMap.key].filter(Boolean).join(', '));
-  add('File with the scaling targets', a.autoscalerFile?.path ?? (scalingTargets(change).length > 0 ? change.autoscaling?.path : undefined));
-  add('Path of the scaling targets', a.autoscalerFile?.helmValuePath);
+  // The specification doesn't list the fields of these here, but says that they are those of a WriteBack.
+  const { flux, autoscalerFile: scaling }: Pick<Schemas['WriteBack'], 'flux'> & { autoscalerFile?: Schemas['WriteBack']['autoscaler'] } = a;
+  add('Flux object', [flux?.namespace, flux?.name].filter(Boolean).join('/'));
+  if (flux?.valuesConfigMap) add('Values in the ConfigMap', [flux.valuesConfigMap.name, flux.valuesConfigMap.key].filter(Boolean).join(', '));
+  add('File with the scaling targets', scaling?.path ?? (scalingTargets(change).length > 0 ? change.autoscaling?.path : undefined));
+  add('Path of the scaling targets', scaling?.helmValuePath);
   return out;
 }
 
@@ -121,7 +121,7 @@ export interface Difference {
 
 /** Everything that somebody approves or has to know for it, by its label. */
 function content(change: Change): Map<string, string> {
-  const a = approvalOf(change);
+  const a = change.approval;
   const out = new Map<string, string>();
   const add = (label: string, value: string) => out.set(label, out.has(label) ? `${out.get(label)}, ${value}` : value);
   if (!a) return out.set('State', 'No approval is needed');
@@ -140,7 +140,7 @@ function content(change: Change): Map<string, string> {
   add('Asked for by', requestersText(change) ?? 'Sartor itself');
   add('Asked for with a credential whose person isn\u2019t known', a.requesterUnknown ? 'yes' : 'no');
   add('Whoever asked can approve it', a.allowSelf ? 'yes' : 'no');
-  for (const r of a.ruleChanges ?? []) add(r.policy === undefined ? 'The override' : `The policy ${r.policy}`, `${r.deleted ? 'deleted' : 'changed'} by ${actorText(r.by)} on ${when(r.at)}`);
+  for (const r of a.ruleChanges) add(r.policy === undefined ? 'The override' : `The policy ${r.policy}`, `${r.deleted ? 'deleted' : 'changed'} by ${actorText(r.by)} on ${when(r.at)}`);
   for (const p of a.policies) add(`Required by ${p.name}`, `as ${actorText(p.updatedBy)} changed it on ${when(p.updatedAt)}`);
   for (const u of unknownFields(change)) add(u.field, u.value);
   return out;

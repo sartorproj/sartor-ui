@@ -95,14 +95,6 @@ const valuesIn = (description: string): string[] => (/such as|\bname\b|^As in|^T
 
 /** What newer servers send and the copy of the specification doesn't have yet. Remove it after an update of `api/v2.yaml`. */
 const NEWER = new Set([
-  '/settings 200.metricsSource.connected: missing',
-  ...['checkedBy', 'checkedAt', 'clusters'].map((name) => `/settings 200.metricsSource.${name}: not in the specification`),
-  '/settings 200.gitProvider.connected: missing',
-  '/settings 200.gitProvider.checkedAt: not in the specification',
-  // sartor#130
-  ...['/changes 200.items[]', '/changes/{change} 200'].flatMap((at) =>
-    ['ruleChanges', 'scalingTargets', 'verticalPodAutoscalers', 'alignedResources', 'provider', 'headBranch', 'writeBackType', 'helmValuePath', 'containerPaths', 'flux', 'autoscalerFile'].map((name) => `${at}.approval.${name}: not in the specification`),
-  ),
   // sartor#142
   '/auth/session 200.signIn.providers[].problem: not in the specification',
 ]);
