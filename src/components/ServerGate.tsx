@@ -79,6 +79,12 @@ export function ServerGate({ children }: { children: ReactNode }) {
           </Banner>
         )
       )}
+      {!error && info.problems?.map(({ code, message }, i) => (
+        <Banner key={`${code}-${i}`} tone="warn">
+          {code === 'analysesLate' && 'Recommendations can be out of date. '}
+          {message || `The server reports the problem ${code}.`}
+        </Banner>
+      ))}
       {children}
     </>
   );

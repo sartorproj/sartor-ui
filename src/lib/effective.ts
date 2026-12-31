@@ -71,6 +71,10 @@ export function blocksOf(blocks: Block[], hasTailoring: boolean): (Block & { why
   return [...all.filter((b) => b.code === 'noTailoring'), ...all.filter((b) => b.code !== 'noTailoring')];
 }
 
+/** Whether a policy selects a workload that the server hasn't added to those it analyzes yet, if it isn't known there. */
+export const isComing = ({ tailoring, policies, writes }: Schemas['EffectiveSettings']) =>
+  !tailoring && policies.length > 0 && !writes.blockedBy.some(({ code }) => ['noTailoring', 'controllerRunning', 'clusterUnavailable'].includes(code));
+
 export const isAnalyzed = (blocks: Block[]) => !blocks.some((b) => b.code === 'noTailoring');
 
 /** When the next pull request comes, if nothing stops it. */

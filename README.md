@@ -69,6 +69,8 @@ The UI needs a Sartor server with the API v2, of the same release or newer. Part
 - **Changing things** is only possible when the key and `SARTOR_MAX_ROLE` allow it: overrides need `operator`, policies and clusters `admin`. Otherwise the UI shows the API call instead of a button. Policies, overrides and new clusters need a server with a database.
 - **When two people edit the same policy or override**, the second one is told what the other changed, and nothing is overwritten without asking. A key that is limited to some clusters can't change a policy that also names other clusters.
 - **The token of a new cluster** is shown only once. When it is lost or has expired, create another one from the Clusters page.
+- **When the server has a problem**, for example because its analyses are late, a note above every page says so.
+- **A policy for many workloads**: the server adds them step by step. Until all are there, *Overview* and *Workloads* say how many are missing at least, and the page of such a workload says that its recommendations are still coming.
 - **Large fleets**: the UI reads at most 10,000 workloads. Beyond that the totals still cover all of them, but the lists are cut and the pages narrow the selection.
 
 - **CPU throttling and OOM kills** are shown as *Unknown* when the metrics source does not report them, never as zero. ClickHouse with the `otel` or `signoz` preset has no throttling data. *No CPU limit* means that the container cannot be throttled.

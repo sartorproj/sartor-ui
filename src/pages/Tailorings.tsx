@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { TailoringSummary } from '../lib/api';
 import { Scissors, ExternalLink } from 'lucide-react';
 import { DataTable, type TableColumn } from '../components/DataTable';
+import { ComingWorkloads } from '../components/ComingWorkloads';
 import { AnalysisCell, AnalysisHealthSummary } from '../components/TailoringAnalysis';
 import { ConfidenceCell, SizingCell, UnderProvisionedCount } from '../components/TailoringSizing';
 import { TailoringStatusCell } from '../components/TailoringStatusCell';
@@ -107,6 +108,7 @@ export default function Tailorings() {
     <>
       {header}
       <PageBody>
+      <ComingWorkloads />
       <div className="flex flex-wrap items-center gap-1.5">
         <AnalysisHealthSummary tailorings={tailorings} />
         {scan?.truncated && <Pill tone="warn">First {formatCount(scan.items.length)} of {formatCount(scan.total)} workloads</Pill>}

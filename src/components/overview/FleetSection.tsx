@@ -161,7 +161,7 @@ export function FleetSection({ report, error, onRetry, noTailorings }: FleetSect
       title="Requests and usage"
       description={
         noTailorings
-          ? 'No workload has a Tailoring or a policy yet, so this shows all workloads.'
+          ? 'There are no numbers for managed workloads yet, so this shows all workloads.'
           : `Totals over all replicas${report?.supported ? `, one point per ${formatStep(report.stepSeconds)}; usage is the average in between` : ''}.`
       }
       actions={report?.supported ? <Segmented label="Vertical axis" options={AXIS_OPTIONS} value={axis} onChange={setAxis} /> : undefined}

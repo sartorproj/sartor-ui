@@ -175,6 +175,12 @@ describe('ServerGate', () => {
     expect(gate({ info: serverInfo({ caller: { role: 'viewer', authenticated: true, clusters: [] } }) })).toContain("isn't for any cluster");
   });
 
+  test('what is wrong with the server, also what the UI does not know', () => {
+    const t = gate({ info: serverInfo({ problems: [{ code: 'analysesLate', message: 'Analyses are 9 minutes late.' }, { code: 'fromTheFuture', message: 'The moon is wrong.' }, { code: 'silent', message: '' }] }) });
+    expect(t).toMatch(/Recommendations can be out of date\. Analyses are 9 minutes late\..*The moon is wrong\..*The server reports the problem silent\..*the page/);
+    expect(gate({ info: serverInfo({ problems: [] }) }).trim()).toBe('the page');
+  });
+
   test('a database that is away is said above the page, with what is missing', () => {
     const info = serverInfo({ database: 'unavailable' });
     expect(gate({ info })).toMatch(/can't use its database\..*the page/);

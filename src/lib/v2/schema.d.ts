@@ -992,6 +992,8 @@ export interface components {
             database: components["schemas"]["DatabaseState"];
             /** @description What this server can't do, and why. */
             missing: components["schemas"]["MissingFeature"][];
+            /** @description What is wrong with the servers at the moment. Absent when nothing is known to be. */
+            problems?: components["schemas"]["ServerProblem"][];
             caller: components["schemas"]["Caller"];
         };
         /**
@@ -999,6 +1001,11 @@ export interface components {
          * @enum {string}
          */
         DatabaseState: "none" | "ready" | "unavailable";
+        ServerProblem: {
+            /** @description `analysesLate` when analyses are repeated much later than `--analysis-interval` says, for example because the servers can't keep up. There can be others. */
+            code: string;
+            message: string;
+        };
         MissingFeature: {
             /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents`, `webhooks`, `policies` or `gitWriteback`. */
             feature: string;
@@ -1715,6 +1722,7 @@ export interface components {
             time: string;
             phase: components["schemas"]["ChangePhase"];
             actor: components["schemas"]["AuditActor"];
+            /** @description More about it, such as why a change was `withdrawn`. */
             message?: string;
         };
         NamedResources: {
@@ -3829,7 +3837,7 @@ export interface operations {
                 cluster?: components["parameters"]["ClusterFilter"];
                 /** @description Only workloads in this namespace. Can be repeated. */
                 namespace?: components["parameters"]["NamespaceFilter"];
-                /** @description `managed` covers the workloads with a Tailoring, `all` every pod. */
+                /** @description `managed` covers the workloads that are analyzed, with a Tailoring or because of a policy, `all` every pod. */
                 scope?: "managed" | "all";
                 window?: "168h" | "336h" | "720h";
             };

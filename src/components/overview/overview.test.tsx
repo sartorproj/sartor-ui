@@ -71,7 +71,7 @@ describe('Overview page', () => {
     client.setQueryData(['v2', 'fleet', fleetQueryFor(view)], report({ workloads: 0 }));
     client.setQueryData(['v2', 'fleet', fleetQueryFor(view, 'all')], report({ workloads: 0, scope: 'all' }));
     const html = page(client);
-    expect(html).toContain('No workload has a Tailoring or a policy yet, so this shows all workloads.');
+    expect(html).toContain('There are no numbers for managed workloads yet, so this shows all workloads.');
     expect(html).toMatch(/aria-pressed="true"[^>]*>All workloads/);
     const picked = page(client, '/?scope=managed');
     expect(picked).toMatch(/aria-pressed="true"[^>]*>Managed workloads/);

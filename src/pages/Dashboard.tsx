@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle, AlertCircle } from 'lucide-react';
+import { ComingWorkloads } from '@/components/ComingWorkloads';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageBody, PageHeader, Pill, Skeleton, StatStrip, StatTile } from '@/components/ops';
 import { FleetOverview } from '@/components/overview/FleetOverview';
@@ -79,6 +80,7 @@ export default function Dashboard() {
     <>
       <PageHeader crumbs={[{ label: 'Overview' }]} clusters="switch" description="What your workloads request and use, and what Sartor changed" />
       <PageBody>
+        <ComingWorkloads />
         <FleetOverview />
         <Counts gitProvider={atelier?.gitProviderType} />
 

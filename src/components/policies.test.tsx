@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
-import { change, cluster, effectiveSettings, identity, override, policy, serverInfo } from '@/lib/v2/testFixtures';
+import { agent, change, cluster, effectiveSettings, identity, override, policy, scanOf, serverInfo } from '@/lib/v2/testFixtures';
+import { workloadsQuery } from '@/lib/v2/queries';
 import { sinceDay } from '@/lib/changePhase';
 import ChangeDetail from '@/pages/ChangeDetail';
 import Changes from '@/pages/Changes';
@@ -13,9 +14,11 @@ import Overrides from '@/pages/Overrides';
 import Policies from '@/pages/Policies';
 import PolicyDetail from '@/pages/PolicyDetail';
 import { NewPolicy } from '@/pages/PolicyEdit';
+import TailoringDetail from '@/pages/TailoringDetail';
 import { WorkloadSettings } from './detail/WorkloadSettings';
 import { ChangedMeanwhile } from './policies/ChangedMeanwhile';
 import { PolicyPreview } from './policies/PolicyPreview';
+import { ComingWorkloads } from './ComingWorkloads';
 import { ServerProvider } from './ServerProvider';
 
 const LONG = 'a'.repeat(63);
@@ -51,6 +54,55 @@ const strip = (s: string) =>
     .replace(/\s+/g, ' ');
 const text = (...args: Parameters<typeof html>) => strip(html(...args));
 const pages = (...items: object[]) => ({ pages: [{ items }], pageParams: [undefined] });
+
+describe('workloads that a policy selects but that are not added yet', () => {
+  const missing = new ProblemError('There is no Tailoring', 404, 'not_found');
+  const w = { cluster: 'example-east', namespace: 'apps', kind: 'Deployment', name: 'example-api', component: undefined };
+  const applied = [{ name: 'all', priority: 1, enabled: true }] as unknown as Schemas['EffectiveSettings']['policies'];
+  const page = (settings: Schemas['EffectiveSettings'], changes: Schemas['Change'][] = []) =>
+    text(<TailoringDetail />, {
+      url: '/clusters/example-east/namespaces/apps/workloads/Deployment/example-api',
+      path: '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name',
+      data: [
+        [['workload', w], missing],
+        [['recommendation', w], missing],
+        [['effective-settings', w], settings],
+        [['changes', w], pages(...changes)],
+      ],
+    });
+  const open = change({ id: 'chg_open', number: 23, phase: 'opened', url: 'https://git.example.com/23' });
+
+  test('its page says that it takes a while, and what becomes of an open pull request', () => {
+    const t = page(effectiveSettings({ policies: applied }), [open, { ...open, id: 'chg_same' }, change({ id: 'chg_old', number: 7, phase: 'merged' })]);
+    expect(t).toContain('Recommendations are still coming');
+    expect(t).not.toContain('no policy applies');
+    expect(t.match(/PR #23 was open when Sartor last looked\. Sartor goes on with it/g)).toHaveLength(1);
+    expect(t).not.toContain('PR #7');
+  });
+
+  test('without a policy nothing comes, and nobody follows the pull request', () => {
+    const t = page(effectiveSettings({ writes: { enabled: false, blockedBy: [{ code: 'noTailoring', message: '' }] } }), [open]);
+    expect(t).not.toContain('still coming');
+    expect(t).toContain('no policy applies to it');
+    expect(t).toContain("PR #23 was open when Sartor last looked. Sartor doesn't follow it any more, so merge or close it yourself.");
+  });
+
+  test('the lists say how many are missing', () => {
+    const now = new Date().toISOString();
+    const banner = (total: number, ...others: Schemas['Cluster'][]) =>
+      text(<ComingWorkloads />, {
+        data: [
+          [['clusters'], { items: [cluster('example-east', { lastAnalysis: now }), ...others] }],
+          [['policies'], { items: [policy('all', { matching: 1500 })] }],
+          [workloadsQuery().queryKey.slice(1), scanOf([], { total })],
+        ],
+      });
+    expect(banner(36)).toContain('at least 1,464 more workloads');
+    expect(banner(1500)).toBe('');
+    expect(banner(36)).not.toContain('agent is away');
+    expect(banner(36, cluster('example-west', { agent: agent('unreachable') }))).toContain('whose agent is away follow once it is back');
+  });
+});
 
 describe('Policies page', () => {
   const page = (items: Schemas['Policy'][], info = ADMIN) => html(<Policies />, { info, data: [[['policies'], { items }]] });

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { AlertCircle, ExternalLink, GitPullRequest, Pause, Scissors } from 'lucide-react';
+import { AlertCircle, ExternalLink, GitPullRequest, Hourglass, Pause, Scissors } from 'lucide-react';
 import {
   embeddedExplanation,
   EXPLANATION_NOT_RECORDED,
@@ -10,7 +10,7 @@ import {
 import { ClusterNotes } from '@/components/ClusterNotes';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill, type PillTone } from '@/components/ops';
 import { SummaryCard } from '@/components/detail/SummaryCard';
-import { WarningList } from '@/components/detail/primitives';
+import { InlineNote, WarningList } from '@/components/detail/primitives';
 import { WorkloadSettings } from '@/components/detail/WorkloadSettings';
 import { AutoscalingFitSection, NO_SUGGESTION_NOTE } from '@/components/detail/AutoscalingFitSection';
 import { ChangeHistoryCard } from '@/components/detail/ChangeHistoryCard';
@@ -43,13 +43,15 @@ import {
 import { changeHistory, webUrl } from '@/lib/changeHistory';
 import { confidenceWarning, recommendationConfidence } from '@/lib/confidence';
 import { containerSignals, safetyWarnings, withProvisioning } from '@/lib/provisioning';
+import { changeRequestLabel } from '@/lib/fleet';
 import { gitOpsView, statusChangeLabel } from '@/lib/gitops';
 import { profileRecommendation } from '@/lib/profileRecommendation';
 import { statusWarnings } from '@/lib/statusWarnings';
+import { isComing } from '@/lib/effective';
 import { workloadPath, withClusters, type WorkloadRef } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { changeRecord, fitProfile as toFitProfile, tailoringOf, workloadRef } from '@/lib/v2/adapters';
-import { isFinal, isProblem, ProblemError } from '@/lib/v2/client';
+import { isFinal, isProblem, ProblemError, type Schemas } from '@/lib/v2/client';
 import { changesQuery, effectiveSettingsQuery, fitProfileQuery, recommendationQuery, workloadQuery } from '@/lib/v2/queries';
 import { Button } from '@/components/ui/button';
 import { median, peak, pointsFor, projectPods, supportsAggregation } from '@/lib/usageSeries';
@@ -165,10 +167,25 @@ function WorkloadProblem({ error, workload, onRetry }: { error: unknown; workloa
   );
 }
 
+/** Pull requests that were open when Sartor stopped analyzing the workload. */
+function UnfollowedChanges({ changes, coming }: { changes: Schemas['Change'][]; coming: boolean }) {
+  // After a Tailoring was replaced, two changes can have the same pull request.
+  const open = [...new Map(changes.filter((c) => c.phase === 'opened').map((c) => [c.url ?? c.id, c])).values()];
+  return open.map((c) => (
+    <InlineNote key={c.id}>
+      <Link to={`/changes/${encodeURIComponent(c.id)}`} className="text-primary hover:underline">
+        {changeRequestLabel({ provider: c.provider ?? '', number: c.number ?? 0 })}
+      </Link>{' '}
+      was open when Sartor last looked. {coming ? 'Sartor goes on with it once it analyzes the workload.' : "Sartor doesn't follow it any more, so merge or close it yourself."}
+    </InlineNote>
+  ));
+}
+
 /** A workload without a Tailoring has no recommendation here, but policies and an override can apply to it. */
 function PlainWorkload(props: { error: unknown; workload: WorkloadRef; onRetry: () => void }) {
   const { workload } = props;
   const { data, isPending } = useQuery(effectiveSettingsQuery(workload));
+  const { data: changes } = useInfiniteQuery(changesQuery(workload));
   if (isPending) return <p role="status" className="text-[13px] text-muted-foreground">Loading the settings…</p>;
   if (!data) return <WorkloadProblem {...props} />;
   return (
@@ -177,6 +194,12 @@ function PlainWorkload(props: { error: unknown; workload: WorkloadRef; onRetry: 
         {data.workload.kind} <span className="font-mono text-foreground">{data.workload.namespace}/{data.workload.name}</span> in cluster <span className="font-mono text-foreground">{data.workload.cluster}</span>
         {!data.tailoring && '. It has no Tailoring.'}
       </p>
+      {isComing(data) && (
+        <EmptyState icon={<Hourglass />} title="Recommendations are still coming">
+          A policy selects this workload, but Sartor hasn&apos;t started to analyze it. New workloads are added step by step, so it can take a while when there are many. This page updates by itself.
+        </EmptyState>
+      )}
+      {!data.tailoring && <UnfollowedChanges changes={changes?.pages.flatMap((page) => page.items) ?? []} coming={isComing(data)} />}
       <WorkloadSettings workload={workload} part="writes" />
       <WorkloadSettings workload={workload} part="settings" />
     </>
@@ -325,8 +348,8 @@ export default function TailoringDetail() {
                 <WarningList warnings={status} />
               </div>
             )}
-            <EmptyState icon={<Scissors />} title="No Analysis Available">
-              Recommendations will appear here once this workload is analyzed.
+            <EmptyState icon={ref ? <Scissors /> : <Hourglass />} title={ref ? 'No Analysis Available' : 'Recommendations are still coming'}>
+              {ref ? 'Recommendations will appear here once this workload is analyzed.' : 'A policy selects this workload, and its first analysis is due. It can take a while when there are many. This page updates by itself.'}
             </EmptyState>
             <TailoringGPUs tailoring={tailoring} />
           </>
