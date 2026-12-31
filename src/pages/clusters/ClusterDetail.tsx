@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router';
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { ClusterProblemAction } from '@/components/ClusterProblemAction';
 import { CodeBlock } from '@/components/CopyButton';
+import { NodesCell } from '@/components/nodes/NodesCell';
 import { Facts, Page, Panel, type Fact } from '@/components/Page';
 import { Pill } from '@/components/ops';
 import { SettingRow } from '@/components/SettingRow';
@@ -14,6 +15,7 @@ import { mayRenewTokens } from '@/lib/access';
 import { agentState, collectorNotes, isAway, NEEDS_TOKEN, shellWord, tokenNote, type Agent } from '@/lib/agent';
 import { clusterProblems } from '@/lib/clusterProblems';
 import type { ClusterView } from '@/lib/clusters';
+import type { ClusterNodes } from '@/lib/consolidation';
 import { formatCompactAmount, formatCount, pluralCount } from '@/lib/format';
 import { clusterPath, withClusters } from '@/lib/paths';
 import { formatMoney } from '@/lib/pricing';
@@ -114,6 +116,17 @@ function Workloads({ cluster: c, currency }: { cluster: ClusterView; currency?: 
   );
 }
 
+function Nodes({ cluster, nodes, now }: { cluster: string; nodes?: ClusterNodes; now: number }) {
+  if (!nodes?.report) return null;
+  return (
+    <Panel title="Nodes" flush>
+      <ul>
+        <SettingRow name="Could go without their blockers" value={<NodesCell cluster={cluster} nodes={nodes} now={now} />} />
+      </ul>
+    </Panel>
+  );
+}
+
 function sentenceOf({ own, agent, lastAnalysis }: ClusterView, problems: number) {
   if (problems > 0) return problems === 1 ? 'One thing needs attention.' : `${formatCount(problems)} things need attention.`;
   if (agent?.state === 'waiting') return own ? 'The agent connects by itself within about three minutes after the installation.' : 'Sartor waits for its agent. This page notices when it connects.';
@@ -124,7 +137,7 @@ function sentenceOf({ own, agent, lastAnalysis }: ClusterView, problems: number)
 export default function ClusterDetail() {
   const { cluster: name = '' } = useParams();
   const { agentsUnavailable } = useServer();
-  const { clusters, savings, scan, now, views } = useClusterViews();
+  const { clusters, savings, scan, nodes, now, views } = useClusterViews();
   const crumbs = [{ label: 'Clusters', to: '/clusters' }];
   const c = views?.find((v) => v.name === name);
 
@@ -186,6 +199,7 @@ export default function ClusterDetail() {
           </Panel>
         )}
         {agent && agent.state !== 'waiting' && <Metrics agent={agent} now={now} />}
+        <Nodes cluster={c.name} nodes={nodes.get(c.name)} now={now} />
         {notes.length > 0 && (
           <Panel title="Not included" flush>
             <State kind="partial" title="The agent can't read everything">

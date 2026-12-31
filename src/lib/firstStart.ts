@@ -20,6 +20,7 @@ export interface StartFacts {
   scans?: Schemas['ClusterDiscovery'][];
   /** `null` when there is no Atelier. */
   settings: Schemas['Settings'] | null;
+  counts?: Schemas['SavingsCounts'];
 }
 
 /** Keeps the values of the release, and takes the defaults of the chart for the others. */
@@ -41,8 +42,10 @@ function metricsStep({ settings, clusters, scans }: StartFacts): Omit<StartStep,
   return { state: 'running', text: `Sartor has the address of ${label} and reads from it with the first scan.` };
 }
 
-function workloadsStep({ info, clusters, scans }: StartFacts, metrics: StepState): Omit<StartStep, 'id' | 'title'> {
+function workloadsStep({ info, clusters, scans, counts }: StartFacts, metrics: StepState): Omit<StartStep, 'id' | 'title'> {
   const followed = clusters.reduce((n, c) => n + c.workloads, 0);
+  if (followed > 0 && isFresh(counts) && metrics !== 'next' && metrics !== 'problem')
+    return { state: 'running', text: `Sartor follows ${pluralCount(followed, 'workload')}. The first recommendations are here as soon as there is usage to analyze.`, link: { to: '/workloads', label: 'See the workloads' } };
   if (followed > 0) return { state: 'done', text: `Sartor follows ${pluralCount(followed, 'workload')}.`, link: { to: '/workloads', label: 'See the workloads' } };
   if (metrics === 'next' || metrics === 'problem') return { state: 'waiting', text: 'Sartor finds them once it can read the metrics.' };
 
@@ -128,5 +131,5 @@ export function startSentence(steps: StartStep[]): string {
   return 'Sartor works. The rest is optional.';
 }
 
-/** Nothing is followed yet, so there is nothing else to show. */
-export const isFresh = (clusters: Schemas['Cluster'][] | undefined): boolean => !!clusters && clusters.every((c) => c.workloads === 0);
+/** Until there is data and a policy or a Tailoring. While that isn't known, an installation that works must not look new. */
+export const isFresh = (counts: Schemas['SavingsCounts'] | undefined): boolean => !!counts && counts.total === counts.skippedNoAnalysis;

@@ -2,6 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { AREAS } from '@/areas';
 import { tabsAt } from '@/areas/navigation';
+import { formatCount } from '@/lib/format';
 import { withClusters } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { useTitle } from '@/lib/useTitle';
@@ -34,7 +35,7 @@ export function PageTabs({ label, tabs }: { label: string; tabs: PageTab[] }) {
           }
         >
           {label}
-          {count !== undefined && <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground">{count}</span>}
+          {count !== undefined && <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground">{formatCount(count)}</span>}
         </NavLink>
       ))}
     </nav>

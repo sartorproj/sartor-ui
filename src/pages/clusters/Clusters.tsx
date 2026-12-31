@@ -5,6 +5,7 @@ import { ErrorNote } from '@/components/AnalyticsNotes';
 import { AddCluster } from '@/components/AddCluster';
 import { ClusterProblemAction } from '@/components/ClusterProblemAction';
 import { DataTable, type TableColumn } from '@/components/DataTable';
+import { NodesCell } from '@/components/nodes/NodesCell';
 import { Page } from '@/components/Page';
 import { Pill } from '@/components/ops';
 import { PricingNote } from '@/components/PricingNote';
@@ -15,6 +16,7 @@ import { acceptsAgents, mayAddClusters } from '@/lib/access';
 import { agentState } from '@/lib/agent';
 import { clusterProblems, type ClusterProblem } from '@/lib/clusterProblems';
 import type { ClusterView } from '@/lib/clusters';
+import type { ClusterNodes } from '@/lib/consolidation';
 import { changeTone, DASH, formatCompactAmount, formatCount, pluralCount, TONE_TEXT } from '@/lib/format';
 import { clusterPath } from '@/lib/paths';
 import { formatMoney } from '@/lib/pricing';
@@ -28,6 +30,8 @@ interface ClusterRow extends ClusterView {
   problems: ClusterProblem[];
   saving?: number;
   seenAt?: number;
+  nodes?: ClusterNodes;
+  removableNodes?: number;
 }
 
 const ago = (time: number, now: number) => formatDistance(time, now, { addSuffix: true });
@@ -70,7 +74,7 @@ export default function Clusters() {
   const { info, agentsUnavailable } = useServer();
   const canGrow = acceptsAgents(info) && !agentsUnavailable;
   const mayAdd = canGrow && mayAddClusters(info);
-  const { clusters, savings, scan, now, views } = useClusterViews();
+  const { clusters, savings, scan, nodes, now, views } = useClusterViews();
   const pricing = savings.data?.pricing ?? scan.data?.pricing;
   const rows = (views ?? []).map(
     (c, order): ClusterRow => ({
@@ -79,6 +83,8 @@ export default function Clusters() {
       problems: clusterProblems(c, now),
       saving: c.totals?.cost?.netPerMonth ?? c.totals?.cpu.netCores,
       seenAt: c.agent?.lastSeenAt ? Date.parse(c.agent.lastSeenAt) : c.lastAnalysis?.getTime(),
+      nodes: nodes.get(c.name),
+      removableNodes: nodes.get(c.name)?.report?.totals.removable.nodes,
     }),
   );
   const troubled = rows.filter((c) => c.problems.length > 0);
@@ -104,6 +110,9 @@ export default function Clusters() {
     { key: 'order', label: 'Status', sortable: true, render: (c) => <Status cluster={c} /> },
     { key: 'workloads', label: 'Workloads', sortable: true, className: `${right} max-sm:hidden`, render: (c) => <span className="font-mono tabular-nums">{formatCount(c.workloads)}</span> },
     { key: 'saving', label: 'Can save', sortable: true, className: `${right} max-md:hidden`, render: (c) => <Savings cluster={c} currency={pricing?.currency} /> },
+    ...(rows.some((c) => c.nodes?.report)
+      ? [{ key: 'removableNodes', label: 'Node blockers', sortable: true, className: `${right} max-lg:hidden`, render: (c: ClusterRow) => <NodesCell cluster={c.name} nodes={c.nodes} now={now} /> }]
+      : []),
     {
       key: 'seenAt',
       label: rows.some((c) => c.agent) ? 'Last contact' : 'Last analysis',

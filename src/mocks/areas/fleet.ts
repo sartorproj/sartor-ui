@@ -30,7 +30,7 @@ const sizesOf = ({ savings: { cpu, memory } }: Schemas['Workload']) => ({
 const writeBackOf = (w: Schemas['Workload']): Schemas['WriteBack'] => ({ repository: REPOSITORY, path: `apps/${w.name}/values.yaml`, type: 'helm' });
 
 export function serverInfo({ scenario }: MockContext): Schemas['ServerInfo'] {
-  const missing = scenario.database === 'none' ? ['policies', 'agents', 'auditEvents'].map((feature) => ({ feature, reason: 'The server runs without a database' })) : [];
+  const missing = scenario.database === 'none' ? ['policies', 'agents', 'auditEvents', 'consolidation'].map((feature) => ({ feature, reason: 'The server runs without a database' })) : [];
   if (scenario.recommends) missing.push({ feature: 'gitWriteback', reason: 'The server only recommends for the clusters with an agent, because it was started without --enable-git-writeback' });
   return {
     version: '0.5.0',

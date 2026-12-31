@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { nextStep, startSentence, startSteps, type StartStep } from '@/lib/firstStart';
 import { useServer } from '@/lib/server';
 import { isProblem } from '@/lib/v2/client';
-import { clustersQuery, discoveryQuery, settingsQuery } from '@/lib/v2/queries';
+import { clustersQuery, discoveryQuery, savingsQuery, settingsQuery } from '@/lib/v2/queries';
 
 const FAST_MS = 10_000;
 
@@ -18,12 +18,13 @@ function useStart() {
   const looks = !!info && !info.missing.some((m) => m.feature === 'discovery');
   const clusters = useQuery({ ...clustersQuery(), refetchInterval: FAST_MS });
   const settings = useQuery({ ...settingsQuery(), refetchInterval: FAST_MS });
+  const { data: savings } = useQuery({ ...savingsQuery([]), refetchInterval: FAST_MS });
   const scans = useQuery({ ...discoveryQuery(), enabled: looks, refetchInterval: FAST_MS });
   const noAtelier = isProblem(settings.error, 'atelier_not_found');
   const known = settings.data ?? (noAtelier ? null : undefined);
   // The scans are the slowest part, and an older server has none.
   const waits = looks && scans.isLoading;
-  const steps = info && clusters.data && known !== undefined && !waits ? startSteps({ info, clusters: clusters.data.items, settings: known, scans: scans.data?.items }) : undefined;
+  const steps = info && clusters.data && known !== undefined && !waits ? startSteps({ info, clusters: clusters.data.items, settings: known, scans: scans.data?.items, counts: savings?.tailorings }) : undefined;
   return { steps, error: clusters.error ?? (noAtelier ? undefined : settings.error), retry: () => void Promise.all([clusters.refetch(), settings.refetch()]) };
 }
 
@@ -67,7 +68,7 @@ export function StartSteps({ steps }: { steps: StartStep[] }) {
   );
 }
 
-/** Home as long as Sartor follows no workload: what works already, and the one thing to do next. */
+/** Home until there is something to show (see `isFresh`): what works already, and the one thing to do next. */
 export function FirstStart() {
   const { steps, error, retry } = useStart();
   return (

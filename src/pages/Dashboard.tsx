@@ -12,7 +12,7 @@ import type { Schemas } from '@/lib/v2/client';
 import { atelierSummary } from '@/lib/v2/adapters';
 import { isFresh } from '@/lib/firstStart';
 import { FirstStart } from '@/components/FirstStart';
-import { clustersQuery, fitProfilesQuery, settingsQuery, workloadsQuery } from '@/lib/v2/queries';
+import { fitProfilesQuery, savingsQuery, settingsQuery, workloadsQuery } from '@/lib/v2/queries';
 import { ErrorNote } from '@/components/AnalyticsNotes';
 import { metricsSource } from '@/lib/metricsSource';
 
@@ -72,9 +72,8 @@ function Counts({ gitProvider }: { gitProvider?: string }) {
 }
 
 export default function Dashboard() {
-  const { agentsUnavailable } = useServer();
-  const { data: clusters } = useQuery(clustersQuery());
-  return !agentsUnavailable && isFresh(clusters?.items) ? <FirstStart /> : <Overview />;
+  const { data: savings } = useQuery(savingsQuery([]));
+  return isFresh(savings?.tailorings) ? <FirstStart /> : <Overview />;
 }
 
 function Overview() {

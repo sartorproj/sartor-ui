@@ -90,10 +90,13 @@ describe('the first start', () => {
     expect(start({ info: serverInfo(), settings: settings({ gitProvider: { type: 'gitlab', connected: true } }) }).states.git).toBe('done');
   });
 
-  test('is over with the first workload', () => {
+  test('is over with the first analyzed workload', () => {
     expect(isFresh(undefined)).toBe(false);
-    expect(isFresh([local()])).toBe(true);
-    expect(isFresh([local(), local({ workloads: 1 })])).toBe(false);
+    const counts = (total: number, skippedNoAnalysis: number) => ({ total, skippedNoAnalysis, included: 0, skippedTargetNotFound: 0, skippedNoReplicas: 0, skippedNoCurrentRequest: 0 });
+    expect(isFresh(counts(0, 0))).toBe(true);
+    expect(isFresh(counts(2, 2))).toBe(true);
+    expect(isFresh(counts(2, 1))).toBe(false);
+    expect(start({ clusters: [local({ workloads: 2 })], counts: counts(2, 2) }).states.workloads).toBe('running');
     expect(start({ clusters: [local({ workloads: 2 }), local()] }).states).toMatchObject({ workloads: 'done', clusters: 'done' });
   });
 });

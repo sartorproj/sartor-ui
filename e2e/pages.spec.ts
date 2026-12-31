@@ -21,6 +21,8 @@ const PAGES: Record<string, string> = {
   'fit-profile': '/clusters/prod-east/namespaces/sartor-system/fit-profiles/balanced',
   savings: '/savings',
   discovery: '/discovery',
+  'node-blockers': '/node-blockers',
+  nodes: '/node-blockers/nodes',
   costs: '/savings/costs',
   generator: '/generator',
   settings: '/settings',

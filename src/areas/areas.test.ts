@@ -50,7 +50,7 @@ describe('the rules for every area', () => {
 });
 
 test('every address of before still leads somewhere', () => {
-  const before = ['/', '/clusters', '/clusters/c/namespaces/n/workloads/Deployment/w', '/clusters/c/tailorings/n/t', '/tailorings', '/tailorings/n/t', '/fitprofiles', '/clusters/c/namespaces/n/fit-profiles/p', '/fitprofiles/n/p', '/atelier', '/generator', '/costs', '/analytics', '/discovery', '/changes', '/changes/1', '/policies', '/new-policy', '/policies/p', '/policies/p/edit', '/overrides', '/new-cluster', '/clusters/c/bootstrap-token'];
+  const before = ['/', '/clusters', '/clusters/c/namespaces/n/workloads/Deployment/w', '/clusters/c/tailorings/n/t', '/tailorings', '/tailorings/n/t', '/fitprofiles', '/clusters/c/namespaces/n/fit-profiles/p', '/fitprofiles/n/p', '/atelier', '/generator', '/costs', '/analytics', '/discovery', '/changes', '/changes/1', '/policies', '/new-policy', '/policies/p', '/policies/p/edit', '/overrides', '/new-cluster', '/clusters/c/bootstrap-token', '/node-blockers', '/node-blockers/nodes'];
   const known = [...paths, ...redirects.map(([from]) => from)].map((path) => ({ path }));
   for (const path of before) expect(matchRoutes(known, path), path).not.toBeNull();
 });
@@ -81,6 +81,8 @@ test('an area without pages, or hidden for this server, is not in the navigation
   expect(visibleAreas([{ id: 'nodes', routes: {} }], server)).toEqual([]);
   expect(ids(limited)).not.toContain('clusters');
   expect(ids(serverState(undefined))).not.toContain('clusters');
+  expect(ids()).toContain('nodes');
+  expect(ids(serverState(serverInfo({ missing: [{ feature: 'consolidation', reason: 'x' }] })))).not.toContain('nodes');
 });
 
 test('an area leads to the first tab that the caller may open', () => {
