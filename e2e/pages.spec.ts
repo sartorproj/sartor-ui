@@ -90,6 +90,7 @@ const STATES: Array<[name: string, path: string, view: View]> = [
   ['nogroups-home', '/', { scenario: 'nogroups' }],
   ['sign-in-refused', '/sign-in?error=denied&provider=main', { scenario: 'signedout' }],
   ['sign-in-expired', '/sign-in', { scenario: 'expired' }],
+  ['certificate-access', '/access', { scenario: 'certificate' }],
   ['own-approval', '/changes/chg_16', { scenario: 'person' }],
   ['restored-groups', '/groups', { scenario: 'restored' }],
   ['restored-access', '/access', { scenario: 'restored' }],

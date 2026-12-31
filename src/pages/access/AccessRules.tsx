@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { ProviderNotices } from '@/components/access/ProviderNotices';
 import { ScimNotices } from '@/components/access/ScimProviders';
 import { AccessGate } from '@/components/access/AccessGate';
 import { ApiProblem } from '@/components/ApiProblem';
@@ -110,6 +111,7 @@ function Rules() {
           {state.saved ? `Saved ${state.saved}.` : `Deleted ${state.deleted}.`} That counts from now on.
         </p>
       )}
+      <ProviderNotices />
       <ScimNotices />
       <p className="text-xs text-muted-foreground">Rules add up, and an API key also keeps the role that it was created with. Keys in the Kubernetes Secret are always admin and have no rules.{signIn && ' People can only do what the rules for them and their groups allow.'}</p>
       {rows.length === 0 ? (

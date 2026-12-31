@@ -47,8 +47,8 @@ export const SHOP = { id: 'grp_shop', name: 'Shop on-call' };
 const signIn: NonNullable<Scenario['signIn']> = {
   enabled: true,
   providers: [
-    { id: 'main', name: 'Example ID', scim: true },
-    { id: 'partners', name: 'Partner login', scim: false },
+    { id: 'main', name: 'Example ID', type: 'oidc', scim: true },
+    { id: 'partners', name: 'Partner login', type: 'saml', scim: false },
   ],
   recovery: false,
 };
@@ -102,8 +102,12 @@ export const SCENARIOS = {
     ...person,
     description: 'Nobody has signed in, and one of the two providers has a problem',
     server: 'signedOut',
-    // Not in the specification before sartor#142.
-    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'main' ? { ...p, problem: 'metadata_expired' } : p)) },
+    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'main' ? { ...p, problem: 'metadata_expired' } : { ...p, problem: 'certificate_expired' })) },
+  },
+  certificate: {
+    ...person,
+    description: 'An admin, and the certificate of a SAML provider expires soon',
+    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'partners' ? { ...p, problem: 'certificate_expiring' } : p)) },
   },
   signedout: { ...person, description: 'Nobody has signed in yet', server: 'signedOut' },
   down: { ...full, description: "The server doesn't answer", server: 'down' },

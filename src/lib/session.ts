@@ -46,8 +46,7 @@ export function logoutTarget(redirectTo: string | undefined): string {
   return SIGN_IN;
 }
 
-/** Servers with SAML also say why nobody can sign in with a provider now. */
-type Provider = Session['signIn']['providers'][number] & { problem?: string };
+type Provider = Session['signIn']['providers'][number];
 type Providers = Provider[];
 
 export const providerName = (providers: Providers | undefined, id: string | undefined): string | undefined => providers?.find((p) => p.id === id)?.name ?? id;
@@ -82,9 +81,24 @@ const ERRORS: Record<string, string> = {
 const METADATA_EXPIRED =
   'the metadata of the identity provider that Sartor uses has expired. An administrator of Sartor has to download the current metadata from the identity provider, and replace the file that saml.metadataFile names in the directory with the secrets of the sign-in.';
 
+const REPLACE = 'Download the current metadata from the identity provider, and replace the metadata file: saml.metadataFile names it, in the directory with the secrets of the sign-in.';
+
+/** Signing in still works with these, so they are only for admins. */
+const CERTIFICATES: Record<string, string> = {
+  certificate_expired: `has expired. Signing in still works. ${REPLACE}`,
+  certificate_expiring: `expires within 30 days. Signing in still works. ${REPLACE}`,
+};
+
+/** What an admin should do about this provider. */
+export function providerAdvice(provider: Provider): string | undefined {
+  const { name, problem } = provider;
+  if (problem && Object.hasOwn(CERTIFICATES, problem)) return `The certificate of ${name} ${CERTIFICATES[problem]}`;
+  return providerProblem(provider);
+}
+
 /** Why nobody can sign in with this provider now. A problem from a newer server counts too. */
 export function providerProblem({ name, problem }: Provider): string | undefined {
-  if (!problem) return undefined;
+  if (!problem || Object.hasOwn(CERTIFICATES, problem)) return undefined;
   if (problem === 'metadata_expired') return `Nobody can sign in with ${name} now: ${METADATA_EXPIRED}`;
   return `Nobody can sign in with ${name} now. An administrator of Sartor finds the reason in the log of the server.`;
 }
@@ -94,7 +108,7 @@ export function signInError(code: string | null, provider: string | null, provid
   if (!code) return undefined;
   const known = providers.find((p) => p.id === provider);
   // It is said at the button already.
-  if (known?.problem && known.problem === code) return undefined;
+  if (known && known.problem === code && providerProblem(known)) return undefined;
   const name = known?.name;
   if (code === 'expired') return 'The sign-in took longer than 10 minutes, or began in another browser. Try again.';
   if (code === 'busy') return 'The server is busy. Try again.';

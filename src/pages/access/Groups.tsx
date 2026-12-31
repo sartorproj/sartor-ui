@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { AccessGate } from '@/components/access/AccessGate';
+import { ProviderNotices } from '@/components/access/ProviderNotices';
 import { ScimNotices, ScimProviders } from '@/components/access/ScimProviders';
 import { ApiProblem } from '@/components/ApiProblem';
 import { Section } from '@/components/detail/primitives';
@@ -78,6 +79,7 @@ export default function Groups() {
   return (
     <Page title="Groups" sentence="Identity providers that send people and groups, and the groups they have sent.">
       <AccessGate page="groups">
+        <ProviderNotices />
         {signIn?.providers.some((p) => p.scim) ? (
           <>
             <ScimNotices onGroups />
