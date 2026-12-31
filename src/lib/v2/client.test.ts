@@ -223,4 +223,36 @@ describe('writing policies', () => {
     server(() => Response.json({ items: [{ id: '1', phase: 'proposed' }, { id: '2', state: 'open' }] }));
     expect((await apiV2.listWaitingChanges(w)).map((c) => c.id)).toEqual(['1']);
   });
+
+  test('an older server is asked without the phase, and the phase comes from the state', async () => {
+    const answers = [
+      { id: 'open', state: 'open' },
+      { id: 'closed', state: 'closed' },
+      { id: 'merged', state: 'merged' },
+      { id: 'live', state: 'merged', rolledOutAt: '2026-12-30T10:00:00Z', verification: { phase: 'Observing' } },
+      { id: 'good', state: 'merged', rolledOutAt: '2026-12-30T10:00:00Z', verification: { phase: 'Verified' } },
+      { id: 'bad', state: 'merged', rolledOutAt: '2026-12-30T10:00:00Z', verification: { phase: 'Regressed' } },
+      { id: 'unclear', state: 'merged', verification: { phase: 'Inconclusive' } },
+    ];
+    server((request) =>
+      new URL(request.url).searchParams.has('phase')
+        ? Response.json({ title: 'Bad Request', status: 400, code: 'invalid_parameter', detail: 'There is no parameter "phase" here' }, { status: 400 })
+        : Response.json({ items: answers }),
+    );
+    const phases = async () => (await apiV2.listAllChanges({ clusters: ['a'], phases: ['all'] })).items.map((c) => c.phase);
+    expect(await phases()).toEqual(['opened', 'closed', 'merged', 'rolledOut', 'verified', 'regressed', 'inconclusive']);
+    await phases();
+    expect(sent.map((r) => new URL(r.url).searchParams.getAll('phase'))).toEqual([['all'], [], []]);
+    expect(sent.every((r) => new URL(r.url).searchParams.get('cluster') === 'a')).toBe(true);
+  });
+
+  test('a phase that the server refuses for another reason stays an error', async () => {
+    const now = Date.now;
+    Date.now = () => now() + 3_600_000;
+    server(() => Response.json({ title: 'Bad Request', status: 400, code: 'invalid_parameter', detail: 'phase must be one of proposed, opened' }, { status: 400 }));
+    const error = await apiV2.listAllChanges({ clusters: [], phases: ['all'] }).catch((e: unknown) => e);
+    Date.now = now;
+    expect(String(error)).toContain('phase must be one of');
+    expect(sent).toHaveLength(1);
+  });
 });

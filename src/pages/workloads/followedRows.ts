@@ -5,7 +5,7 @@ import { AUTOSCALER_FILTERS, normalizeAutoscalerKinds, type TailoringSummary } f
 import type { SortOrder, WorkloadFilters } from '@/lib/workloadQuery';
 import { ATTENTION_STATES, STATE_LABELS, workloadState, type WorkloadState, type WorkloadStateId } from '@/lib/workloadState';
 import { workloadPath } from '@/lib/paths';
-import { workloadSummary } from '@/lib/v2/adapters';
+import { pullRequestWarning, workloadSummary } from '@/lib/v2/adapters';
 import type { Schemas } from '@/lib/v2/client';
 
 /** A workload in one cluster. */
@@ -40,6 +40,8 @@ const STATE_IDS = Object.keys(STATE_LABELS) as WorkloadStateId[];
 const severity = (id: WorkloadStateId) => STATE_IDS.indexOf(id);
 
 const NONE = 'none';
+/** An open pull request with values that may be too low. */
+const CHECK = 'check';
 
 interface FilterDefinition {
   name: string;
@@ -62,7 +64,7 @@ export const FILTERS: FilterDefinition[] = [
   { name: 'confidence', label: 'Confidence', all: 'All', value: ({ summary }) => listConfidence(summary)?.label },
   { name: 'profile', label: 'Fit profile', all: 'All', value: ({ summary }) => provided(summary.fitProfile) ?? (summary.strategy ? `${summary.strategy} strategy` : undefined) },
   { name: 'managedBy', label: 'Followed by', all: 'All', value: ({ summary }) => summary.managedBy, text: (value) => (value === 'Policy' ? 'A policy' : value === 'Tailoring' ? 'A Tailoring' : value) },
-  { name: 'change', label: 'Last change', all: 'All', value: ({ summary }) => provided(summary.prState) ?? NONE, text: (value) => (value === NONE ? 'No change yet' : value[0].toUpperCase() + value.slice(1)) },
+  { name: 'change', label: 'Last change', all: 'All', value: ({ workload, summary }) => [provided(summary.prState) ?? NONE, ...(pullRequestWarning(workload) ? [CHECK] : [])], text: (value) => (value === NONE ? 'No change yet' : value === CHECK ? 'Check before merging' : value[0].toUpperCase() + value.slice(1)) },
   { name: 'deployedBy', label: 'Deployed by', all: 'All', value: ({ summary }) => gitOpsTools(gitOpsView(summary.gitOps)) },
   { name: 'kind', label: 'Kind', all: 'All', value: ({ workload }) => workload.kind },
   {

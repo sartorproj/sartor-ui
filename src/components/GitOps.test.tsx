@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AtelierSummary, Tailoring } from '@/lib/api';
 import { gitOpsText, gitOpsTools, gitOpsView, gitProviderLabel, statusChangeLabel, summaryChangeLabel } from '@/lib/gitops';
 import Atelier from '@/pages/Atelier';
-import TailoringDetail from '@/pages/TailoringDetail';
+import Workload from '@/pages/workloads/Workload';
 import { AtelierForm } from './generator/AtelierForm';
 import { WriteBackFields } from './generator/WriteBackFields';
 import { EMPTY_ATELIER } from '@/lib/atelierYaml';
@@ -145,8 +145,8 @@ describe('DeployedBy', () => {
   });
 });
 
-describe('TailoringDetail page', () => {
-  const detail = (status: Record<string, unknown>) => {
+describe('Workload page', () => {
+  const detail = (status: Record<string, unknown>, tab = '') => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const path = setTailoring(client, {
       metadata: { name: 'example-api', namespace: 'apps' },
@@ -155,9 +155,9 @@ describe('TailoringDetail page', () => {
     } as unknown as Tailoring);
     return text(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[path]}>
+        <MemoryRouter initialEntries={[path + tab]}>
           <Routes>
-            <Route path={WORKLOAD_ROUTE} element={<TailoringDetail />} />
+            <Route path={WORKLOAD_ROUTE} element={<Workload />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -165,15 +165,17 @@ describe('TailoringDetail page', () => {
   };
 
   test('says "Not checked" before the first analysis', () => {
-    expect(detail({})).toContain('Deployed by Not checked');
+    expect(detail({}, '/settings')).toContain('Deployed by Not checked');
   });
 
   test('a merge request and its owner', () => {
-    const t = detail({ prNumber: 7, prState: 'open', prUrl: 'https://git.example.com/a/7', changes: [{ prNumber: 7, provider: 'gitlab', state: 'open' }], gitOps: { owners: [HELM_RELEASE], warnings: [SUSPENDED] } });
+    const status = { prNumber: 7, prState: 'open', prUrl: 'https://git.example.com/a/7', changes: [{ prNumber: 7, provider: 'gitlab', state: 'open' }], gitOps: { owners: [HELM_RELEASE], warnings: [SUSPENDED] } };
+    const t = detail(status);
     expect(t).toContain('MR !7 open');
     expect(t).not.toContain('PR #7');
-    expect(t).toContain('Deployed by Flux HelmRelease apps/example-api');
+    expect(t).toContain('Deployed by Flux.');
     expect(t).toContain(SUSPENDED.message);
+    expect(detail(status, '/settings')).toContain('Deployed by Flux HelmRelease apps/example-api');
   });
 });
 
