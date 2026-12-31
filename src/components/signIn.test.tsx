@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { exactValues, isApprover, isOther, keepsApprovals, lateDecision, ownReason, requestedByText, type Approval } from '@/lib/approval';
+import { exactValues, isApprover, isOther, keepsApprovals, lateDecision, ownReason, requestedByText, rulesThatChanged, when, type Approval } from '@/lib/approval';
 import { differences, unknownFields } from '@/lib/approvalContent';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { accessRule, cluster, granted, serverInfo } from '@/lib/v2/testFixtures';
@@ -354,6 +354,20 @@ describe('approvals', () => {
     expect(ownReason(several, 'usr_2')).toContain('You deleted the policy old,');
     expect(ownReason(change({ approval: approval({ ruleChanges: [{ at, by: { kind: 'apiKey', name: 'ci' } }] }) }), 'usr_1')).toContain('an API key that you created');
     expect(ownReason(change(), 'usr_1')).toBe('You asked for this change, so somebody else has to approve it.');
+  });
+
+  test('a rule that changed several times is one entry, with the newest first', () => {
+    const [first, second, third] = ['2026-01-01T10:00:00Z', '2026-01-02T10:00:00Z', '2026-01-03T10:00:00Z'];
+    const one = change({ approval: approval({ ruleChanges: [{ policy: 'careful', at: first, by: kim }] }) });
+    // The server sends the rules that apply first, and what they replaced after them.
+    const again = change({ approval: approval({ ruleChanges: [{ policy: 'careful', at: third, by: alex }, { at: second, by: kim }, { policy: 'careful', at: first, by: kim }] }) });
+    expect(rulesThatChanged(again.approval!.ruleChanges)).toEqual([
+      { policy: 'careful', deleted: false, newest: `changed by Alex on ${when(third)}`, earlier: `changed by Kim on ${when(first)}` },
+      { policy: undefined, deleted: false, newest: `changed by Kim on ${when(second)}`, earlier: '' },
+    ]);
+    expect(rulesThatChanged([{ policy: 'careful', at: first, by: kim }, { policy: 'careful', deleted: true, at: second, by: kim }])[0].deleted).toBe(true);
+    expect(differences(one, again).find((d) => d.what === 'The policy careful')).toMatchObject({ before: `changed by Kim on ${when(first)}`, after: `changed by Alex on ${when(third)}` });
+    expect(rulesThatChanged([first, second, third].map((at) => ({ policy: 'careful', at, by: kim })))[0].earlier).toBe(`changed by Kim on ${when(second)} and ${when(first)}`);
   });
 
   test('says what is different by now', () => {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, Check, X } from 'lucide-react';
 import { Link } from 'react-router';
-import { APPROVAL_DOCS, approvalState, decisionProblem, exactValues, isPullRequest, lateDecision, ownReason, requestersText, when, type Approval } from '@/lib/approval';
+import { APPROVAL_DOCS, approvalState, decisionProblem, exactValues, isPullRequest, lateDecision, ownReason, requestersText, rulesThatChanged, when, type Approval } from '@/lib/approval';
 import { places, resourceName, scalingTargets, targetLabel, unknownFields, type Difference } from '@/lib/approvalContent';
 import { webUrl } from '@/lib/changeHistory';
 import { actorText } from '@/lib/changePhase';
@@ -62,7 +62,7 @@ function ExactValues({ change }: { change: Change }) {
         </Group>
       )}
       {bounds.length > 0 && (
-        <Group title="Bounds of VerticalPodAutoscalers" hint="A maximum that is higher already stays.">
+        <Group title="Bounds of VerticalPodAutoscalers" hint="A maximum that is higher already stays. If a new request doesn't fit into another bound in the file, that bound moves to it.">
           {bounds.map((b) => (
             <li key={`${b.name}/${b.container}`}>
               {b.name}, container {b.container}: {bound('at least', b.minAllowed)}
@@ -141,12 +141,10 @@ function Who({ change, approval: a }: { change: Change; approval: Approval }) {
     rows.push([
       'Rules that changed',
       <ul>
-        {a.ruleChanges.map((r, i) => (
-          <li key={i}>
+        {rulesThatChanged(a.ruleChanges).map((r) => (
+          <li key={r.policy ?? ''}>
             {r.policy === undefined ? 'The override of the workload' : r.deleted ? `The policy ${r.policy}` : <PolicyLink name={r.policy} />}
-            <span className="text-muted-foreground">
-              , {r.deleted ? 'deleted' : 'changed'} by {actorText(r.by)} on {when(r.at)}
-            </span>
+            <span className="text-muted-foreground">, {r.newest}{r.earlier && `. Before that: ${r.earlier}`}</span>
           </li>
         ))}
       </ul>,

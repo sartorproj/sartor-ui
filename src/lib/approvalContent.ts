@@ -1,4 +1,4 @@
-import { approvalState, exactTarget, exactValues, isPullRequest, requestersText, RESOURCES, when, type Approval } from './approval';
+import { approvalState, exactTarget, exactValues, isPullRequest, requestersText, RESOURCES, rulesThatChanged, when, type Approval } from './approval';
 import { actorText } from './changePhase';
 import type { Schemas } from './v2/client';
 
@@ -140,7 +140,7 @@ function content(change: Change): Map<string, string> {
   add('Asked for by', requestersText(change) ?? 'Sartor itself');
   add('Asked for with a credential whose person isn\u2019t known', a.requesterUnknown ? 'yes' : 'no');
   add('Whoever asked can approve it', a.allowSelf ? 'yes' : 'no');
-  for (const r of a.ruleChanges) add(r.policy === undefined ? 'The override' : `The policy ${r.policy}`, `${r.deleted ? 'deleted' : 'changed'} by ${actorText(r.by)} on ${when(r.at)}`);
+  for (const r of rulesThatChanged(a.ruleChanges)) add(r.policy === undefined ? 'The override' : `The policy ${r.policy}`, r.newest);
   for (const p of a.policies) add(`Required by ${p.name}`, `as ${actorText(p.updatedBy)} changed it on ${when(p.updatedAt)}`);
   for (const u of unknownFields(change)) add(u.field, u.value);
   return out;

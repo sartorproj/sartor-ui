@@ -95,6 +95,24 @@ const did = ({ policy, deleted }: Schemas['RuleChange']): string => `${deleted ?
 
 const joined = (parts: string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join());
 
+const by = (r: Schemas['RuleChange']): string => `${r.deleted ? 'deleted' : 'changed'} by ${actorText(r.by)}`;
+
+/** One entry for each rule: its newest change, and the earlier ones, because the server also sends those that were replaced since. */
+export function rulesThatChanged(changes: Schemas['RuleChange'][]): Array<{ /** Absent for the override. */ policy?: string; deleted: boolean; newest: string; earlier: string }> {
+  const rules = new Map<string | undefined, Schemas['RuleChange'][]>();
+  for (const r of [...changes].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) rules.set(r.policy, [...(rules.get(r.policy) ?? []), r]);
+  return [...rules].map(([policy, [newest, ...rest]]) => {
+    const earlier = new Map<string, string[]>();
+    for (const r of rest) earlier.set(by(r), [...(earlier.get(by(r)) ?? []), when(r.at)]);
+    return {
+      policy,
+      deleted: !!newest.deleted,
+      newest: `${by(newest)} on ${when(newest.at)}`,
+      earlier: [...earlier].map(([who, times]) => `${who} on ${joined(times)}`).join('; '),
+    };
+  });
+}
+
 /** The people who can't approve the change because of what they did, and what that was if it wasn't asking for it. */
 export function requestersText({ approval, requestedBy }: Pick<Change, 'approval' | 'requestedBy'>): string | undefined {
   if (!approval) return undefined;
