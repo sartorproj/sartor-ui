@@ -82,6 +82,17 @@ test('an area without pages, or hidden for this server, is not in the navigation
   expect(ids(serverState(undefined))).not.toContain('clusters');
 });
 
+test('an area leads to the first tab that the caller may open', () => {
+  const area = (...shown: boolean[]): Area => ({
+    id: 'access',
+    nav: { group: 'setup', label: 'Access', icon: House, to: '/a', tabs: ['/a', '/b'].map((to, i) => ({ to, label: to, shown: () => shown[i] })) },
+    routes: {},
+  });
+  expect(visibleAreas([area(true, true)], server)[0].nav.to).toBe('/a');
+  expect(visibleAreas([area(false, true)], server)[0].nav.to).toBe('/b');
+  expect(visibleAreas([area(false, false)], server)).toEqual([]);
+});
+
 test('a phone shows three areas, with alerts as soon as there are any', () => {
   const ids = (areas: Area[]) => phoneAreas(visibleAreas(areas, server)).map((area) => area.id);
   expect(ids(AREAS)).toEqual(['home', 'changes', 'workloads']);

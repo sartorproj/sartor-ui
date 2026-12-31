@@ -24,14 +24,10 @@ function SearchButton() {
   const open = useOpenSearch();
   if (!open) return null;
   return (
-    <Button variant="outline" size="sm" className="text-muted-foreground max-sm:w-8 max-sm:px-0" onClick={open} aria-label="Search" aria-haspopup="dialog">
+    <Button variant="outline" size="sm" className="text-muted-foreground max-sm:w-8 max-sm:px-0" onClick={open} aria-haspopup="dialog">
       <Search aria-hidden />
-      <span aria-hidden className="max-sm:hidden">
-        Search
-      </span>
-      <kbd aria-hidden className="font-sans text-xs opacity-80 max-sm:hidden">
-        {searchKeys()}
-      </kbd>
+      <span className="max-sm:sr-only">Search</span>
+      <kbd className="font-sans text-xs max-sm:hidden">{searchKeys()}</kbd>
     </Button>
   );
 }

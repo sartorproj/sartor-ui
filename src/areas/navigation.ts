@@ -6,7 +6,15 @@ export type NavArea = Area & { nav: AreaNav };
 
 export const GROUPS: Array<{ id?: NavGroup; label?: string }> = [{}, { id: 'troubleshoot', label: 'Troubleshoot' }, { id: 'optimise', label: 'Optimise' }, { id: 'setup', label: 'Set up' }];
 
-export const visibleAreas = (areas: Area[], server: ServerState): NavArea[] => areas.filter((a): a is NavArea => !!a.nav && (a.shown?.(server) ?? true));
+/** The areas in the navigation. Each leads to the first of its tabs that the caller may open. */
+export function visibleAreas(areas: Area[], server: ServerState): NavArea[] {
+  return areas.flatMap((area) => {
+    const { nav } = area;
+    if (!nav || !(area.shown?.(server) ?? true)) return [];
+    const to = nav.tabs ? nav.tabs.find((tab) => tab.shown?.(server) ?? true)?.to : nav.to;
+    return to ? [{ ...area, nav: { ...nav, to } }] : [];
+  });
+}
 
 /** The area whose page is at an address. */
 export function areaAt(areas: Area[], pathname: string): Area | undefined {

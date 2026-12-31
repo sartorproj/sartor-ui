@@ -33,7 +33,8 @@ export interface AreaNav {
   words?: string[];
   /**
    * Pages beside each other, the one at `to` first. They are shown below the title, and only on these
-   * pages. An area with one page has none.
+   * pages. An area with one page has none. Where `shown` hides the first, the area leads to the next, and
+   * where it hides all, the area isn't in the navigation.
    */
   tabs?: AreaTab[];
 }

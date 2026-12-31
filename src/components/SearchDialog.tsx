@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
@@ -73,7 +73,6 @@ function SearchBox({ areas, onPick }: { areas: NavArea[]; onPick: (to: string) =
       <div className="flex items-center gap-2.5 border-b border-border pl-4 pr-14">
         <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <input
-          autoFocus
           role="combobox"
           aria-label="Search pages, workloads and clusters"
           aria-expanded={hits.length > 0}
@@ -135,26 +134,28 @@ function SearchBox({ areas, onPick }: { areas: NavArea[]; onPick: (to: string) =
 /** Goes to a page, a workload or a cluster by its name. */
 export function SearchDialog({ areas, open, onOpenChange }: { areas: NavArea[]; open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate();
-  const [went, setWent] = useState(false);
+  const went = useRef(false);
+  const before = useRef<Element | null>(null);
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setWent(false);
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="bottom-auto top-0 flex max-h-[80dvh] flex-col gap-0 overflow-hidden rounded-b-lg rounded-t-none p-0 sm:top-[12vh] sm:max-w-xl sm:translate-y-0"
-        // The page that opens takes the focus.
-        onCloseAutoFocus={(e) => went && e.preventDefault()}
+        onOpenAutoFocus={() => {
+          went.current = false;
+          before.current = document.activeElement;
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          // Another page takes the focus itself.
+          if (!went.current && before.current instanceof HTMLElement) before.current.focus();
+        }}
       >
         <DialogTitle className="sr-only">Search</DialogTitle>
         <DialogDescription className="sr-only">Arrow keys go through the results, Enter opens one.</DialogDescription>
         <SearchBox
           areas={areas}
           onPick={(to) => {
-            setWent(true);
+            went.current = true;
             onOpenChange(false);
             void navigate(to);
           }}
