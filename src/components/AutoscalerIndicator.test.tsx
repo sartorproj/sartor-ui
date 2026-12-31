@@ -94,7 +94,7 @@ describe('TailoringAutoscalers', () => {
     const { html, client } = renderListed({ autoscalerKinds: ['VPA', 'HPA'], autoscalerConflicts: 2 });
     expect(html.indexOf('>HPA<')).toBeGreaterThan(-1);
     expect(html.indexOf('>HPA<')).toBeLessThan(html.indexOf('>VPA<'));
-    expect(html).toContain('aria-label="2 autoscaler conflicts; open the Tailoring for details"');
+    expect(html).toContain('aria-label="2 autoscaler conflicts; open the workload for details"');
     expect(client.getQueryCache().getAll()).toHaveLength(0);
   });
 
@@ -116,6 +116,6 @@ describe('TailoringAutoscalers', () => {
   });
 
   test('a single conflict reads in the singular', () => {
-    expect(renderListed({ autoscalerKinds: ['HPA', 'VPA'], autoscalerConflicts: 1 }).html).toContain('aria-label="Autoscaler conflict; open the Tailoring for details"');
+    expect(renderListed({ autoscalerKinds: ['HPA', 'VPA'], autoscalerConflicts: 1 }).html).toContain('aria-label="Autoscaler conflict; open the workload for details"');
   });
 });

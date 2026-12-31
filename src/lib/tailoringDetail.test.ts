@@ -457,3 +457,7 @@ describe('analysis line', () => {
     expect(windowText('0s')).toBe('window 0s');
   });
 });
+
+test('without a Tailoring the recommendation is based on the strategy of the policies', () => {
+  expect(basedOn({ container: 'app', field: 'cpuRequest', strategy: 'percentile', hideAveragePerPod: false }).text).toBe('percentile strategy');
+});

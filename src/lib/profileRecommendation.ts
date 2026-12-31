@@ -79,6 +79,7 @@ function profileName(ref: unknown, namespace: string): string | undefined {
 function nextStep(view: Pick<ProfileRecommendationView, 'recommended' | 'applied' | 'confidence' | 'active'>, tailoring: Tailoring): string | undefined {
   const { recommended, applied, confidence = 0, active } = view;
   const fallback = active.profile ?? 'the referenced FitProfile';
+  if (!tailoring.spec.fitProfileRef.name) return applied ? 'Applied because of the setting "Strategy that suits the usage" of a policy or the override.' : recommended && 'To use it, change the settings of a policy or of the override.';
   if (applied) return `Applied because the Tailoring sets fitProfileMode: auto. ${fallback} stays the fallback.`;
   if (!recommended) return undefined;
   const spec = asRecord(tailoring.spec);
@@ -96,7 +97,7 @@ function nextStep(view: Pick<ProfileRecommendationView, 'recommended' | 'applied
 
 function headline(pattern: string, recommended: ProfileSettings | undefined, applied: boolean, active: ProfileSettings): string {
   if (pattern === 'unknown') return 'No profile recommended yet';
-  if (!recommended) return active.profile ? `${active.profile} suits this workload` : 'The profile in use suits this workload';
+  if (!recommended) return active.profile ? `${active.profile} suits this workload` : 'The settings in use suit this workload';
   if (applied) return `Sized with the recommended ${recommended.strategy ?? ''} settings`.replace('  ', ' ');
   if (recommended.profile) return `Switch to ${recommended.profile}`;
   return recommended.strategy === active.strategy ? `Keep ${recommended.strategy}, with other settings` : `Switch to the ${recommended.strategy} strategy`;

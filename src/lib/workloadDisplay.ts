@@ -26,7 +26,7 @@ export function excludedReasonText({ excludedReason: reason, workloadKind }: Pic
 }
 
 export function conflictCountLabel(count: number): string {
-  return `${count === 1 ? 'Autoscaler conflict' : `${formatCount(count)} autoscaler conflicts`}; open the Tailoring for details`;
+  return `${count === 1 ? 'Autoscaler conflict' : `${formatCount(count)} autoscaler conflicts`}; open the workload for details`;
 }
 
 /** Row keys stay unique even when malformed rows repeat names. */

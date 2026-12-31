@@ -349,7 +349,7 @@ describe('TailoringDetail page', () => {
 
   test('with several clusters the breadcrumb and the header name the cluster', () => {
     const t = page(tailoring(), () => {}, [cluster('example-east'), cluster('example-west')]);
-    expect(t).toContain('Tailorings / example-east / example-api');
+    expect(t).toContain('Workloads / example-east / example-api');
     expect(t).toContain('cluster example-east');
   });
 
@@ -358,9 +358,9 @@ describe('TailoringDetail page', () => {
     expect(page(tailoring(), (c) => c.setQueryData(['v2', 'clusters'], { items: [away] }, { updatedAt: Date.parse('2026-01-01T05:00:00Z') }), [away, cluster('example-west')])).toContain('example-east (unreachable, last contact 5 hours ago)');
   });
 
-  test('the breadcrumb is Tailorings / name, and the namespace is shown in the header', () => {
+  test('the breadcrumb is Workloads / name, and the namespace is shown in the header', () => {
     const t = page(tailoring(), () => {}, [cluster('example-east')]);
-    expect(t).toContain('Tailorings / example-api');
+    expect(t).toContain('Workloads / example-api');
     expect(t).not.toContain('example-east');
     expect(t).toContain('namespace apps');
   });

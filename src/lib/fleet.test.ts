@@ -160,9 +160,9 @@ describe('notes', () => {
     expect(notes).toHaveLength(5);
     expect(notes[0]).toStartWith('Data starts ');
     expect(notes[1]).toBe('1 running container has no CPU limit and is left out of Limits, which can be below Requested.');
-    expect(notes[2]).toBe('1 Tailoring not included: no analysis yet.');
-    expect(notes[3]).toBe('1 Tailoring not included: the last analysis did not find the workload.');
-    expect(notes[4]).toStartWith('2 Tailorings not included');
+    expect(notes[2]).toBe('1 workload not included: no analysis yet.');
+    expect(notes[3]).toBe('1 workload not included: the last analysis did not find them.');
+    expect(notes[4]).toStartWith('2 workloads not included');
   });
 
   test('are empty when the window is complete', () => {

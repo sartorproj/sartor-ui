@@ -128,7 +128,7 @@ describe('describeAnalysis', () => {
     const cause = { notReadyReason: 'AtelierNotFound', notReadyMessage: 'no Atelier found' };
     expect(describeAnalysis({ ...failed, ...cause }, NOW)).toMatchObject({ kind: 'failing', reason: 'AtelierNotFound', message: 'no Atelier found' });
     const withoutMessage = describeAnalysis({ ...failed, notReadyReason: 'AtelierNotFound' }, NOW);
-    expect(withoutMessage).toMatchObject({ reason: 'AtelierNotFound', message: 'The last analysis failed. Open the Tailoring to see why.' });
+    expect(withoutMessage).toMatchObject({ reason: 'AtelierNotFound', message: 'The last analysis failed. Open the workload to see why.' });
   });
 
   test('a target that went missing after a failed analysis is the current reason', () => {

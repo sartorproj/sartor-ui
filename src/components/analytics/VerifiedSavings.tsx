@@ -86,7 +86,7 @@ function ChangesTable({ changes, showCluster }: { changes: VerifiedChange[]; sho
       <thead>
         <tr className="border-b border-border bg-panel text-left text-[10.5px] uppercase tracking-wider text-subtle">
           <th className={th}>Merged</th>
-          <th className={th}>Tailoring</th>
+          <th className={th}>Workload</th>
           {showCluster && <th className={th}>Cluster</th>}
           <th className={th}>Request</th>
           <th className={cn(th, 'w-full')}>After the merge</th>
@@ -176,8 +176,8 @@ export function VerifiedSavings({ query, clusters = [] }: { query: QueryView<Ver
         Verified savings
       </h2>
       <p className="mb-4 mt-0.5 max-w-[60rem] text-[12px] text-subtle">
-        Merged changes of all Tailorings{clusters.length > 0 && ` in ${clusters.join(', ')}`}, whatever the other filters above. Each workload is watched for OOM kills and CPU throttling for 3 days after the rollout, and only then counts as saved.
-        {data && data.changes.length > 0 && ` ${pluralCount(data.changes.length, 'merged change')}; every Tailoring keeps its last 10.`}
+        Merged changes of all workloads{clusters.length > 0 && ` in ${clusters.join(', ')}`}, whatever the other filters above. Each workload is watched for OOM kills and CPU throttling for 3 days after the rollout, and only then counts as saved.
+        {data && data.changes.length > 0 && ` ${pluralCount(data.changes.length, 'merged change')}; every workload keeps its last 10.`}
       </p>
       {data ? (
         data.changes.length === 0 ? (

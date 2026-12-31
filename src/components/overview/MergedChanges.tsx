@@ -73,7 +73,7 @@ export function MergedChanges({ report }: { report: FleetReport }) {
               <thead>
                 <tr className="border-b border-border text-[10.5px] uppercase tracking-wider text-subtle">
                   <th className={cn(th, 'pl-5 text-left')}>Merged</th>
-                  <th className={cn(th, 'text-left')}>Tailoring</th>
+                  <th className={cn(th, 'text-left')}>Workload</th>
                   {showCluster && <th className={cn(th, 'text-left')}>Cluster</th>}
                   <th className={cn(th, 'text-left')}>Request</th>
                   {showVerification && <th className={cn(th, 'text-left')}>After rollout</th>}

@@ -186,7 +186,7 @@ describe('a workload', () => {
   test('a workload without a Tailoring: nothing is written, whatever else is solved', () => {
     const settings = { ...blocked({ code: 'noFile', message: 'm' }, { code: 'noTailoring', message: 'The server only analyzes others' }), tailoring: undefined };
     const t = strip(card('writes', settings));
-    expect(t).toMatch(/Nothing is written for this workload so far: it has no Tailoring.*Create a Tailoring.*which file in Git/);
+    expect(t).toMatch(/doesn't analyze this workload: it has no Tailoring, and no policy applies to it.*Create a policy or a Tailoring.*which file in Git/);
     expect(t).not.toContain('Name the file in the override');
     expect(t).not.toContain('only analyzes others');
   });

@@ -68,7 +68,7 @@ export function describeAnalysis(summary: TailoringSummary, now: Date = new Date
     kind,
     lastAnalysis,
     reason: cause?.reason ?? (failedEarlier ? (summary.targetFound === false ? 'TargetNotFound' : UNKNOWN_REASON) : kind === 'failing' ? state.reason ?? UNKNOWN_REASON : state.reason),
-    message: cause?.message ?? (failedEarlier ? 'The last analysis failed. Open the Tailoring to see why.' : state.message),
+    message: cause?.message ?? (failedEarlier ? 'The last analysis failed. Open the workload to see why.' : state.message),
     consecutiveFailures: state.consecutiveFailures,
     nextAnalysis: state.nextAnalysisTime
       ? { at: state.nextAnalysisTime, overdue: state.nextAnalysisTime.getTime() <= now.getTime() }

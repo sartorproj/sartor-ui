@@ -41,12 +41,12 @@ describe('Overview page', () => {
     client.setQueryData(['v2', 'workloads', {}], scanOf([workload(), workload({ name: 'example-web', paused: true })]));
     client.setQueryData(['v2', 'settings'], settingsOf({ prometheusConnected: true, gitProviderConnected: false, managedTailorings: 42 } as AtelierSummary));
     const html = page(client);
-    expect(html).toContain('Workloads with a Tailoring (142)');
+    expect(html).toContain('Managed workloads (142)');
     expect(html).toContain('CPU requested went from 121 cores');
     expect(html).toContain('Top movers');
-    expect(html).toContain('Total Tailorings');
+    expect(html).toContain('Active workloads');
     expect(html).toContain('Disconnected');
-    expect(html.indexOf('Requests and usage')).toBeLessThan(html.indexOf('Total Tailorings'));
+    expect(html.indexOf('Requests and usage')).toBeLessThan(html.indexOf('Active workloads'));
     expectClean(html);
   });
 
@@ -71,10 +71,10 @@ describe('Overview page', () => {
     client.setQueryData(['v2', 'fleet', fleetQueryFor(view)], report({ workloads: 0 }));
     client.setQueryData(['v2', 'fleet', fleetQueryFor(view, 'all')], report({ workloads: 0, scope: 'all' }));
     const html = page(client);
-    expect(html).toContain('No workload has a Tailoring yet, so this shows all workloads.');
+    expect(html).toContain('No workload has a Tailoring or a policy yet, so this shows all workloads.');
     expect(html).toMatch(/aria-pressed="true"[^>]*>All workloads/);
     const picked = page(client, '/?scope=managed');
-    expect(picked).toMatch(/aria-pressed="true"[^>]*>Workloads with a Tailoring/);
+    expect(picked).toMatch(/aria-pressed="true"[^>]*>Managed workloads/);
   });
 
   test('says that it is reading while nothing has arrived', () => {
@@ -112,6 +112,9 @@ describe('MergedChanges', () => {
     const html = inRouter(<MergedChanges report={report({ events: events(1, { namespace: 'shop', tailoring: undefined }) })} />);
     expect(html).toContain('<span>shop</span>');
     expect(html).not.toContain('/tailorings/');
+    const workload = { cluster: 'east', namespace: 'shop', group: 'apps', kind: 'Deployment', name: 'cart' };
+    const linked = inRouter(<MergedChanges report={report({ events: events(1, { namespace: 'shop', tailoring: undefined, workload }) })} />);
+    expect(linked).toMatch(/href="\/clusters\/east\/namespaces\/shop\/workloads\/Deployment\/cart"[^>]*>shop\/cart</);
   });
 
   test('keeps thousands of changes short', () => {

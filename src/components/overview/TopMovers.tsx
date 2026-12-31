@@ -70,7 +70,7 @@ export function TopMovers({ scan, view }: TopMoversProps) {
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="border-b border-border text-[10.5px] uppercase tracking-wider text-subtle">
-                  <th className={cn(th, 'pl-5 text-left')}>Tailoring</th>
+                  <th className={cn(th, 'pl-5 text-left')}>Workload</th>
                   {showCluster && <th className={cn(th, 'text-left')}>Cluster</th>}
                   <th className={cn(th, 'text-right')}>Replicas</th>
                   <th className={cn(th, 'text-right')}>Requested → recommended</th>

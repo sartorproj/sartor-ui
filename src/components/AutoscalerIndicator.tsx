@@ -41,7 +41,7 @@ export function AutoscalerIndicator({ overview, conflictCount = 0, loading, fail
   }
   const names = overview?.names ?? [];
   const title = failed
-    ? 'Could not load the autoscalers of this Tailoring'
+    ? 'Could not load the autoscalers of this workload'
     : names.length > 0
       ? names.join(', ')
       : kinds.length === 0

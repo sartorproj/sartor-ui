@@ -62,6 +62,8 @@ function ChangeCell({ tailoring: t }: { tailoring: TailoringSummary }) {
   );
 }
 
+const strategyText = (t: TailoringSummary) => (t.strategy ? `${t.strategy} strategy` : '');
+
 export default function Tailorings() {
   const navigate = useNavigate();
   const { showClusters } = useServer();
@@ -71,7 +73,7 @@ export default function Tailorings() {
 
   const header = (
     <PageHeader
-      crumbs={[{ label: 'Tailorings' }]}
+      crumbs={[{ label: 'Workloads' }]}
       clusters="switch"
       description="Manage resource optimization for your workloads"
       actions={tailorings && tailorings.length > 0 ? <span className="font-mono text-subtle">{tailorings.length} total</span> : undefined}
@@ -82,7 +84,7 @@ export default function Tailorings() {
     return (
       <>
         {header}
-        <PageLoading label="Loading Tailorings" />
+        <PageLoading label="Loading the workloads" />
       </>
     );
   }
@@ -92,7 +94,7 @@ export default function Tailorings() {
       <>
         {header}
         <PageBody>
-          <ErrorNote error={error} onRetry={refetch} what="the Tailorings" />
+          <ErrorNote error={error} onRetry={refetch} what="the workloads" />
         </PageBody>
       </>
     );
@@ -112,8 +114,8 @@ export default function Tailorings() {
       </div>
 
       {tailorings.length === 0 ? (
-        <EmptyState icon={<Scissors />} title="No Tailorings Found">
-          {selected.length > 0 ? `There are none in ${selected.join(', ')}` : 'Create a Tailoring to start optimizing your workloads'}
+        <EmptyState icon={<Scissors />} title="No workloads yet">
+          {selected.length > 0 ? `There are none in ${selected.join(', ')}` : 'Create a Tailoring or a policy to start optimizing your workloads'}
         </EmptyState>
       ) : (
         <DataTable
@@ -175,16 +177,29 @@ export default function Tailorings() {
                 </div>
               ),
             },
+            ...(tailorings.some((t) => t.managedBy === 'Policy')
+              ? [
+                  {
+                    key: 'managedBy',
+                    label: 'Managed by',
+                    sortable: true,
+                    filterable: true,
+                    filterAllLabel: 'Managed by all',
+                    getFilterValue: (t: TailoringSummary) => t.managedBy ?? '',
+                    render: (t: TailoringSummary) => <span className="text-muted-foreground">{t.managedBy}</span>,
+                  },
+                ]
+              : []),
             {
               key: 'fitProfile',
               label: 'Fit Profile',
               sortable: true,
               filterable: true,
-              getFilterValue: (t) => t.fitProfile || t.intent || '',
+              getFilterValue: (t) => t.fitProfile || t.intent || strategyText(t),
               render: (t) => (
                 <div className="max-w-[12rem] whitespace-nowrap">
-                  <div className="truncate text-muted-foreground" title={t.fitProfile || t.intent || undefined}>
-                    {displayText(t.fitProfile || t.intent, '-')}
+                  <div className="truncate text-muted-foreground" title={t.fitProfile || t.intent || strategyText(t) || undefined}>
+                    {displayText(t.fitProfile || t.intent || strategyText(t), '-')}
                   </div>
                   {t.profileMatchesActive === false && t.recommendedStrategy && (
                     <div className="truncate text-xs text-info">suggested: {t.recommendedStrategy}</div>
@@ -263,7 +278,7 @@ export default function Tailorings() {
               render: (t) => <AnalysisCell tailoring={t} />,
             },
           ] as TableColumn<TailoringRow>[]}
-          searchPlaceholder="Search tailorings..."
+          searchPlaceholder="Search workloads..."
           defaultSort={{ key: 'name', direction: 'asc' }}
           onRowClick={(t) => {
             if (t.path) navigate(withClusters(t.path, selected));

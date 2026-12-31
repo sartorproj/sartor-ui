@@ -33,12 +33,13 @@ test('a workload in the list', () => {
   expect(workloadRow(w)).toMatchObject({ workloadName: 'example-api/hot', replicas: 2, ref: { component: 'hot', group: 'apps' } });
 });
 
-test('workloads without a Tailoring, which a newer server sends, go by their own name', () => {
-  const missing = { tailoring: undefined, fitProfile: undefined, fitProfileNamespace: undefined } as unknown as Partial<Schemas['Workload']>;
-  const w = workload(missing);
-  expect(workloadSummary(w)).toMatchObject({ namespace: 'apps', name: 'example-api', fitProfile: undefined });
+test('workloads without a Tailoring go by their own name, with the strategy of their policies', () => {
+  const missing = { tailoring: undefined, fitProfile: undefined, fitProfileNamespace: undefined };
+  const w = workload({ ...missing, strategy: 'percentile' });
+  expect(workloadSummary(w)).toMatchObject({ namespace: 'apps', name: 'example-api', fitProfile: undefined, strategy: 'percentile', managedBy: 'Policy' });
+  expect(workloadSummary(workload())).toMatchObject({ managedBy: 'Tailoring', strategy: undefined });
   expect(workloadRow(w)).toMatchObject({ namespace: 'apps', tailoring: 'example-api' });
-  const t = tailoringOf(detail(missing), recommendation(missing as Partial<Schemas['Recommendation']>));
+  const t = tailoringOf(detail(missing), recommendation({ tailoring: undefined }));
   expect(t.metadata).toMatchObject({ namespace: 'apps', name: 'example-api' });
   expect(t.spec.fitProfileRef.name).toBe('');
 });

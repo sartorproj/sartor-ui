@@ -33,7 +33,7 @@ export default function TailoringRedirect() {
   const back = withClusters('/tailorings', selected);
   return (
     <>
-      <PageHeader crumbs={[{ label: 'Tailorings', to: back }, { label: name }]} />
+      <PageHeader crumbs={[{ label: 'Workloads', to: back }, { label: name }]} />
       {!data && !error ? (
         <PageLoading label="Loading Tailoring" />
       ) : (

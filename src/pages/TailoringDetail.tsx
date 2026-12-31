@@ -60,7 +60,7 @@ const OBSERVED_CONTAINERS = 6;
 const CHIP_TONE: Record<string, PillTone> = { HPA: 'hpa', KEDA: 'keda', VPA: 'vpa' };
 const PR_TONE: Record<string, PillTone> = { merged: 'good', open: 'info', closed: 'bad' };
 
-function DetailHeader({ cluster, tailoring, ctx, strategy }: { /** Undefined when there is only one. */ cluster?: string; tailoring: Tailoring; ctx: AutoscalerContext; strategy?: string }) {
+function DetailHeader({ cluster, tailoring, ctx, strategy, hasTailoring }: { /** Undefined when there is only one. */ cluster?: string; tailoring: Tailoring; ctx: AutoscalerContext; strategy?: string; hasTailoring: boolean }) {
   const { target, fitProfileRef } = tailoring.spec;
   const { status } = tailoring;
   const chips = autoscalerChips(ctx);
@@ -99,6 +99,11 @@ function DetailHeader({ cluster, tailoring, ctx, strategy }: { /** Undefined whe
         <span className="min-w-0 truncate">
           fit profile <span className="font-mono text-foreground">{fitProfileRef.name}</span>
           {strategy && <span className="text-subtle"> · {strategy}</span>}
+        </span>
+      )}
+      {!hasTailoring && (
+        <span className="min-w-0 truncate">
+          sized by its policies{strategy && <span className="text-subtle"> · {strategy} strategy</span>}
         </span>
       )}
       {analysed && <span className="text-subtle">{analysed}</span>}
@@ -144,7 +149,7 @@ function WorkloadProblem({ error, workload, onRetry }: { error: unknown; workloa
   }
   const missing = error instanceof ProblemError && error.status === 404;
   return (
-    <EmptyState icon={<AlertCircle className="text-bad" />} title={missing ? 'Tailoring Not Found' : 'Could not load the workload'}>
+    <EmptyState icon={<AlertCircle className="text-bad" />} title={missing ? 'Workload Not Found' : 'Could not load the workload'}>
       <p className="[overflow-wrap:anywhere]">{errorMessage(error)}</p>
       <div className="mt-3 flex items-center justify-center gap-4">
         {!isFinal(error) && (
@@ -153,7 +158,7 @@ function WorkloadProblem({ error, workload, onRetry }: { error: unknown; workloa
           </Button>
         )}
         <Link to={withClusters('/tailorings', selected)} className="text-primary hover:underline">
-          Back to Tailorings
+          Back to the workloads
         </Link>
       </div>
     </EmptyState>
@@ -222,7 +227,7 @@ export default function TailoringDetail() {
   });
 
   const crumbs = [
-    { label: 'Tailorings', to: withClusters('/tailorings', selected) },
+    { label: 'Workloads', to: withClusters('/tailorings', selected) },
     ...(showClusters ? [{ label: asked.cluster, to: withClusters('/tailorings', [asked.cluster]) }] : []),
     { label: ref?.name ?? asked.name },
   ];
@@ -232,7 +237,7 @@ export default function TailoringDetail() {
     return (
       <>
         <PageHeader crumbs={crumbs} />
-        <PageLoading label="Loading Tailoring" />
+        <PageLoading label="Loading the workload" />
       </>
     );
   }
@@ -277,8 +282,9 @@ export default function TailoringDetail() {
       : undefined;
 
   const profile = profileRecommendation(tailoring, fitProfile);
-  const strategy = profile?.applied ? `sized with the recommended ${profile.recommended?.strategy} strategy` : (fitProfile?.spec?.strategy ?? recommendation?.strategy)?.trim();
-  const groups = recommendationGroups({ containers, explanation, ctx, fitProfile, fitProfileName });
+  const policyStrategy = ref ? undefined : (workload?.strategy ?? recommendation?.strategy);
+  const strategy = !ref ? policyStrategy : profile?.applied ? `sized with the recommended ${profile.recommended?.strategy} strategy` : (fitProfile?.spec?.strategy ?? recommendation?.strategy)?.trim();
+  const groups = recommendationGroups({ containers, explanation, ctx, fitProfile, fitProfileName, strategy: policyStrategy });
   const counted = countedPods(ctx);
   const records = changesQ.data?.pages.flatMap((page) => page.items).map(changeRecord) ?? [];
   const changes = changeHistory({ ...tailoring, status: { changes: records } as Tailoring['status'] });
@@ -309,7 +315,7 @@ export default function TailoringDetail() {
       />
       <ClusterNotes clusters={[target.cluster]} />
       <PageBody>
-        <DetailHeader cluster={showClusters ? target.cluster : undefined} tailoring={tailoring} ctx={ctx} strategy={strategy} />
+        <DetailHeader cluster={showClusters ? target.cluster : undefined} tailoring={tailoring} ctx={ctx} strategy={strategy} hasTailoring={!!ref} />
         <DeployedBy view={gitOpsView(tailoring.status.gitOps)} />
         <WorkloadSettings workload={target} part="writes" />
         {!tailoring.status.lastAnalysis ? (
@@ -320,7 +326,7 @@ export default function TailoringDetail() {
               </div>
             )}
             <EmptyState icon={<Scissors />} title="No Analysis Available">
-              Recommendations will appear here once the controller has analyzed this workload.
+              Recommendations will appear here once this workload is analyzed.
             </EmptyState>
             <TailoringGPUs tailoring={tailoring} />
           </>
