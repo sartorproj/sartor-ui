@@ -13,13 +13,16 @@ import {
 import { workloadPath, type WorkloadRef } from '../paths';
 import type { Schemas } from './client';
 
+// A newer server also lists workloads without a Tailoring. They go by their own name.
+const tailoringRef = (w: Schemas['Workload']) => (w.tailoring as Schemas['TailoringRef'] | undefined) ?? { namespace: w.namespace, name: w.name };
+
 export const workloadRef = ({ cluster, namespace, group, kind, name, component }: WorkloadRef): WorkloadRef => ({ cluster, namespace, group, kind, name, component });
 
 /** A workload as the Tailorings list shows it. */
 export function workloadSummary(w: Schemas['Workload']): TailoringSummary {
   return {
-    name: w.tailoring.name,
-    namespace: w.tailoring.namespace,
+    name: tailoringRef(w).name,
+    namespace: tailoringRef(w).namespace,
     cluster: w.cluster,
     path: workloadPath(w),
     otherTailorings: w.otherTailorings,
@@ -67,8 +70,8 @@ export function workloadRow(w: Schemas['Workload']): WorkloadSavingsRow {
     ...w.savings,
     cluster: w.cluster,
     path: workloadPath(w),
-    namespace: w.tailoring.namespace,
-    tailoring: w.tailoring.name,
+    namespace: tailoringRef(w).namespace,
+    tailoring: tailoringRef(w).name,
     workloadKind: w.kind,
     workloadName: w.component ? `${w.name}/${w.component}` : w.name,
     workloadNamespace: w.namespace,
@@ -84,7 +87,7 @@ export function workloadRow(w: Schemas['Workload']): WorkloadSavingsRow {
 export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommendation'], ownCluster?: string): Tailoring {
   const usage = new Map(r.usage?.map((u) => [u.name, u]));
   return normalizeTailoring({
-    metadata: w.tailoring,
+    metadata: tailoringRef(w),
     spec: {
       target: { kind: w.kind, name: w.name, namespace: w.namespace, component: w.component, cluster: w.cluster === ownCluster ? undefined : w.cluster },
       fitProfileRef: { name: w.fitProfile, namespace: w.fitProfileNamespace !== w.namespace ? w.fitProfileNamespace : undefined },

@@ -33,6 +33,16 @@ test('a workload in the list', () => {
   expect(workloadRow(w)).toMatchObject({ workloadName: 'example-api/hot', replicas: 2, ref: { component: 'hot', group: 'apps' } });
 });
 
+test('workloads without a Tailoring, which a newer server sends, go by their own name', () => {
+  const missing = { tailoring: undefined, fitProfile: undefined, fitProfileNamespace: undefined } as unknown as Partial<Schemas['Workload']>;
+  const w = workload(missing);
+  expect(workloadSummary(w)).toMatchObject({ namespace: 'apps', name: 'example-api', fitProfile: undefined });
+  expect(workloadRow(w)).toMatchObject({ namespace: 'apps', tailoring: 'example-api' });
+  const t = tailoringOf(detail(missing), recommendation(missing as Partial<Schemas['Recommendation']>));
+  expect(t.metadata).toMatchObject({ namespace: 'apps', name: 'example-api' });
+  expect(t.spec.fitProfileRef.name).toBe('');
+});
+
 describe('the detail page', () => {
   test('names the cluster of the target only when it is another one', () => {
     expect(tailoringOf(detail(), recommendation(), 'example-east').spec.target.cluster).toBeUndefined();

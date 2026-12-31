@@ -37,9 +37,11 @@ export const isProblem = (error: unknown, code: string): error is ProblemError =
 export const isFinal = (error: unknown) =>
   error instanceof EndpointUnavailableError || error instanceof BadRequestError || (error instanceof ProblemError && (error.status < 500 || error.status === 501));
 
+const NEEDS_SETUP = ['database_required', 'encryption_key_required', 'agents_required'];
+
 /** The server knows the endpoint only by name, or not at all. */
 export const isUnavailable = (error: unknown) =>
-  error instanceof EndpointUnavailableError || (error instanceof ProblemError && error.status === 501 && error.code !== 'database_required' && error.code !== 'encryption_key_required');
+  error instanceof EndpointUnavailableError || (error instanceof ProblemError && error.status === 501 && !NEEDS_SETUP.includes(error.code ?? ''));
 
 export const isMissing = (error: unknown) => error instanceof ProblemError && error.status === 404;
 

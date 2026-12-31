@@ -28,6 +28,7 @@ interface FormProps {
   workload: WorkloadRef;
   override?: Override;
   hasTailoring: boolean;
+  analyzed: boolean;
   onClose: () => void;
 }
 
@@ -62,7 +63,7 @@ function OverridePreview({ changes }: { changes: Schemas['SettingChange'][] }) {
   );
 }
 
-function OverrideForm({ workload, override, hasTailoring, onClose }: FormProps) {
+function OverrideForm({ workload, override, hasTailoring, analyzed, onClose }: FormProps) {
   const refresh = useRefresh(workload);
   const [base, setBase] = useState(override);
   const [draft, setDraft] = useState(() => overrideDraft(override));
@@ -114,6 +115,11 @@ function OverrideForm({ workload, override, hasTailoring, onClose }: FormProps) 
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
+      {!analyzed && (
+        <p className="text-[13px] text-warn">
+          Nothing is written for this workload so far, because it has no Tailoring. The override is saved, but it doesn&apos;t lead to a pull request.
+        </p>
+      )}
       <div className="flex items-center gap-2.5">
         <Switch id="override-paused" checked={draft.paused} onCheckedChange={(paused) => set({ paused })} />
         <Label htmlFor="override-paused" className="text-[13px]">
@@ -161,7 +167,7 @@ function OverrideForm({ workload, override, hasTailoring, onClose }: FormProps) 
         <Button type="button" variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <span className="text-xs text-subtle">It only changes this workload. The new recommendation follows with the next analysis.</span>
+        <span className="text-xs text-subtle">It only changes this workload.{analyzed && ' The new recommendation follows with the next analysis.'}</span>
       </div>
     </form>
   );
@@ -231,7 +237,7 @@ function OverrideValues({ override: o }: { override: Override }) {
 }
 
 /** What is set for this workload alone. */
-export function OverrideCard({ workload, hasTailoring }: { workload: WorkloadRef; hasTailoring: boolean }) {
+export function OverrideCard({ workload, hasTailoring, analyzed }: Omit<FormProps, 'override' | 'onClose'>) {
   const { info } = useServer();
   const [mode, setMode] = useState<'show' | 'edit' | 'delete'>('show');
   const database = keepsPolicies(info);
@@ -271,7 +277,7 @@ export function OverrideCard({ workload, hasTailoring }: { workload: WorkloadRef
             </Button>
           </p>
         ) : mode === 'edit' && mayWrite ? (
-          <OverrideForm workload={workload} override={override ?? undefined} hasTailoring={hasTailoring} onClose={close} />
+          <OverrideForm workload={workload} override={override ?? undefined} hasTailoring={hasTailoring} analyzed={analyzed} onClose={close} />
         ) : override ? (
           <>
             <OverrideValues override={override} />

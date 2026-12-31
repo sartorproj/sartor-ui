@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { isAnalyzed } from '@/lib/effective';
 import type { WorkloadRef } from '@/lib/paths';
 import { isMissing, isUnavailable } from '@/lib/v2/client';
 import { effectiveSettingsQuery } from '@/lib/v2/queries';
@@ -19,7 +20,7 @@ export function WorkloadSettings({ workload, part }: { workload: WorkloadRef; pa
   if (part === 'writes') return <WritesCard settings={data} workload={workload} />;
   return (
     <>
-      <OverrideCard key={JSON.stringify(workload)} workload={workload} hasTailoring={!!data.tailoring} />
+      <OverrideCard key={JSON.stringify(workload)} workload={workload} hasTailoring={!!data.tailoring} analyzed={isAnalyzed(data.writes.blockedBy)} />
       <EffectiveSettingsCard settings={data} />
     </>
   );

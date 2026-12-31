@@ -1,23 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, Hourglass } from 'lucide-react';
+import { ExternalLink, Hourglass, SearchX } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { ApiProblem } from '@/components/ApiProblem';
 import { PhasePill } from '@/components/changes/PhasePill';
 import { ChangeValues } from '@/components/detail/ChangeHistoryCard';
 import { Section } from '@/components/detail/primitives';
-import { PageBody, PageHeader, PageLoading } from '@/components/ops';
+import { EmptyState, PageBody, PageHeader, PageLoading } from '@/components/ops';
 import type { Tailoring } from '@/lib/api';
 import { changeHistory } from '@/lib/changeHistory';
-import { actorText, changePhase } from '@/lib/changePhase';
+import { actorText, changePhase, waitText } from '@/lib/changePhase';
 import { withClusters, workloadPath } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { changeRecord } from '@/lib/v2/adapters';
-import type { Schemas } from '@/lib/v2/client';
+import { isMissing, type Schemas } from '@/lib/v2/client';
 import { changeQuery } from '@/lib/v2/queries';
 
 const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-function Events({ events }: { events: Schemas['ChangeEvent'][] }) {
+function Events({ events, phase }: { events: Schemas['ChangeEvent'][]; /** Of the change now. */ phase: Schemas['ChangePhase'] }) {
   if (events.length === 0) return <p className="text-[13px] text-muted-foreground">Nothing was recorded for this change.</p>;
   return (
     <ol className="ml-1.5 border-l border-border">
@@ -31,7 +31,7 @@ function Events({ events }: { events: Schemas['ChangeEvent'][] }) {
             </time>
             <span className="min-w-0 text-subtle [overflow-wrap:anywhere]">by {actorText(e.actor)}</span>
           </div>
-          <p className="mt-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{e.message ?? changePhase(e.phase).hint}</p>
+          {(e.message || e.phase === phase) && <p className="mt-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{e.message ?? changePhase(e.phase).hint}</p>}
         </li>
       ))}
     </ol>
@@ -50,7 +50,16 @@ export default function ChangeDetail() {
         <PageHeader crumbs={crumbs} />
         {error ? (
           <PageBody>
-            <ApiProblem error={error} what="the change" missing="There is no such change" onRetry={refetch} />
+            {isMissing(error) ? (
+              <EmptyState icon={<SearchX />} title="There is no such change">
+                If it was about to update an open pull request, it is now part of that one. It may also have been removed, or the API key doesn&apos;t allow it.{' '}
+                <Link to={withClusters('/changes', selected)} className="text-primary hover:underline">
+                  All changes
+                </Link>
+              </EmptyState>
+            ) : (
+              <ApiProblem error={error} what="the change" onRetry={refetch} />
+            )}
           </PageBody>
         ) : (
           <PageLoading label="Loading change" />
@@ -92,7 +101,7 @@ export default function ChangeDetail() {
           <p role="status" className="flex items-start gap-2 rounded-lg border border-info/30 bg-info/10 px-5 py-2.5 text-[13px] text-info">
             <Hourglass className="mt-0.5 h-4 w-4 shrink-0" />
             <span className="min-w-0 [overflow-wrap:anywhere]">
-              Waiting: {change.waitingFor.message}
+              {waitText(change.waitingFor)}
               {change.waitingFor.until && ` Sartor tries again on ${when(change.waitingFor.until)}.`}
             </span>
           </p>
@@ -101,7 +110,8 @@ export default function ChangeDetail() {
           <ChangeValues change={view} />
         </Section>
         <Section title="What happened" description={info?.database === 'none' ? 'Without a database only the times of the change are known.' : 'The oldest first'}>
-          <Events events={change.events} />
+          <Events events={change.events} phase={change.phase} />
+          {!change.events.some((e) => e.phase === change.phase) && <p className="text-[13px] text-muted-foreground">{[changePhase(change.phase).label, changePhase(change.phase).hint].filter(Boolean).join(': ')}</p>}
         </Section>
       </PageBody>
     </>

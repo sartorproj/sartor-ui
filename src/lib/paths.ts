@@ -20,6 +20,9 @@ export function tailoringPath(namespace: string, name: string, cluster = ''): st
   return cluster ? `/clusters/${encodeURIComponent(cluster)}${path}` : path;
 }
 
+/** How a Tailoring is shown; for workloads without one, only the namespace may be known. */
+export const tailoringName = ({ namespace, tailoring }: { namespace: string; tailoring: string }) => [namespace, tailoring].filter(Boolean).join('/');
+
 /** The clusters picked with the cluster switch, as they are kept in the URL. */
 export function selectedClusters(params: URLSearchParams): string[] {
   return [...new Set(params.getAll('cluster').flatMap((v) => v.split(',')).map((v) => v.trim()).filter(Boolean))];

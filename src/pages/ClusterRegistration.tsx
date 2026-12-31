@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Lock, ServerCog } from 'lucide-react';
+import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router';
 import { CodeBlock } from '@/components/CopyButton';
 import { Section } from '@/components/detail/primitives';
@@ -10,6 +11,7 @@ import { EmptyState, PageBody, PageHeader } from '@/components/ops';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { BadRequestError } from '@/lib/api';
 import { acceptsAgents, mayAddClusters, mayRenewTokens } from '@/lib/access';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
@@ -47,6 +49,19 @@ export function RegistrationResult({ registration: r, onAnother }: { registratio
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
+  // Browsers keep a page they leave, and would show the token again on the way back.
+  const [left, setLeft] = useState(false);
+  useEffect(() => {
+    const leave = () => flushSync(() => setLeft(true));
+    const back = (event: PageTransitionEvent) => event.persisted && window.location.reload();
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', back);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', back);
+    };
+  }, []);
+  if (left) return null;
   const until = new Date(r.tokenExpiresAt).toLocaleString();
   return (
     <>
@@ -140,6 +155,8 @@ function NewClusterForm() {
   const [renew, setRenew] = useState(false);
   const create = useRegistration(apiV2.createCluster);
   const cluster = name.trim();
+  // The only other text is the label, which the server takes as it is.
+  const refused = create.error instanceof BadRequestError && create.variables?.name === cluster ? errorMessage(create.error) : undefined;
 
   if (renew && create.data) return <TokenForm cluster={create.data.cluster} />;
   if (create.data) return <RegistrationResult registration={create.data} onAnother={() => setRenew(true)} />;
@@ -159,12 +176,12 @@ function NewClusterForm() {
     <form onSubmit={submit} noValidate>
       <Section title="New cluster" description="An agent in the cluster sends its workloads to this server.">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <TextField label="Name" value={name} onChange={setName} error={checked && !cluster ? 'The cluster needs a name' : undefined} placeholder="production-west" hint="It can't be changed. If your metrics have a cluster label, use its value." />
+          <TextField label="Name" value={name} onChange={setName} error={checked && !cluster ? 'The cluster needs a name' : refused} placeholder="production-west" hint="Lower case letters, digits, - and . It can't be changed later." />
           <SelectField label="Usage metrics" value={metricsSource} onChange={setMetricsSource} options={SOURCES} />
-          {metricsSource !== 'agent' && <TextField label="Cluster label in the central metrics" value={metricsLabel} onChange={setMetricsLabel} placeholder={cluster || 'Same as the name'} hint="Only when it isn't the name" />}
+          {metricsSource !== 'agent' && <TextField label="Cluster label in the central metrics" value={metricsLabel} onChange={setMetricsLabel} placeholder={cluster || 'Same as the name'} hint="Only when the metrics call the cluster something else" />}
           <SelectField label="The token works for" value={minutes} onChange={setMinutes} options={LIFETIMES} />
         </div>
-        {create.error && (
+        {create.error && !(create.error instanceof BadRequestError) && (
           <p role="alert" className="mt-4 text-[13px] text-bad [overflow-wrap:anywhere]">
             Could not add the cluster: {errorMessage(create.error)}
             {isProblem(create.error, 'cluster_exists') && (

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, CircleSlash, Hourglass } from 'lucide-react';
 import { Link } from 'react-router';
-import { blockText, nextText } from '@/lib/effective';
+import { waitText } from '@/lib/changePhase';
+import { blocksOf, nextText } from '@/lib/effective';
 import type { WorkloadRef } from '@/lib/paths';
 import type { Schemas } from '@/lib/v2/client';
 import { waitingChangesQuery } from '@/lib/v2/queries';
@@ -14,7 +15,7 @@ function Waiting({ change }: { change: Schemas['Change'] }) {
     <li className="flex items-start gap-2 text-[13px]">
       <Hourglass className="mt-0.5 h-4 w-4 shrink-0 text-info" />
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        A change is ready but has no pull request yet. <span className="text-muted-foreground">{wait ? wait.message : 'It comes within a few minutes.'}</span>
+        A change is ready but has no pull request yet. <span className="text-muted-foreground">{wait ? waitText(wait) : 'It comes within a few minutes.'}</span>
         {wait?.until && <span className="text-muted-foreground"> Sartor tries again on {new Date(wait.until).toLocaleString()}.</span>}{' '}
         <Link to={`/changes/${encodeURIComponent(change.id)}`} className="text-primary hover:underline">
           Show the change
@@ -39,16 +40,16 @@ export function WritesCard({ settings, workload }: { settings: Schemas['Effectiv
       {!writes.enabled && writes.blockedBy.length === 0 && <p className="mt-1 pl-6 text-[13px] text-muted-foreground">The server doesn&apos;t say why.</p>}
       {writes.blockedBy.length > 0 && (
         <ul className="mt-2 space-y-2 pl-6 text-[13px]">
-          {writes.blockedBy.map((block, i) => {
-            const { why, help } = blockText(block, !!tailoring);
+          {blocksOf(writes.blockedBy, !!tailoring).map(({ why, help, ...block }, i) => {
+            const message = block.code === 'noTailoring' || why.replace(/\.$/, '') === block.message.replace(/\.$/, '') ? '' : block.message;
             return (
               <li key={`${block.code}-${i}`} className="[overflow-wrap:anywhere]">
                 {why || block.message} {help && <span className="text-muted-foreground">{help}</span>}
                 <div className="text-xs text-subtle">
-                  {why && block.message}
+                  {why && message}
                   {block.source && (
                     <>
-                      {why && block.message && ' · '}
+                      {why && message && ' · '}
                       <Source source={block.source} />
                     </>
                   )}
@@ -58,7 +59,7 @@ export function WritesCard({ settings, workload }: { settings: Schemas['Effectiv
           })}
         </ul>
       )}
-      {waiting.length > 0 && (
+      {writes.enabled && waiting.length > 0 && (
         <ul className="mt-3 space-y-2">
           {waiting.map((c) => (
             <Waiting key={c.id} change={c} />

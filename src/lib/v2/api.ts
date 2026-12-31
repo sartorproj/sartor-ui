@@ -90,6 +90,8 @@ export interface ChangeFilters {
   namespace?: string;
   /** None for all that have a pull request. */
   phases?: NonNullable<NonNullable<operations['listChanges']['parameters']['query']>['phase']>;
+  /** Only changes created at this time or later. */
+  since?: string;
 }
 
 export const apiV2 = {
@@ -162,8 +164,8 @@ export const apiV2 = {
   },
 
   /** One page of the changes of all workloads, newest first. */
-  listAllChanges: ({ clusters, namespace, phases }: ChangeFilters, pageToken?: string) =>
-    unwrap(v2.GET('/changes', { params: { query: { cluster: clusters, namespace: namespace || undefined, phase: phases, pageSize: 50, pageToken } } })),
+  listAllChanges: ({ clusters, namespace, phases, since }: ChangeFilters, pageToken?: string) =>
+    unwrap(v2.GET('/changes', { params: { query: { cluster: clusters, namespace: namespace || undefined, phase: phases, since, pageSize: 50, pageToken } } })),
 
   getChange: (change: string) => unwrap(v2.GET('/changes/{change}', { params: { path: { change } } })),
 

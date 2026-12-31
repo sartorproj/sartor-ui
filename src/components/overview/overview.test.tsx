@@ -108,6 +108,12 @@ describe('MergedChanges', () => {
     expectClean(html);
   });
 
+  test('a change of a workload without a Tailoring has no link to one', () => {
+    const html = inRouter(<MergedChanges report={report({ events: events(1, { namespace: 'shop', tailoring: undefined }) })} />);
+    expect(html).toContain('<span>shop</span>');
+    expect(html).not.toContain('/tailorings/');
+  });
+
   test('keeps thousands of changes short', () => {
     const html = inRouter(<MergedChanges report={report({ events: events(3228) })} />);
     expect(html.match(/<tr/g)?.length).toBe(7);

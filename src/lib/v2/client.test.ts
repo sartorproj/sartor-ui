@@ -214,7 +214,7 @@ describe('writing policies', () => {
 
   test('a server without the endpoint is not one without a database', () => {
     expect(isUnavailable(new ProblemError('x', 501, 'not_implemented'))).toBe(true);
-    expect(isUnavailable(new ProblemError('x', 501, 'database_required'))).toBe(false);
+    for (const code of ['database_required', 'encryption_key_required', 'agents_required']) expect(isUnavailable(new ProblemError('x', 501, code))).toBe(false);
     expect(isFinal(new ProblemError('x', 501))).toBe(true);
   });
 

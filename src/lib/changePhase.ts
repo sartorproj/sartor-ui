@@ -1,4 +1,4 @@
-import type { Tone } from './format';
+import { formatCount, type Tone } from './format';
 import type { Schemas } from './v2/client';
 
 type Phase = Schemas['ChangePhase'];
@@ -19,6 +19,45 @@ const PHASES: Record<Phase, { label: string; tone: Tone; hint: string }> = {
 /** Phases a newer server may add keep their name. */
 export const changePhase = (phase: string): { label: string; tone: Tone; hint?: string } =>
   Object.hasOwn(PHASES, phase) ? PHASES[phase as Phase] : { label: phase, tone: 'neutral' };
+
+const WAITS: Record<string, string> = {
+  gitRateLimit: 'The Git provider limits the requests',
+  gitUnavailable: "The Git provider doesn't answer",
+  gitRefused: "Sartor couldn't write to Git",
+  clusterUnavailable: 'The agent of the cluster is away',
+  controllerPullRequest: 'A pull request of the controller is still open',
+};
+
+/** What a change waits for in a few words; the message of the server has the details. */
+export const waitLabel = (code: string): string | undefined => (Object.hasOwn(WAITS, code) ? WAITS[code] : undefined);
+
+/** The label and the message of the server as sentences, which its messages often aren't. */
+export function waitText({ code, message }: Schemas['ChangeWait']): string {
+  const text = [waitLabel(code), message].filter(Boolean).join(': ');
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/** "2 open, 1 merged", in the order in which a change goes through them. */
+export function phaseCounts(phases: Record<string, number>): string {
+  const order = [...Object.keys(PHASES), ...Object.keys(phases).filter((p) => !Object.hasOwn(PHASES, p))];
+  return order
+    .filter((p) => phases[p] > 0)
+    .map((p) => `${formatCount(phases[p])} ${Object.hasOwn(PHASES, p) ? changePhase(p).label.toLowerCase() : p}`)
+    .join(', ');
+}
+
+/** Since when changes are shown; the start of a day, so that the same question is asked all day. */
+export const CHANGE_AGES = [
+  { value: '', label: 'Any time' },
+  { value: '7', label: 'Last 7 days' },
+  { value: '30', label: 'Last 30 days' },
+  { value: '90', label: 'Last 90 days' },
+] as const;
+
+export function sinceDay(days: string, now = new Date()): string | undefined {
+  if (!days) return undefined;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(days)).toISOString();
+}
 
 export interface ChangeFilter {
   value: string;

@@ -10,6 +10,7 @@ import {
 import { changeRequestLabel, formatDay, labelAlign, labelledMarkers, markerLabel, markerTone, type FleetMarker } from '@/lib/fleet';
 import { formatCount, formatSignedAmount, TONE_TEXT, type Tone } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { tailoringName } from '@/lib/paths';
 import { PLOT_RIGHT, Y_AXIS_WIDTH } from './plot';
 import { TailoringLink } from '../TailoringLink';
 
@@ -39,7 +40,7 @@ function MarkerMenu({ marker }: { marker: FleetMarker }) {
           <DropdownMenuItem asChild className="min-w-0 flex-1 cursor-pointer text-[12px]">
             <TailoringLink of={e}>
               <span className="min-w-0 flex-1 truncate font-medium">
-                {e.namespace}/{e.tailoring}
+                {tailoringName(e)}
               </span>
               <span className={cn('ml-3 shrink-0 font-mono text-[11.5px]', TONE_TEXT[markerTone(e)])}>
                 {e.cpuCores === undefined && e.memoryGiB === undefined
@@ -83,7 +84,7 @@ export function FleetMarkers({ markers, from, to, onActive }: FleetMarkersProps)
         const tone = markerTone(m);
         const label = markerLabel(m);
         const count = m.events.length;
-        const name = `${formatDay(m.time)}: ${count === 1 ? `${m.events[0].namespace}/${m.events[0].tailoring} merged, ` : ''}${label}`;
+        const name = `${formatDay(m.time)}: ${count === 1 ? `${tailoringName(m.events[0])} merged, ` : ''}${label}`;
         return (
           <DropdownMenu key={m.time} onOpenChange={(open) => onActive(open ? m : undefined)}>
             <DropdownMenuTrigger asChild>

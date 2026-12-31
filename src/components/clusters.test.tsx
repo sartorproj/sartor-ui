@@ -65,6 +65,13 @@ describe('ClusterSwitch', () => {
 describe('Clusters page', () => {
   const page = (server: Server) => text(<Clusters />, server);
 
+  test('where the metrics come from, and what is wrong with them', () => {
+    const metrics = (over: object = {}) => ({ source: 'agent' as const, configured: 'auto' as const, label: 'example-east', ...over });
+    const t = page({ clusters: [cluster('example-east', { agent: agent('connected', { metrics: metrics() }) }), cluster('example-west', { agent: agent('connected', { metrics: metrics({ source: 'central', label: 'west-1', error: 'timeout' }) }) })] });
+    expect(t).toMatch(/Metrics.*Central \(west-1\).*Metrics error.*Agent/);
+    expect(page({ clusters: two })).not.toContain('Metrics error');
+  });
+
   test('no clusters', () => {
     expect(page({})).toContain('No clusters yet');
   });

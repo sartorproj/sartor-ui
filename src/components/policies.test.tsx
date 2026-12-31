@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { change, cluster, effectiveSettings, identity, override, policy, serverInfo } from '@/lib/v2/testFixtures';
+import { sinceDay } from '@/lib/changePhase';
 import ChangeDetail from '@/pages/ChangeDetail';
 import Changes from '@/pages/Changes';
 import { NewBootstrapToken, NewCluster, RegistrationResult } from '@/pages/ClusterRegistration';
@@ -178,14 +179,23 @@ describe('a workload', () => {
   });
 
   test('every documented reason has words', () => {
-    for (const code of ['optedOut', 'paused', 'recommendOnly', 'guardrailConflict', 'noFile', 'writesDisabled', 'ignored', 'clusterUnavailable', 'controllerRunning'])
+    for (const code of ['optedOut', 'paused', 'recommendOnly', 'guardrailConflict', 'noFile', 'writesDisabled', 'ignored', 'clusterUnavailable', 'controllerRunning', 'noTailoring'])
       expect(strip(card('writes', blocked({ code, message: 'only the message' })))).not.toMatch(/pull requests for this workload\. only the message/);
+  });
+
+  test('a workload without a Tailoring: nothing is written, whatever else is solved', () => {
+    const settings = { ...blocked({ code: 'noFile', message: 'm' }, { code: 'noTailoring', message: 'The server only analyzes others' }), tailoring: undefined };
+    const t = strip(card('writes', settings));
+    expect(t).toMatch(/Nothing is written for this workload so far: it has no Tailoring.*Create a Tailoring.*which file in Git/);
+    expect(t).not.toContain('Name the file in the override');
+    expect(t).not.toContain('only analyzes others');
   });
 
   test('a change that waits', () => {
     const waiting = change({ phase: 'proposed', number: undefined, url: undefined, state: undefined, waitingFor: { code: 'gitRateLimit', message: 'The rate limit is used up.' } });
     const t = strip(card('writes', effectiveSettings(), { data: [[['changes-waiting', ref], [waiting]]] }));
-    expect(t).toContain('A change is ready but has no pull request yet. The rate limit is used up.');
+    expect(t).toContain('A change is ready but has no pull request yet. The Git provider limits the requests: The rate limit is used up.');
+    expect(strip(card('writes', effectiveSettings({ writes: { enabled: false, blockedBy: [{ code: 'recommendOnly', message: 'The policy team only allows recommendations', source: { type: 'policy', name: 'team' } }] } }), { data: [[['changes-waiting', ref], [waiting]]] }))).toMatch(/^(?!.*A change is ready)(?!.*recommendations.*allows recommendations).*The policy team only allows recommendations\./);
   });
 
   test('each value with its source and what it overrode', () => {
@@ -234,12 +244,27 @@ describe('Changes', () => {
     expect(list([waiting], '/changes?phase=waiting', ['proposed'])).toMatch(/Waiting.*None yet/);
   });
 
+  test('how many match, in which phases, and since when', () => {
+    const page = (url: string, filters: object, answer: object) => text(<Changes />, { url, data: [[['changes-all', { clusters: [], namespace: '', ...filters }], { pages: [{ items: [change()], ...answer }], pageParams: [undefined] }]] });
+    expect(page('/changes', { phases: ['all'] }, { total: 1204, phases: { merged: 1200, opened: 3, paused: 1 } })).toContain('1,204 changes: 3 open, 1,200 merged, 1 paused');
+    expect(page('/changes?phase=open&days=30', { phases: ['opened'], since: sinceDay('30') }, { total: 3, phases: { opened: 3 } })).toContain('3 changes');
+  });
+
+  test('what a change waits for', () => {
+    const waiting = (code: string) => list([change({ phase: 'proposed', number: undefined, url: undefined, state: undefined, waitingFor: { code, message: 'Merge !7 first' } })]);
+    expect(waiting('controllerPullRequest')).toContain('A pull request of the controller is still open');
+    expect(waiting('somethingNew')).toContain('Merge !7 first');
+  });
+
   test('one change with what happened, also without a Tailoring', () => {
     const detail = { ...change({ phase: 'merged', state: 'merged' }), events: [{ time: '2026-01-02T10:00:00Z', phase: 'opened', actor: { kind: 'server', name: 'sartor' } }, { time: '2026-01-02T11:00:00Z', phase: 'merged', actor: { kind: 'user', name: 'reviewer' }, message: 'Looks good' }] };
     const page = (value: unknown) => text(<ChangeDetail />, { url: '/changes/chg_1', path: '/changes/:change', data: [[['change', 'chg_1'], value]] });
     expect(page(detail)).toMatch(/PR #12.*CPU request.*Open.*by sartor.*Merged.*by reviewer Looks good/);
     expect(page({ ...detail, events: [] })).toContain('Nothing was recorded');
-    expect(page(new ProblemError('x', 404, 'not_found'))).toContain('There is no such change');
+    const closed = page({ ...detail, phase: 'closed', state: 'closed', events: [detail.events[0]] });
+    expect(closed).toContain('Closed: The pull request was closed without merging it');
+    expect(closed).not.toContain('The pull request is open');
+    expect(page(new ProblemError('x', 404, 'not_found'))).toMatch(/There is no such change.*now part of that one/);
   });
 });
 

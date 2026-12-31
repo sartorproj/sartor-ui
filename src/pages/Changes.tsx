@@ -11,8 +11,9 @@ import { EmptyState, PageBody, PageHeader, PageLoading } from '@/components/ops'
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { changeHistory, type ChangeView } from '@/lib/changeHistory';
-import { CHANGE_FILTERS, changePhase } from '@/lib/changePhase';
+import { CHANGE_AGES, CHANGE_FILTERS, changePhase, phaseCounts, sinceDay, waitLabel } from '@/lib/changePhase';
 import type { Tailoring } from '@/lib/api';
+import { pluralCount } from '@/lib/format';
 import { withClusters, workloadPath } from '@/lib/paths';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { changeRecord } from '@/lib/v2/adapters';
@@ -57,7 +58,7 @@ function useColumns(): TableColumn<ChangeRow>[] {
           <PhasePill phase={c.phase} />
           {c.waitingFor && (
             <span className="line-clamp-2 min-w-[10rem] text-xs text-muted-foreground [overflow-wrap:anywhere]" title={c.waitingFor.message}>
-              {c.waitingFor.message}
+              {waitLabel(c.waitingFor.code) ?? c.waitingFor.message}
             </span>
           )}
         </div>
@@ -113,9 +114,10 @@ export default function Changes() {
   const [params, setParams] = useSearchParams();
   const namespace = params.get('namespace') ?? '';
   const filter = CHANGE_FILTERS.find((f) => f.value === (params.get('phase') ?? '')) ?? CHANGE_FILTERS[0];
+  const age = CHANGE_AGES.find((a) => a.value === (params.get('days') ?? '')) ?? CHANGE_AGES[0];
   const [typed, setTyped] = useState(namespace);
   const columns = useColumns();
-  const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery(allChangesQuery({ clusters: selected, namespace, phases: filter.phases }));
+  const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery(allChangesQuery({ clusters: selected, namespace, phases: filter.phases, since: sinceDay(age.value) }));
 
   const set = (key: string, value: string) =>
     setParams((now) => {
@@ -126,7 +128,8 @@ export default function Changes() {
     });
 
   const rows = data?.pages.flatMap((p) => p.items).filter((c) => !filter.phases || filter.phases.includes('all') || filter.phases.includes(c.phase)).map(rowOf);
-  const filtered = !!filter.value || !!namespace || selected.length > 0;
+  const { total, phases } = data?.pages[0] ?? {};
+  const filtered = !!filter.value || !!age.value || !!namespace || selected.length > 0;
 
   return (
     <>
@@ -137,6 +140,7 @@ export default function Changes() {
         <PageBody>
           <div className="flex flex-wrap items-center gap-3">
             <CompactSelect label="Show" value={filter.value} options={CHANGE_FILTERS} onChange={(v) => set('phase', v)} />
+            <CompactSelect label="Created" value={age.value} options={CHANGE_AGES} onChange={(v) => set('days', v)} />
             <form
               className="min-w-0"
               onSubmit={(e) => {
@@ -147,11 +151,17 @@ export default function Changes() {
               <Input aria-label="Namespace" placeholder="Namespace, then Enter" value={typed} onChange={(e) => setTyped(e.target.value)} onBlur={() => typed.trim() !== namespace && set('namespace', typed.trim())} className="h-7 w-52" />
             </form>
           </div>
+          {!!total && (
+            <p role="status" className="text-[13px] text-muted-foreground">
+              {pluralCount(total, 'change')}
+              {phases && (Object.keys(phases).length > 1 || filter.phases?.[0] === 'all' || !filter.phases) && `: ${phaseCounts(phases)}`}
+            </p>
+          )}
           {!rows ? (
             <ApiProblem error={error} what="the changes" onRetry={refetch} />
           ) : rows.length === 0 ? (
             <EmptyState icon={<GitPullRequest />} title={filtered ? 'No changes like this' : 'No changes yet'}>
-              {filtered ? 'Choose other changes, or another namespace or cluster.' : 'Changes appear here once Sartor has a recommendation that it writes to Git.'}
+              {filtered ? 'Choose other changes, another time, namespace or cluster.' : 'Changes appear here once Sartor has a recommendation that it writes to Git.'}
             </EmptyState>
           ) : (
             <DataTable data={rows} columns={columns} searchPlaceholder="Search the loaded changes..." onRowClick={(c) => navigate(detailPath(c))} />

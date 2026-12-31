@@ -97,6 +97,11 @@ describe('partial reports', () => {
   });
 });
 
+test('a total without the clusters whose agents have the metrics says so', () => {
+  expect(fleetNotes(fleet({ notCovered: ['example-east', 'example-west'] })).join(' ')).toContain('their metrics come from their agents: example-east, example-west.');
+  expect(fleetNotes(fleet()).join(' ')).not.toContain('their agents');
+});
+
 describe('amounts', () => {
   test('the change goes from the first to the last value', () => {
     expect(fleetChange(steps(4), [null, 400, 200, null])).toEqual({ first: 400, firstAt: T0 + HOUR, last: 200, change: -200, percent: -50 });

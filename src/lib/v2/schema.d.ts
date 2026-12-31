@@ -1128,8 +1128,11 @@ export interface components {
         MetricsSource: "auto" | "agent" | "central";
         NewCluster: {
             /**
-             * @description How Sartor calls the cluster. It can't be changed. If your metrics have a
-             *     cluster label, use its value.
+             * @description How Sartor calls the cluster. It can't be changed. At most 63 lower case
+             *     letters, digits, `-` and `.`, beginning and ending with a letter or digit.
+             *     A cluster that Sartor already knows, for example from a Tailoring, keeps
+             *     its name, whatever that is. If your metrics have a cluster label with
+             *     another value, set `metricsLabel`.
              */
             name: string;
             metricsSource?: components["schemas"]["MetricsSource"];
@@ -1435,7 +1438,12 @@ export interface components {
             runs?: components["schemas"]["Runs"];
             /** @description Whether it can be written to Git now. */
             applicable: boolean;
-            /** @description Such as `paused`, or `recommendOnly` when the server analyzes the cluster, which doesn't write to Git yet. */
+            /**
+             * @description Such as `paused`, or `recommendOnly` when the server analyzes the cluster and
+             *     doesn't write to Git. What stopped the last analysis from writing is also
+             *     here: `optedOut`, `guardrailConflict`, `namespaceUnknown`, `superseded` or
+             *     `controllerPullRequest`.
+             */
             notApplicableReason?: string;
             notApplicableMessage?: string;
             pullRequest?: components["schemas"]["PullRequest"];
@@ -2038,6 +2046,7 @@ export interface components {
                      *     `paused` by its Tailoring or override, `recommendOnly` by a
                      *     policy, `guardrailConflict` when no value fits all guardrails,
                      *     `noFile` when Sartor doesn't know the file in Git,
+                     *     `noTailoring` because only workloads with one are analyzed,
                      *     `writesDisabled` for this server, `ignored` by the label
                      *     of the last pull request, `clusterUnavailable`,
                      *     or `controllerRunning` while a controller in a cluster does the
