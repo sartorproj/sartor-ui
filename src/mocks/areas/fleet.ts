@@ -35,7 +35,7 @@ export function serverInfo({ scenario }: MockContext): Schemas['ServerInfo'] {
     version: '0.5.0',
     cluster: scenario.clusters[0],
     database: scenario.database,
-    missing: scenario.database === 'none' ? ['policies', 'agents', 'auditEvents'].map((feature) => ({ feature, reason })) : [],
+    missing: scenario.database === 'none' ? ['policies', 'agents', 'auditEvents', 'consolidation'].map((feature) => ({ feature, reason })) : [],
     problems: [],
     caller: scenario.caller,
   };

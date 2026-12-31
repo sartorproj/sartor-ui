@@ -3,6 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PhasePill } from '@/components/changes/PhasePill';
+import { Choice } from '@/components/Choice';
 import { DataTable, type TableColumn } from '@/components/DataTable';
 import { errorMessage } from '@/components/detail/usageQueries';
 import { FilterBar } from '@/components/FilterBar';
@@ -10,7 +11,6 @@ import { Page, Panel } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Tailoring } from '@/lib/api';
 import { changeHistory, type ChangeView } from '@/lib/changeHistory';
 import { CHANGE_AGES, CHANGE_FILTERS, changePhase, phaseCounts, sinceDay, waitLabel } from '@/lib/changePhase';
@@ -115,24 +115,6 @@ function useColumns(): TableColumn<ChangeRow>[] {
       ),
     },
   ];
-}
-
-function Choice({ label, value, options, onChange }: { label: string; value: string; options: ReadonlyArray<{ value: string; label: string }>; onChange: (value: string) => void }) {
-  // Radix doesn't allow an empty value.
-  return (
-    <Select value={value || 'all'} onValueChange={(v) => onChange(v === 'all' ? '' : v)}>
-      <SelectTrigger aria-label={label} className="w-auto min-w-28 gap-2">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((o) => (
-          <SelectItem key={o.value} value={o.value || 'all'}>
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
 }
 
 const STATES = CHANGE_FILTERS.map((f) => (f.value ? f : { ...f, label: 'Any state' }));

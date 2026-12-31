@@ -5,6 +5,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-r
 import { AREAS } from '@/areas';
 import type { Area } from '@/areas/types';
 import { ClusterNotes } from '@/components/ClusterNotes';
+import { NodeBlockersCard } from '@/components/detail/NodeBlockersCard';
 import { UsageSection } from '@/components/detail/UsageSection';
 import { errorMessage } from '@/components/detail/usageQueries';
 import { TailoringGPUs } from '@/components/gpu/TailoringGPUs';
@@ -15,13 +16,14 @@ import { Button } from '@/components/ui/button';
 import { webUrl } from '@/lib/changeHistory';
 import { isComing } from '@/lib/effective';
 import { changeRequestLabel } from '@/lib/fleet';
-import { TONE_TEXT } from '@/lib/format';
+import { pluralCount, TONE_TEXT } from '@/lib/format';
 import { gitOpsView, statusChangeLabel } from '@/lib/gitops';
 import { withClusters, workloadPath, type WorkloadRef } from '@/lib/paths';
 import { profileRecommendation } from '@/lib/profileRecommendation';
 import { formatMemoryBytes } from '@/lib/resourceUnits';
 import { useSelectedClusters, useServer } from '@/lib/server';
 import { analysisLine, autoscalerChips, savingEstimate, summaryTiles } from '@/lib/tailoringDetail';
+import { useWorkloadBlockers } from '@/lib/useWorkloadBlockers';
 import { fitProfile as toFitProfile } from '@/lib/v2/adapters';
 import { isFinal, isMissing, isProblem, type Schemas } from '@/lib/v2/client';
 import { changesQuery, effectiveSettingsQuery, fitProfileQuery, recommendationQuery, workloadQuery } from '@/lib/v2/queries';
@@ -84,6 +86,7 @@ function WorkloadFacts({ view }: { view: WorkloadView }) {
   const { status } = tailoring;
   const profileRef = workload.fitProfile && workload.fitProfileNamespace ? { cluster: workload.cluster, namespace: workload.fitProfileNamespace, name: workload.fitProfile } : undefined;
   const { data: fitProfile } = useQuery({ ...fitProfileQuery(profileRef), select: toFitProfile, retry: false });
+  const blockers = useWorkloadBlockers(view.target).data?.items.filter((b) => b.effect !== 'none') ?? [];
   const chips = autoscalerChips(ctx);
   const saving = savingEstimate(containers, ctx);
   const limits = containers.map((c) => c.current.memoryLimit).filter((v) => v !== undefined);
@@ -140,6 +143,18 @@ function WorkloadFacts({ view }: { view: WorkloadView }) {
         ]
       : []),
     ...(status.prState ? [{ label: 'Pull request', value: <PullRequest status={status} />, note: status.prWarning && <a href="#attention" className="text-warn hover:underline">check before merging</a> }] : []),
+    ...(blockers.length > 0
+      ? [
+          {
+            label: 'Nodes',
+            value: (
+              <a href="#node-blockers" className="text-warn hover:underline">
+                {pluralCount(blockers.length, 'blocker')}
+              </a>
+            ),
+          },
+        ]
+      : []),
     { label: workload.fitProfile ? 'Fit profile' : 'Sized by', value: workload.fitProfile || (workload.tailoring ? 'its Tailoring' : 'its policies'), note: strategy },
   ];
   return (
@@ -321,6 +336,7 @@ export default function Workload({ areas = AREAS }: { areas?: Area[] }) {
         {view ? <WorkloadFacts view={view} /> : plain && <NotFollowed workload={asked} settings={plain} />}
         {view && !view.analyzed && <NoAnalysis view={view} />}
         <TimelineTab workload={identity} address={asked} view={view} sources={areas.flatMap((area) => area.timeline ?? [])} />
+        <NodeBlockersCard workload={identity} />
       </>,
     );
   }

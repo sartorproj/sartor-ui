@@ -355,6 +355,8 @@ describe('Changes', () => {
     expect(again).toMatch(/Open.*by sartor.*Closed.*noticed by sartor.*Open.*noticed by sartor The pull request was opened again/);
     expect(page({ ...detail, phase: 'closed', state: 'closed', events: [detail.events[0], at(11, 'closed'), at(12, 'opened')] })).toContain('Closed: ');
     expect(page(new ProblemError('x', 404, 'not_found'))).toMatch(/There is no such change.*now part of that one/);
+    // Servers before the phases have no such endpoint, and answer as for any unknown path.
+    expect(page(new ProblemError('There is nothing at this path', 404, 'not_found'))).toMatch(/can't show a single change.*newer version/);
   });
 });
 
