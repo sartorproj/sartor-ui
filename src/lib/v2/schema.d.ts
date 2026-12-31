@@ -2795,6 +2795,8 @@ export interface components {
              * @description Of all containers together, or at least that many. Absent when unknown.
              */
             oomKills?: number;
+            /** @description True when there can be more than `oomKills`, because it is only a minimum for at least one container. */
+            oomKillsAtLeast?: boolean;
             /**
              * Format: int32
              * @description Of the container that is throttled the most. Absent when unknown.

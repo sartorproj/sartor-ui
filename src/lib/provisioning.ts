@@ -52,7 +52,7 @@ export interface SizingSummary {
   unknown?: string;
 }
 
-export type SizingFields = Pick<TailoringSummary, 'provisioning' | 'oomKills' | 'maxCpuThrottledPercent' | 'noCPULimit' | 'signalsUnknown'> & Pick<ContainerSignals, 'oomKillsAtLeast'>;
+export type SizingFields = Pick<TailoringSummary, 'provisioning' | 'oomKills' | 'oomKillsAtLeast' | 'maxCpuThrottledPercent' | 'noCPULimit' | 'signalsUnknown'>;
 
 /** undefined before the first analysis and on servers without provisioning. */
 export function sizingSummary(t: SizingFields): SizingSummary | undefined {
