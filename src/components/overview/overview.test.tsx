@@ -2,24 +2,19 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { normalizeFleet, normalizeWorkloadRow, type AtelierSummary } from '@/lib/api';
+import { normalizeFleet } from '@/lib/api';
 import { fleetQueryFor, parseFleetView } from '@/lib/fleet';
 import { FLEET_RESPONSE, FLEET_UNSUPPORTED_RESPONSE } from '@/lib/serverContract.fixtures';
-import { RUNNING_TIME_NOTE } from '@/lib/runningTime';
-import { exampleRow, increaseRow, jobRow } from '@/lib/testFixtures';
-import { scanOf, scanOfRows, settingsOf, workload } from '@/lib/v2/testFixtures';
-import Dashboard from '@/pages/Dashboard';
+import { FleetOverview } from './FleetOverview';
 import { FleetHeadline } from './FleetHeadline';
 import { FleetSection } from './FleetSection';
-import { MergedChanges } from './MergedChanges';
-import { TopMovers } from './TopMovers';
 import { TrendSection } from './TrendSection';
 
 const page = (client: QueryClient, url = '/') =>
   renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[url]}>
-        <Dashboard />
+        <FleetOverview />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -32,38 +27,25 @@ function expectClean(html: string) {
 
 const report = (over: Record<string, unknown> = {}) => normalizeFleet({ ...FLEET_RESPONSE.data, ...over });
 const view = parseFleetView(new URLSearchParams());
-const rows = [exampleRow(), increaseRow('example-db', 0.5, 1)].map(normalizeWorkloadRow);
 
-describe('Overview page', () => {
-  test('shows the charts, movers, counts and connections', () => {
+describe('Over time', () => {
+  test('shows the totals and the charts', () => {
     const client = new QueryClient();
     client.setQueryData(['v2', 'fleet', fleetQueryFor(view)], report());
-    client.setQueryData(['v2', 'workloads', {}], scanOf([workload(), workload({ name: 'example-web', paused: true })]));
-    client.setQueryData(['v2', 'settings'], settingsOf({ prometheusConnected: true, gitProviderConnected: false, managedTailorings: 42 } as AtelierSummary));
     const html = page(client);
     expect(html).toContain('Managed workloads (142)');
     expect(html).toContain('CPU requested went from 121 cores');
-    expect(html).toContain('Top movers');
-    expect(html).toContain('Active workloads');
-    expect(html).toContain('Disconnected');
-    expect(html.indexOf('Requests and usage')).toBeLessThan(html.indexOf('Active workloads'));
+    expect(html).toContain('href="/changes"');
     expectClean(html);
   });
 
-  test('names the metrics source in use, with its own status', () => {
+  test('says which filters of the page it follows', () => {
+    const picked = parseFleetView(new URLSearchParams('namespace=apps&namespace=data'));
     const client = new QueryClient();
-    const shown = (atelier: Record<string, unknown>) => {
-      client.setQueryData(['v2', 'settings'], settingsOf({ gitProviderConnected: true, managedTailorings: 2, ...atelier } as AtelierSummary));
-      return text(page(client));
-    };
-    const clickhouse = { type: 'clickhouse', url: 'https://clickhouse.example.com:8443', preset: 'otel' };
-    const connected = shown({ prometheusConnected: false, metricsSource: { ...clickhouse, connected: true } });
-    expect(connected).toMatch(/ClickHouse\s+Connected/);
-    expect(connected).not.toContain('Prometheus');
-    expect(connected).not.toContain('Disconnected');
-    expect(shown({ prometheusConnected: true, metricsSource: { ...clickhouse, connected: false } })).toMatch(/ClickHouse\s+Disconnected/);
-    expect(shown({ prometheusConnected: true })).toMatch(/Prometheus\s+Connected/);
-    expect(shown({ prometheusConnected: false })).toMatch(/Prometheus\s+Disconnected/);
+    client.setQueryData(['v2', 'fleet', fleetQueryFor(picked)], report());
+    const html = text(page(client, '/?namespace=apps&namespace=data&search=ignored'));
+    expect(html).toContain('Only apps and data.');
+    expect(html).toContain('$894 merged');
   });
 
   test('without any Tailoring it shows all workloads and says so', () => {
@@ -89,71 +71,20 @@ const inRouter = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{
 const events = (n: number, over: Record<string, unknown> = {}) =>
   Array.from({ length: n }, (_, i) => ({ ...FLEET_RESPONSE.data.events[0], tailoring: `example-${i}`, number: i + 1, ...over }));
 
-describe('MergedChanges', () => {
-  test('links each change to its Tailoring and its pull request', () => {
-    const html = inRouter(<MergedChanges report={report()} />);
-    expect(html).toContain('href="/tailorings/apps/example-api"');
-    expect(html).toContain('href="https://github.com/example/apps/pull/12"');
-    expect(html).toContain('PR #12');
-    expect(html).toContain('1 pull or merge request of Sartor merged');
-    expect(html).not.toContain('After rollout');
-    expectClean(html);
-  });
-
-  test('shows a dash for an unknown size, and what was seen after the rollout', () => {
-    const html = inRouter(<MergedChanges report={report({ events: events(1, { cpuCores: undefined, verification: 'AwaitingRollout', provider: 'gitlab' }) })} />);
-    expect(html).toContain('The size of this change was not recorded');
-    expect(html).toContain('Awaiting rollout');
-    expect(html).toContain('MR !1');
-    expectClean(html);
-  });
-
-  test('a change of a workload without a Tailoring has no link to one', () => {
-    const html = inRouter(<MergedChanges report={report({ events: events(1, { namespace: 'shop', tailoring: undefined }) })} />);
-    expect(html).toContain('<span>shop</span>');
-    expect(html).not.toContain('/tailorings/');
-    const workload = { cluster: 'east', namespace: 'shop', group: 'apps', kind: 'Deployment', name: 'cart' };
-    const linked = inRouter(<MergedChanges report={report({ events: events(1, { namespace: 'shop', tailoring: undefined, workload }) })} />);
-    expect(linked).toMatch(/href="\/clusters\/east\/namespaces\/shop\/workloads\/Deployment\/cart"[^>]*>shop\/cart</);
-  });
-
-  test('keeps thousands of changes short', () => {
-    const html = inRouter(<MergedChanges report={report({ events: events(3228) })} />);
-    expect(html.match(/<tr/g)?.length).toBe(7);
-    expect(html).toContain('Show 50 more of 3,222');
-  });
-
-  test('says when changes can be missing, when none merged, and is left out for an older server', () => {
-    expect(inRouter(<MergedChanges report={report({ eventsFrom: '2026-12-28T13:05:00Z' })} />)).toContain('earlier ones can be missing');
-    expect(inRouter(<MergedChanges report={report({ events: [], eventsFrom: undefined })} />)).toContain('Nothing merged in this window.');
-    expect(inRouter(<MergedChanges report={report({ events: undefined })} />)).toBe('');
-  });
-});
-
-describe('TopMovers with prices', () => {
-  test('have their savings per month', () => {
-    const rows = [exampleRow({ cost: { reclaimablePerHour: 1, increasePerHour: 0, netPerHour: 1, reclaimablePerMonth: 730, increasePerMonth: 0, netPerMonth: 730 } })];
-    const html = inRouter(<TopMovers scan={{ data: scanOfRows(rows, { pricing: { currency: 'EUR' } }), isLoading: false }} view={{ window: '168h', clusters: [], namespaces: [] }} />);
-    expect(html).toContain('Savings / month');
-    expect(html).toContain('€730');
-  });
-});
-
 describe('monthly savings', () => {
-  const headline = (r: ReturnType<typeof report>, openPerMonth?: number) => text(renderToStaticMarkup(<FleetHeadline report={r} pricing={r.savings?.pricing} openPerMonth={openPerMonth} />));
+  const headline = (r: ReturnType<typeof report>) => text(renderToStaticMarkup(<FleetHeadline report={r} pricing={r.savings?.pricing} />));
 
-  test('show what was merged and what is still recommended, in the currency of the prices', () => {
-    expect(headline(report(), 1663.5)).toContain('$894');
-    expect(headline(report(), 1663.5)).toContain('$1,664 more recommended');
+  test('show what was merged, in the currency of the prices', () => {
+    expect(headline(report())).toContain('$894 merged a month, by the changes merged in this window');
     const savings = { ...FLEET_RESPONSE.data.savings, pricing: { source: 'opencost', cpuPricePerCoreHour: 0.03 } };
     expect(headline(report({ savings }))).toContain('894');
     expect(headline(report({ savings }))).not.toContain('$');
   });
 
   test('are zero before anything merged, and left out without a price', () => {
-    expect(headline(report({ events: [], savings: undefined }), 12)).toContain('0 merged 12.0 more recommended');
+    expect(headline(report({ events: [], savings: { ...FLEET_RESPONSE.data.savings, costPerMonth: [] } }))).toContain('$0 merged');
     const unpriced = { ...FLEET_RESPONSE.data.savings, costPerMonth: undefined, pricing: undefined };
-    expect(headline(report({ savings: unpriced }))).not.toContain('Monthly savings');
+    expect(headline(report({ savings: unpriced }))).not.toContain('Saved by merged changes');
     expect(text(renderToStaticMarkup(<TrendSection report={report({ savings: unpriced })} />))).not.toContain('Monthly savings');
   });
 
@@ -191,13 +122,6 @@ describe('verified savings', () => {
     expect(html).not.toMatch(/verified/i);
   });
 
-  test('each merge shows its phase', () => {
-    const html = inRouter(<MergedChanges report={verified} />);
-    expect(html).toContain('After rollout');
-    expect(html).toContain('>Verified<');
-    expect(html).toContain('>Observing<');
-    expect(html).toContain('−10.0 cores');
-  });
 });
 
 describe('TrendSection', () => {
@@ -247,6 +171,12 @@ describe('FleetSection', () => {
 });
 
 describe('FleetHeadline', () => {
+  test('says since when changes are recorded, when that is later than the window', () => {
+    expect(text(renderToStaticMarkup(<FleetHeadline report={report({ eventsFrom: '2026-12-28T13:05:00Z' })} />))).toMatch(/Merged changes .* since Dec 28/);
+    expect(text(renderToStaticMarkup(<FleetHeadline report={report({ events: [] })} />))).toContain('Merged changes 0 in this window');
+    expect(renderToStaticMarkup(<FleetHeadline report={report({ events: undefined })} />)).not.toContain('Merged changes');
+  });
+
   test('compares requests with the start of the window, green for a decrease', () => {
     const html = renderToStaticMarkup(<FleetHeadline report={report()} />);
     expect(html).toContain('−18.5%');
@@ -261,36 +191,5 @@ describe('FleetHeadline', () => {
     expect(html).toContain('reading older days…');
     expect(html).not.toContain('%');
     expectClean(html);
-  });
-});
-
-describe('TopMovers', () => {
-  const render = (scan: Parameters<typeof TopMovers>[0]['scan'], v = view) =>
-    renderToStaticMarkup(
-      <MemoryRouter>
-        <TopMovers scan={scan} view={v} />
-      </MemoryRouter>,
-    );
-
-  test('links each workload to its Tailoring and keeps the filters for Analytics', () => {
-    const html = render({ data: scanOfRows(rows), isLoading: false }, { ...view, namespaces: [rows[0].workloadNamespace] });
-    expect(html).toContain(`href="${rows[0].path}"`);
-    expect(html).toContain(`href="/savings?namespace=${rows[0].workloadNamespace}"`);
-    expectClean(html);
-  });
-
-  test('shows how long jobs run, with the explanation, and nothing of it without jobs', () => {
-    const data = (r: typeof rows) => ({ data: scanOfRows(r), isLoading: false });
-    const html = render(data([...rows, normalizeWorkloadRow(jobRow(133200))]));
-    expect(html).toContain('title="1.5 pods on average">37h/day<');
-    expect(html).toContain(RUNNING_TIME_NOTE);
-    expectClean(html);
-    const others = render(data(rows));
-    expect(others).not.toContain('/day');
-    expect(others).not.toContain(RUNNING_TIME_NOTE);
-  });
-
-  test('says when there is nothing to change', () => {
-    expect(render({ data: scanOfRows([]), isLoading: false })).toContain('No open recommendation changes requested CPU.');
   });
 });

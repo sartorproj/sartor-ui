@@ -31,18 +31,18 @@ function MarkerMenu({ marker }: { marker: FleetMarker }) {
   const rest = marker.events.length - shown.length;
   return (
     <DropdownMenuContent align="center" className="max-h-80 max-w-[34rem]">
-      <DropdownMenuLabel className="text-[12px]">
+      <DropdownMenuLabel className="text-xs">
         {formatDay(marker.time)}: {markerLabel(marker)}
       </DropdownMenuLabel>
       <DropdownMenuSeparator />
       {shown.map((e, i) => (
         <div key={i} className="flex items-center gap-1">
-          <DropdownMenuItem asChild className="min-w-0 flex-1 cursor-pointer text-[12px]">
+          <DropdownMenuItem asChild className="min-w-0 flex-1 cursor-pointer text-xs">
             <TailoringLink of={e}>
               <span className="min-w-0 flex-1 truncate font-medium">
                 {tailoringName(e)}
               </span>
-              <span className={cn('ml-3 shrink-0 font-mono text-[11.5px]', TONE_TEXT[markerTone(e)])}>
+              <span className={cn('ml-3 shrink-0 font-mono text-xs', TONE_TEXT[markerTone(e)])}>
                 {e.cpuCores === undefined && e.memoryGiB === undefined
                   ? 'size unknown'
                   : [e.cpuCores !== undefined && `${formatSignedAmount(e.cpuCores)} cores`, e.memoryGiB !== undefined && `${formatSignedAmount(e.memoryGiB)} GiB`].filter(Boolean).join(' · ')}
@@ -50,16 +50,16 @@ function MarkerMenu({ marker }: { marker: FleetMarker }) {
             </TailoringLink>
           </DropdownMenuItem>
           {e.url && (
-            <DropdownMenuItem asChild className="cursor-pointer font-mono text-[12px]">
+            <DropdownMenuItem asChild className="cursor-pointer font-mono text-xs">
               <a href={e.url} target="_blank" rel="noreferrer">
                 {changeRequestLabel(e)}
-                <ExternalLink className="!size-3 text-subtle" />
+                <ExternalLink className="!size-3 text-muted-foreground" />
               </a>
             </DropdownMenuItem>
           )}
         </div>
       ))}
-      {rest > 0 && <p className="px-2 py-1.5 text-[12px] text-subtle">{formatCount(rest)} smaller ones are in the list of merged changes below.</p>}
+      {rest > 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">{formatCount(rest)} smaller ones are in the list of merged changes below.</p>}
     </DropdownMenuContent>
   );
 }
@@ -98,7 +98,7 @@ export function FleetMarkers({ markers, from, to, onActive }: FleetMarkersProps)
                 {labelled.has(m) && (
                   <span
                     className={cn(
-                      'absolute bottom-full mb-0.5 whitespace-nowrap font-mono text-[11.5px] font-semibold leading-4',
+                      'absolute bottom-full mb-0.5 whitespace-nowrap font-mono text-xs font-semibold leading-4',
                       LABEL_POSITION[labelAlign(share)],
                       m !== largest && 'hidden lg:block',
                       TONE_TEXT[tone],

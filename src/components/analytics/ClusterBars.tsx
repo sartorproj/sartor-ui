@@ -34,7 +34,7 @@ export function ClusterBars({ clusters, selected, onToggle, canFilter, loading, 
     <section aria-label="Per-cluster requests" className={cn('min-w-0', className)}>
       <div className="mb-2 flex items-center gap-2 whitespace-nowrap" title="CPU requests per cluster: grey is kept, green freed, amber added">
         <Eyebrow>Per cluster</Eyebrow>
-        <span className="truncate text-[11px] text-subtle">CPU requests</span>
+        <span className="truncate text-xs text-muted-foreground">CPU requests</span>
       </div>
       {loading ? (
         <div className="space-y-3">
@@ -43,9 +43,9 @@ export function ClusterBars({ clusters, selected, onToggle, canFilter, loading, 
           ))}
         </div>
       ) : error ? (
-        <p className="text-xs text-subtle">Unavailable: {error}</p>
+        <p className="text-xs text-muted-foreground">Unavailable: {error}</p>
       ) : clusters.length === 0 ? (
-        <p className="text-xs text-subtle">No included workloads.</p>
+        <p className="text-xs text-muted-foreground">No included workloads.</p>
       ) : (
         <ul className="max-h-[168px] space-y-1 overflow-y-auto pr-1">
           {clusters.map((c) => {
@@ -67,13 +67,13 @@ export function ClusterBars({ clusters, selected, onToggle, canFilter, loading, 
                   )}
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className={cn('truncate font-mono text-[11.5px]', active ? 'text-foreground' : 'text-muted-foreground', !c.cluster && 'italic')}>{name}</span>
-                    <span className={cn('shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums', TONE_TEXT[changeTone(change)])}>{formatChangePercent(change)}</span>
+                    <span className={cn('truncate font-mono text-xs', active ? 'text-foreground' : 'text-muted-foreground', !c.cluster && 'italic')}>{name}</span>
+                    <span className={cn('shrink-0 whitespace-nowrap font-mono text-xs tabular-nums', TONE_TEXT[changeTone(change)])}>{formatChangePercent(change)}</span>
                   </div>
                   <div className="mt-1">
                     <Bar requested={c.requestedCores} recommended={c.recommendedCores} />
                   </div>
-                  <div className="mt-0.5 truncate whitespace-nowrap font-mono text-[10.5px] tabular-nums text-subtle">
+                  <div className="mt-0.5 truncate whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground">
                     {formatAmount(c.requestedCores)} → {formatAmount(c.recommendedCores)} cores · {formatAmount(c.requestedGiB)} → {formatAmount(c.recommendedGiB)} GiB
                   </div>
                 </button>
