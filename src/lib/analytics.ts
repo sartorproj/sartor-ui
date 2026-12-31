@@ -123,7 +123,7 @@ export function isOpenCostReady(current?: Schemas['CurrentCosts']): boolean {
 export function openCostProblem(current: Schemas['CurrentCosts'] | undefined, error?: unknown): string | undefined {
   if (current) return undefined;
   if (isProblem(error, 'opencost_not_found')) return 'OpenCost integration is not enabled. Configure it in your Atelier resource.';
-  if (isProblem(error, 'forbidden')) return "This key can't read the costs of OpenCost, which can be of any cluster. They need a key for all clusters and namespaces.";
+  if (isProblem(error, 'forbidden')) return "You may not read the costs of OpenCost, which can be of any cluster. They need a role for all clusters and namespaces.";
   if (error) {
     const message = error instanceof Error ? error.message : String(error);
     return `Unable to check OpenCost status: ${message || 'Unknown error'}`;

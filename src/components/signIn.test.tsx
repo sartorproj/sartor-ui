@@ -1,0 +1,204 @@
+import { describe, expect, test } from 'bun:test';
+import type { ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { exactValues, isApprover, isOther, keepsApprovals } from '@/lib/approval';
+import { ProblemError, type Schemas } from '@/lib/v2/client';
+import { accessRule, cluster, granted, serverInfo } from '@/lib/v2/testFixtures';
+import { NewAccessRule } from '@/pages/AccessRuleEdit';
+import AccessRules from '@/pages/AccessRules';
+import PersonalTokens, { NewToken } from '@/pages/PersonalTokens';
+import { ApprovalPanel } from './changes/ApprovalPanel';
+import Layout from './Layout';
+import { ServerGate } from './ServerGate';
+import { ServerProvider } from './ServerProvider';
+
+const PROVIDERS = [{ id: 'main', name: 'Example ID' }];
+const signIn: Schemas['SignIn'] = { enabled: true, providers: PROVIDERS, recovery: false };
+const person = (over: Partial<Schemas['Caller']> = {}, ...grants: Schemas['Grant'][]): Schemas['Caller'] => ({
+  ...granted(...grants).caller,
+  credential: 'session',
+  subject: { type: 'person', id: 'usr_1', name: 'Alex Example', email: 'alex@example.com', provider: 'main' },
+  groups: ['team-a'],
+  ...over,
+});
+const ADMIN = person({}, { role: 'admin' });
+
+interface Setup {
+  caller?: Schemas['Caller'];
+  session?: Schemas['Session'] | null;
+  data?: Array<[unknown[], unknown]>;
+  url?: string;
+  error?: Error;
+}
+
+function text(node: ReactNode, { caller = ADMIN, session = { signIn, caller }, data = [], url = '/', error }: Setup = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
+  const fail = (key: string, e: Error) => client.getQueryCache().build(client, { queryKey: ['v2', key] }).setState({ status: 'error', error: e, fetchStatus: 'idle' });
+  if (error) fail('server-info', error);
+  else client.setQueryData(['v2', 'server-info'], serverInfo({ caller }));
+  client.setQueryData(['v2', 'clusters'], { items: [cluster('example-east')] });
+  if (session) client.setQueryData(['v2', 'session'], session);
+  for (const [key, value] of data) client.setQueryData(['v2', ...key], value);
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[url]}>
+        <ServerProvider>{node}</ServerProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, ' ');
+}
+
+describe('the gate', () => {
+  const page = <p>secret page</p>;
+
+  test('nobody sees a page without signing in', () => {
+    expect(text(page, { session: { signIn } })).not.toContain('secret page');
+    expect(text(page)).toContain('secret page');
+    expect(text(page, { session: { signIn: { enabled: false, providers: [], recovery: false } } })).toContain('secret page');
+  });
+
+  test('the page for signing in', () => {
+    const at = (url: string, over: Partial<Schemas['SignIn']> = {}) => text(page, { url, session: { signIn: { ...signIn, ...over } } });
+    expect(at('/sign-in')).toContain('Sign in with Example ID');
+    expect(at('/sign-in')).not.toContain('recovery');
+    expect(at('/sign-in', { recovery: true })).toContain('Use the recovery key');
+    expect(at('/sign-in?error=denied&provider=main')).toContain('Example ID refused');
+    expect(at('/sign-in', { providers: [] })).toContain('no identity provider');
+  });
+
+  test('a session that ended does not look like a missing API key', () => {
+    const gate = <ServerGate>{page}</ServerGate>;
+    expect(text(gate, { session: null, error: new ProblemError('Sign in', 401, 'sign_in_required') })).toContain('Checking who is signed in');
+    expect(text(gate, { session: null, error: new ProblemError('Two', 400, 'several_credentials') })).toContain('SARTOR_SIGN_IN=true');
+  });
+
+  test('somebody without a role is told why, and what an admin needs', () => {
+    const t = text(<ServerGate>{page}</ServerGate>, { caller: person({ role: 'none', grants: [], noAccess: { code: 'no_matching_rule', message: 'No rule is about you.' } }) });
+    for (const part of ['No rule is about you.', 'alex@example.com', 'team-a', 'Example ID']) expect(t).toContain(part);
+    expect(t).not.toContain('secret page');
+  });
+
+  test('the recovery key is always noticed', () => {
+    const recovery = { ...ADMIN, credential: 'recovery', subject: { type: 'recovery', name: 'Recovery key' } };
+    expect(text(<ServerGate>{page}</ServerGate>, { caller: recovery })).toContain('You use the recovery key');
+    expect(text(<PersonalTokens />, { caller: recovery })).toContain("The recovery key can't create any");
+  });
+});
+
+test('a new token is shown with what it can do', () => {
+  const personalToken = { id: 'pat_1', name: 'laptop', access: 'write', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2026-02-01T00:00:00Z' };
+  const t = text(<NewToken created={{ token: 'example-token', personalToken }} onDone={() => {}} />);
+  expect(t).toContain('example-token');
+  expect(t).toContain('shown only once');
+});
+
+describe('access rules for people', () => {
+  const rules = [
+    accessRule('mine', { subject: { type: 'person', id: 'usr_1', name: 'Alex Example' } }),
+    accessRule('ours', { subject: { type: 'group', id: 'team-a', provider: 'main' } }),
+    accessRule('theirs', { subject: { type: 'group', id: 'team-a', provider: 'other' } }),
+  ];
+  test('mark those of the caller and their groups, and no group is missing', () => {
+    const t = text(<AccessRules />, { data: [[['access-rules'], { items: rules }], [['api-keys'], { items: [] }]] });
+    expect(t).toContain('group team-a of main Your group');
+    expect(t).not.toContain('group team-a of other Your group');
+    expect(t).toContain('person Alex Example You');
+    expect(t).not.toContain('Not there any more');
+  });
+
+  test('without sign-in, only keys can be chosen', () => {
+    const session = { signIn: { enabled: false, providers: [], recovery: false } };
+    const data: Setup['data'] = [[['api-keys'], { items: [] }]];
+    expect(text(<NewAccessRule />, { data, session, caller: granted({ role: 'admin' }).caller })).not.toContain('Who');
+    expect(text(<NewAccessRule />, { data })).toContain('Who');
+  });
+});
+
+describe('approvals', () => {
+  const approval = (over: Partial<Schemas['ChangeApproval']> = {}): Schemas['ChangeApproval'] => ({
+    state: 'pending',
+    digest: 'd1',
+    applyWith: 'pullRequest',
+    repository: 'example/shop',
+    path: 'apps/api.yaml',
+    requesters: [],
+    allowSelf: false,
+    policies: [{ name: 'careful', updatedAt: '2026-01-01T00:00:00Z', updatedBy: { kind: 'person', name: 'Kim' } }],
+    requestedAt: '2026-01-01T00:00:00Z',
+    mayDecide: { approve: true, reject: true },
+    ...over,
+  });
+  const change = (over: Partial<Schemas['Change']> = {}): Schemas['Change'] => ({
+    id: 'chg_1',
+    workload: { cluster: 'example-east', namespace: 'shop', group: 'apps', kind: 'Deployment', name: 'api' },
+    phase: 'proposed',
+    createdAt: '2026-01-01T00:00:00Z',
+    before: [{ name: 'app', requests: { cpu: '1', memory: '1073741825' }, limits: { cpu: '2' } }],
+    written: [{ name: 'app', requests: { cpu: '253m', memory: '1000000001' }, limits: { memory: '1500Mi' } }],
+    approval: approval(),
+    ...over,
+  });
+  const panel = (c: Schemas['Change'], outdated = false, setup: Setup = {}) => text(<ApprovalPanel change={c} approval={c.approval!} outdated={outdated} onNewest={() => {}} onStale={() => {}} />, setup);
+
+  test('show the values as they are sent, and what stays', () => {
+    expect(exactValues(change())).toEqual([
+      {
+        container: 'app',
+        values: [
+          { what: 'CPU request', before: '1', after: '253m' },
+          { what: 'Memory request', before: '1073741825', after: '1000000001' },
+          { what: 'CPU limit', before: '2', after: undefined },
+          { what: 'Memory limit', before: 'none', after: '1500Mi' },
+        ],
+      },
+    ]);
+    const t = panel(change());
+    for (const part of ['253m', '1000000001', '1500Mi', 'stays as it is', 'example/shop', 'The default branch', 'apps/api.yaml', 'careful', 'Kim', 'Sartor itself', 'Approve these values']) expect(t).toContain(part);
+  });
+
+  test('another way to apply it keeps its name and is no pull request', () => {
+    const other = change({ approval: approval({ applyWith: 'somethingNew' as 'pullRequest', repository: undefined, path: undefined }) });
+    const t = panel(other);
+    expect(t).toContain('Applied with somethingNew');
+    for (const part of ['pull request', 'Pull request', 'Repository', 'Branch', 'File', 'Git']) expect(t).not.toContain(part);
+    expect(t).toContain('Approve these values');
+    expect(panel(change())).toContain('Applied with A pull request');
+  });
+
+  test('what is shown stays when the server has something else', () => {
+    const shown = change();
+    expect(isOther(shown, change({ approval: approval({ digest: 'd2' }) }))).toBe(true);
+    expect(isOther(shown, change({ approval: undefined }))).toBe(true);
+    expect(isOther(shown, change({ approval: approval({ state: 'approved' }) }))).toBe(false);
+    expect(isOther(change({ approval: approval({ state: 'expired' }) }), change({ approval: approval({ digest: 'd2' }) }))).toBe(false);
+    expect(isOther(undefined, shown)).toBe(false);
+    expect(panel(shown, true)).toContain('changed after the page loaded it');
+  });
+
+  test('buttons follow what the server says', () => {
+    const own = panel(change({ approval: approval({ mayDecide: { approve: false, reject: true, code: 'own_request' } }) }));
+    expect(own).toContain('somebody else has to approve');
+    expect(own).not.toContain('Approve these values');
+    expect(own).toContain('Reject');
+    const other = panel(change({ approval: approval({ mayDecide: { approve: false, reject: false, code: 'new_code', message: 'Not on Fridays.' } }) }));
+    expect(other).toContain('Not on Fridays.');
+    expect(other).not.toContain('Comment');
+    expect(panel(change({ approval: approval({ mayDecide: undefined }) }))).not.toContain('Approve these values');
+    expect(panel(change({ approval: approval({ state: 'approved', mayDecide: undefined }) }))).not.toContain('Comment');
+  });
+
+  test('are counted for those who can give them', () => {
+    const nav = (caller: Schemas['Caller']) => text(<Layout>page</Layout>, { caller, data: [[['pending-approvals'], { total: 3 }]] }).includes('3 waiting for an approval');
+    expect(nav(person({}, { role: 'approver', namespaces: ['shop'] }))).toBe(true);
+    expect(nav(person({}, { role: 'operator' }))).toBe(false);
+    expect(isApprover(serverInfo({ caller: { ...ADMIN, credential: 'personalToken' } }))).toBe(false);
+    expect(keepsApprovals(serverInfo({ missing: [{ feature: 'approvals', reason: 'x' }] }), signIn)).toBe(false);
+    expect(keepsApprovals(serverInfo(), undefined)).toBe(false);
+  });
+});

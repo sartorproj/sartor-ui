@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { CloudOff, KeyRound, ServerCog } from 'lucide-react';
 import { Banner } from '@/components/Banner';
 import { EndpointUnavailableError } from '@/lib/api';
 import { seesNothing } from '@/lib/access';
 import { useServer } from '@/lib/server';
-import { ProblemError } from '@/lib/v2/client';
+import { isSignedOut } from '@/lib/session';
+import { isProblem, ProblemError } from '@/lib/v2/client';
 import { serverInfoQuery } from '@/lib/v2/queries';
+import { NoAccess } from './sign-in/NoAccess';
 import { EmptyState, PageBody, PageHeader, PageLoading } from './ops';
 import { Button } from './ui/button';
 
@@ -23,6 +26,18 @@ export function ServerProblem({ error, onRetry }: { error: unknown; onRetry?: ()
       <EmptyState icon={<ServerCog />} title="This Sartor server is too old for this UI">
         <p>
           The UI needs a server with the API v2, which came after v0.3.0. Update the server to the release of this UI, or use the UI of the server&apos;s release.
+        </p>
+      </EmptyState>
+    );
+  } else if (isSignedOut(error)) {
+    // The next answer about the session leads to the page for signing in.
+    return <PageLoading label="Checking who is signed in" />;
+  } else if (isProblem(error, 'several_credentials')) {
+    body = (
+      <EmptyState icon={<KeyRound />} title="The UI sends an API key although people sign in">
+        <p className="[overflow-wrap:anywhere]">{message(error)}</p>
+        <p className="mt-1">
+          Set <code className={code}>SARTOR_SIGN_IN=true</code> for the container of the UI, so that everybody has their own rights.
         </p>
       </EmptyState>
     );
@@ -67,6 +82,7 @@ export function ServerGate({ children }: { children: ReactNode }) {
   const { data: info, error, refetch } = useQuery(serverInfoQuery());
   const { clusters, agentsUnavailable } = useServer();
   if (!info) return error ? <ServerProblem error={error} onRetry={() => refetch()} /> : <PageLoading label="Connecting to the Sartor server" />;
+  if (info.caller.role === 'none') return <NoAccess caller={info.caller} />;
   if (seesNothing(info)) return <ServerProblem error={new ProblemError(info.caller.clusters?.length === 0 ? "The key isn't for any cluster." : 'It has no role anywhere.', 403)} />;
   return (
     <>
@@ -79,6 +95,11 @@ export function ServerGate({ children }: { children: ReactNode }) {
             {agentsUnavailable && ' So are the state of the agents and clusters without a Tailoring.'}
           </Banner>
         )
+      )}
+      {info.caller.credential === 'recovery' && (
+        <Banner tone="warn">
+          You use the recovery key and are admin{info.caller.expiresAt && ` until ${new Date(info.caller.expiresAt).toLocaleTimeString(undefined, { timeStyle: 'short' })}`}. Give somebody the role admin with an <Link to="/access" className="underline underline-offset-2">access rule</Link>, sign out, and take the recovery key away from the server.
+        </Banner>
       )}
       {!error && info.problems?.map(({ code, message }, i) => (
         <Banner key={`${code}-${i}`} tone="warn">

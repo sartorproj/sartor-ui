@@ -1,12 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Hourglass, SearchX } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { ApiProblem } from '@/components/ApiProblem';
+import { ApprovalPanel } from '@/components/changes/ApprovalPanel';
 import { PhasePill } from '@/components/changes/PhasePill';
 import { ChangeValues } from '@/components/detail/ChangeHistoryCard';
 import { Section } from '@/components/detail/primitives';
 import { EmptyState, PageBody, PageHeader, PageLoading } from '@/components/ops';
 import type { Tailoring } from '@/lib/api';
+import { isOther, isPullRequest } from '@/lib/approval';
 import { changeHistory } from '@/lib/changeHistory';
 import { actorText, changePhase, waitText } from '@/lib/changePhase';
 import { withClusters, workloadPath } from '@/lib/paths';
@@ -47,9 +50,21 @@ function Events({ events, phase }: { events: Schemas['ChangeEvent'][]; /** Of th
 
 export default function ChangeDetail() {
   const { change: id = '' } = useParams();
+  return <ChangePage key={id} id={id} />;
+}
+
+function ChangePage({ id }: { id: string }) {
+  const client = useQueryClient();
   const { showClusters, info } = useServer();
   const [selected] = useSelectedClusters();
-  const { data: change, error, refetch } = useQuery(changeQuery(id));
+  const { data: latest, error, refetch, isFetchedAfterMount } = useQuery(changeQuery(id));
+  // While somebody can be about to approve it, nothing on the page changes by itself.
+  const [shown, setShown] = useState(latest);
+  const [compared, setCompared] = useState(false);
+  const other = !!latest && isOther(shown, latest);
+  if (latest && latest !== shown && !other) setShown(latest);
+  if (isFetchedAfterMount && !compared) setCompared(true);
+  const change = shown;
   const crumbs = [{ label: 'Changes', to: withClusters('/changes', selected) }, { label: change ? change.workload.name : 'Change' }];
   if (!change) {
     return (
@@ -59,7 +74,7 @@ export default function ChangeDetail() {
           <PageBody>
             {isMissing(error) ? (
               <EmptyState icon={<SearchX />} title="There is no such change">
-                If it was about to update an open pull request, it is now part of that one. It may also have been removed, or the API key doesn&apos;t allow it.{' '}
+                If it was about to update an open pull request, it is now part of that one. It may also have been removed, or you may not see it.{' '}
                 <Link to={withClusters('/changes', selected)} className="text-primary hover:underline">
                   All changes
                 </Link>
@@ -100,11 +115,11 @@ export default function ChangeDetail() {
               {view.title} <ExternalLink className="h-3 w-3" />
             </a>
           ) : (
-            <span>{view.title}</span>
+            (!change.approval || isPullRequest(change.approval)) && <span>{view.title}</span>
           )}
           {change.requestedBy && <span className="text-subtle [overflow-wrap:anywhere]">requested by {actorText(change.requestedBy)}</span>}
         </div>
-        {change.waitingFor && (
+        {change.waitingFor && !(change.waitingFor.code === 'approval' && change.approval) && (
           <p role="status" className="flex items-start gap-2 rounded-lg border border-info/30 bg-info/10 px-5 py-2.5 text-[13px] text-info">
             <Hourglass className="mt-0.5 h-4 w-4 shrink-0" />
             <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -113,9 +128,28 @@ export default function ChangeDetail() {
             </span>
           </p>
         )}
-        <Section title="Requests and limits" description={view.total}>
-          <ChangeValues change={view} />
-        </Section>
+        {change.approval && (
+          <ApprovalPanel
+            // Another request starts without the comment and the problems of the one before.
+            key={change.approval.digest}
+            change={change}
+            approval={change.approval}
+            total={view.total}
+            outdated={other || isMissing(error)}
+            checking={!compared}
+            onNewest={() => {
+              setShown(latest);
+              if (isMissing(error)) client.resetQueries({ queryKey: changeQuery(id).queryKey });
+            }}
+            onStale={refetch}
+          />
+        )}
+        {/* The approval has the exact values. These are rounded, and only one of the two is approved. */}
+        {change.approval?.state !== 'pending' && (
+          <Section title="Requests and limits" description={view.total}>
+            <ChangeValues change={view} />
+          </Section>
+        )}
         <Section title="What happened" description={info?.database === 'none' ? 'Without a database only the times of the change are known.' : 'The oldest first'}>
           <Events events={change.events} phase={change.phase} />
           {change.events.at(-1)?.phase !== change.phase && <p className="text-[13px] text-muted-foreground">{[changePhase(change.phase).label, changePhase(change.phase).hint].filter(Boolean).join(': ')}</p>}

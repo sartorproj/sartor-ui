@@ -463,6 +463,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/changes/{change}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a change that waits for it
+         * @description Lets Sartor apply exactly these values once, in exactly the way that was shown. Only somebody who
+         *     signed in with a browser and has the role `approver` or `admin` for the workload can
+         *     do it. API keys, personal tokens, the recovery key and MCP never can, and get `403` and
+         *     `session_required`. Whoever asked for the change gets `403` and `own_request`, unless
+         *     `allowSelf` is true.
+         *
+         *     `409` means that nothing was decided:
+         *
+         *     - `change_differs`: The digest is another one by now, because the values, the file, the
+         *       branch, how they are applied or the policies changed. Read the change again and show it.
+         *     - `already_decided`: Somebody else was faster.
+         *     - `approval_ended`: The change doesn't wait for a decision, for example because the
+         *       request expired.
+         *
+         *     Sartor checks everything again when it uses the approval. It ends when something
+         *     changed, when it expires, or when the one who gave it can't approve there any more.
+         */
+        post: operations["approveChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/changes/{change}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a change that waits for an approval
+         * @description The change is over then, and an open pull request stays as it is. The same values
+         *     aren't proposed again until the cooldown is over. The rest is as for `approve`, but
+         *     everybody who can approve there can also reject their own request.
+         */
+        post: operations["rejectChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/policies": {
         parameters: {
             query?: never;
@@ -843,6 +900,204 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether somebody has to sign in, how, and who is signed in
+         * @description It needs no credentials, and never answers with `401`: `caller` is absent when nobody is
+         *     signed in, also when the session ended.
+         */
+        get: operations["getSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Go to the identity provider to sign in
+         * @description A browser opens this as a page. What fails here or at the provider leads to the page
+         *     `/sign-in?error=…&provider=…` of the UI, with one of these as `error`. There can be others.
+         *
+         *     - `denied`: the identity provider refused, or the person cancelled.
+         *     - `expired`: it took longer than 10 minutes, or began in another browser.
+         *     - `provider_unavailable`: the identity provider doesn't answer.
+         *     - `failed`: anything else. The log of the server has the reason.
+         */
+        get: operations["startLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/callback/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the identity provider sends people back to
+         * @description Only for identity providers, which add parameters of their own. Its address is
+         *     what they need as the redirect URI.
+         */
+        get: operations["finishLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End the session of this browser
+         * @description Works without a session too. Personal tokens stay valid.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with the recovery key
+         * @description For when nobody can sign in as admin. The session has the role `admin` for an hour, and
+         *     can't create personal tokens or approve. The answer is `404` when the server has
+         *     no recovery key, `403` and `recovery_key_invalid` for a wrong one, and `429` and
+         *     `too_many_attempts` after 5 attempts within a minute, whoever made them.
+         */
+        post: operations["recover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your personal tokens
+         * @description For programs that act for you, such as MCP clients. This and the other operations on
+         *     them need the session of a person. Anything else is refused with `403` and
+         *     `session_required`.
+         */
+        get: operations["listPersonalTokens"];
+        put?: never;
+        /**
+         * Create a personal token
+         * @description The token is only in this answer. It can do what you can do at the time of each
+         *     request, or less, but never create tokens or approve. More than 20 at once are refused
+         *     with `409` and `too_many_personal_tokens`.
+         */
+        post: operations["createPersonalToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/tokens/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke one of your personal tokens */
+        delete: operations["revokePersonalToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people who have signed in
+         * @description For choosing the subject of an access rule, and for ending somebody's access. It needs
+         *     the role `admin` for all clusters.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End all sessions and personal tokens of somebody
+         * @description It counts from the next request on. They can sign in again as long as the identity
+         *     provider lets them. It needs the role `admin` for all clusters.
+         */
+        delete: operations["endUserSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api-keys": {
         parameters: {
             query?: never;
@@ -945,7 +1200,7 @@ export interface paths {
          *
          *     What happens to pull requests is found by looking at them, so such an
          *     event can appear some minutes after its `time`. Events are deleted after
-         *     the time set with `--audit-retention`.
+         *     the time set with `--audit-retention`, 400 days by default.
          */
         get: operations["listAuditEvents"];
         put?: never;
@@ -1104,7 +1359,10 @@ export interface components {
              *     `internal_error`, `database_required`, `encryption_key_required`,
              *     `request_too_large`, `revision_mismatch`, `webhook_disabled`,
              *     `too_many_webhooks`, `revision_required`, `priority_taken`, `too_many_policies`,
-             *     `agents_required`, `cluster_exists`, `last_admin`, `too_many_access_rules` or `too_many_exports`. There can be others.
+             *     `agents_required`, `cluster_exists`, `last_admin`, `too_many_access_rules`, `too_many_exports`,
+             *     `sign_in_required`, `session_required`, `several_credentials`, `cross_origin`, `personal_token_invalid`,
+             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`, `change_differs`,
+             *     `already_decided`, `approval_ended`, `own_request` or `approvals_unavailable`. There can be others.
              */
             code: string;
             detail: string;
@@ -1135,14 +1393,16 @@ export interface components {
             message: string;
         };
         MissingFeature: {
-            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents`, `accessRules`, `webhooks`, `policies` or `gitWriteback`. */
+            /** @description `apiKeys`, `longHistory`, `agents`, `discovery`, `auditEvents`, `accessRules`, `signIn`, `webhooks`, `policies`, `approvals` or `gitWriteback`. */
             feature: string;
             reason: string;
         };
         Caller: {
             /**
              * @description `viewer`, `operator`, `approver` or `admin`. The strongest one of `grants`, which can
-             *     hold only in some places.
+             *     hold only in some places. `none` for somebody who signed in and has no rights yet:
+             *     `noAccess` says why, and everything but the operations of the tag `sign-in`
+             *     and `/server-info` is refused with `403`.
              */
             role: string;
             /**
@@ -1155,21 +1415,146 @@ export interface components {
              *     held anywhere.
              */
             grants: components["schemas"]["Grant"][];
-            /** @description False when the server has no API keys, so that everybody can do everything. */
+            /** @description False when the server has no API keys and no sign-in, so that everybody can do everything. */
             authenticated: boolean;
             subject?: components["schemas"]["CallerSubject"];
+            /**
+             * @description How the caller showed who they are: `apiKey`, `session`, `personalToken` or
+             *     `recovery`. Absent without any. There can be others. Only somebody with the `subject.type`
+             *     `person` and the `credential` `session` can decide about changes that wait for an approval.
+             */
+            credential?: string;
+            /**
+             * Format: date-time
+             * @description When the session or the personal token ends.
+             */
+            expiresAt?: string;
+            /**
+             * @description The ids of the groups of a person that count at the moment. A rule is also about
+             *     the caller when its `subject` has the type `group`, the same `provider`, and one of these as `id`.
+             */
+            groups?: string[];
+            noAccess?: components["schemas"]["NoAccess"];
+        };
+        /** @description Why somebody who signed in has no rights. */
+        NoAccess: {
+            /**
+             * @description `no_matching_rule`: no access rule is about them or one of their groups. `no_groups`: neither,
+             *     and the identity provider sent no groups. `too_many_groups`: it left them out because there are too
+             *     many. There can be others.
+             */
+            code: string;
+            message: string;
         };
         /**
-         * @description Who the caller is. Absent for a request without an API key. A rule is about the
+         * @description Who the caller is. Absent for a request without credentials. A rule is about the
          *     caller when its `subject` has the same `type` and `id`.
          */
         CallerSubject: {
-            /** @description `apiKey`. There can be others later, for example for people who signed in. */
+            /**
+             * @description `apiKey`, `person` for somebody who signed in, also with a personal token, or
+             *     `recovery` for who used the recovery key. There can be others.
+             */
             type: string;
-            /** @description Absent for a key in the Kubernetes Secret, which no rule can be for. */
+            /**
+             * @description It never changes, and nobody else ever gets it. Absent for a key in the Kubernetes
+             *     Secret and for `recovery`, which no rule can be for.
+             */
             id?: string;
-            /** @description What it is called now. */
+            /** @description What it is called now. Two people can have the same. */
             name: string;
+            /** @description Only for a person whose identity provider sends it. */
+            email?: string;
+            /** @description The `id` of the identity provider of a person. */
+            provider?: string;
+        };
+        Session: {
+            signIn: components["schemas"]["SignIn"];
+            caller?: components["schemas"]["Caller"];
+        };
+        SignIn: {
+            /** @description Whether people can sign in. Then nothing can be read without credentials. */
+            enabled: boolean;
+            providers: components["schemas"]["IdentityProvider"][];
+            /** @description Whether the server has a recovery key. That should only be for a short time. */
+            recovery: boolean;
+        };
+        IdentityProvider: {
+            id: string;
+            /** @description For the button. */
+            name: string;
+        };
+        LogoutResult: {
+            /**
+             * @description Where to go to end the session at the identity provider too. Absent when it
+             *     doesn't offer that.
+             */
+            redirectTo?: string;
+        };
+        RecoveryInput: {
+            key: string;
+        };
+        PersonalTokenInput: {
+            /** @description What it is for. */
+            name: string;
+            /**
+             * @description `read` only reads, whatever your role is. `write` can do all that your role can, except for what needs a session.
+             * @default read
+             * @enum {string}
+             */
+            access: "read" | "write";
+            /** @default 30 */
+            expiresInDays: number;
+        };
+        PersonalToken: {
+            id: string;
+            name: string;
+            /** @description `read` or `write`. */
+            access: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description It also stops when you haven't signed in for some time, 7 days unless
+             *     the server is set differently, and works again after you have.
+             */
+            expiresAt: string;
+            /**
+             * Format: date-time
+             * @description To within 5 minutes. Absent when it wasn't used yet.
+             */
+            lastUsedAt?: string;
+        };
+        PersonalTokenList: {
+            items: components["schemas"]["PersonalToken"][];
+        };
+        NewPersonalToken: {
+            /** @description The token itself, beginning with `sartor_pat_`. */
+            token: string;
+            personalToken: components["schemas"]["PersonalToken"];
+        };
+        User: {
+            /** @description The `id` in the subject of an access rule for a person. */
+            id: string;
+            provider: string;
+            name: string;
+            userName?: string;
+            email?: string;
+            /** @description The ids of their groups at the last sign-in. */
+            groups: string[];
+            /** @description How many haven't ended. */
+            sessions: number;
+            /** @description How many haven't expired. */
+            personalTokens: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastSignInAt: string;
+        };
+        UserList: {
+            items: components["schemas"]["User"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
         };
         ApiKey: {
             /** @description The `id` in the subject of an access rule. */
@@ -1218,14 +1603,23 @@ export interface components {
         };
         AccessSubject: {
             /**
-             * @description Only `apiKey` for now. A rule for anything else, such as a group or a person, is
-             *     refused with `400` and `invalid_parameter`, because this server has no sign-in yet.
-             *     There can be others later.
+             * @description `apiKey`, `person` or `group`. The last two are refused with `400` and
+             *     `invalid_parameter` when this server has no sign-in. There can be others later.
              */
             type: string;
-            /** @description The id of the API key, from `GET /api-keys` or the command `server keys list`. */
+            /**
+             * @description The `id` of the identity provider of a group, which it needs. Not for an API key. For a
+             *     person it can be left out.
+             */
+            provider?: string;
+            /**
+             * @description The id of the API key, from `GET /api-keys` or the command `server keys list`, or of the
+             *     person, from `GET /users`. For a group it is exactly what the identity provider
+             *     sends, as in `caller.groups`. Prefer providers that send ids: whoever can rename groups
+             *     there could otherwise get the role.
+             */
             id: string;
-            /** @description What it is called now. Absent when it isn't there any more. */
+            /** @description What it is called now. Absent for a group, and when it isn't there any more. */
             readonly name?: string;
         };
         AccessRuleInput: {
@@ -2037,17 +2431,19 @@ export interface components {
          *     - `closed`, `ignored`: The pull request was closed without merging it.
          *       `ignored` when it has the label `sartor-ignore`, so there won't be another.
          *     - `withdrawn`: The change was given up before there was a pull request.
+         *     - `rejected`: Somebody decided against it. `message` has their reason.
          *
          *     There can be others, for example between `proposed` and `opened`.
          * @enum {string}
          */
-        ChangePhase: "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn";
+        ChangePhase: "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn" | "rejected";
         /** @description What the change waits for, if Sartor can't go on at the moment. */
         ChangeWait: {
             /**
-             * @description `gitRateLimit`, `gitUnavailable`, `gitRefused`, `clusterUnavailable`, or
+             * @description `gitRateLimit`, `gitUnavailable`, `gitRefused`, `clusterUnavailable`,
              *     `controllerPullRequest` while one that a controller opened is still
-             *     open. There can be others.
+             *     open, `approval` while somebody has to decide about it, or `signInRequired` when a
+             *     policy requires an approval and nobody can sign in. There can be others.
              */
             code: string;
             message: string;
@@ -2067,9 +2463,10 @@ export interface components {
             /** @description Absent when the workload has none. */
             tailoring?: components["schemas"]["TailoringRef"];
             phase: components["schemas"]["ChangePhase"];
-            /** @description Why the change was withdrawn; absent otherwise. */
+            /** @description Why the change was withdrawn or rejected; absent otherwise. */
             message?: string;
             waitingFor?: components["schemas"]["ChangeWait"];
+            approval?: components["schemas"]["ChangeApproval"];
             requestedBy?: components["schemas"]["AuditActor"];
             /** @description The Git provider, such as `github` or `gitlab`. */
             provider?: string;
@@ -2119,6 +2516,117 @@ export interface components {
             } & {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * @description The approval that a policy requires, or the last one there was. Absent when none was
+         *     ever required. New values make a new request, with another digest.
+         */
+        ChangeApproval: {
+            state: components["schemas"]["ApprovalState"];
+            /**
+             * @description Stands for the workload, all values, `applyWith`, the repository, the branch, the file,
+             *     and the policies that require the approval. Send back the one of what was shown.
+             */
+            digest: string;
+            applyWith: components["schemas"]["ApplyWith"];
+            /** @description Where the values are written. Always set for `pullRequest`. */
+            repository?: string;
+            /** @description The branch that the pull request is for. Absent for the default branch of the repository. */
+            branch?: string;
+            /** @description The file with the resources. Always set for `pullRequest`. */
+            path?: string;
+            /** @description The open pull request that gets the new values. Absent for a new one. */
+            pullRequest?: {
+                number: number;
+                url: string;
+            };
+            /**
+             * @description Who asked for the change or last edited the override of the workload, and who created the
+             *     API key that did. None of them can approve, unless `allowSelf` is true. Empty when
+             *     Sartor proposed it on its own.
+             */
+            requesters: components["schemas"]["AuditActor"][];
+            /** @description Whether those in `requesters` can approve. */
+            allowSelf: boolean;
+            /** @description The policies that require it, the highest priority first. */
+            policies: components["schemas"]["ApprovalPolicy"][];
+            /** Format: date-time */
+            requestedAt: string;
+            /**
+             * Format: date-time
+             * @description When a `pending` request ends without a decision, or an `approved` one without being
+             *     used. This also goes on while the cluster is away. Absent in the other states.
+             */
+            expiresAt?: string;
+            decision?: components["schemas"]["ApprovalDecision"];
+            /**
+             * Format: date-time
+             * @description When it was used, expired or ended.
+             */
+            endedAt?: string;
+            /** @description Why it is `ended`. */
+            message?: string;
+            mayDecide?: components["schemas"]["MayDecide"];
+        };
+        /**
+         * @description How the values get to the workload. An approval only counts for the way that was shown.
+         *
+         *     - `pullRequest`: Sartor writes them to Git and opens or updates a pull request.
+         *
+         *     There can be others. Show the name of one you don't know, and don't call it a pull request.
+         * @enum {string}
+         */
+        ApplyWith: "pullRequest";
+        /**
+         * @description - `pending`: Somebody has to decide.
+         *     - `approved`: Sartor applies it as soon as it can.
+         *     - `used`: Sartor began to apply it.
+         *     - `rejected`: Somebody decided against it.
+         *     - `expired`: Nobody decided in time, or the approval wasn't used in time.
+         *     - `ended`: Something else was in the way, and `message` says what: for example new
+         *       values, or that the one who approved can't do it there any more.
+         *
+         *     There can be others.
+         * @enum {string}
+         */
+        ApprovalState: "pending" | "approved" | "used" | "rejected" | "expired" | "ended";
+        ApprovalPolicy: {
+            name: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Who changed the policy last. They can approve too. */
+            updatedBy: components["schemas"]["AuditActor"];
+        };
+        ApprovalDecision: {
+            by: components["schemas"]["AuditActor"];
+            /** Format: date-time */
+            at: string;
+            comment?: string;
+        };
+        /**
+         * @description What the caller can do about a `pending` request. Absent in the other states. It is only for
+         *     showing the right buttons, and everything is checked again.
+         */
+        MayDecide: {
+            approve: boolean;
+            reject: boolean;
+            /**
+             * @description Why `approve` is false: `session_required`, `forbidden` without the role, or
+             *     `own_request`. There can be others.
+             */
+            code?: string;
+            message?: string;
+        };
+        ChangeApprovalInput: {
+            /** @description The one of what was shown to the person who approves. */
+            digest: string;
+            comment?: string;
+        };
+        ChangeRejectionInput: {
+            /** @description The one of what was shown to the person who rejects. */
+            digest: string;
+            /** @description Why. */
+            comment: string;
         };
         ChangeDetail: components["schemas"]["Change"] & {
             /**
@@ -2258,6 +2766,28 @@ export interface components {
              * @description How far one change can move a request or limit, up or down, in percent of its value now.
              */
             maxChangePercent?: number;
+            approval?: components["schemas"]["ApprovalRule"];
+        };
+        /**
+         * @description Whether somebody has to approve a change before Sartor applies it. It is
+         *     required if any matching policy says so, and then the strictest of these policies count
+         *     for the rest. It has no effect on workloads that a controller in their cluster analyzes.
+         *     A server where nobody can sign in refuses `required` with `409` and
+         *     `approvals_unavailable`.
+         */
+        ApprovalRule: {
+            required: boolean;
+            /**
+             * @description Whether somebody can approve what they asked for. Only with `required`.
+             * @default false
+             */
+            allowSelf: boolean;
+            /**
+             * @description How long an approval can be used, such as `24h` or `3d`, from 1 hour to 7 days. Only
+             *     with `required`. A request without a decision ends after 7 days.
+             * @default 24h
+             */
+            expiresAfter: string;
         };
         PolicyInput: {
             description?: string;
@@ -2476,7 +3006,7 @@ export interface components {
         EffectiveSetting: {
             /**
              * @description The name in `SizingSettings` or `Guardrails`, with dots for what is
-             *     nested, as in `recommendationPolicy.limits.cpu`.
+             *     nested, as in `recommendationPolicy.limits.cpu` or `approval.required`.
              */
             name: string;
             /** @description The value that applies. */
@@ -2510,6 +3040,7 @@ export interface components {
                      *     workload isn't analyzed,
                      *     `writesDisabled` for this server, `ignored` by the label
                      *     of the last pull request, `clusterUnavailable`,
+                     *     `signInRequired` when a policy requires an approval and nobody can sign in,
                      *     or `controllerRunning` while a controller in a cluster does the
                      *     analysis, which knows neither policies nor overrides. There
                      *     can be others.
@@ -3122,20 +3653,23 @@ export interface components {
         };
         /** @description Who did it, as they were called at that time. */
         AuditActor: {
-            /** @description `apiKey` for who used an API key, `agent` for the agent of a cluster, or `system` for Sartor itself, the commands of the server and requests without a key. There can be others. */
+            /** @description `apiKey` for who used an API key, `person` for who signed in, also with a personal token, `recovery` for who used the recovery key, `agent` for the agent of a cluster, or `system` for Sartor itself, the commands of the server and requests without a key. There can be others. */
             kind: string;
             id?: string;
             name: string;
-            /** @description The id of the API key or bootstrap token. Keys in the Secret have none. */
+            /** @description The id of the API key, session, personal token or bootstrap token. Keys in the Secret have none. */
             credentialId?: string;
-            /** @description `api`, `mcp`, `command`, `controller` or `agent`. */
+            /** @description `ui` for a session, `api`, `mcp`, `command`, `controller` or `agent`. */
             origin?: string;
-            /** @description What an MCP client calls itself, with its version. Anybody can choose that name. */
+            /**
+             * @description What an MCP client calls itself, with its version, or else its user agent. Anybody can
+             *     choose that name.
+             */
             client?: string;
         };
         /** @description What it was done with, as it was called at that time. */
         AuditObject: {
-            /** @description `accessRule`, `apiKey`, `argocdApplication`, `auditLog`, `change`, `cluster`, `operation`, `policy`, `settings`, `webhook` or `workload`. There can be others. */
+            /** @description `accessRule`, `apiKey`, `argocdApplication`, `auditLog`, `change`, `cluster`, `operation`, `personalToken`, `policy`, `session`, `settings`, `user`, `webhook` or `workload`. There can be others. */
             type: string;
             id?: string;
             /** @description Absent for what isn't in a single cluster. */
@@ -3162,7 +3696,7 @@ export interface components {
              *       right to. `object.name` is the operation. The same one is
              *       recorded once a minute, and `details.attempts` counts the others.
              *     - `audit_log.export`, and `audit_log.prune` for old events that were deleted.
-             *     - `settings.update`: The server started with other settings.
+             *     - `settings.update`: The server started with other options than the last one.
              *     - `cluster.create`, `cluster.update`, `cluster.revoke`, `cluster.remove` and
              *       `cluster_token.create`: what the command `server clusters` does.
              *     - `cluster.register`: An agent registered its cluster, or was refused,
@@ -3173,7 +3707,15 @@ export interface components {
              *     - `policy.create`, `policy.update` and `policy.delete`
              *     - `override.create`, `override.update` and `override.delete`: the
              *       override of a workload.
-             *     - `change.opening`: Sartor is about to write a proposal to Git.
+             *     - `approval.requested`: A change waits for an approval, and `details` has its values.
+             *     - `approval.approve` and `approval.reject`: Somebody decided about it.
+             *     - `approval.ended`: The request or the approval ended without being used.
+             *       `reason` says why, for example that it expired. Nothing is recorded when new values
+             *       replace a request, because then another `approval.requested` follows.
+             *     - `change.opening`: Sartor is about to write a proposal to Git, and then the
+             *       result is `started`. If `change.opened` doesn't follow, the change with the id in
+             *       `object.id` tells why. It is gone when it became a part of a pull request that was
+             *       open already. Webhooks don't get this event.
              *     - `change.opened`, `change.reopened`, `change.merged`, `change.closed`,
              *       `change.verified`, `change.regressed` and `change.inconclusive`:
              *       This happened to a pull or merge request that Sartor opened, or
@@ -3310,6 +3852,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The `id` of the change. */
+        ChangePath: string;
         /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
         IfMatch: string;
         /** @description Only `*`, which creates something new, and is answered with `412` if it exists. */
@@ -3363,6 +3907,8 @@ export interface components {
         /** @description Only workloads of this kind, as `Kind` or `Kind.group`. Can be repeated. */
         KindFilter: string[];
         PageSize: number;
+        /** @description The `id` of the identity provider, from `GET /auth/session`. */
+        ProviderPath: string;
         /**
          * @description `nextPageToken` of the page before. All other parameters except `pageSize`
          *     have to be the same as there.
@@ -4001,8 +4547,14 @@ export interface operations {
                 /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
                 component?: components["parameters"]["ComponentQuery"];
                 state?: components["schemas"]["ChangeState"];
+                /**
+                 * @description Only changes without a pull request whose approval is in this state: those that
+                 *     wait for a decision, or those that were approved and aren't written yet. It needs no
+                 *     `phase`. Can be repeated.
+                 */
+                approval?: ("pending" | "approved")[];
                 /** @description How far the change is. Can be repeated. `all` is for every phase. */
-                phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn")[];
+                phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn" | "rejected")[];
                 /** @description Only changes created at this time or later. */
                 since?: string;
                 /** @description Only changes created before this time. */
@@ -4038,7 +4590,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description The `id` of the change. */
-                change: string;
+                change: components["parameters"]["ChangePath"];
             };
             cookie?: never;
         };
@@ -4051,6 +4603,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangeDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    approveChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the change. */
+                change: components["parameters"]["ChangePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeApprovalInput"];
+            };
+        };
+        responses: {
+            /** @description The change, which Sartor applies soon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rejectChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the change. */
+                change: components["parameters"]["ChangePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRejectionInput"];
+            };
+        };
+        responses: {
+            /** @description The rejected change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -4627,6 +5235,243 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CurrentCosts"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session of this browser */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    startLogin: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The path to go to afterwards, with its query, such as `/workloads?cluster=a`. One that
+                 *     isn't a path on this address is refused with `400`.
+                 */
+                return?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To the identity provider, or to `/sign-in` of the UI */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    finishLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To `return` with a new session, or to `/sign-in` of the UI */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session has ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    recover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryInput"];
+            };
+        };
+        responses: {
+            /** @description The session has begun */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPersonalTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Those that can still be used, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalTokenList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPersonalToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalTokenInput"];
+            };
+        };
+        responses: {
+            /** @description The token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewPersonalToken"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokePersonalToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Its `id`. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It can't be used any more */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description Only those with this in the name, user name or email. Upper and lower case are the same. */
+                search?: string;
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of them, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    endUserSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Their `id`. */
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All have ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

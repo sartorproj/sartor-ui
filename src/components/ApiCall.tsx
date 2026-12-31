@@ -12,7 +12,7 @@ export function ApiCalls({ title, role, calls }: { title: string; /** The role t
     <details className="rounded-lg border border-border bg-card px-5 py-3 text-xs text-muted-foreground">
       <summary className="cursor-pointer select-none font-medium hover:text-foreground">{title}</summary>
       <p className="mt-2">
-        This UI only reads here. With an API key that has the role <span className="font-mono text-foreground">{role}</span>, the API does it:
+        You can only read here. With an API key that has the role <span className="font-mono text-foreground">{role}</span>, the API does it:
       </p>
       {calls.map((call) => (
         <div key={call.title} className="mt-3">

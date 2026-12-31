@@ -29,6 +29,27 @@ export const serverInfoQuery = () =>
     retry: false,
   });
 
+/** Whether somebody has to sign in, and who has. Another tab can change it. */
+export const sessionQuery = () =>
+  queryOptions({
+    queryKey: ['v2', 'session'],
+    queryFn: apiV2.getSession,
+    refetchInterval: (query) => (query.state.error ? SERVER_RETRY_MS : SERVER_MS),
+    refetchOnWindowFocus: 'always',
+    retry: false,
+  });
+
+export const personalTokensQuery = () => queryOptions({ queryKey: ['v2', 'personal-tokens'], queryFn: apiV2.listPersonalTokens, retry: retryUnlessFinal });
+
+export const usersQuery = (search: string) =>
+  infiniteQueryOptions({
+    queryKey: ['v2', 'users', search],
+    queryFn: ({ pageParam }) => apiV2.listUsers(search, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextPageToken,
+    retry: retryUnlessFinal,
+  });
+
 export const clustersQuery = () =>
   queryOptions({ queryKey: ['v2', 'clusters'], queryFn: apiV2.listClusters, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
 
@@ -65,6 +86,9 @@ export const allChangesQuery = (filters: ChangeFilters) =>
 
 export const changeQuery = (id: string) =>
   queryOptions({ queryKey: ['v2', 'change', id], queryFn: () => apiV2.getChange(id), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const pendingApprovalsQuery = () =>
+  queryOptions({ queryKey: ['v2', 'pending-approvals'], queryFn: apiV2.countPendingApprovals, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
 
 export const policiesQuery = () =>
   queryOptions({ queryKey: ['v2', 'policies'], queryFn: apiV2.listPolicies, refetchInterval: SERVER_MS, retry: retryUnlessFinal });

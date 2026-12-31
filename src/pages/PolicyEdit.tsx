@@ -11,7 +11,7 @@ import { policyQuery } from '@/lib/v2/queries';
 function ReadOnly({ to, page }: { to: string; page: string }) {
   return (
     <EmptyState icon={<Lock />} title="Policies can't be changed here">
-      This UI, or its API key, may only read them.{' '}
+      You may only read them.{' '}
       <Link to={to} className="text-primary hover:underline">
         {page}
       </Link>{' '}

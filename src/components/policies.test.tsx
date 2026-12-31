@@ -141,7 +141,7 @@ describe('Policies page', () => {
   });
 
   test('says that a limited key does not see all of them', () => {
-    expect(strip(page([], serverInfo({ caller: { role: 'admin', authenticated: true, clusters: ['example-west'] } })))).toContain('limited to example-west');
+    expect(strip(page([], serverInfo({ caller: { role: 'admin', authenticated: true, clusters: ['example-west'] } })))).toContain('only see example-west');
   });
 });
 
@@ -153,7 +153,7 @@ describe('a policy', () => {
     expect(page(policy('p'), VIEWER)).not.toContain('/edit');
     const shared = page(policy('p', { scope: { include: [{ clusters: ['example-west'] }], otherClusters: true } }), serverInfo({ caller: { role: 'admin', authenticated: true, clusters: ['example-west'] } }));
     expect(shared).not.toContain('/edit');
-    expect(strip(shared)).toContain('Only a key for all of its clusters can change it');
+    expect(strip(shared)).toContain('Only an admin of all its clusters can change it');
   });
 
   test('the API calls carry the revision, and nothing that only the server sets', () => {

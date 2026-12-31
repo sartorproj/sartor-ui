@@ -93,4 +93,7 @@ export const keepsAudit = (info: Info): boolean => info?.database !== 'none' && 
 /** Policies and overrides are kept in the database. */
 export const keepsPolicies = (info: Info): boolean => info?.database !== 'none' && !info?.missing.some((m) => m.feature === 'policies');
 
+/** Somebody signed in, so what they may do is about them and not about the key of this UI. */
+export const isPerson = (info: Info): boolean => info?.caller.subject?.type === 'person';
+
 export const acceptsAgents = (info: Info): boolean => !!info && !info.missing.some((m) => m.feature === 'agents');

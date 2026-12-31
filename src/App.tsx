@@ -27,6 +27,8 @@ import Overrides from './pages/Overrides';
 import AccessRules from './pages/AccessRules';
 import { AccessRulePage, NewAccessRule } from './pages/AccessRuleEdit';
 import AuditLog from './pages/AuditLog';
+import People from './pages/People';
+import PersonalTokens from './pages/PersonalTokens';
 import { NewBootstrapToken, NewCluster } from './pages/ClusterRegistration';
 
 const queryClient = new QueryClient({
@@ -75,6 +77,8 @@ function App() {
                   <Route path="/new-access-rule" element={<NewAccessRule />} />
                   <Route path="/access/:rule" element={<AccessRulePage />} />
                   <Route path="/audit" element={<AuditLog />} />
+                  <Route path="/people" element={<People />} />
+                  <Route path="/personal-tokens" element={<PersonalTokens />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </ServerGate>

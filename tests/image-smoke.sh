@@ -151,6 +151,27 @@ start_ui role -e SARTOR_API_URL="$STUB_URL" -e SARTOR_MAX_ROLE=operator
 expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key= role=operator" -H 'X-Sartor-Max-Role: admin'
 stop_ui role
 
+CASE="SARTOR_SIGN_IN=true"
+start_ui signin -e SARTOR_API_URL="$STUB_URL" -e SARTOR_SIGN_IN=true -e SARTOR_API_KEY=test-key -e SARTOR_MAX_ROLE=admin
+expect /api/v2/server-info 200 "stub uri=/api/v2/server-info key= role="
+expect /api/v2/server-info 200 "stub uri=/api/v2/server-info key= role=" -H 'X-API-Key: from-browser' -H 'X-Sartor-Max-Role: admin' -H 'Cookie: __Host-sartor-session=x'
+expect "/api/v2/auth/callback/example?code=smoke-code" 200 "stub uri=/api/v2/auth/callback/example?code=smoke-code key= role=" -H 'X-API-Key: from-browser'
+expect "/api/v2//auth/callback/example?code=smoke-code" 200
+if docker logs "${PREFIX}-signin" 2>&1 | grep -q smoke-code; then fail "$CASE: a sign-in code is in the log"; else pass "$CASE: no sign-in code in the log"; fi
+if docker logs "${PREFIX}-signin" 2>&1 | grep -q 'not sending SARTOR_API_KEY'; then pass "$CASE: warns about the unused key"; else fail "$CASE: no warning about the unused key"; fi
+stop_ui signin
+
+CASE="SARTOR_SIGN_IN=true, unresolvable upstream"
+start_ui signindown -e SARTOR_API_URL=http://sartor-server.invalid:8080 -e SARTOR_SIGN_IN=true
+expect "/api/v2/auth/callback/example?code=smoke-code" 502
+if docker logs "${PREFIX}-signindown" 2>&1 | grep -q smoke-code; then fail "$CASE: a sign-in code is in the log"; else pass "$CASE: no sign-in code in the log"; fi
+stop_ui signindown
+
+CASE="session cookie without SARTOR_SIGN_IN"
+start_ui cookie -e SARTOR_API_URL="$STUB_URL" -e SARTOR_API_KEY=test-key -e SARTOR_SIGN_IN=yes
+expect /api/v2/server-info 200 "stub uri=/api/v2/server-info key=test-key role=viewer" -H 'Cookie: __Host-sartor-session=x' -H 'X-Sartor-Max-Role: admin'
+stop_ui cookie
+
 CASE="invalid SARTOR_MAX_ROLE"
 start_ui badrole -e SARTOR_API_URL="$STUB_URL" -e SARTOR_MAX_ROLE='owner"'
 expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key= role=viewer"

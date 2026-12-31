@@ -68,6 +68,11 @@ describe('the policy form', () => {
     for (const priority of ['', '0', '1.5', '1000001', '-3']) expect(parse({ priority }).errors.priority).toContain('whole number');
     expect(parse({ priority: '100' }, undefined, [full]).errors.priority).toBe('The policy full has this priority');
     expect(parse({ guardrails: { minCPU: '2', maxCPU: '500m' } }).errors.guardrails).toEqual({ maxCPU: 'Less than the lowest' });
+    const approval = (over: Record<string, string>) => parse({ guardrails: Object.fromEntries(Object.entries(over).map(([k, v]) => [`approval.${k}`, v])) });
+    expect(approval({ required: 'true', allowSelf: 'false', expiresAfter: '3d' }).input.guardrails).toEqual({ approval: { required: true, allowSelf: false, expiresAfter: '3d' } });
+    expect(approval({ allowSelf: 'true' }).errors.guardrails).toHaveProperty(['approval.allowSelf']);
+    for (const time of ['30m', '8d', '6d25h', 'soon']) expect(approval({ required: 'true', expiresAfter: time }).errors.guardrails).toHaveProperty(['approval.expiresAfter']);
+    for (const time of ['1h', '60m', '7d', '1w']) expect(approval({ required: 'true', expiresAfter: time }).valid).toBe(true);
     expect(parse({ guardrails: { minMemory: 'lots', maxChangePercent: '0' } }).errors.guardrails).toMatchObject({ minMemory: expect.any(String), maxChangePercent: expect.any(String) });
     expect(parse({ settings: { analysisWindow: '7 days', strategyParameters: '[1]' } }).errors.settings).toMatchObject({ analysisWindow: expect.any(String), strategyParameters: expect.any(String) });
     expect(parse({ settings: { strategyParameters: '{"a": 1}' } }).errors.settings.strategyParameters).toBe('Needs a strategy');
@@ -88,7 +93,7 @@ describe('the policy form', () => {
   test('a limited key has to name its clusters', () => {
     expect(parse({}, undefined, [], ['a']).input.scope).toEqual({ include: [{ clusters: ['a'] }] });
     expect(parse({}, undefined, [], ['a']).valid).toBe(true);
-    expect(parse({ include: [] }, undefined, [], ['a']).errors.include).toContain('limited to a');
+    expect(parse({ include: [] }, undefined, [], ['a']).errors.include).toContain('only a');
     const [row] = policyDraft(undefined, ['a']).include;
     expect(parse({ include: [{ ...row, clusters: '*' }] }, undefined, [], ['a']).errors.include).toBeDefined();
   });

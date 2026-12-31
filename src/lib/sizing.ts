@@ -15,6 +15,8 @@ export interface SizingField {
   max?: number;
   unit?: string;
   example?: string;
+  /** In hours, for durations. */
+  range?: [min: number, max: number];
 }
 
 const YES_NO = [
@@ -91,7 +93,13 @@ export const GUARDRAIL_FIELDS: readonly SizingField[] = [
   { path: 'minMemory', label: 'Lowest memory request', kind: 'quantity', example: '64Mi' },
   { path: 'maxMemory', label: 'Highest memory request', kind: 'quantity', example: '8Gi' },
   { path: 'maxChangePercent', label: 'Largest change per pull request', kind: 'integer', min: 1, max: 99, unit: '%', hint: 'Up or down. Without one, the limit of the strategy or the Atelier counts, or else 50%' },
+  { path: 'approval.required', label: 'Approval before a change', kind: 'select', options: YES_NO, hint: 'Then somebody with the role approver or admin has to approve the exact values. It is needed if any matching policy says so.' },
+  { path: 'approval.allowSelf', label: 'Approve what one asked for', kind: 'select', options: YES_NO, hint: 'Whether the one who asked for a change can approve it. No if not set.' },
+  { path: 'approval.expiresAfter', label: 'Time to use an approval', kind: 'duration', example: '24h', range: [1, 7 * 24], hint: 'From 1h to 7d, 24h if not set. After that, somebody has to approve again.' },
 ];
+
+/** Only for servers with approvals. */
+export const isApprovalField = (field: SizingField): boolean => field.path.startsWith('approval.');
 
 const FIELDS = new Map([...SETTING_FIELDS, ...GUARDRAIL_FIELDS].map((f) => [f.path, f]));
 
@@ -150,11 +158,15 @@ export const splitNames = (text: string): string[] => [...new Set(text.split(/[,
 
 const DURATION = /^(\d+(\.\d+)?(ms|s|m|h|d|w))+$/;
 
-function parse({ kind, min = 0, max = Infinity, unit = '' }: SizingField, text: string): { value?: unknown; error?: string } {
+const HOURS: Record<string, number> = { ms: 1 / 3_600_000, s: 1 / 3600, m: 1 / 60, h: 1, d: 24, w: 168 };
+const hours = (text: string) => [...text.matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h|d|w)/g)].reduce((sum, [, n, unit]) => sum + Number(n) * HOURS[unit], 0);
+
+function parse({ kind, min = 0, max = Infinity, unit = '', range }: SizingField, text: string): { value?: unknown; error?: string } {
   switch (kind) {
     case 'integer':
       return /^\d+$/.test(text) && Number(text) >= min && Number(text) <= max ? { value: Number(text) } : { error: `A whole number from ${min} to ${max}${unit}` };
     case 'duration':
+      if (range && DURATION.test(text) && (hours(text) < range[0] || hours(text) > range[1])) return { error: 'From 1h to 7d' };
       return DURATION.test(text) && /[1-9]/.test(text) ? { value: text } : { error: 'A duration such as 7d or 36h' };
     case 'quantity':
       return parseResource(text) === undefined ? { error: 'A quantity such as 500m, 2 or 512Mi' } : { value: text };
@@ -194,6 +206,7 @@ export function parseDrafts<T extends object>(fields: readonly SizingField[], dr
     write(value, field.path.split('.'), parsed.value);
   }
   if (drafts.strategyParameters?.trim() && !drafts.strategy?.trim()) errors.strategyParameters ??= 'Needs a strategy';
+  for (const path of ['approval.allowSelf', 'approval.expiresAfter']) if (drafts[path]?.trim() && drafts['approval.required'] !== 'true') errors[path] ??= 'Only when an approval is needed';
   for (const [low, high] of [
     ['minCPU', 'maxCPU'],
     ['minMemory', 'maxMemory'],

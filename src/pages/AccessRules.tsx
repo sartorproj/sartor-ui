@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Plus, UserCog } from 'lucide-react';
+import { Plus, UserCog, Users } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AccessGate } from '@/components/access/AccessGate';
 import { ApiProblem } from '@/components/ApiProblem';
@@ -7,7 +7,7 @@ import { DataTable, type TableColumn } from '@/components/DataTable';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { Button } from '@/components/ui/button';
 import { keepsAccess, mayManageAccess, placeText } from '@/lib/access';
-import { isSame, subjectText, type AccessRule } from '@/lib/accessRules';
+import { isAbout, subjectText, type AccessRule } from '@/lib/accessRules';
 import { actorText } from '@/lib/changePhase';
 import { useServer } from '@/lib/server';
 import { accessRulesQuery, apiKeysQuery } from '@/lib/v2/queries';
@@ -43,7 +43,7 @@ const columns: TableColumn<RuleRow>[] = [
         <span className="max-w-full truncate" title={`${r.who} (${r.subject.id})`}>
           {r.who}
         </span>
-        {r.own && <Pill tone="info">This UI</Pill>}
+        {r.own && <Pill tone="info">{r.subject.type === 'person' ? 'You' : r.subject.type === 'group' ? 'Your group' : 'This UI'}</Pill>}
         {r.idle && (
           <Pill tone="warn" title="The rule has no effect">
             {r.idle}
@@ -82,7 +82,7 @@ const columns: TableColumn<RuleRow>[] = [
 
 function Rules() {
   const navigate = useNavigate();
-  const { info } = useServer();
+  const { info, signIn } = useServer();
   const { state } = useLocation() as { state?: { saved?: string; deleted?: string } };
   const { data, error, refetch } = useQuery(accessRulesQuery());
   const { data: keys } = useQuery(apiKeysQuery());
@@ -94,8 +94,8 @@ function Rules() {
       ...r,
       who: subjectText(r.subject),
       where: placeText(r),
-      own: isSame(r.subject, info?.caller.subject),
-      idle: r.subject.name === undefined ? 'Not there any more' : keyState === 'revoked' ? 'Revoked' : keyState === 'expired' ? 'Expired' : undefined,
+      own: isAbout(r.subject, info?.caller),
+      idle: r.subject.type !== 'group' && r.subject.name === undefined ? 'Not there any more' : keyState === 'revoked' ? 'Revoked' : keyState === 'expired' ? 'Expired' : undefined,
     };
   });
   return (
@@ -105,10 +105,10 @@ function Rules() {
           {state.saved ? `Saved ${state.saved}.` : `Deleted ${state.deleted}.`} That counts from now on.
         </p>
       )}
-      <p className="text-xs text-subtle">Rules add up, and an API key also keeps the role that it was created with. Keys in the Kubernetes Secret are always admin and have no rules.</p>
+      <p className="text-xs text-subtle">Rules add up, and an API key also keeps the role that it was created with. Keys in the Kubernetes Secret are always admin and have no rules.{signIn && ' People can only do what the rules for them and their groups allow.'}</p>
       {rows.length === 0 ? (
         <EmptyState icon={<UserCog />} title="No access rules yet">
-          Every API key has only the role that it was created with. A rule gives a key another role, in all or some clusters and namespaces.
+          Every API key has only the role that it was created with. A rule gives a key another role, in all or some clusters and namespaces.{signIn && ' People who sign in may see nothing until a rule is for them or one of their groups.'}
         </EmptyState>
       ) : (
         <DataTable data={rows} columns={columns} searchPlaceholder="Search access rules..." defaultSort={{ key: 'name', direction: 'asc' }} onRowClick={(r) => navigate(rulePath(r))} />
@@ -118,7 +118,7 @@ function Rules() {
 }
 
 export default function AccessRules() {
-  const { info } = useServer();
+  const { info, signIn } = useServer();
   return (
     <>
       <PageHeader
@@ -127,11 +127,20 @@ export default function AccessRules() {
         actions={
           mayManageAccess(info) &&
           keepsAccess(info) && (
-            <Button asChild size="sm">
-              <Link to="/new-access-rule">
-                <Plus /> New rule
-              </Link>
-            </Button>
+            <div className="flex gap-2">
+              {signIn && (
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/people">
+                    <Users /> People
+                  </Link>
+                </Button>
+              )}
+              <Button asChild size="sm">
+                <Link to="/new-access-rule">
+                  <Plus /> New rule
+                </Link>
+              </Button>
+            </div>
           )
         }
       />

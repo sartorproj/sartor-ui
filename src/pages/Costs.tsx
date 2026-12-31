@@ -111,8 +111,8 @@ export default function Costs() {
               </div>
             </div>
           ) : isProblem(costsQ.error, 'forbidden') ? (
-            <EmptyState icon={<DollarSign />} title="This key can't read costs">
-              OpenCost names clusters in its own way, so its costs can be of any cluster. They need a key for all clusters.
+            <EmptyState icon={<DollarSign />} title="You may not read the costs">
+              OpenCost names clusters in its own way, so its costs can be of any cluster. They need a role for all clusters and namespaces.
             </EmptyState>
           ) : (
             <ErrorNote error={costsQ.error} onRetry={costsQ.refetch} what="the costs" />

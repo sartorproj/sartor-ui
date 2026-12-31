@@ -53,7 +53,7 @@ function Details({ event: e, set, only }: { event: AuditEvent; set: SetFilters; 
           {e.actor.client && <span title="Clients choose this name themselves"> {e.actor.origin && '· '}calls itself {e.actor.client}</span>}
         </Detail>
       )}
-      {e.actor.credentialId && e.actor.credentialId !== e.actor.id && <Detail label="Key or token">{e.actor.credentialId}</Detail>}
+      {e.actor.credentialId && e.actor.credentialId !== e.actor.id && <Detail label="Key, token or session">{e.actor.credentialId}</Detail>}
       {e.address && <Detail label="IP address">{e.address}</Detail>}
       <Detail label={typeText(e.object.type)}>
         {path && name ? (

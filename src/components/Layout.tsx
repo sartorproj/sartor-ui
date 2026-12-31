@@ -3,6 +3,8 @@ import { LayoutDashboard, Scissors, Settings, Sparkles, FileCode, DollarSign, Ba
 import { acceptsAgents, keepsAccess, keepsAudit, mayManageAccess, mayReadAudit } from '@/lib/access';
 import { withClusters } from '@/lib/paths';
 import { useSelectedClusters, useServer, type ServerState } from '@/lib/server';
+import { PendingBadge } from './changes/PendingBadge';
+import { UserMenu } from './sign-in/UserMenu';
 import { ThemeToggle } from './ThemeToggle';
 
 interface LayoutProps {
@@ -39,7 +41,7 @@ function sectionOf(path: string): string {
   if (/^\/clusters\/[^/]+\/bootstrap-token$/.test(path) || path === '/new-cluster') return '/clusters';
   if (/^\/clusters\/./.test(path)) return '/tailorings';
   if (path === '/new-policy' || path === '/overrides') return '/policies';
-  if (path === '/new-access-rule') return '/access';
+  if (path === '/new-access-rule' || path === '/people') return '/access';
   return path;
 }
 
@@ -90,6 +92,7 @@ export default function Layout({ children }: LayoutProps) {
               }`}
             >
               <Icon className="h-4 w-4" />
+              {item.path === '/changes' && <PendingBadge />}
               <span
                 role="tooltip"
                 className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -101,6 +104,7 @@ export default function Layout({ children }: LayoutProps) {
           );
         })}
         <div className="mt-auto flex flex-col items-center gap-2">
+          <UserMenu />
           <ThemeToggle />
           {info && (
             <span className="max-w-[3.25rem] truncate font-mono text-[9px] text-subtle" title={`Sartor server ${info.version}`}>

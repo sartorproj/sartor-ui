@@ -79,7 +79,7 @@ test('a policy also says that it is about namespaces the caller does not see, an
 test('an admin of clusters with a pattern can name any of them in a policy', () => {
   const draft = policyDraft(policy('p', { scope: { include: [{ clusters: ['prod-1'] }] } }), ['prod-*']);
   expect(parsePolicy(draft, undefined, [], ['prod-*']).errors.include).toBeUndefined();
-  expect(parsePolicy(draft, undefined, [], ['test-*']).errors.include).toContain('limited to test-*');
+  expect(parsePolicy(draft, undefined, [], ['test-*']).errors.include).toContain('only test-*');
 });
 
 describe('access rules', () => {

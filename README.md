@@ -9,7 +9,9 @@ Modern React frontend for the Sartor Kubernetes resource optimization platform.
 - ✂️ **Workloads** - Manage resource optimization for workloads: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
 - 🔀 **Changes** - Every pull request that Sartor opened and what became of it, and the changes that wait for one with the reason
 - 🛡️ **Policies** - Settings, limits and whether there are pull requests, for many workloads at once, and the overrides of single workloads. Before a policy or an override is saved or deleted, the UI shows what changes for which workloads
-- 🔑 **Access rules** - Which API key has which role in which clusters and namespaces
+- 🔑 **Access rules** - Which API key, person or group has which role in which clusters and namespaces
+- 👤 **Sign-in** - With an identity provider that the server knows, everybody signs in and has their own rights. Personal tokens let programs act for somebody
+- ✅ **Approvals** - A policy can require that somebody approves the exact values before Sartor applies them
 - 📜 **Audit log** - Who did what, from where and with which result, with filters and a download as CSV or JSON Lines
 - ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
 - 📈 **Analytics** - Open recommendations across workloads, and the savings of merged changes that were verified after the rollout
@@ -73,6 +75,9 @@ The UI needs a Sartor server with the API v2, of the same release or newer. Part
 - **When two people edit the same policy, override or access rule**, the second one is told what the other changed, and nothing is overwritten without asking. A key that is limited to some clusters can't change a policy that also names other clusters.
 - **Access rules** are only shown to an admin of all clusters. Rules add up: none takes anything away, and an API key also keeps the role that it was created with. The UI warns when a rule is for its own key. The server refuses a change after which nobody would be admin of all clusters.
 - **The audit log** needs the role `admin`. An admin of some clusters sees only the events in these. *Started* means that the event was written before something was changed outside of the database; the result follows as another event of the same operation. The last row of a download says that it is complete. When it is missing, the UI says that the download broke off, and names the file accordingly if you save it anyway.
+- **Sign-in**: when the server has it, nothing is shown to somebody who isn't signed in, and every page follows the rights of the person. Without an access rule for them or one of their groups, they see why they have no access yet. After the session ended, the UI asks to sign in again and goes back to the same page. The recovery key makes its user admin for an hour, and a note above every page says so. A server without sign-in, or an older one, works as before.
+- **Personal tokens** are shown only once and stop on the date chosen, after at most 90 days. They also pause when their owner hasn't signed in for some time. An admin of all clusters can end the sessions and tokens of somebody on the page *People*.
+- **Approvals**: the page of a change shows the exact values, how they are applied, the repository, the branch and the file, who asked, and the policies that require it. Only somebody who signed in with a browser and has the role `approver` or `admin` for the workload can decide, and not about what they asked for themselves unless the policy allows it. While the page is open, it keeps what it shows: if the values change in between, it says so, and the new ones need their own click. *Changes* shows how many wait.
 - **An older server** has neither access rules nor this audit log, so both pages are left out of the menu.
 - **The token of a new cluster** is shown only once. When it is lost or has expired, create another one from the Clusters page.
 - **When the server has a problem**, for example because its analyses are late, a note above every page says so.
@@ -103,7 +108,9 @@ Container runtime (nginx image), read when the container starts:
 - `SARTOR_API_KEY` - Optional API key that nginx adds as `X-API-Key` on proxied requests; mount it from a Secret. Allowed characters: letters, digits and `._~+/=-`. When unset, no key is sent, and a key supplied by the browser is never forwarded.
 - `SARTOR_MAX_ROLE` - The most that visitors may do with that key: `viewer` (default), `operator` or `admin`. nginx sends it as `X-Sartor-Max-Role`, and the server lowers the rights of the key to it. A value from the browser is replaced. With anything but `viewer`, everyone who can reach the UI can use the API to change things: with `operator` the overrides of workloads, with `admin` also the policies for all workloads, the access rules, which give any API key any role, and new clusters, whose tokens let an agent connect. `admin` also shows them the audit log. The server records these changes under the name of the key, not of the visitor. Keep `viewer` unless a proxy before the UI lets in only those who may do this.
 
-Deploy the UI on a private network or behind an authenticating proxy; the server-side key proxy gives the API to anyone who can reach the UI. Never expose it publicly.
+- `SARTOR_SIGN_IN` - Set it to `true` exactly when people sign in to the server (default: `false`). Then nginx sends neither `SARTOR_API_KEY` nor `SARTOR_MAX_ROLE`, also not values from the browser, so that everybody only has their own rights. Never set it for a server without sign-in and without API keys: without `SARTOR_MAX_ROLE`, everyone who can reach the UI could change things. Sessions are cookies, so the UI and the API need the same address: leave `VITE_API_URL` unset.
+
+Without `SARTOR_SIGN_IN`, deploy the UI on a private network or behind an authenticating proxy; the server-side key proxy gives the API to anyone who can reach the UI. Never expose it publicly.
 
 ```bash
 docker run --read-only --tmpfs /tmp -p 5173:5173 \
@@ -111,6 +118,8 @@ docker run --read-only --tmpfs /tmp -p 5173:5173 \
   -e SARTOR_API_KEY=change-me \
   ghcr.io/sartorproj/sartor-ui:latest
 ```
+
+The pages have a content security policy that only lets scripts of the UI run. The access log leaves out the query of the addresses used for signing in, because it can have a code.
 
 The image runs as UID 101 and supports `readOnlyRootFilesystem: true` when `/tmp` is writable (for example an `emptyDir`). HTTP/2 and HTTP/3 are disabled.
 
@@ -171,14 +180,18 @@ scripts/update-api.sh v1.2.3   # from a tag, branch or commit
 ```
 
 API v2 endpoints used (`/api/v2/...`, `GET` where nothing else is said):
-- `server-info` - Version, database, missing features and what the API key allows
+- `server-info` - Version, database, missing features and what the caller may do
+- `auth/session`, `auth/login/{provider}`, `POST auth/logout` and `POST auth/recovery` - Who is signed in, and signing in and out
+- `auth/tokens` (also `POST`) and `DELETE auth/tokens/{token}` - The personal tokens of whoever is signed in
+- `users` and `DELETE users/{user}/sessions` - Everybody who has signed in, and ending their sessions
 - `clusters` - All clusters with the state of their agents
 - `workloads` - All workloads that a Tailoring or a policy applies to: savings, state and the last pull request
 - `clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}` - One workload, with `/recommendation`, `/metrics` and `/forecast`
 - `changes` and `changes/{change}` - What Sartor wrote or is about to write to Git, and what happened to one change
+- `POST changes/{change}/approve` and `/reject` - Decides about a change that waits for an approval
 - `policies`, `policies/{policy}` (also `PUT` and `DELETE`), `policy-presets` and `POST policies:preview` - The policies, and which workloads a change of one affects
 - `overrides`, and below a workload `/override` (also `PUT` and `DELETE`), `POST …/override:preview` and `/effective-settings` - The settings of single workloads, and where each value comes from
-- `access-rules` and `access-rules/{rule}` (also `PUT` and `DELETE`) - Which role an API key has, and where
+- `access-rules` and `access-rules/{rule}` (also `PUT` and `DELETE`) - Which role an API key, a person or a group has, and where
 - `api-keys` - The API keys that a rule can be for
 - `audit-events` and `audit-events:export` - Who did what, page by page or as a download
 - `POST clusters` and `POST clusters/{cluster}/bootstrap-tokens` - Adds a cluster, and creates a token for its agent

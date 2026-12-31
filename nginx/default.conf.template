@@ -8,23 +8,24 @@ server {
 
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
-    add_header Content-Security-Policy "frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" always;
     add_header Referrer-Policy "no-referrer" always;
 
     location / {
         try_files $uri $uri/ /index.html;
     }
 
-    # This proxy adds the API key server-side, so it gives the API to anyone who can
-    # reach the UI. Deploy the UI on a private network or behind an authenticating
-    # proxy. Never expose it publicly.
+    # The upstream is resolved per request, so nginx starts and /api/ returns 502
+    # when it is unset or does not resolve. The resolver skips DNS search domains:
+    # SARTOR_API_URL must use a fully qualified host name.
+    resolver ${SARTOR_RESOLVERS} valid=30s;
+    resolver_timeout 5s;
+    set $sartor_api_upstream "${SARTOR_API_URL}";
+
+    # Without SARTOR_SIGN_IN, this proxy adds the API key server-side, so it gives the
+    # API to anyone who can reach the UI. Deploy the UI on a private network or behind an
+    # authenticating proxy. Never expose it publicly.
     location /api/ {
-        # The upstream is resolved per request, so nginx starts and /api/ returns 502
-        # when it is unset or does not resolve. The resolver skips DNS search domains:
-        # SARTOR_API_URL must use a fully qualified host name.
-        resolver ${SARTOR_RESOLVERS} valid=30s;
-        resolver_timeout 5s;
-        set $sartor_api_upstream "${SARTOR_API_URL}";
         if ($sartor_api_upstream = "") {
             return 502;
         }
@@ -36,9 +37,19 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         # The server lowers the rights of the key to this role. Always set, so that
-        # clients cannot supply their own.
+        # clients cannot supply their own. An empty value drops the header.
         proxy_set_header X-Sartor-Max-Role "${SARTOR_MAX_ROLE}";
         # An empty value drops the header, so clients cannot supply their own key.
         proxy_set_header X-API-Key "${SARTOR_API_KEY}";
+
+        # Errors are logged with the whole address, and this one can have a sign-in code.
+        # The access log has these requests without their query.
+        location /api/v2/auth/ {
+            error_log /dev/stderr crit;
+            if ($sartor_api_upstream = "") {
+                return 502;
+            }
+            proxy_pass $sartor_api_upstream;
+        }
     }
 }

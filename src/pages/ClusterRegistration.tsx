@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Lock, ServerCog } from 'lucide-react';
-import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router';
 import { CodeBlock } from '@/components/CopyButton';
 import { Section } from '@/components/detail/primitives';
@@ -9,6 +8,7 @@ import { errorMessage } from '@/components/detail/usageQueries';
 import { SelectField, TextField } from '@/components/FormField';
 import { EmptyState, PageBody, PageHeader } from '@/components/ops';
 import { Button } from '@/components/ui/button';
+import { useShownOnce } from '@/components/useShownOnce';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { BadRequestError } from '@/lib/api';
@@ -44,23 +44,7 @@ function useNow() {
 /** The token and what to run. The server never shows them again, so nothing but this page has them. */
 export function RegistrationResult({ registration: r, onAnother }: { registration: Registration; onAnother?: () => void }) {
   const expired = Date.parse(r.tokenExpiresAt) <= useNow();
-  useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, []);
-  // Browsers keep a page they leave, and would show the token again on the way back.
-  const [left, setLeft] = useState(false);
-  useEffect(() => {
-    const leave = () => flushSync(() => setLeft(true));
-    const back = (event: PageTransitionEvent) => event.persisted && window.location.reload();
-    window.addEventListener('pagehide', leave);
-    window.addEventListener('pageshow', back);
-    return () => {
-      window.removeEventListener('pagehide', leave);
-      window.removeEventListener('pageshow', back);
-    };
-  }, []);
+  const left = useShownOnce();
   if (left) return null;
   const until = new Date(r.tokenExpiresAt).toLocaleString();
   return (
@@ -266,7 +250,7 @@ export function NewCluster() {
         ) : mayAddClusters(info) ? (
           <NewClusterForm />
         ) : (
-          <NotHere title="Clusters can't be added here">This UI, or its API key, may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
+          <NotHere title="Clusters can't be added here">You may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
         )}
       </PageBody>
     </>
@@ -285,7 +269,7 @@ export function NewBootstrapToken() {
         ) : mayRenewTokens(info, cluster) ? (
           <TokenForm key={cluster} cluster={cluster} />
         ) : (
-          <NotHere title="Tokens can't be created here">This UI, or its API key, may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
+          <NotHere title="Tokens can't be created here">You may not do it. The page of the clusters shows how the API and the command line do it.</NotHere>
         )}
       </PageBody>
     </>

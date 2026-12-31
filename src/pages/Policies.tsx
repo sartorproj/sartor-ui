@@ -137,7 +137,7 @@ export default function Policies() {
     });
     body = (
       <>
-        {limit && <p className="text-xs text-subtle [overflow-wrap:anywhere]">The API key is limited to {limit}, so only policies that can apply there are listed.</p>}
+        {limit && <p className="text-xs text-subtle [overflow-wrap:anywhere]">You may only see {limit}, so only policies that can apply there are listed.</p>}
         <Conflicts conflicts={guardrailConflicts(data.items, presets?.items ?? [])} />
         {rows.length === 0 ? (
           <EmptyState icon={<ShieldCheck />} title="No policies yet">

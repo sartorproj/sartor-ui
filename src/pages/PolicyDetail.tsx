@@ -182,7 +182,7 @@ export default function PolicyDetail() {
             {policy.scope.exclude && <Rows title="Except" rows={policy.scope.exclude.map(selectorText)} />}
             {(hidden || (mayWritePolicies(info) && !mayChange)) && (
               <p className="text-xs text-muted-foreground">
-                The policy {hidden ? `also names ${hidden}` : 'can also apply to clusters'} that the API key isn&apos;t for.{mayWritePolicies(info) && ' Only a key for all of its clusters can change it.'}
+                The policy {hidden ? `also names ${hidden}` : 'can also apply to clusters'} that you may not see.{mayWritePolicies(info) && ' Only an admin of all its clusters can change it.'}
               </p>
             )}
           </div>
