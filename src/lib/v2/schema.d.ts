@@ -2903,7 +2903,7 @@ export interface components {
         Signals: {
             /**
              * Format: int32
-             * @description Of all containers together. Absent when unknown.
+             * @description Of all containers together, or at least that many. Absent when unknown.
              */
             oomKills?: number;
             /**
@@ -3326,6 +3326,8 @@ export interface components {
             noCPULimit?: boolean;
             /** Format: int32 */
             oomKills?: number;
+            /** @description True when there can be more than `oomKills`. */
+            oomKillsAtLeast?: boolean;
             /** Format: date-time */
             lastOOMKill?: string;
             /** Format: int32 */
