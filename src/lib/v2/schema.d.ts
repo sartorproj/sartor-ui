@@ -1507,7 +1507,14 @@ export interface components {
              *     type `scimGroup` if that provider has `scim`, or else `group`.
              */
             groups?: string[];
+            /** @description The same groups as `groups`, with their names when the identity provider sends them over SCIM. */
+            groupDetails?: components["schemas"]["GroupDetail"][];
             noAccess?: components["schemas"]["NoAccess"];
+        };
+        GroupDetail: {
+            id: string;
+            /** @description Absent for groups from the sign-in. */
+            name?: string;
         };
         /** @description Why somebody who signed in has no rights. */
         NoAccess: {
@@ -1623,6 +1630,8 @@ export interface components {
              *     SCIM, or else what it sent at the last sign-in.
              */
             groups: string[];
+            /** @description The same groups as `groups`, with their names when the identity provider sends them over SCIM. */
+            groupDetails: components["schemas"]["GroupDetail"][];
             /** @description False when the identity provider has disabled them. Then they can do nothing here. */
             active: boolean;
             /** @description Whether the identity provider has sent them over SCIM. If it uses SCIM, nobody else can sign in. */
@@ -1671,6 +1680,14 @@ export interface components {
             users: number;
             /** @description How many groups it has sent and not deleted. */
             groups: number;
+            /** @description How many access rules are for a `group` from the sign-in of this provider and have no effect any more. */
+            groupRulesWithoutEffect: number;
+            /** @description Why the admin group in the settings of the server currently gives nobody access. */
+            adminGroupProblem?: {
+                /** @description `not_sent`, `deleted`, `recreated` or `empty`. There can be others. */
+                code: string;
+                message: string;
+            };
             /**
              * Format: date-time
              * @description When it last sent or asked for something, to about a minute. Absent when it never did.
@@ -2683,6 +2700,12 @@ export interface components {
              *     Sartor proposed it on its own.
              */
             requesters: components["schemas"]["AuditActor"][];
+            /**
+             * @description Whether somebody asked for the change with an API key, or another credential, of which Sartor
+             *     doesn't know the person. It can be the one who looks at it now, and nothing keeps them from
+             *     approving it. Show this before the decision. It is in the audit log too.
+             */
+            requesterUnknown: boolean;
             /** @description Whether those in `requesters` can approve. */
             allowSelf: boolean;
             /** @description The policies that require it, the highest priority first. */

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { UsersRound } from 'lucide-react';
 import { AccessGate } from '@/components/access/AccessGate';
-import { ScimLimited, ScimProviders } from '@/components/access/ScimProviders';
+import { ScimNotices, ScimProviders } from '@/components/access/ScimProviders';
 import { ApiProblem } from '@/components/ApiProblem';
 import { Section } from '@/components/detail/primitives';
 import { errorMessage } from '@/components/detail/usageQueries';
@@ -81,7 +81,7 @@ export default function Groups() {
         <AccessGate page="groups">
           {signIn?.providers.some((p) => p.scim) ? (
             <>
-              <ScimLimited />
+              <ScimNotices linkToRules />
               <ScimProviders />
               <List />
             </>

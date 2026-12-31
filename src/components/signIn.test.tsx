@@ -124,7 +124,7 @@ describe('access rules for people', () => {
 
 describe('groups that an identity provider sends', () => {
   const scimSession = (caller = ADMIN) => ({ signIn: { ...signIn, providers: [{ id: 'main', name: 'Example ID', scim: true }] }, caller });
-  const provider = (over: Partial<Schemas['ScimProvider']> = {}): Schemas['ScimProvider'] => ({ id: 'main', name: 'Example ID', baseUrl: 'https://sartor.example.com/scim/v2/main', users: 1, groups: 2, ...over });
+  const provider = (over: Partial<Schemas['ScimProvider']> = {}): Schemas['ScimProvider'] => ({ id: 'main', name: 'Example ID', baseUrl: 'https://sartor.example.com/scim/v2/main', users: 1, groups: 2, groupRulesWithoutEffect: 0, ...over });
   const group = (id: string, over: Partial<Schemas['Group']> = {}): Schemas['Group'] => ({ id, provider: 'main', name: 'Platform', members: 1, adminGroup: false, createdAt: '2026-01-01T00:00:00Z', ...over });
   const pages = (items: unknown[]) => ({ pages: [{ items }], pageParams: [undefined] });
   const limited: NonNullable<Setup['data']>[number] = [['scim-providers'], { items: [provider({ limitedSince: '2026-01-02T00:00:00Z' })] }];
@@ -151,6 +151,21 @@ describe('groups that an identity provider sends', () => {
     }
   });
 
+  test('an admin learns about admin group problems and rules without effect', () => {
+    const notice: NonNullable<Setup['data']>[number] = [
+      ['scim-providers'],
+      { items: [provider({ groupRulesWithoutEffect: 2, adminGroupProblem: { code: 'something_new', message: 'The admin group has no active members.' } })] },
+    ];
+    for (const page of [<Groups />, <AccessRules />]) {
+      const data: Setup['data'] = [notice, [['access-rules'], { items: [] }], [['groups', ''], pages([])]];
+      const t = text(page, { session: scimSession(), data });
+      expect(t).toContain('Example ID: The admin group has no active members.');
+      expect(t).toContain('2 access rules for groups of Example ID have no effect');
+      expect(text(page, { session: scimSession(), data, caller: person({}, { role: 'viewer' }) })).not.toContain('no active members');
+    }
+    expect(text(<Groups />, { session: scimSession(), data: [notice, [['groups', ''], pages([])]] })).toContain('Open access rules');
+  });
+
   test('the page tells groups with the same name apart', () => {
     const t = text(<Groups />, { session: scimSession(), data: [[['scim-providers'], { items: [provider()] }], [['groups', ''], pages([group('grp_1', { externalId: 'ext-1' }), group('grp_2', { members: 0, adminGroup: true })])]] });
     for (const part of ['has never sent anything', '1 person · 2 groups', 'https://sartor.example.com/scim/v2/main', 'grp_1 · at the identity provider ext-1', '1 active person', '0 active people', 'Always admin']) expect(t).toContain(part);
@@ -161,10 +176,9 @@ describe('groups that an identity provider sends', () => {
   });
 
   test('people have the names of their groups, and it shows who can do nothing', () => {
-    const user = { provider: 'main', groups: ['grp_1', 'grp_9'], sessions: 0, personalTokens: 0, createdAt: '2026-01-01T00:00:00Z', active: true, scim: true };
+    const user = { provider: 'main', groups: ['grp_1', 'grp_9'], groupDetails: [{ id: 'grp_1', name: 'Platform' }, { id: 'grp_9' }], sessions: 0, personalTokens: 0, createdAt: '2026-01-01T00:00:00Z', active: true, scim: true };
     const data: Setup['data'] = [
-      [['users', ''], pages([{ ...user, id: 'usr_2', name: 'Kim', active: false }, { ...user, id: 'usr_3', name: 'Nora', scim: false, groups: [] }])],
-      [['group-names'], { grp_1: 'Platform' }],
+      [['users', ''], pages([{ ...user, id: 'usr_2', name: 'Kim', active: false }, { ...user, id: 'usr_3', name: 'Nora', scim: false, groups: [], groupDetails: [] }])],
     ];
     const t = text(<People />, { session: scimSession(), data });
     expect(t).toMatch(/Kim Disabled .*Groups: Platform, grp_9 never signed in/);
@@ -172,10 +186,12 @@ describe('groups that an identity provider sends', () => {
     expect(text(<People />, { data })).not.toContain("Can't sign in");
   });
 
-  test('somebody without a role reads what helps', () => {
-    const caller = person({ role: 'none', grants: [], noAccess: { code: 'no_groups', message: 'You are in no group.' } });
+  test('somebody without a role reads what helps and sees group names', () => {
+    const caller = person({ role: 'none', grants: [], groups: ['grp_1', 'grp_9'], groupDetails: [{ id: 'grp_1', name: 'Platform' }, { id: 'grp_9' }], noAccess: { code: 'no_groups', message: 'You are in no group.' } });
     const gate = <ServerGate>page</ServerGate>;
-    expect(text(gate, { caller, session: scimSession(caller) })).toContain('once the identity provider has sent them');
+    const scimText = text(gate, { caller, session: scimSession(caller) });
+    expect(scimText).toContain('once the identity provider has sent them');
+    expect(scimText).toContain('Platform, grp_9');
     expect(text(gate, { caller })).toContain('after you sign in again');
   });
 });
@@ -188,6 +204,7 @@ describe('approvals', () => {
     repository: 'example/shop',
     path: 'apps/api.yaml',
     requesters: [],
+    requesterUnknown: false,
     allowSelf: false,
     policies: [{ name: 'careful', updatedAt: '2026-01-01T00:00:00Z', updatedBy: { kind: 'person', name: 'Kim' } }],
     requestedAt: '2026-01-01T00:00:00Z',
@@ -205,6 +222,11 @@ describe('approvals', () => {
     ...over,
   });
   const panel = (c: Schemas['Change'], outdated = false, setup: Setup = {}) => text(<ApprovalPanel change={c} approval={c.approval!} outdated={outdated} onNewest={() => {}} onStale={() => {}} />, setup);
+
+  test('warns before the decision when the requester is unknown', () => {
+    expect(panel(change({ approval: approval({ requesterUnknown: true }) }))).toContain("whose person Sartor doesn't know");
+    expect(panel(change())).not.toContain("whose person Sartor doesn't know");
+  });
 
   test('show the values as they are sent, and what stays', () => {
     expect(exactValues(change())).toEqual([

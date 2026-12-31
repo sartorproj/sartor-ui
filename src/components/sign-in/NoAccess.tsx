@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { UserX } from 'lucide-react';
 import type { Schemas } from '@/lib/v2/client';
 import { useServer } from '@/lib/server';
-import { hasSession, providerName, usesScim } from '@/lib/session';
+import { groupLabels, hasSession, providerName, usesScim } from '@/lib/session';
 import { errorMessage } from '../detail/usageQueries';
 import { EmptyState, PageBody, PageHeader } from '../ops';
 import { Button } from '../ui/button';
@@ -15,7 +15,8 @@ export function NoAccess({ caller }: { caller: Schemas['Caller'] }) {
   const client = useQueryClient();
   const signOut = useSignOut();
   const { signIn } = useServer();
-  const { subject, groups = [], noAccess } = caller;
+  const { subject, noAccess } = caller;
+  const groups = groupLabels(caller.groups, caller.groupDetails);
   const provider = providerName(signIn?.providers, subject?.provider);
   return (
     <>

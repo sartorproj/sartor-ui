@@ -53,6 +53,10 @@ export const providerName = (providers: Providers | undefined, id: string | unde
 /** Whether the provider sends people and groups by itself. Older servers don't know that. */
 export const usesScim = (providers: Providers | undefined, id: string | undefined): boolean => !!providers?.find((p) => p.id === id)?.scim;
 
+/** Names of groups when the server knows them, otherwise their ids. */
+export const groupLabels = (groups?: string[], details?: Schemas['GroupDetail'][]): string[] =>
+  details ? details.map((g) => g.name || g.id) : (groups ?? []);
+
 /** Nobody is signed in, but somebody has to be. */
 export const needsSignIn = (session: Session | undefined): boolean => !!session?.signIn.enabled && !session.caller;
 

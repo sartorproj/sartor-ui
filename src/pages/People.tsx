@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Users } from 'lucide-react';
 import { AccessGate } from '@/components/access/AccessGate';
 import { ApiProblem } from '@/components/ApiProblem';
@@ -9,11 +9,11 @@ import { TextField } from '@/components/FormField';
 import { EmptyState, PageBody, PageHeader, PageLoading, Pill } from '@/components/ops';
 import { Button } from '@/components/ui/button';
 import { useServer } from '@/lib/server';
-import { providerName, usesScim } from '@/lib/session';
+import { groupLabels, providerName, usesScim } from '@/lib/session';
 import { useSettled } from '@/lib/useSettled';
 import { apiV2 } from '@/lib/v2/api';
 import type { Schemas } from '@/lib/v2/client';
-import { groupNamesQuery, sessionQuery, usersQuery } from '@/lib/v2/queries';
+import { sessionQuery, usersQuery } from '@/lib/v2/queries';
 
 type User = Schemas['User'];
 
@@ -34,8 +34,7 @@ function Person({ user: u }: { user: User }) {
     },
   });
   const scim = usesScim(signIn?.providers, u.provider);
-  const { data: names } = useQuery({ ...groupNamesQuery(), enabled: scim });
-  const groups = u.groups.map((id) => (names && Object.hasOwn(names, id) ? names[id] : id));
+  const groups = groupLabels(u.groups, u.groupDetails);
   const disabled = u.active === false;
   const active = u.sessions + u.personalTokens > 0;
   return (

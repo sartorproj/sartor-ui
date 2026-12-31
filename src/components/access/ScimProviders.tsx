@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
+import { Link } from 'react-router';
 import { mayManageAccess } from '@/lib/access';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
@@ -65,10 +66,45 @@ function Limited({ provider: p }: { provider: Provider }) {
   );
 }
 
-/** Says which groups give less than their rules since a backup was restored. Nothing when there are none. */
-export function ScimLimited() {
+/** Warnings about SCIM providers that need an admin's attention. Nothing when there are none. */
+export function ScimNotices({ linkToRules = false }: { linkToRules?: boolean }) {
   const { data } = useScimProviders();
-  return data?.items.filter((p) => p.limitedSince).map((p) => <Limited key={p.id} provider={p} />);
+  if (!data) return null;
+  return (
+    <>
+      {data.items.map(
+        (p) =>
+          p.adminGroupProblem && (
+            <div key={`${p.id}-admin`} role="alert" className="flex items-start gap-2 rounded-lg border border-bad/30 bg-bad/10 px-5 py-3 text-[13px] text-bad">
+              <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+              <p className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="font-medium">{p.name}:</span> {p.adminGroupProblem.message}
+              </p>
+            </div>
+          ),
+      )}
+      {data.items.filter((p) => p.limitedSince).map((p) => <Limited key={`${p.id}-limited`} provider={p} />)}
+      {data.items.map(
+        (p) =>
+          p.groupRulesWithoutEffect > 0 && (
+            <div key={`${p.id}-rules`} role="status" className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-[13px] text-warn">
+              <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+              <p className="min-w-0 [overflow-wrap:anywhere]">
+                {p.groupRulesWithoutEffect === 1 ? '1 access rule' : `${p.groupRulesWithoutEffect} access rules`} for groups of {p.name} {p.groupRulesWithoutEffect === 1 ? 'has' : 'have'} no effect, because {p.name} now sends its groups by itself. Replace {p.groupRulesWithoutEffect === 1 ? 'it' : 'them'} with rules for the groups it sends.
+                {linkToRules && (
+                  <>
+                    {' '}
+                    <Link to="/access" className="font-medium underline">
+                      Open access rules
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
+          ),
+      )}
+    </>
+  );
 }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

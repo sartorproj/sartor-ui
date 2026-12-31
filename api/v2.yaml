@@ -1948,7 +1948,17 @@ components:
             the caller when its `subject` has the same `provider`, one of these as `id`, and the
             type `scimGroup` if that provider has `scim`, or else `group`.
           items: {type: string}
+        groupDetails:
+          type: array
+          description: The same groups as `groups`, with their names when the identity provider sends them over SCIM.
+          items: {$ref: "#/components/schemas/GroupDetail"}
         noAccess: {$ref: "#/components/schemas/NoAccess"}
+    GroupDetail:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string}
+        name: {type: string, description: Absent for groups from the sign-in.}
     NoAccess:
       type: object
       description: Why somebody who signed in has no rights.
@@ -2069,7 +2079,7 @@ components:
         personalToken: {$ref: "#/components/schemas/PersonalToken"}
     User:
       type: object
-      required: [id, provider, name, active, scim, groups, sessions, personalTokens, createdAt]
+      required: [id, provider, name, active, scim, groups, groupDetails, sessions, personalTokens, createdAt]
       properties:
         id: {type: string, description: The `id` in the subject of an access rule for a person.}
         provider: {type: string}
@@ -2082,6 +2092,10 @@ components:
             The ids of their groups: the `id` of those in `GET /groups` if the identity provider uses
             SCIM, or else what it sent at the last sign-in.
           items: {type: string}
+        groupDetails:
+          type: array
+          description: The same groups as `groups`, with their names when the identity provider sends them over SCIM.
+          items: {$ref: "#/components/schemas/GroupDetail"}
         active:
           type: boolean
           description: False when the identity provider has disabled them. Then they can do nothing here.
@@ -2119,13 +2133,25 @@ components:
         nextPageToken: {type: string, description: Absent on the last page.}
     ScimProvider:
       type: object
-      required: [id, name, baseUrl, users, groups]
+      required: [id, name, baseUrl, users, groups, groupRulesWithoutEffect]
       properties:
         id: {type: string}
         name: {type: string}
         baseUrl: {type: string, description: The address to enter at the identity provider.}
         users: {type: integer, description: How many people it has sent and not deleted.}
         groups: {type: integer, description: How many groups it has sent and not deleted.}
+        groupRulesWithoutEffect:
+          type: integer
+          description: How many access rules are for a `group` from the sign-in of this provider and have no effect any more.
+        adminGroupProblem:
+          type: object
+          description: Why the admin group in the settings of the server currently gives nobody access.
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: "`not_sent`, `deleted`, `recreated` or `empty`. There can be others."
+            message: {type: string}
         lastRequestAt:
           type: string
           format: date-time
@@ -3396,7 +3422,7 @@ components:
       description: |
         The approval that a policy requires, or the last one there was. Absent when none was
         ever required. New values make a new request, with another digest.
-      required: [state, digest, applyWith, requesters, allowSelf, policies, requestedAt]
+      required: [state, digest, applyWith, requesters, requesterUnknown, allowSelf, policies, requestedAt]
       properties:
         state: {$ref: "#/components/schemas/ApprovalState"}
         digest:
@@ -3423,6 +3449,12 @@ components:
             API key that did. None of them can approve, unless `allowSelf` is true. Empty when
             Sartor proposed it on its own.
           items: {$ref: "#/components/schemas/AuditActor"}
+        requesterUnknown:
+          type: boolean
+          description: |
+            Whether somebody asked for the change with an API key, or another credential, of which Sartor
+            doesn't know the person. It can be the one who looks at it now, and nothing keeps them from
+            approving it. Show this before the decision. It is in the audit log too.
         allowSelf: {type: boolean, description: Whether those in `requesters` can approve.}
         policies:
           type: array

@@ -59,15 +59,6 @@ export const groupsQuery = (search: string) =>
     retry: retryUnlessFinal,
   });
 
-/** What the first 1,000 groups are called, for places that only know their ids. */
-export const groupNamesQuery = () =>
-  queryOptions({
-    queryKey: ['v2', 'group-names'],
-    queryFn: async () => Object.fromEntries((await apiV2.listGroups('', undefined, 1000)).items.map((g) => [g.id, g.name])),
-    staleTime: SERVER_MS,
-    retry: retryUnlessFinal,
-  });
-
 export const scimProvidersQuery = () =>
   queryOptions({ queryKey: ['v2', 'scim-providers'], queryFn: apiV2.listScimProviders, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
 

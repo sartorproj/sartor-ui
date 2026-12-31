@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Check, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { approvalState, decisionProblem, exactTarget, exactValues, isPullRequest, type Approval } from '@/lib/approval';
 import { webUrl } from '@/lib/changeHistory';
@@ -205,6 +205,12 @@ export function ApprovalPanel({ change, approval, total, outdated, checking, onN
                   Show it as it is now
                 </Button>
               </div>
+            )}
+            {approval.requesterUnknown && (
+              <p role="status" className="mb-3 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[13px] text-warn">
+                <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+                Somebody asked for this change with an API key or another credential whose person Sartor doesn&apos;t know. It could be you, and nothing keeps you from approving it.
+              </p>
             )}
             {!signIn && <p className="text-[13px] text-muted-foreground">Nobody can sign in to this server, so nobody can decide.</p>}
             <fieldset disabled={outdated || checking} className="min-w-0">
