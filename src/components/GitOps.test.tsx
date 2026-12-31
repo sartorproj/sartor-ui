@@ -5,16 +5,13 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AtelierSummary, Tailoring } from '@/lib/api';
 import { gitOpsText, gitOpsTools, gitOpsView, gitProviderLabel, statusChangeLabel, summaryChangeLabel } from '@/lib/gitops';
-import Atelier from '@/pages/Atelier';
-import Dashboard from '@/pages/Dashboard';
-import TailoringDetail from '@/pages/TailoringDetail';
-import Tailorings from '@/pages/Tailorings';
+import Atelier from '@/pages/settings/Settings';
+import Workload from '@/pages/workloads/Workload';
 import { AtelierForm } from './generator/AtelierForm';
 import { WriteBackFields } from './generator/WriteBackFields';
 import { EMPTY_ATELIER } from '@/lib/atelierYaml';
 import { EMPTY_WRITE_BACK } from '@/lib/generatorYaml';
-import type { Schemas } from '@/lib/v2/client';
-import { scanOf, settingsOf, setTailoring, workload, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
+import { settingsOf, setTailoring, WORKLOAD_ROUTE } from '@/lib/v2/testFixtures';
 import { DeployedBy, GitOpsCell } from './GitOps';
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
@@ -148,38 +145,8 @@ describe('DeployedBy', () => {
   });
 });
 
-describe('Tailorings page', () => {
-  const list = (...rows: Array<Partial<Schemas['Workload']>>) => page(<Tailorings />, [[['v2', 'workloads', {}], scanOf(rows.map(workload))]]);
-  const pullRequest = { state: 'open', number: 12, url: 'https://github.com/example/platform/pull/12' };
-
-  test('no owner column before a workload was checked', () => {
-    const t = text(list({ pullRequest }));
-    expect(t).toContain('open PR #12');
-    expect(t).not.toContain('Deployed By');
-    expect(t).not.toContain('Not checked');
-  });
-
-  test('owners, and rows without them', () => {
-    const t = text(list({ gitOps: { owners: [HELM_RELEASE], warnings: [] } }, { name: 'b' }, { name: 'c', gitOps: { owners: [], warnings: [] } }));
-    for (const shown of ['Deployed By', 'Flux apps/example-api', 'Not checked', 'None found']) expect(t).toContain(shown);
-  });
-
-  test('a merge request, and links only to web addresses', () => {
-    const prUrl = 'https://gitlab.example.com/group/project/-/merge_requests/7';
-    const h = html(list({ pullRequest: { provider: 'gitlab', state: 'merged', number: 7, url: prUrl } }));
-    expect(h).toContain('MR !7');
-    expect(h).toContain(`href="${prUrl}"`);
-    for (const url of ['javascript:alert(1)', '', undefined]) {
-      const unsafe = html(list({ pullRequest: { number: 7, url } }));
-      expect(unsafe).toContain('PR #7');
-      expect(unsafe).not.toContain('javascript:');
-      expect(unsafe).not.toContain('href="#"');
-    }
-  });
-});
-
-describe('TailoringDetail page', () => {
-  const detail = (status: Record<string, unknown>) => {
+describe('Workload page', () => {
+  const detail = (status: Record<string, unknown>, tab = '') => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const path = setTailoring(client, {
       metadata: { name: 'example-api', namespace: 'apps' },
@@ -188,9 +155,9 @@ describe('TailoringDetail page', () => {
     } as unknown as Tailoring);
     return text(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[path]}>
+        <MemoryRouter initialEntries={[path + tab]}>
           <Routes>
-            <Route path={WORKLOAD_ROUTE} element={<TailoringDetail />} />
+            <Route path={WORKLOAD_ROUTE} element={<Workload />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -198,15 +165,17 @@ describe('TailoringDetail page', () => {
   };
 
   test('says "Not checked" before the first analysis', () => {
-    expect(detail({})).toContain('Deployed by Not checked');
+    expect(detail({}, '/settings')).toContain('Deployed by Not checked');
   });
 
   test('a merge request and its owner', () => {
-    const t = detail({ prNumber: 7, prState: 'open', prUrl: 'https://git.example.com/a/7', changes: [{ prNumber: 7, provider: 'gitlab', state: 'open' }], gitOps: { owners: [HELM_RELEASE], warnings: [SUSPENDED] } });
+    const status = { prNumber: 7, prState: 'open', prUrl: 'https://git.example.com/a/7', changes: [{ prNumber: 7, provider: 'gitlab', state: 'open' }], gitOps: { owners: [HELM_RELEASE], warnings: [SUSPENDED] } };
+    const t = detail(status);
     expect(t).toContain('MR !7 open');
     expect(t).not.toContain('PR #7');
-    expect(t).toContain('Deployed by Flux HelmRelease apps/example-api');
+    expect(t).toContain('Deployed by Flux.');
     expect(t).toContain(SUSPENDED.message);
+    expect(detail(status, '/settings')).toContain('Deployed by Flux HelmRelease apps/example-api');
   });
 });
 
@@ -214,18 +183,22 @@ describe('Atelier', () => {
   const atelier = { gitProviderType: 'gitlab', gitProviderConnected: true, prometheusConnected: true, argoCDEnabled: false, argoCDConnected: false } as AtelierSummary;
   const show = (patch: Partial<AtelierSummary>) => text(page(<Atelier />, [[['v2', 'settings'], settingsOf({ ...atelier, ...patch })]]));
 
-  test('the name of the provider, and where the reason of a failure is', () => {
-    expect(show({})).toContain('GitLab');
-    expect(show({})).not.toContain('GitProviderConnected');
-    expect(show({ gitProviderType: 'github', gitProviderConnected: false })).toMatch(/GitHub.*GitProviderConnected condition/);
+  test('the name of the provider', () => {
+    expect(show({})).toMatch(/Git: GitLab.*accepts the token.*Works/);
+    expect(show({ gitProviderType: 'github', gitProviderConnected: false })).toContain('Git: GitHub');
+  });
+
+  test('without a reason nobody looked, so nothing is said to be broken', () => {
+    const t = show({ gitProviderConnected: false });
+    expect(t).toMatch(/Nothing is known to be wrong\. GitLab was not checked/);
+    expect(t).not.toMatch(/Failed|doesn't work/);
   });
 
   test('why Git is not connected', () => {
     const failed = 'Failed to connect to Git provider: the token is expired or revoked';
     for (const [gitProviderType, label] of [['github', 'GitHub'], ['gitlab', 'GitLab']]) {
       const out = show({ gitProviderType, gitProviderConnected: false, gitProviderReason: 'ConnectionFailed', gitProviderMessage: failed });
-      for (const part of [label, 'Disconnected', 'Connection failed', failed]) expect(out).toContain(part);
-      expect(out).not.toContain('GitProviderConnected');
+      for (const part of [`${label} doesn't work`, 'Failed', `Connection failed: ${failed}`, 'How to change it']) expect(out).toContain(part);
     }
     const disconnected = (gitProviderReason?: unknown, gitProviderMessage?: unknown) =>
       show({ gitProviderConnected: false, gitProviderReason, gitProviderMessage } as Partial<AtelierSummary>);
@@ -240,9 +213,9 @@ describe('Atelier', () => {
     const connected = (gitProviderReason?: unknown, gitProviderMessage?: unknown) =>
       show({ gitProviderReason, gitProviderMessage } as Partial<AtelierSummary>);
     const out = connected('TokenExpiresSoon', 'the token expires on 2030-01-02');
-    expect(out).toMatch(/Connected.*Token expires soon.*the token expires on 2030-01-02/);
-    expect(out).not.toContain('Disconnected');
-    expect(connected('SomethingNew', 'new')).toMatch(/Connected.*SomethingNew.*new/);
+    expect(out).toMatch(/Token expires soon: the token expires on 2030-01-02.*Look at it/);
+    expect(out).not.toContain('Failed');
+    expect(connected('SomethingNew', 'new')).toMatch(/SomethingNew: new/);
     expect(connected('Connected', 'all is well')).toBe(show({}));
     expect(connected(undefined, 'all is well')).toBe(show({}));
   });
@@ -250,7 +223,6 @@ describe('Atelier', () => {
   test('without a usable reason and message the page stays as on older servers', () => {
     for (const gitProviderConnected of [true, false]) {
       const before = show({ gitProviderConnected });
-      expect(before.includes('GitProviderConnected condition')).toBe(!gitProviderConnected);
       for (const value of [null, '', '  ', 5, {}, ['x']] as unknown as string[]) {
         expect(show({ gitProviderConnected, gitProviderReason: value, gitProviderMessage: value })).toBe(before);
       }
@@ -260,15 +232,6 @@ describe('Atelier', () => {
   test('Flux only when Sartor may read it', () => {
     expect(show({ fluxEnabled: true })).toContain('Flux');
     for (const fluxEnabled of [false, undefined]) expect(show({ fluxEnabled })).not.toContain('Flux');
-  });
-
-  test('the overview counts merge requests on GitLab', () => {
-    const pullRequest = { state: 'open', number: 12 };
-    const overview = (gitProviderType?: string) =>
-      text(page(<Dashboard />, [[['v2', 'settings'], settingsOf({ ...atelier, gitProviderType } as AtelierSummary)], [['v2', 'workloads', {}], scanOf([workload({ pullRequest })])]]));
-    expect(overview('gitlab')).toContain('Open MRs');
-    expect(overview('github')).toContain('Open PRs');
-    expect(overview(undefined)).toContain('Open PRs');
   });
 });
 

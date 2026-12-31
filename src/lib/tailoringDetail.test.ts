@@ -442,7 +442,7 @@ describe('analysis line', () => {
   const now = Date.parse('2026-01-01T12:00:00Z');
 
   test('age and window', () => {
-    expect(analysisLine('2026-01-01T11:56:00Z', '168h', now)).toBe('analysed 4 min ago · last 7 days');
+    expect(analysisLine('2026-01-01T11:56:00Z', '168h', now)).toBe('analyzed 4 min ago · last 7 days');
     expect(analysisLine(undefined, undefined, now)).toBeUndefined();
     expect(analysisLine('not a date', '24h', now)).toBe('last 24 hours');
   });

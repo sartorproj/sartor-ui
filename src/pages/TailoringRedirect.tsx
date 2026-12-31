@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useParams } from 'react-router';
-import { SearchX } from 'lucide-react';
 import { ErrorNote } from '@/components/AnalyticsNotes';
-import { EmptyState, PageBody, PageHeader, PageLoading } from '@/components/ops';
+import { Page, Panel } from '@/components/Page';
+import { Loading, State } from '@/components/State';
+import { Button } from '@/components/ui/button';
 import { withClusters, workloadPath } from '@/lib/paths';
 import { useSelectedClusters } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
@@ -32,26 +33,18 @@ export default function TailoringRedirect() {
 
   const back = withClusters('/workloads', selected);
   return (
-    <>
-      <PageHeader crumbs={[{ label: 'Workloads', to: back }, { label: name }]} />
-      {!data && !error ? (
-        <PageLoading label="Loading Tailoring" />
+    <Page title={name} crumbs={[{ label: 'Workloads', to: back }]}>
+      {!data ? (
+        error ? <ErrorNote error={error} onRetry={refetch} what="the Tailoring" /> : <Loading what="the Tailoring" />
       ) : (
-        <PageBody>
-          {!data ? (
-            <ErrorNote error={error} onRetry={refetch} what="the Tailoring" />
-          ) : data.length === 0 ? (
-            <EmptyState icon={<SearchX />} title="Tailoring Not Found">
-              <p className="[overflow-wrap:anywhere]">
-                There is no Tailoring {namespace}/{name}
-                {cluster && ` for a workload in ${cluster}`}.
-              </p>
-              <Link to={back} className="mt-3 inline-block text-primary hover:underline">
-                Back to Tailorings
-              </Link>
-            </EmptyState>
+        <Panel flush>
+          {data.length === 0 ? (
+            <State kind="empty" title="There is no such Tailoring" action={<Button asChild><Link to={back}>See the workloads</Link></Button>}>
+              Sartor knows no Tailoring {namespace}/{name}
+              {cluster && ` for a workload in ${cluster}`}. It may be deleted.
+            </State>
           ) : (
-            <EmptyState icon={<SearchX />} title="Several clusters have this Tailoring">
+            <State kind="empty" title="Several clusters have this Tailoring">
               <ul className="mt-2 space-y-1">
                 {data.map((w) => (
                   <li key={workloadPath(w)}>
@@ -61,10 +54,10 @@ export default function TailoringRedirect() {
                   </li>
                 ))}
               </ul>
-            </EmptyState>
+            </State>
           )}
-        </PageBody>
+        </Panel>
       )}
-    </>
+    </Page>
   );
 }

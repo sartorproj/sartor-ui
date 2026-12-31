@@ -4,6 +4,7 @@ import type { WorkloadRef } from '../paths';
 import { sumSavings } from '../workloadReport';
 import { workloadRow } from './adapters';
 import type { Schemas } from './client';
+import type { Settings } from './settings';
 
 /** Answers of the API v2 for tests. */
 
@@ -99,7 +100,7 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
     fitProfile: t.spec.fitProfileRef.name,
     paused: t.spec.paused,
     gitOps: status.gitOps as Schemas['GitOps'],
-    pullRequest: { provider: asRecord(asList(status.changes)[0]).provider as string, number: t.status.prNumber, url: t.status.prUrl, state: t.status.prState },
+    pullRequest: { provider: asRecord(asList(status.changes)[0]).provider as string, number: t.status.prNumber, url: t.status.prUrl, state: t.status.prState, warning: t.status.prWarning } as Schemas['PullRequest'],
   });
   const detail = { ...base, conditions: t.status.conditions ?? [], autoscalerDetails: status.autoscalers, scaling: status.scaling } as Schemas['WorkloadDetail'];
   const recommendation = {
@@ -118,10 +119,10 @@ export function setTailoring(client: QueryClient, t: Tailoring, cluster = 'examp
   return `/clusters/${ref.cluster}/namespaces/${ref.namespace}/workloads/${ref.kind}/${ref.name}`;
 }
 
-export const WORKLOAD_ROUTE = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name';
+export const WORKLOAD_ROUTE = '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name/:tab?';
 
 /** The settings of a server whose Atelier summary reads as the given one. */
-export function settingsOf(summary: AtelierSummary): Schemas['Settings'] {
+export function settingsOf(summary: AtelierSummary): Settings {
   return {
     name: summary.name || 'default',
     metricsSource: summary.metricsSource ?? { type: 'prometheus', url: summary.prometheusUrl ?? '', connected: summary.prometheusConnected === true },

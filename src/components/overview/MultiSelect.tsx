@@ -16,15 +16,19 @@ export interface MultiSelectProps {
   options: string[];
   selected: string[];
   onChange: (selected: string[]) => void;
+  /** As "shop (12)"; the value itself without it. */
+  labelOf?: (value: string) => string;
+  /** For the button while one is selected. */
+  nameOf?: (value: string) => string;
 }
 
 /** A compact filter that takes several values; the menu stays open while picking. */
-export function MultiSelect({ noun, options, selected, onChange }: MultiSelectProps) {
-  const text = selected.length === 0 ? `All ${noun}` : selected.length === 1 ? selected[0] : `${selected.length} ${noun}`;
+export function MultiSelect({ noun, options, selected, onChange, nameOf = String, labelOf = nameOf }: MultiSelectProps) {
+  const text = selected.length === 0 ? `All ${noun}` : selected.length === 1 ? nameOf(selected[0]) : `${selected.length} ${noun}`;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="max-w-[14rem] gap-1.5 text-[12px] font-normal" aria-label={`Filter ${noun}: ${text}`}>
+        <Button variant="outline" className="max-w-56 gap-1.5 text-13 font-normal" aria-label={`Filter ${noun}: ${text}`}>
           <span className="truncate">{text}</span>
           <ChevronDown className="opacity-50" />
         </Button>
@@ -36,7 +40,7 @@ export function MultiSelect({ noun, options, selected, onChange }: MultiSelectPr
             e.preventDefault();
             onChange([]);
           }}
-          className="text-[12px]"
+          className="text-13"
         >
           All {noun}
         </DropdownMenuItem>
@@ -47,9 +51,9 @@ export function MultiSelect({ noun, options, selected, onChange }: MultiSelectPr
             checked={selected.includes(value)}
             onSelect={(e) => e.preventDefault()}
             onCheckedChange={() => onChange(toggleValue(selected, value))}
-            className="font-mono text-[12px]"
+            className="text-13"
           >
-            {value}
+            {labelOf(value)}
           </DropdownMenuCheckboxItem>
         ))}
       </DropdownMenuContent>

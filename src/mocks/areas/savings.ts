@@ -82,27 +82,53 @@ function fleetTrend(context: MockContext): Schemas['Fleet'] {
   };
 }
 
-function discovery({ fleet, ago, scenario }: MockContext): Schemas['Discovery'] {
-  if (scenario.empty) return { items: scenario.clusters.map((cluster) => ({ cluster, state: 'pending' })) };
-  return {
-    items: fleet.clusters.map(({ name }) => ({
-      cluster: name,
-      state: 'ready',
-      generatedAt: ago(4),
-      window: '168h',
-      totals: { workloads: 41, analyzed: 38, underProvisioned: 6, protected: 2, signalsUnknown: 1, cpuCores: 38, memoryGiB: 80, requestedCpuCores: 120, requestedMemoryGiB: 300, cost: costOf(38, 80), lowConfidence: { workloads: 3, cpuCores: 2, memoryGiB: 4, cost: costOf(2, 4) } },
-      pricing: PRICING,
-    })),
-  };
-}
+type Discovered = Schemas['DiscoveredWorkload'];
 
-function discoveredWorkloads(context: MockContext): Schemas['DiscoveredWorkloadList'] {
-  const items = visible(context).map(
-    (w): Schemas['DiscoveredWorkload'] => ({
+/** What runs in each cluster besides the followed workloads. */
+const NOT_FOLLOWED: Array<Partial<Discovered> & Pick<Discovered, 'namespace' | 'name'> & { cores: [requested: number, saved: number]; memory: [requested: number, saved: number] }> = [
+  { namespace: 'reports', name: 'invoice-export', cores: [8, 5.5], memory: [32, 18] },
+  { namespace: 'reports', name: 'mail-digest', cores: [4, 2.8], memory: [8, 4.5], confidence: { score: 38, level: 'low', reasons: [{ code: 'shortHistory', impact: 40, message: 'There are only 2 days of usage.' }] } },
+  { namespace: 'search', name: 'ranker', cores: [6, -2], memory: [24, 6], provisioning: 'underProvisioned', protected: true, signals: [{ name: 'ranker', oomKills: 0, cpuThrottledPercent: 41 }] },
+  { namespace: 'search', name: 'autocomplete', cores: [2, 1.2], memory: [4, 1.5], signals: [{ name: 'autocomplete' }] },
+];
+
+const SKIPPED: Array<{ namespace: string; kind: string; name: string; reason: string; message?: string }> = [
+  { namespace: 'reports', kind: 'CronJob', name: 'year-end', reason: 'suspended' },
+  { namespace: 'search', kind: 'Deployment', name: 'autocomplete-canary', reason: 'scaledToZero' },
+  { namespace: 'search', kind: 'StatefulSet', name: 'archive', reason: 'timeout', message: 'The query for its usage took longer than 30 seconds.' },
+];
+
+function discovered(context: MockContext): Discovered[] {
+  const containers = (name: string): Discovered['containers'] => [
+    { name, current: { requests: { cpu: '1', memory: '2Gi' } }, recommended: { requests: { cpu: '400m', memory: '1Gi' } } },
+  ];
+  const quiet = (name: string): Discovered['signals'] => [{ name, oomKills: 0, cpuThrottledPercent: 1 }];
+  const inCluster = picked(context);
+  const others = context.fleet.clusters
+    .filter((c) => inCluster(c.name))
+    .flatMap((c) =>
+      NOT_FOLLOWED.map(({ cores: [requestedCpuCores, cpuCores], memory: [requestedMemoryGiB, memoryGiB], ...workload }): Discovered => ({
+        cluster: c.name,
+        group: 'apps',
+        kind: 'Deployment',
+        replicas: 4,
+        containers: containers(workload.name),
+        signals: quiet(workload.name),
+        provisioning: 'overProvisioned',
+        protected: false,
+        confidence: { score: 84, level: 'high' },
+        savings: { cpuCores, memoryGiB, requestedCpuCores, requestedMemoryGiB, cost: costOf(cpuCores, memoryGiB) },
+        notes: [],
+        ...workload,
+      })),
+    );
+  const followed = visible(context).map(
+    (w): Discovered => ({
       ...identity(w),
       tailoring: w.tailoring,
       replicas: w.replicas ?? 1,
-      containers: [{ name: 'app', current: { requests: { cpu: '1', memory: '2Gi' } }, recommended: { requests: { cpu: '400m', memory: '1Gi' } } }],
+      containers: containers('app'),
+      signals: quiet('app'),
       provisioning: w.provisioning ?? 'unknown',
       protected: false,
       confidence: { score: 80, level: 'high' },
@@ -110,6 +136,60 @@ function discoveredWorkloads(context: MockContext): Schemas['DiscoveredWorkloadL
       notes: [],
     }),
   );
+  return [...others, ...followed];
+}
+
+function discovery(context: MockContext): Schemas['Discovery'] {
+  const { fleet, ago, scenario } = context;
+  const inCluster = picked(context);
+  if (scenario.found) {
+    const none = { workloads: 0, cpuCores: 0, memoryGiB: 0 };
+    const totals = { ...scenario.found, underProvisioned: 1, protected: 0, signalsUnknown: 1, cpuCores: 0.4, memoryGiB: 1.2, requestedCpuCores: 2, requestedMemoryGiB: 4, lowConfidence: none };
+    return { items: scenario.clusters.map((cluster) => ({ cluster, state: 'ready', generatedAt: ago(0.02), window: '168h', metricsSource: 'Atelier default', partial: false, totals, pricing: { note: 'the Atelier sets no spec.pricing to get cost figures from' } })) };
+  }
+  if (scenario.empty) return { items: scenario.clusters.map((cluster) => ({ cluster, state: 'pending' })) };
+  const all = discovered(context);
+  return {
+    items: fleet.clusters
+      .filter((c) => inCluster(c.name))
+      .map(({ name }) => {
+        const own = all.filter((w) => w.cluster === name);
+        const [low, counted] = [own.filter((w) => w.confidence?.level === 'low'), own.filter((w) => w.confidence?.level !== 'low')];
+        const sum = (workloads: Discovered[], part: 'cpuCores' | 'memoryGiB' | 'requestedCpuCores' | 'requestedMemoryGiB') => +workloads.reduce((total, w) => total + w.savings[part], 0).toFixed(2);
+        const saved = (workloads: Discovered[]) => ({ cpuCores: sum(workloads, 'cpuCores'), memoryGiB: sum(workloads, 'memoryGiB'), cost: costOf(sum(workloads, 'cpuCores'), sum(workloads, 'memoryGiB')) });
+        return {
+          cluster: name,
+          state: 'ready' as const,
+          generatedAt: ago(4),
+          window: '168h',
+          totals: {
+            workloads: own.length + SKIPPED.length,
+            analyzed: own.length,
+            underProvisioned: own.filter((w) => w.provisioning === 'underProvisioned').length,
+            protected: own.filter((w) => w.protected).length,
+            signalsUnknown: 1,
+            requestedCpuCores: sum(own, 'requestedCpuCores'),
+            requestedMemoryGiB: sum(own, 'requestedMemoryGiB'),
+            ...saved(counted),
+            lowConfidence: { workloads: low.length, ...saved(low) },
+          },
+          pricing: PRICING,
+        };
+      }),
+  };
+}
+
+function discoveredWorkloads(context: MockContext): Schemas['DiscoveredWorkloadList'] {
+  const managed = context.query.get('managed');
+  const items = discovered(context).filter((w) => !managed || String(w.tailoring !== undefined) === managed);
+  return { items, total: items.length };
+}
+
+function skippedWorkloads(context: MockContext): Schemas['SkippedWorkloadList'] {
+  const inCluster = picked(context);
+  const items = context.fleet.clusters
+    .filter((c) => inCluster(c.name))
+    .flatMap((c) => SKIPPED.map(({ reason, message, ...workload }) => ({ workload: { cluster: c.name, group: workload.kind === 'CronJob' ? 'batch' : 'apps', ...workload }, reason, message })));
   return { items, total: items.length };
 }
 
@@ -143,7 +223,7 @@ export const savingsRoutes: MockRoute[] = [
   { path: '/analytics/fleet', answer: fleetTrend },
   { path: '/discovery', answer: discovery },
   { path: '/discovery/workloads', answer: discoveredWorkloads },
-  { path: '/discovery/skipped', answer: () => ({ items: [], total: 0 }) satisfies Schemas['SkippedWorkloadList'] },
+  { path: '/discovery/skipped', answer: skippedWorkloads },
   { path: '/costs', answer: forAllClusters(costs) },
   { path: '/costs/current', answer: forAllClusters(currentCosts) },
 ];

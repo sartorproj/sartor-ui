@@ -67,7 +67,7 @@ export function settingsRows(settings: Schemas['Settings'] | undefined): Row[] {
   const { gitProvider: git, argoCD, flux, openCost } = settings;
   const to = '/settings';
   return [
-    { id: 'git', name: git.type ? (GIT_NAMES[git.type] ?? git.type) : 'Git', state: !git.type ? 'notConfigured' : git.connected ? 'connected' : 'failed', text: git.connected || !git.type ? undefined : sentence(git.message || 'Sartor could not reach it'), to },
+    { id: 'git', name: git.type ? (GIT_NAMES[git.type] ?? git.type) : 'Git', state: connection({ enabled: !!git.type, connected: git.connected }), text: !git.type || git.connected !== false ? undefined : sentence(git.message || 'Sartor could not reach it'), to },
     { id: 'argocd', name: 'Argo CD', state: connection(argoCD), to },
     { id: 'flux', name: 'Flux', state: connection(flux), to },
     { id: 'opencost', name: 'OpenCost', state: connection(openCost), to },

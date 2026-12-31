@@ -7,7 +7,7 @@ import { Pill } from '@/components/ops';
 import { Panel } from '@/components/Page';
 import { State } from '@/components/State';
 import { Button } from '@/components/ui/button';
-import { duration, evidenceNote, hasEvidence, logsNote, serviceName, type ContainerLog as Log } from '@/lib/alerts';
+import { duration, evidenceNote, hasEvidence, logsNote, serviceName } from '@/lib/alerts';
 import { pluralCount } from '@/lib/format';
 import { mayReadLogs } from '@/lib/rights';
 import { useServer } from '@/lib/server';
@@ -16,7 +16,7 @@ import { alertLogsQuery } from '@/lib/v2/queries';
 
 const lineTime = (time: string) => new Date(time).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-function ContainerLog({ log, now }: { log: Log; now: number }) {
+function ContainerLog({ log, now }: { log: Schemas['ContainerLogs']; now: number }) {
   const label = `${log.container} in ${log.pod}${log.previous ? ', before the last restart' : ''}`;
   return (
     <section aria-label={label} className="border-t border-border">

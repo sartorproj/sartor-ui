@@ -13,6 +13,7 @@ import {
 import { workloadPath, type WorkloadRef } from '../paths';
 import { isConvertible } from '../scalingTargets';
 import type { Schemas } from './client';
+import type { Settings } from './settings';
 
 // Workloads without a Tailoring go by their own name.
 const tailoringRef = (w: Schemas['Workload']) => w.tailoring ?? { namespace: w.namespace, name: w.name };
@@ -87,6 +88,22 @@ export function workloadRow(w: Schemas['Workload']): WorkloadSavingsRow {
   return { ...row, ref: workloadRef(w), convertible: isConvertible(w.autoscaling) };
 }
 
+const VERDICTS: Record<string, Schemas['ChangePhase']> = { Verified: 'verified', Regressed: 'regressed', Inconclusive: 'inconclusive' };
+
+/** Older servers only say what became of the pull request, so the phase comes from that and what was seen after it. */
+export function withPhase<T extends Schemas['Change']>(change: T): T {
+  if ((change.phase as string | undefined) || !change.state) return change;
+  const verdict = VERDICTS[change.verification?.phase ?? ''];
+  const phase = change.state === 'open' ? 'opened' : change.state === 'closed' ? 'closed' : (verdict ?? (change.rolledOutAt ? 'rolledOut' : 'merged'));
+  return { ...change, phase };
+}
+
+/** What to check before merging the open pull request. Newer servers send it, and the copy of the specification doesn't have it yet. */
+export function pullRequestWarning({ pullRequest }: Pick<Schemas['Workload'], 'pullRequest'>): string | undefined {
+  const { warning } = (pullRequest ?? {}) as { warning?: unknown };
+  return typeof warning === 'string' && warning.trim() ? warning.trim() : undefined;
+}
+
 /** The workload and its recommendation in the form of a Tailoring, which the detail page is made for. */
 export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommendation'], ownCluster?: string): Tailoring {
   const usage = new Map(r.usage?.map((u) => [u.name, u]));
@@ -112,6 +129,7 @@ export function tailoringOf(w: Schemas['WorkloadDetail'], r: Schemas['Recommenda
       prNumber: w.pullRequest?.number,
       prUrl: w.pullRequest?.url,
       branchName: w.pullRequest?.branch,
+      prWarning: pullRequestWarning(w),
       lastAnalysis: r.analyzedAt && {
         timestamp: r.analyzedAt,
         analysisWindow: r.analysisWindow,
@@ -208,13 +226,13 @@ export function strategy(s: Schemas['Strategy']): Strategy {
 }
 
 /** The settings as the Atelier page reads them; the count comes from the workloads, which the settings do not name. */
-export function atelierSummary(s: Schemas['Settings'], managedTailorings = 0): AtelierSummary {
+export function atelierSummary(s: Settings, managedTailorings = 0): AtelierSummary {
   const prometheus = s.metricsSource.type === 'prometheus';
   return {
     name: s.name,
-    metricsSource: { type: s.metricsSource.type, url: s.metricsSource.url, connected: s.metricsSource.connected, message: s.metricsSource.message, preset: s.metricsSource.preset },
+    metricsSource: s.metricsSource,
     prometheusUrl: prometheus ? s.metricsSource.url : '',
-    prometheusConnected: prometheus && s.metricsSource.connected,
+    prometheusConnected: prometheus ? s.metricsSource.connected : false,
     gitProviderType: s.gitProvider.type,
     gitProviderConnected: s.gitProvider.connected,
     gitProviderReason: s.gitProvider.reason,

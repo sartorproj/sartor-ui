@@ -61,26 +61,27 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 export function layoutEvents(events: TimelineEvent[], from: number, to: number, width: number): TimelineMark[] {
   if (!(to > from) || !(width > 0)) return [];
   const widest = Math.max(48, Math.min(220, width * 0.6));
-  const mark = (group: TimelineEvent[]): TimelineMark => {
-    const same = group.every((e) => e.label === group[0].label);
-    const label = group.length === 1 ? group[0].label : same ? `${group[0].label}, ${group.length}×` : `${group.length} events`;
-    const x = ((group[0].time - from) / (to - from)) * width;
+  const sorted = events.filter((e) => e.time >= from && e.time <= to).sort((a, b) => a.time - b.time);
+  // Groups are ranges of `sorted`, because copying the events of a group for each one it takes in is slow for many.
+  const place = (start: number, end: number, same: boolean, severity: number) => {
+    const [{ label: first, time }, count] = [sorted[start], end - start];
+    const label = count === 1 ? first : same ? `${first}, ${count}×` : `${count} events`;
+    const x = ((time - from) / (to - from)) * width;
     const w = Math.min(labelWidth(label), widest, width);
-    return { events: group, label, tone: worstTone(group), x, left: clamp(x, 0, width - w), width: w };
+    return { start, end, same, severity, label, x, left: clamp(x, 0, width - w), width: w };
   };
 
-  const marks: TimelineMark[] = [];
-  const sorted = events.filter((e) => e.time >= from && e.time <= to).sort((a, b) => a.time - b.time);
-  for (const event of sorted) {
-    let next = mark([event]);
+  const marks: Array<ReturnType<typeof place>> = [];
+  sorted.forEach((event, i) => {
+    let next = place(i, i + 1, true, SEVERITY.indexOf(event.tone ?? 'neutral'));
     // A mark that took in another one can be wider and reach the one before it.
     for (let last = marks.at(-1); last && last.left + last.width + SPACE > next.left; last = marks.at(-1)) {
       marks.pop();
-      next = mark([...last.events, ...next.events]);
+      next = place(last.start, next.end, last.same && next.same && sorted[last.start].label === sorted[next.start].label, Math.min(last.severity, next.severity));
     }
     marks.push(next);
-  }
-  return marks;
+  });
+  return marks.map(({ start, end, severity, label, x, left, width }) => ({ events: sorted.slice(start, end), label, tone: SEVERITY[severity], x, left, width }));
 }
 
 const MINUTE = 60_000;
@@ -140,6 +141,14 @@ export interface ChartPoint {
   time: number;
   /** Null where nothing was measured: the line then has a hole. */
   value: number | null;
+}
+
+/** The steps of a limit or request in the time shown: the one before still applies at its start, and the last until its end. */
+export function stepsWithin(steps: ChartPoint[], from: number, to: number): ChartPoint[] {
+  const before = steps.filter((p) => p.time < from).at(-1);
+  const within = [...(before ? [{ ...before, time: from }] : []), ...steps.filter((p) => p.time >= from && p.time <= to)];
+  const last = within.at(-1);
+  return last ? [...within, { ...last, time: to }] : [];
 }
 
 /** An SVG path. A `stepped` line keeps a value until the next one, as limits do. */

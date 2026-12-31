@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { CircleAlert, CircleCheck, Circle, ExternalLink, History, TriangleAlert } from 'lucide-react';
 import { TONE_TEXT, type Tone } from '@/lib/format';
-import { eventTime, layoutEvents, linePath, timelineEntries, timeTicks, valueTicks, visibleGaps, type ChartPoint, type TimelineEvent, type TimelineRow } from '@/lib/timeline';
+import { eventTime, layoutEvents, linePath, stepsWithin, timelineEntries, timeTicks, valueTicks, visibleGaps, type ChartPoint, type TimelineEvent, type TimelineRow } from '@/lib/timeline';
 import { cn } from '@/lib/utils';
 import { State } from './State';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
@@ -25,6 +25,8 @@ export interface TimelineChart {
   points: ChartPoint[];
   /** Kept until the next point. */
   limit?: ChartPoint[];
+  /** As the limit. */
+  request?: ChartPoint[];
   format: (value: number) => string;
 }
 
@@ -57,17 +59,20 @@ function EventLink({ event }: { event: TimelineEvent }) {
 }
 
 const CHART_HEIGHT = 150;
+const POPOVER_EVENTS = 50;
+/** How many more events the list shows at once. All of a busy month would make the page hang. */
+const MORE_EVENTS = 200;
 
 function Chart({ chart, from, to, width, focus }: { chart: TimelineChart; from: number; to: number; width: number; focus?: number }) {
   const x = (time: number) => ((time - from) / (to - from)) * width;
   const points = chart.points.filter((p) => p.time >= from && p.time <= to);
-  // The limit that was set before the time shown still applies at its start, and the last one until its end.
-  const all = chart.limit ?? [];
-  const before = all.filter((p) => p.time < from).at(-1);
-  const limit = [...(before ? [{ ...before, time: from }] : []), ...all.filter((p) => p.time >= from && p.time <= to)];
-  const last = limit.at(-1);
-  if (last) limit.push({ ...last, time: to });
-  const values = [...points, ...limit].flatMap((p) => (p.value === null ? [] : [p.value]));
+  const lines = [
+    { name: 'limit', steps: stepsWithin(chart.limit ?? [], from, to), color: 'var(--color-foreground)', dashes: '5 4' },
+    { name: 'request', steps: stepsWithin(chart.request ?? [], from, to), color: 'var(--color-primary)', dashes: '2 3' },
+  ].map((line) => ({ ...line, last: line.steps.at(-1)?.value ?? undefined }));
+  const [limit, request] = lines;
+  const same = limit.last !== undefined && limit.last === request.last;
+  const values = [...points, ...limit.steps, ...request.steps].flatMap((p) => (p.value === null ? [] : [p.value]));
   const ticks = valueTicks(values.reduce((a, b) => Math.max(a, b), 0));
   const top = ticks[ticks.length - 1];
   const y = (value: number) => CHART_HEIGHT - 4 - (value / top) * (CHART_HEIGHT - 16);
@@ -76,7 +81,7 @@ function Chart({ chart, from, to, width, focus }: { chart: TimelineChart; from: 
     chart.label,
     newest && `now ${chart.format(newest.value!)}`,
     points.some((p) => p.value !== null) && `highest ${chart.format(points.reduce((a, p) => Math.max(a, p.value ?? 0), 0))}`,
-    last && last.value !== null && `limit ${chart.format(last.value)}`,
+    ...lines.map(({ name, last }) => last !== undefined && `${name} ${chart.format(last)}`),
   ].filter(Boolean).join(', ');
   return (
     <div className="relative" style={{ height: CHART_HEIGHT }}>
@@ -86,16 +91,24 @@ function Chart({ chart, from, to, width, focus }: { chart: TimelineChart; from: 
         ))}
         {focus !== undefined && <line x1={x(focus)} x2={x(focus)} y1={0} y2={CHART_HEIGHT} stroke="var(--color-bad)" vectorEffect="non-scaling-stroke" />}
         <path d={linePath(points, x, y)} fill="none" stroke="var(--color-chart-usage)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-        <path d={linePath(limit, x, y, true)} fill="none" stroke="var(--color-foreground)" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
+        {lines.map(({ name, steps, color, dashes }) => (
+          <path key={name} d={linePath(steps, x, y, true)} fill="none" stroke={color} strokeWidth={1.5} strokeDasharray={dashes} vectorEffect="non-scaling-stroke" />
+        ))}
       </svg>
       {ticks.map((t) => (
         <span key={t} aria-hidden className="absolute right-full -translate-y-1/2 whitespace-nowrap pr-2 text-xs tabular-nums text-muted-foreground" style={{ top: y(t) }}>
           {chart.format(t)}
         </span>
       ))}
-      {last && last.value !== null && (
-        <span aria-hidden className="absolute right-1 whitespace-nowrap rounded bg-panel px-1 text-xs font-medium" style={{ top: Math.max(0, y(last.value) - 20) }}>
-          Limit {chart.format(last.value)}
+      {/* The limit above its line and the request below, because they are often close. */}
+      {limit.last !== undefined && (
+        <span aria-hidden className="absolute right-1 whitespace-nowrap rounded bg-panel px-1 text-xs font-medium" style={{ top: Math.max(0, y(limit.last) - 20) }}>
+          {same ? 'Request and limit' : 'Limit'} {chart.format(limit.last)}
+        </span>
+      )}
+      {request.last !== undefined && !same && (
+        <span aria-hidden className="absolute right-1 whitespace-nowrap rounded bg-panel px-1 text-xs font-medium text-primary" style={{ top: Math.min(CHART_HEIGHT - 16, y(request.last) + 3) }}>
+          Request {chart.format(request.last)}
         </span>
       )}
     </div>
@@ -184,7 +197,7 @@ export function Timeline({
                     </PopoverTrigger>
                     <PopoverContent align="start" aria-label={mark.label}>
                       <ul className="grid gap-3">
-                        {mark.events.map((event) => (
+                        {mark.events.slice(0, POPOVER_EVENTS).map((event) => (
                           <li key={event.id}>
                             <EventLink event={event} />
                             <div className="text-xs text-muted-foreground">{eventTime(event.time)}</div>
@@ -192,6 +205,7 @@ export function Timeline({
                           </li>
                         ))}
                       </ul>
+                      {mark.events.length > POPOVER_EVENTS && <p className="mt-3 text-13 text-muted-foreground">And {mark.events.length - POPOVER_EVENTS} more in the list.</p>}
                     </PopoverContent>
                   </Popover>
                 ))
@@ -228,7 +242,7 @@ const TONE_ICON: Record<Tone, typeof Circle> = { bad: CircleAlert, warn: Triangl
 
 /** The events of a timeline as text, newest first. */
 export function EventList({ from, to, rows, limit = 50 }: { from: number; to: number; rows: TimelineRow[]; limit?: number }) {
-  const [all, setAll] = useState(false);
+  const [count, setCount] = useState(limit);
   const entries = timelineEntries(rows, from, to);
   if (entries.length === 0) {
     return (
@@ -237,7 +251,7 @@ export function EventList({ from, to, rows, limit = 50 }: { from: number; to: nu
       </State>
     );
   }
-  const shown = all ? entries : entries.slice(0, limit);
+  const shown = entries.slice(0, count);
   return (
     <>
       <ol>
@@ -259,8 +273,8 @@ export function EventList({ from, to, rows, limit = 50 }: { from: number; to: nu
         })}
       </ol>
       {entries.length > shown.length && (
-        <button type="button" onClick={() => setAll(true)} className="w-full border-t border-border px-4 py-2.5 text-left font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11">
-          Show all {entries.length}
+        <button type="button" onClick={() => setCount((n) => n + MORE_EVENTS)} className="w-full border-t border-border px-4 py-2.5 text-left font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11">
+          {entries.length - shown.length <= MORE_EVENTS ? `Show all ${entries.length}` : `Show ${MORE_EVENTS} more of ${entries.length}`}
         </button>
       )}
     </>

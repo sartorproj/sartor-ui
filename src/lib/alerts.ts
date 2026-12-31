@@ -132,11 +132,8 @@ export const evidenceNote = ({ status }: Pick<EvidencePart, 'status'>): { kind: 
 /** Whether the part has anything to show. */
 export const hasEvidence = ({ status }: Pick<EvidencePart, 'status'>): boolean => status === 'ready' || status === 'partial';
 
-/** The copy of the API doesn't have `beforeStart` yet. */
-export type ContainerLog = Schemas['ContainerLogs'] & { beforeStart?: boolean };
-
 /** What stands above the lines when some are missing or could be taken for others. */
-export function logsNote({ status, items }: { status: EvidenceStatus; items: ContainerLog[] }): { kind: StateKind; title: string } | undefined {
+export function logsNote({ status, items }: Schemas['AlertLogs']): { kind: StateKind; title: string } | undefined {
   const read = items.filter((log) => log.lines.length > 0);
   if (read.some((log) => log.beforeStart)) return { kind: 'partial', title: read.every((log) => log.beforeStart) ? 'These lines are from before the alert, not from when it started' : 'Some of these lines are only from before the alert' };
   if (status === 'partial' && items.length === 0) return { kind: 'partial', title: 'There are no lines to show' };

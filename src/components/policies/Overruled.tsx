@@ -1,5 +1,7 @@
 import { Link } from 'react-router';
 import { overruling, type Policy, type PolicyInput } from '@/lib/policies';
+import { policyPath } from '@/lib/paths';
+import { Urgent } from '../Urgent';
 
 const SHOWN = 5;
 
@@ -8,18 +10,18 @@ export function Overruled({ policy, others }: { policy: Pick<PolicyInput, 'prior
   const over = overruling(policy, others);
   if (over.length === 0) return null;
   return (
-    <p role="status" className="rounded-lg border border-warn/30 bg-warn/10 px-5 py-2.5 text-[13px] text-warn [overflow-wrap:anywhere]">
-      This policy doesn&apos;t stop all pull requests. Where these also match, they decide, because they have a higher priority:{' '}
+    <Urgent tone="warn" title="This policy doesn't stop all pull requests">
+      Where these also match, they decide, because they have a higher priority:{' '}
       {over.slice(0, SHOWN).map((p, i) => (
         <span key={p.name}>
           {i > 0 && ', '}
-          <Link to={`/policies/${encodeURIComponent(p.name)}`} className="underline underline-offset-2">
+          <Link to={policyPath(p.name)} className="underline underline-offset-2">
             {p.name}
           </Link>{' '}
           ({p.priority})
         </span>
       ))}
       {over.length > SHOWN && ` and ${over.length - SHOWN} more`}.
-    </p>
+    </Urgent>
   );
 }

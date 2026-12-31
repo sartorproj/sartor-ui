@@ -7,14 +7,15 @@ import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { agent, change, cluster, effectiveSettings, identity, override, policy, scanOf, serverInfo } from '@/lib/v2/testFixtures';
 import { workloadsQuery } from '@/lib/v2/queries';
 import { sinceDay } from '@/lib/changePhase';
-import ChangeDetail from '@/pages/ChangeDetail';
-import Changes from '@/pages/Changes';
-import { NewBootstrapToken, NewCluster, RegistrationResult } from '@/pages/ClusterRegistration';
-import Overrides from '@/pages/Overrides';
-import Policies from '@/pages/Policies';
-import PolicyDetail from '@/pages/PolicyDetail';
-import { NewPolicy } from '@/pages/PolicyEdit';
-import TailoringDetail from '@/pages/TailoringDetail';
+import ChangeDetail from '@/pages/changes/ChangeDetail';
+import Changes from '@/pages/changes/Changes';
+import { NewBootstrapToken, NewCluster, RegistrationResult } from '@/pages/clusters/ClusterRegistration';
+import Overrides from '@/pages/policies/Overrides';
+import Policies from '@/pages/policies/Policies';
+import PolicyDetail from '@/pages/policies/PolicyDetail';
+import { NewPolicy } from '@/pages/policies/PolicyEdit';
+import Settings from '@/pages/settings/Settings';
+import Workload from '@/pages/workloads/Workload';
 import { beyondOneChange } from '@/lib/effective';
 import { GIB } from '@/lib/resourceUnits';
 import { WorkloadSettings } from './detail/WorkloadSettings';
@@ -62,9 +63,9 @@ describe('workloads that a policy selects but that are not added yet', () => {
   const w = { cluster: 'example-east', namespace: 'apps', kind: 'Deployment', name: 'example-api', component: undefined };
   const applied = [{ name: 'all', priority: 1, enabled: true }] as unknown as Schemas['EffectiveSettings']['policies'];
   const page = (settings: Schemas['EffectiveSettings'], changes: Schemas['Change'][] = []) =>
-    text(<TailoringDetail />, {
+    text(<Workload />, {
       url: '/clusters/example-east/namespaces/apps/workloads/Deployment/example-api',
-      path: '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name',
+      path: '/clusters/:cluster/namespaces/:namespace/workloads/:kind/:name/:tab?',
       data: [
         [['workload', w], missing],
         [['recommendation', w], missing],
@@ -78,15 +79,15 @@ describe('workloads that a policy selects but that are not added yet', () => {
     const t = page(effectiveSettings({ policies: applied }), [open, { ...open, id: 'chg_same' }, change({ id: 'chg_old', number: 7, phase: 'merged' })]);
     expect(t).toContain('Recommendations are still coming');
     expect(t).not.toContain('no policy applies');
-    expect(t.match(/PR #23 was open when Sartor last looked\. Sartor goes on with it/g)).toHaveLength(1);
-    expect(t).not.toContain('PR #7');
+    expect(t.match(/PR #23 was open when Sartor last looked Sartor goes on with it/g)).toHaveLength(1);
+    expect(t).not.toContain('PR #7 was open');
   });
 
   test('without a policy nothing comes, and nobody follows the pull request', () => {
     const t = page(effectiveSettings({ writes: { enabled: false, blockedBy: [{ code: 'noTailoring', message: '' }] } }), [open]);
     expect(t).not.toContain('still coming');
     expect(t).toContain('no policy applies to it');
-    expect(t).toContain("PR #23 was open when Sartor last looked. Sartor doesn't follow it any more, so merge or close it yourself.");
+    expect(t).toContain("PR #23 was open when Sartor last looked Sartor doesn't follow it any more, so merge or close it yourself.");
   });
 
   test('the lists say how many are missing', () => {
@@ -355,7 +356,13 @@ describe('Changes', () => {
     expect(again).toMatch(/Open.*by sartor.*Closed.*noticed by sartor.*Open.*noticed by sartor The pull request was opened again/);
     expect(page({ ...detail, phase: 'closed', state: 'closed', events: [detail.events[0], at(11, 'closed'), at(12, 'opened')] })).toContain('Closed: ');
     expect(page(new ProblemError('x', 404, 'not_found'))).toMatch(/There is no such change.*now part of that one/);
+    // Servers before the phases have no such endpoint, and answer as for any unknown path.
+    expect(page(new ProblemError('There is nothing at this path', 404, 'not_found'))).toMatch(/can't show a single change.*newer version/);
   });
+});
+
+test('the settings without an Atelier lead to the first start', () => {
+  expect(text(<Settings />, { data: [[['settings'], new ProblemError('no', 404, 'atelier_not_found')]] })).toMatch(/There is no Atelier yet.*Set up Sartor/);
 });
 
 describe('adding a cluster', () => {
@@ -363,7 +370,7 @@ describe('adding a cluster', () => {
   const later = new Date(Date.now() + 3_600_000).toISOString();
 
   test('needs an admin for all clusters, and a server that takes agents', () => {
-    expect(text(<NewCluster />)).toContain('New cluster');
+    expect(text(<NewCluster />)).toMatch(/1\. Name the cluster.*2\. Install the agent.*3\. Check the connection/);
     expect(text(<NewCluster />, { info: VIEWER })).toContain("Clusters can't be added here");
     expect(text(<NewCluster />, { info: serverInfo({ caller: { role: 'admin', authenticated: true, clusters: ['example-west'] } }) })).toContain("can't be added here");
     expect(text(<NewCluster />, { info: serverInfo({ ...ADMIN, missing: [{ feature: 'agents', reason: 'x' }] }) })).toContain("Agents can't connect");
@@ -371,16 +378,25 @@ describe('adding a cluster', () => {
 
   test('a new token', () => {
     const page = (info: Schemas['ServerInfo']) => text(<NewBootstrapToken />, { info, url: '/clusters/example-west/bootstrap-token', path: '/clusters/:cluster/bootstrap-token' });
-    expect(page(ADMIN)).toContain('New token for example-west');
+    expect(page(ADMIN)).toMatch(/Lets the agent of example-west connect again.*1\. Create a token/);
     expect(page(VIEWER)).toContain("Tokens can't be created here");
   });
 
   test('the token with the commands, until it expires', () => {
-    const t = text(<RegistrationResult registration={registration(later)} />);
-    expect(t).toMatch(/shown only once.*1\. Install the agent\. helm install secret-token/);
-    expect(text(<RegistrationResult registration={registration(later, [])} />)).toContain("doesn't know its own address");
-    const old = text(<RegistrationResult registration={registration('2020-01-01T00:00:00Z')} onAnother={() => {}} />);
+    const t = text(<RegistrationResult first={2} registration={registration(later)} />);
+    expect(t).toMatch(/2\. Install the agent in example-north.*shown only once.*Install the agent\. helm install secret-token.*3\. Check the connection Waiting for the agent/);
+    expect(text(<RegistrationResult first={2} registration={registration(later, [])} />)).toContain("doesn't know its own address");
+    const old = text(<RegistrationResult first={2} registration={registration('2020-01-01T00:00:00Z')} onAnother={() => {}} />);
     expect(old).toMatch(/expired.*Get another token/);
     expect(old).not.toContain('secret-token');
+  });
+
+  test('the token stays until the agent has used it', () => {
+    const show = (over: Parameters<typeof agent>[1], state: Schemas['AgentState'] = 'connected') =>
+      text(<RegistrationResult first={2} registration={registration(later)} />, { data: [[['clusters'], { items: [cluster('example-north', { agent: agent(state, over) })] }]] });
+    // Only the time of the last connection tells an agent that was here before from one that used the token.
+    expect(show({ connectedAt: '2026-01-05T12:00:00Z' })).toContain('secret-token');
+    expect(show({ tokenExpiresAt: later }, 'waiting')).toContain('Waiting for the agent');
+    expect(show({ version: '0.1.0' }, 'tooOld')).toMatch(/Needs you.*refuses this agent.*Failed/);
   });
 });
