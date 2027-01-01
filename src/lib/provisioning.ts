@@ -36,7 +36,7 @@ export function throttledTone(percent: number): Tone {
   return percent >= THROTTLED_WARN_PERCENT ? 'warn' : 'neutral';
 }
 
-const oomText = (kills: number) => `${formatCount(kills)} OOM ${kills === 1 ? 'kill' : 'kills'}`;
+export const oomText = (kills: number, atLeast?: boolean) => `${atLeast ? 'At least ' : ''}${formatCount(kills)} OOM ${kills === 1 ? 'kill' : 'kills'}`;
 const percentText = (percent: number) => (percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`);
 
 /* ------------------------------------------------------------------ */
@@ -52,7 +52,7 @@ export interface SizingSummary {
   unknown?: string;
 }
 
-export type SizingFields = Pick<TailoringSummary, 'provisioning' | 'oomKills' | 'maxCpuThrottledPercent' | 'noCPULimit' | 'signalsUnknown'>;
+export type SizingFields = Pick<TailoringSummary, 'provisioning' | 'oomKills' | 'oomKillsAtLeast' | 'maxCpuThrottledPercent' | 'noCPULimit' | 'signalsUnknown'>;
 
 /** undefined before the first analysis and on servers without provisioning. */
 export function sizingSummary(t: SizingFields): SizingSummary | undefined {
@@ -61,7 +61,7 @@ export function sizingSummary(t: SizingFields): SizingSummary | undefined {
   const oomKills = nonNegative(t.oomKills);
   const throttled = nonNegative(t.maxCpuThrottledPercent);
   const problems: SizingSummary['problems'] = [];
-  if (oomKills) problems.push({ text: oomText(oomKills), tone: 'bad' });
+  if (oomKills) problems.push({ text: oomText(oomKills, t.oomKillsAtLeast), tone: 'bad' });
   if (throttled !== undefined && throttled >= THROTTLED_WARN_PERCENT) problems.push({ text: `${percentText(throttled)} throttled`, tone: throttledTone(throttled) });
   const noLimit = t.noCPULimit === true;
   const missing = [oomKills === undefined && 'OOM kills', throttled === undefined && !noLimit && 'throttling'].filter(Boolean).join(' and ');
@@ -88,6 +88,8 @@ export interface SignalValue {
 export interface ContainerSignals {
   name: string;
   oomKills?: number;
+  /** There can be more, because the container restarted several times at once and not only for memory. */
+  oomKillsAtLeast?: boolean;
   /** undefined when unknown; see noCPULimit for a container that cannot be throttled. */
   throttledPercent?: number;
   noCPULimit: boolean;
@@ -117,6 +119,7 @@ export function parseSignals(name: string, raw: unknown): ContainerSignals {
   return {
     name,
     oomKills: nonNegative(s.oomKills),
+    oomKillsAtLeast: s.oomKillsAtLeast === true ? true : undefined,
     throttledPercent: nonNegative(s.cpuThrottledPercent),
     noCPULimit: s.noCPULimit === true,
     lastOOMKill: Number.isNaN(last) ? undefined : new Date(last),
@@ -138,7 +141,7 @@ export function throttlingValue(s: ContainerSignals): SignalValue {
 export function oomValue(s: ContainerSignals): SignalValue {
   if (s.oomKills === undefined) return UNKNOWN;
   if (s.oomKills === 0) return { text: 'None', tone: 'neutral' };
-  return { text: formatCount(s.oomKills), detail: s.lastOOMKill && `last on ${s.lastOOMKill.toLocaleString()}`, tone: 'bad' };
+  return { text: `${s.oomKillsAtLeast ? 'At least ' : ''}${formatCount(s.oomKills)}`, detail: s.lastOOMKill && `last on ${s.lastOOMKill.toLocaleString()}`, tone: 'bad' };
 }
 
 function names(signals: ContainerSignals[]): string {
@@ -162,7 +165,7 @@ export function safetyWarnings(signals: ContainerSignals[] | undefined): SafetyW
     const total = killed.reduce((sum, s) => sum + s.oomKills!, 0);
     warnings.push({
       key: 'oom',
-      title: `${oomText(total)} (${names(killed)})`,
+      title: `${oomText(total, killed.some((s) => s.oomKillsAtLeast))} (${names(killed)})`,
       detail: ': it needs more memory. Sartor does not lower the memory of a container that was OOM-killed in the analysis window.',
       severe: true,
     });

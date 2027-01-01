@@ -5,9 +5,11 @@ type Info = components['schemas']['ServerInfo'];
 export interface Scenario {
   description: string;
   clusters: string[];
+  /** The only ones that the caller sees. */
+  namespaces?: string[];
   database: Info['database'];
   /** Without it, people can't sign in to the server. */
-  signIn?: components['schemas']['SignIn'] & { providers: { problem?: string }[] };
+  signIn?: components['schemas']['SignIn'];
   problems?: Info['problems'];
   /** The database was restored, and the identity provider hasn't sent the members of its groups since. */
   restored?: boolean;
@@ -23,6 +25,10 @@ export interface Scenario {
   found?: { workloads: number; analyzed: number };
   /** The server opens no pull requests. */
   recommends?: boolean;
+  /** From before it said what it can do: no alerts and no integrations. */
+  previous?: boolean;
+  /** How many alerts there are beside the usual ones. */
+  moreAlerts?: number;
   /** `down` answers with 503, `old` knows no API v2, `signedOut` asks everybody to sign in. */
   server?: 'down' | 'old' | 'signedOut';
 }
@@ -30,9 +36,9 @@ export interface Scenario {
 const CLUSTERS = ['prod-east', 'prod-west', 'staging'];
 
 /** With the rights as newer servers list them, which others don't send. */
-function caller(role: 'viewer' | 'operator' | 'admin', clusters?: string[]): Info['caller'] {
+function caller(role: 'viewer' | 'operator' | 'admin', clusters?: string[], namespaces?: string[]): Info['caller'] {
   const limit = clusters && { clusters };
-  const answer = { role, authenticated: true, ...limit, grants: [{ role, ...limit }] };
+  const answer = { role, authenticated: true, ...limit, grants: [{ role, ...limit, ...(namespaces && { namespaces }) }] };
   return answer;
 }
 
@@ -47,7 +53,7 @@ export const SHOP = { id: 'grp_shop', name: 'Shop on-call' };
 const signIn: NonNullable<Scenario['signIn']> = {
   enabled: true,
   providers: [
-    { id: 'main', name: 'Example ID', type: 'saml', scim: true },
+    { id: 'main', name: 'Example ID', type: 'oidc', scim: true },
     { id: 'partners', name: 'Partner login', type: 'saml', scim: false },
   ],
   recovery: false,
@@ -80,6 +86,9 @@ export const SCENARIOS = {
   nodb: { ...full, description: 'A server without a database', clusters: ['prod-east'], database: 'none' },
   viewer: { ...full, description: 'Someone who may only look', caller: caller('viewer') },
   limited: { ...full, description: 'A key for one of the clusters', clusters: ['prod-west'], caller: caller('admin', ['prod-west']) },
+  namespace: { ...full, description: 'A key for one namespace', clusters: ['prod-east'], namespaces: ['shop'], caller: caller('operator', ['prod-east'], ['shop']) },
+  many: { ...full, description: 'Thousands of alerts', moreAlerts: 3000 },
+  previous: { ...full, description: 'A server of the release before, without alerts and integrations', previous: true },
   person,
   approver: { ...person, description: 'Someone who can approve changes in one of the clusters', caller: session([{ role: 'viewer' }, { role: 'approver', clusters: ['prod-east'] }], [SHOP]) },
   partial: {

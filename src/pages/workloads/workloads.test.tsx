@@ -42,6 +42,7 @@ describe('workloadState', () => {
   test('is the most serious one, with why', () => {
     expect(workloadState(workload())).toMatchObject({ id: 'fine', tone: 'good' });
     expect(workloadState(workload({ ...KILLED, ...FAILING, ...SHORT, paused: true }))).toMatchObject({ id: 'memory', tone: 'bad', why: 'Killed 3 times for lack of memory in the analyzed time.' });
+    expect(workloadState(workload({ signals: { oomKills: 3, oomKillsAtLeast: true } })).why).toStartWith('Killed at least 3 times for lack of memory');
     expect(workloadState(workload({ ...FAILING, ...SHORT })).id).toBe('failing');
     expect(workloadState(workload({ ...SHORT, paused: true })).id).toBe('short');
     expect(workloadState(workload({ autoscalerConflicts: 1 }))).toMatchObject({ id: 'conflict', why: "The recommendation and its autoscaler get in each other's way in 1 place." });

@@ -472,7 +472,9 @@ export interface paths {
          *
          *     Changes without a pull request are only in the list when `phase` asks for
          *     them. A change keeps its id when its pull request is opened. One that
-         *     only updates an open pull request is gone once that is done.
+         *     only updates an open pull request becomes a part of the change of that
+         *     once it is written, and isn't in the list any more. Its id still leads
+         *     there, see `/changes/{change}`.
          */
         get: operations["listChanges"];
         put?: never;
@@ -490,7 +492,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One change, with everything that happened to it */
+        /**
+         * One change, with everything that happened to it
+         * @description When the change went into a pull request that was open already, the answer is the
+         *     change of that pull request, with another `id`. Events in the audit log and for
+         *     webhooks keep the id from before. It is unknown (404) when that happened before the
+         *     servers had this, and can be when servers of an older version ran since.
+         */
         get: operations["getChange"];
         put?: never;
         post?: never;
@@ -1700,9 +1708,13 @@ export interface paths {
         };
         /**
          * What happened around the start of an alert
-         * @description It is collected once when the alert fires, and again when it fires again.
+         * @description It is collected when the alert fires, and some more times in the hour after,
+         *     because changes and samples come late. When it fires again or gets another
+         *     workload, it is collected anew.
+         *
          *     Each part has its own `status`, and only `ready` means that everything is
-         *     there. What is next to an alert in time doesn't have to be its cause.
+         *     there. `cause` comes from fixed rules and is never certain. What is next to an
+         *     alert in time doesn't have to be its cause.
          */
         get: operations["getAlertEvidence"];
         put?: never;
@@ -1752,8 +1764,8 @@ export interface paths {
         put?: never;
         /**
          * Open a pull request with the fix of an alert
-         * @description Needs the role `operator` for the workload. It does what `proposedFix` of
-         *     the alert says, in a pull or merge request that somebody has to merge.
+         * @description Needs the role `operator` for the workload, and always an API key, also while
+         *     the server has none. It does what `proposedFix` of the alert says, in a pull or merge request that somebody has to merge.
          *     Policies count as for every other change, also one that requires an approval first.
          *
          *     Send the `version` that you have read. If the fix is another one by now, the
@@ -1816,8 +1828,8 @@ export interface paths {
         /**
          * Where messages about alerts are sent
          * @description The first route that matches an alert counts, and the ones after it only if
-         *     it has `continue`. An alert without a route goes to the integration that has
-         *     a default destination in its settings, if there is one.
+         *     it has `continue`. An alert without a route goes to every integration that has
+         *     a default destination in its settings.
          *
          *     Only callers who can see everything see the routes.
          */
@@ -5567,7 +5579,11 @@ export interface components {
              * @description Starts with 1, and grows when it fires again.
              */
             generation: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it began to fire the first time. It stays the same when it fires again,
+             *     and `startsAt` of its evidence says when that was.
+             */
             openedAt: string;
             /**
              * Format: date-time
@@ -5638,17 +5654,24 @@ export interface components {
         /**
          * @description - `pending`: it isn't worked out yet.
          *     - `ready`: `POST /alerts/{alert}/fix` opens a pull request with it.
-         *     - `alreadyOpen`: there is a pull request with these values. `change` names it.
+         *     - `alreadyOpen`: somebody asked for it, or there is a pull request with these
+         *       values. `change` names the change, which can still wait for its pull request.
+         *       `message` says so then. A pull request that lowers something in Git which isn't
+         *       live yet doesn't count: the fix is `ready`, and sets that back.
          *     - `blocked`: Sartor knows what to change, but can't, for example because a
          *       policy forbids it or nobody said where the values are in Git.
-         *     - `notPossible`: Sartor knows no change of requests or limits that helps.
+         *     - `notPossible`: Sartor knows no change of requests or limits that helps, or
+         *       the fix was merged already. `outcome` is set then.
          * @enum {string}
          */
         AlertFixState: "pending" | "ready" | "alreadyOpen" | "blocked" | "notPossible";
         /** @description What Sartor would change in Git, to read before it is sent. */
         AlertFix: {
             state: components["schemas"]["AlertFixState"];
-            /** @description Changes with everything else in here except `change`. Absent when there is nothing to send. */
+            /**
+             * @description Another one for every other fix. It stays the same when only the state, the
+             *     change or the time are others. Absent when there is nothing to send.
+             */
             version?: string;
             /**
              * @description A word for programs, such as `OOMKilled` or `CPUThrottled`, or why it is
@@ -5657,8 +5680,17 @@ export interface components {
             reason?: string;
             /** @description The same for people. */
             message?: string;
-            /** @description The resources of the containers that would change. */
+            /**
+             * @description What the containers that would change run with now. When `change` has an open
+             *     pull request, it is what ran when that was opened, like in its description.
+             */
             before?: components["schemas"]["NamedResources"][];
+            /**
+             * @description What they would get. When `change` has an open pull request, it is everything
+             *     that this changes by now. That can be more than the fix asked for, and values
+             *     that it isn't about. Values that are still to be set back, because the pull
+             *     request has them below Git, are also here while the fix is `ready`.
+             */
             after?: components["schemas"]["NamedResources"][];
             /** @description What the higher requests cost with the current replicas. Absent without prices. */
             costPerMonth?: {
@@ -5674,6 +5706,18 @@ export interface components {
             };
             /** @description The `id` of the change with its pull request. */
             change?: string;
+            /**
+             * @description Whether the fix helped, once it was merged. `waiting` until that can be
+             *     told, and `unclear` when it can't.
+             * @enum {string}
+             */
+            outcome?: "waiting" | "helped" | "didNotHelp" | "unclear";
+            /**
+             * @description Where this API has the usual recommendation for the workload, which doesn't
+             *     depend on the alert. It is there when there is no fix to send.
+             * @example /api/v2/clusters/prod/namespaces/shop/workloads/Deployment/api/recommendation
+             */
+            recommendation?: string;
             /** Format: date-time */
             computedAt?: string;
         };
@@ -5708,8 +5752,18 @@ export interface components {
              * @description Which `generation` of the alert it is about.
              */
             generation: number;
+            /**
+             * Format: date-time
+             * @description The start that the evidence and its times are about, such as the 2 hours before
+             *     it: when this `generation` of the alert began to fire. It is later than
+             *     `openedAt` of the alert when it fired again. Absent when it isn't known, for
+             *     example when it fired again and ended while the server was away. The evidence is
+             *     then about the time around the end of the alert.
+             */
+            startsAt?: string;
             /** @description Whether nothing is `pending` any more. */
             complete: boolean;
+            cause: components["schemas"]["AlertCause"];
             changes: components["schemas"]["ChangeEvidence"];
             usage: components["schemas"]["UsageEvidence"];
             sizing: components["schemas"]["SizingEvidence"];
@@ -5717,8 +5771,33 @@ export interface components {
             promotions: components["schemas"]["PromotionEvidence"];
             logs: components["schemas"]["LogEvidence"];
         };
+        AlertCause: {
+            /**
+             * @description - `likely`: something went wrong in the workload itself, and the reasons say what came before it.
+             *     - `possible`: it is only near in time, or a hint.
+             *     - `unknown`: nothing was found, which doesn't mean that all is well.
+             * @enum {string}
+             */
+            confidence: "likely" | "possible" | "unknown";
+            /**
+             * @description What it is about. Absent when it is `unknown`. There can be more of them later.
+             * @enum {string}
+             */
+            kind?: "outOfMemory" | "rollout" | "settings" | "podsFail" | "cpuThrottling" | "sartorChange";
+            /** @description One sentence. */
+            summary: string;
+            /** @description What speaks for it. */
+            reasons: string[];
+            /** @description What couldn't be looked at, so that another cause can be hidden there. */
+            missing: string[];
+            /** @description The `id` of the one of `changes` that it is about. */
+            change?: string;
+        };
         ChangeEvidence: components["schemas"]["EvidencePart"] & {
-            /** @description What changed in the 2 hours before the alert, the nearest first. At most 50. */
+            /**
+             * @description What changed from 2 hours before the alert to 15 minutes after its start,
+             *     the nearest first. At most 50.
+             */
             items: components["schemas"]["ClusterChange"][];
             gaps?: components["schemas"]["RecorderGap"][];
         };
@@ -5730,7 +5809,10 @@ export interface components {
             containers: components["schemas"]["EvidenceSizing"][];
         };
         SartorChangeEvidence: components["schemas"]["EvidencePart"] & {
-            /** @description The changes of Sartor that went live before the alert, the last first. At most 5. */
+            /**
+             * @description The pull requests of Sartor that went live in the 24 hours before the alert,
+             *     the last first, and those that are open or wait. At most 5.
+             */
             items: components["schemas"]["Change"][];
         };
         PromotionEvidence: components["schemas"]["EvidencePart"] & {
@@ -5748,14 +5830,21 @@ export interface components {
             cpu?: components["schemas"]["EvidencePoint"][];
             /** @description In GiB, of the pod that uses most. */
             memory?: components["schemas"]["EvidencePoint"][];
+            /** @description In the time since the point before. */
             throttledPercent?: components["schemas"]["EvidencePoint"][];
-            /** @description How many there were since the point before, in all pods. */
+            /**
+             * @description How many there were since the point before, in all pods. Often there are
+             *     only two points, the first one without a value.
+             */
             restarts?: components["schemas"]["EvidencePoint"][];
         };
         EvidencePoint: {
             /** Format: date-time */
             at: string;
-            /** @description Absent when there is no sample. */
+            /**
+             * Format: double
+             * @description Absent when there is no sample.
+             */
             value?: number;
         };
         EvidenceSizing: {
@@ -5784,6 +5873,11 @@ export interface components {
             }[];
             /** @description Whether there were more in this time. */
             truncated: boolean;
+            /**
+             * @description `true` when there was too much in the log to read up to the start of the alert,
+             *     so all lines are from before it. Else absent.
+             */
+            beforeStart?: boolean;
             /** @description How many values were removed. */
             redacted: number;
             /** Format: date-time */
@@ -5990,6 +6084,7 @@ export interface components {
             /**
              * @description `off` when recording is turned off, `noAgent`, `agentTooOld`, `agentAway`
              *     when the agent didn't run, `bufferFull` when it had to drop some,
+             *     `refused` when the database couldn't store them,
              *     `watchFailed` when the agent ran but got no changes from Kubernetes,
              *     `forbidden` when it lacks the permission, or `expired` for what is older
              *     than what is kept. There can be new ones.
@@ -6045,6 +6140,10 @@ export interface components {
             name?: string;
             /** @description `Pending`, `Running`, `Succeeded`, `Failed`, `Errored` or `Aborted`, as Kargo says it. There can be new ones. */
             phase: string;
+            /**
+             * @description From Kargo. It is free text that can name anything, so those who don't
+             *     see everything get a text that says so instead.
+             */
             message?: string;
             freight?: components["schemas"]["Freight"];
             /** Format: date-time */
@@ -6053,8 +6152,17 @@ export interface components {
             startedAt?: string;
             /** Format: date-time */
             finishedAt?: string;
-            /** @description Those that the caller can see. Empty when Sartor can't tell which ones it changes. */
+            /**
+             * @description Those that this promotion changes and the caller can see, which can be others
+             *     than those of the stage today. Empty when Sartor can't tell which ones it
+             *     changes, for example because labels select the Applications of Argo CD.
+             */
             workloads: components["schemas"]["WorkloadIdentity"][];
+            /**
+             * @description True if `workloads` can lack something: Sartor doesn't know what a step
+             *     does, there is too much, or the caller can't see it all.
+             */
+            incomplete?: boolean;
         };
         PromotionList: {
             items: components["schemas"]["Promotion"][];
@@ -6074,6 +6182,7 @@ export interface components {
             /**
              * @description The files or folders in Git that the stage writes to, as far as Sartor
              *     can tell. A change of Sartor in there can be overwritten by the next promotion.
+             *     Absent for those who don't see everything that the stage changes.
              */
             writesTo?: {
                 /** @description Without credentials. */
@@ -6081,6 +6190,11 @@ export interface components {
                 branch?: string;
                 path?: string;
             }[];
+            /**
+             * @description True if `writesTo` or `workloads` can lack something: Sartor doesn't
+             *     know what a step does, there is too much, or the caller can't see it all.
+             */
+            incomplete?: boolean;
             /** @description Those that the caller can see. Empty when Sartor can't tell which ones are in it. */
             workloads: components["schemas"]["WorkloadIdentity"][];
         };
@@ -6857,6 +6971,13 @@ export interface operations {
                  *     `phase`. Can be repeated.
                  */
                 approval?: ("pending" | "approved")[];
+                /**
+                 * @description With `true`, only changes that wait for an approval and that the caller may approve now:
+                 *     those with `approval.mayDecide.approve`. `total` counts them on all pages. It needs neither
+                 *     `approval` nor `phase`. There are none for callers who never can approve, such as API
+                 *     keys. `false` is the same as leaving it out.
+                 */
+                mayApprove?: boolean;
                 /** @description How far the change is. Can be repeated. `all` is for every phase. */
                 phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn" | "rejected")[];
                 /** @description Only changes created at this time or later. */

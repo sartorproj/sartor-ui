@@ -96,6 +96,26 @@ test('an area leads to the first tab that the caller may open', () => {
   expect(visibleAreas([area(false, false)], server)).toEqual([]);
 });
 
+test('alerts and integrations are there for servers that have them, and their tabs for callers who may see them', () => {
+  const features = ['alerts', 'alertRoutes', 'clusterChanges', 'integrations'];
+  const state = (more: Parameters<typeof serverInfo>[0]) => serverState(serverInfo({ features, ...more }), { items: [cluster('example-east')] });
+  const ids = (of: ReturnType<typeof state>) => visibleAreas(AREAS, of).map((area) => area.id);
+  expect(ids(state({}))).toEqual(expect.arrayContaining(['alerts', 'integrations']));
+  expect(ids(server)).not.toContain('alerts');
+  expect(ids(server)).not.toContain('integrations');
+  const off = state({ missing: [{ feature: 'alerts', reason: 'No database' }] });
+  expect(ids(off)).not.toContain('alerts');
+  const tabs = (path: string, of: ReturnType<typeof state>) => tabsAt(AREAS, path, of)?.tabs.map((tab) => tab.label);
+  expect(tabs('/alerts', state({}))).toEqual(['Alerts', 'Incidents']);
+  expect(tabs('/integrations', state({}))).toEqual(['Connections', 'Alert routes']);
+  const some = state({ caller: { role: 'admin', authenticated: true, clusters: ['example-east'] } });
+  expect([tabs('/alerts', some), tabs('/integrations', some)]).toEqual([undefined, undefined]);
+  // What isn't set up says why on the timeline, and what the server doesn't know isn't there.
+  const rows = (of: ReturnType<typeof state>) => AREAS.flatMap((a) => a.timeline ?? []).filter((s) => ['alerts', 'changes', 'kubernetes', 'promotions'].includes(s.id) && (!s.shown || s.shown(of))).map((s) => [s.id, s.missing?.(of)]);
+  expect(rows(off)).toEqual([['alerts', 'No database'], ['changes', undefined], ['kubernetes', undefined]]);
+  expect(rows(server)).toEqual([]);
+});
+
 test('a phone shows three areas, with alerts as soon as there are any', () => {
   const ids = (areas: Area[]) => phoneAreas(visibleAreas(areas, server)).map((area) => area.id);
   const areas = ['home', 'alerts', 'changes', 'workloads', 'savings'].map((id): Area => ({ id, nav: { label: id, icon: House, to: `/${id}` }, routes: {} }));

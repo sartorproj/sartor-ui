@@ -25,6 +25,8 @@ export interface TimelineChart {
   points: ChartPoint[];
   /** Kept until the next point. */
   limit?: ChartPoint[];
+  /** Says when a limit is known for one moment only, and can have been another one before. */
+  limitName?: string;
   /** As the limit. */
   request?: ChartPoint[];
   format: (value: number) => string;
@@ -103,7 +105,7 @@ function Chart({ chart, from, to, width, focus }: { chart: TimelineChart; from: 
       {/* The limit above its line and the request below, because they are often close. */}
       {limit.last !== undefined && (
         <span aria-hidden className="absolute right-1 whitespace-nowrap rounded bg-panel px-1 text-xs font-medium" style={{ top: Math.max(0, y(limit.last) - 20) }}>
-          {same ? 'Request and limit' : 'Limit'} {chart.format(limit.last)}
+          {same ? 'Request and limit' : (chart.limitName ?? 'Limit')} {chart.format(limit.last)}
         </span>
       )}
       {request.last !== undefined && !same && (
@@ -170,9 +172,9 @@ export function Timeline({
                   style={{ left: place(gap.from), width: `calc(${place(gap.to)} - ${place(gap.from)})` }}
                 >
                   {((gap.to - gap.from) / (to - from)) * width > 100 ? (
-                    <span className="bg-panel px-1 text-xs text-muted-foreground">Not recorded</span>
+                    <span className="bg-panel px-1 text-xs text-muted-foreground">{gap.label ?? 'Not recorded'}</span>
                   ) : (
-                    <span className="sr-only">Not recorded</span>
+                    <span className="sr-only">{gap.label ?? 'Not recorded'}</span>
                   )}
                 </span>
               ))}
@@ -264,7 +266,7 @@ export function EventList({ from, to, rows, limit = 50 }: { from: number; to: nu
                 {eventTime(time)}
               </time>
               <div className="col-start-2 min-w-0 [overflow-wrap:anywhere] sm:col-start-3">
-                {event ? <EventLink event={event} /> : <span className="font-medium">Not recorded until {eventTime(gap!.to)}</span>}
+                {event ? <EventLink event={event} /> : <span className="font-medium">{gap!.label ?? 'Not recorded'} until {eventTime(gap!.to)}</span>}
                 <span className="text-13 text-muted-foreground"> · {row}</span>
                 {(event?.detail ?? gap?.reason) && <p className="text-13 text-muted-foreground">{event?.detail ?? gap?.reason}</p>}
               </div>

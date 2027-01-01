@@ -71,7 +71,7 @@ function ChangePage({ id }: { id: string }) {
   if (latest && latest !== shown && !other) {
     setShown(latest);
     if (latest.approval?.state !== 'pending') setAskedAgain(false);
-    else if (shown?.approval?.state === 'approved') setAskedAgain(true);
+    else if (shown?.approval?.state === 'approved' && shown.id === latest.id) setAskedAgain(true);
   }
   if (isFetchedAfterMount && !error && !compared) setCompared(true);
   const change = shown;
@@ -105,7 +105,7 @@ function ChangePage({ id }: { id: string }) {
                 </Button>
               }
             >
-              If it was about to update an open pull request, it is now part of that one. It may also have been removed, or you may not see it.
+              It may have been removed, or you may not see it. If it updated a pull request that was already open, look for that one in the list.
             </State>
           ) : (
             <State kind="away" title="The change can't be loaded" action={!isFinal(error) && <Button onClick={() => refetch()}>Try again</Button>}>

@@ -73,6 +73,41 @@ test('an open page notices within seconds that an approved change waits again', 
   expect(await problems(page)).toEqual([]);
 });
 
+const DECIDED = { mayDecide: undefined, decision: { by: { kind: 'person', id: 'usr_bob', name: 'Bob Example' }, at: '2026-12-30T13:59:00Z' } };
+const OPEN_REQUEST = { id: 'chg_open', phase: 'opened', state: 'open', number: 77, waitingFor: undefined };
+
+test('a change that was approved and written to an open pull request is not called another one', async ({ page }) => {
+  await refuse(page, 'already_decided', ({ approval, ...change }) => ({ ...change, ...OPEN_REQUEST, approval: { ...approval, ...DECIDED, state: 'used' } }));
+  await open(page, '/changes/chg_26', { scenario: 'person' });
+  await approve(page).click();
+  await expect(panel(page).getByRole('alert')).toHaveText("Your approval didn't count: Bob Example approved the change before you.");
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('77');
+  await expect(approve(page)).toHaveCount(0);
+  expect(await problems(page)).toEqual([]);
+});
+
+test('later values in the same open pull request are approved under its own id', async ({ page }) => {
+  let written = false;
+  await page.route(CHANGE, async (route) => {
+    const response = await route.fetch();
+    const { approval, ...change } = (await response.json()) as Json;
+    return route.fulfill({ response, json: written ? { ...change, ...OPEN_REQUEST, approval: { ...approval, digest: 'digest-new' } } : { ...change, approval: { ...approval, ...DECIDED, state: 'approved' } } });
+  });
+  const sent: unknown[] = [];
+  await page.route('**/api/v2/changes/chg_open/approve', (route) => {
+    sent.push(route.request().postDataJSON());
+    return answer(route, 409, 'approval_ended', 'Not any more');
+  });
+  await open(page, '/changes/chg_26', { scenario: 'person' });
+  await expect(panel(page)).toContainText('Bob Example');
+  written = true;
+  await expect(approve(page)).toBeEnabled({ timeout: 10_000 });
+  await expect(panel(page)).not.toContainText('Nothing was written');
+  await approve(page).click();
+  await expect.poll(() => sent).toEqual([{ digest: 'digest-new' }]);
+  expect(await problems(page)).toEqual([]);
+});
+
 test('lists every value that changes in Git, and marks what else changes', async ({ page }) => {
   await open(page, '/changes/chg_26', { scenario: 'person' });
   const list = panel(page).getByRole('region', { name: 'Everything that changes in Git' });
