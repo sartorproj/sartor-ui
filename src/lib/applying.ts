@@ -1,5 +1,5 @@
 import { exactValues } from './exactValues';
-import { formatCount, type Tone } from './format';
+import { formatCount, when, type Tone } from './format';
 import { parseQuantity } from './quantity';
 import type { ServerState } from './server';
 import type { Schemas } from './v2/client';
@@ -37,7 +37,7 @@ const STAGES: Record<string, Stage> = {
   Batches: { label: 'Changing the others', tone: 'info', hint: 'The first pod did well. The others get the values a few at a time, and new pods start with them.' },
   Waiting: { label: 'Waiting for new pods', tone: 'info', hint: 'New pods start with the values. The rest get them when they are replaced, for example with the next deployment.' },
   Watching: { label: 'Watching', tone: 'info', hint: 'The pods have the values, and the agent watches how they do.' },
-  Done: { label: 'Applied', tone: 'good', hint: 'The pods have the values, and new ones start with them.' },
+  Done: { label: 'Applied', tone: 'good', hint: 'The pods got the values, and new ones start with them.' },
   Undoing: { label: 'Being undone', tone: 'warn', hint: 'New pods start with the values of the workload again. Running ones get them as far as that works without a restart.' },
   Undone: { label: 'Undone', tone: 'neutral', hint: 'New pods start with the values of the workload again.' },
   Failed: { label: 'Failed', tone: 'bad', hint: "The agent doesn't go on with the change. Pods that have the values keep them." },
@@ -64,19 +64,27 @@ const COUNTED: ReadonlySet<string | undefined> = new Set(['Batches', 'Waiting', 
  * Whether the number is still the one from before the phase, because the agent counts only when it goes on.
  * An undo that has reached all pods isn't `Undoing` any more.
  */
-function isOldCount({ phase, undo, live = 0, wanted = 0 }: Schemas['ChangeApplied'], place?: Pick<Place, 'undoWaits' | 'entry'>): boolean {
+function isOldCount({ phase, since, undo, live = 0, wanted = 0 }: Schemas['ChangeApplied'], place?: Pick<Place, 'undoWaits' | 'entry'>): boolean {
   const asked = !!undo && (!undo.sentAt || !!undo.error);
   if (phase === 'Undoing') return asked || !place || !!place.undoWaits || live >= wanted;
-  return phase === 'Checking' || (phase === 'Undone' && (asked || (isPartlyUndone(place?.entry) && !!undo && !undo.onlyMore)));
+  return phase === 'Checking' || phase === 'Failed' || (LOOKED.has(phase) && !since) || (phase === 'Undone' && (asked || (isPartlyUndone(place?.entry) && !!undo && !undo.onlyMore)));
 }
+
+/** The agent doesn't look at the pods any more, so what it said is from when this began. */
+const LOOKED: ReadonlySet<string | undefined> = new Set(['Done', 'Undone']);
+
+/** When the agent last counted the pods, if that is over. */
+export const lastLook = ({ phase, since }: Schemas['ChangeApplied']): string | undefined => (since && LOOKED.has(phase) ? when(since) : undefined);
 
 /** "7 of 10 pods have the values", or the former ones in an undo; undefined when it isn't known. Without `place` that is so for each undo that goes on. */
 export function liveText(applied: Schemas['ChangeApplied'] | undefined, place?: Pick<Place, 'undoWaits' | 'entry'>): string | undefined {
   const { live, wanted, phase, undo } = applied ?? {};
   if (!applied || live === undefined || wanted === undefined || isOldCount(applied, place)) return undefined;
-  if (wanted === 0) return COUNTED.has(phase) ? 'No pod runs now' : undefined;
-  const values = phase !== 'Undoing' && phase !== 'Undone' ? 'the values' : undo?.onlyMore ? 'at least what they had before' : 'the old values again';
-  return `${formatCount(live)} of ${formatCount(wanted)} ${wanted === 1 ? 'pod has' : 'pods have'} ${wanted === 1 ? values.replace('they', 'it') : values}`;
+  const at = lastLook(applied);
+  if (wanted === 0) return COUNTED.has(phase) ? (at ? `No pod ran on ${at}` : 'No pod runs now') : undefined;
+  const [pods, they, have] = wanted === 1 ? ['pod', 'it', 'has'] : ['pods', 'they', 'have'];
+  const values = phase !== 'Undoing' && phase !== 'Undone' ? 'the values' : undo?.onlyMore ? `at least what ${they} had before` : 'the old values again';
+  return `${formatCount(live)} of ${formatCount(wanted)} ${pods} ${at ? 'had' : have} ${values}${at ? ` on ${at}` : ''}`;
 }
 
 /** An annotation keeps the agent from going on, but takes nothing back. */

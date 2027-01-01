@@ -1,7 +1,7 @@
 import { isPerson } from './access';
 import { actorText } from './changePhase';
 import { isInCluster } from './applying';
-import type { Tone } from './format';
+import { when, type Tone } from './format';
 import { isMissing, isProblem, type Schemas } from './v2/client';
 import { sentence } from './words';
 
@@ -10,7 +10,6 @@ export type Approval = Schemas['ChangeApproval'];
 /** What to do when nobody else can approve. */
 export const APPROVAL_DOCS = 'https://github.com/sartorproj/sartor/blob/main/docs/policies.md#approvals';
 
-export const when = (time: string): string => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 type Change = Schemas['Change'];
 type Info = Schemas['ServerInfo'] | undefined;
 

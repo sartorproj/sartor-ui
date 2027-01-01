@@ -6,6 +6,9 @@ export const DASH = '—';
 /** U+2212, which lines up with "+" in tabular figures. */
 export const MINUS = '−';
 
+/** The local date and time of an RFC 3339 time. */
+export const when = (time: string): string => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
 export function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }

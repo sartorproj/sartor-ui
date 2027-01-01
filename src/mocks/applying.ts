@@ -47,7 +47,7 @@ const MADE: Record<string, Made> = {
   },
   'prod-east/fraud-scoring': {
     phase: 'failed',
-    applied: (pods, ago) => ({ phase: 'Failed', reason: 'FirstPodUnhealthy', message: 'the first pod was not ready for 5 minutes, so it has its old values again', since: ago(34), wanted: pods, live: 0 }),
+    applied: (_, ago) => ({ phase: 'Failed', reason: 'FirstPodUnhealthy', message: 'the first pod was not ready for 5 minutes, so it has its old values again', since: ago(34) }),
   },
   'prod-east/auth': {
     phase: 'undone',

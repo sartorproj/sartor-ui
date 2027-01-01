@@ -3,6 +3,7 @@ import { mayResumeChanges, mayStopChanges } from './access';
 import { agentIsAsked, brakeFor, brakeNote, canApply, differsFromGit, hasApplying, hasEarlierValues, isHeldUp, isUndoable, lessMemory, liveText, namespaceState, newPodsTexts, noticePods, placeOf, stageOf, stageOfChange } from './applying';
 import { changePhase } from './changePhase';
 import { blocksOf } from './effective';
+import { when } from './format';
 import { OVERRIDE_FIELDS } from './overrides';
 import { SETTING_FIELDS, usedFields } from './sizing';
 import type { Schemas } from './v2/client';
@@ -42,15 +43,19 @@ describe('changes that an agent applies', () => {
     expect(liveText({ over: false, live: 7, wanted: 10 })).toBe('7 of 10 pods have the values');
     expect(liveText({ over: false, live: 7, wanted: 10, phase: 'Undoing' }, {})).toBe('7 of 10 pods have the old values again');
     const undo = { requestedBy: { kind: 'system', name: 'sartor' }, requestedAt: AT, sentAt: AT, message: '', onlyMore: true } as const;
-    expect(liveText({ over: false, live: 2, wanted: 3, phase: 'Undone', undo })).toBe('2 of 3 pods have at least what they had before');
-    expect(liveText({ over: false, live: 1, wanted: 1, phase: 'Undone', undo })).toBe('1 of 1 pod has at least what it had before');
+    expect(liveText({ over: false, live: 2, wanted: 3, phase: 'Undone', since: AT, undo })).toBe(`2 of 3 pods had at least what they had before on ${when(AT)}`);
+    expect(liveText({ over: false, live: 1, wanted: 1, phase: 'Undone', since: AT, undo })).toBe(`1 of 1 pod had at least what it had before on ${when(AT)}`);
+    expect(liveText({ over: false, live: 3, wanted: 3, phase: 'Done', since: AT })).toBe(`3 of 3 pods had the values on ${when(AT)}`);
+    expect(liveText({ over: false, live: 0, wanted: 0, phase: 'Done', since: AT })).toBe(`No pod ran on ${when(AT)}`);
   });
 
   test('no number of pods before the agent has counted them in this phase', () => {
     const undo = { requestedBy: { kind: 'person', name: 'Sam' }, requestedAt: AT, sentAt: AT, message: '', onlyMore: false } as const;
-    const live = (phase: string, live: number, more: Partial<Schemas['ChangeApplied']> = {}, place?: Parameters<typeof liveText>[1]) => liveText({ over: false, phase, live, wanted: 3, ...more }, place);
+    const live = (phase: string, live: number, more: Partial<Schemas['ChangeApplied']> = {}, place?: Parameters<typeof liveText>[1]) => liveText({ over: false, phase, since: AT, live, wanted: 3, ...more }, place);
     expect(live('Checking', 0, { wanted: 0 }, {})).toBeUndefined();
     expect(live('Checking', 2, {}, {})).toBeUndefined();
+    expect(live('Failed', 2, {}, {})).toBeUndefined();
+    expect(live('Done', 3, { since: undefined }, {})).toBeUndefined();
     // It never began, or its pods have the values of a newer change.
     for (const phase of ['Failed', 'Undone', 'Superseded']) expect(live(phase, 0, { wanted: 0 }, {})).toBeUndefined();
 
@@ -62,10 +67,10 @@ describe('changes that an agent applies', () => {
     expect(live('Undoing', 2, { undo })).toBeUndefined();
     expect(live('Undoing', 3, { undo }, {})).toBeUndefined();
 
-    expect(live('Undone', 3, { undo }, { undoWaits: 'stopped' })).toBe('3 of 3 pods have the old values again');
+    expect(live('Undone', 3, { undo }, { undoWaits: 'stopped' })).toBe(`3 of 3 pods had the old values again on ${when(AT)}`);
     // Somebody undoes the rest of what Sartor left.
     const partly = { entry: entry('Undone') };
-    expect(live('Undone', 3, { undo: { ...undo, onlyMore: true } }, partly)).toBe('3 of 3 pods have at least what they had before');
+    expect(live('Undone', 3, { undo: { ...undo, onlyMore: true } }, partly)).toBe(`3 of 3 pods had at least what they had before on ${when(AT)}`);
     expect(live('Undone', 3, { undo: { ...undo, sentAt: undefined } }, partly)).toBeUndefined();
     expect(live('Undone', 3, { undo }, partly)).toBeUndefined();
   });

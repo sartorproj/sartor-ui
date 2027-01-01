@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { ServerProvider } from '@/components/ServerProvider';
+import { when } from '@/lib/format';
 import type { Schemas } from '@/lib/v2/client';
 import { handle } from '@/mocks/handle';
 import type { ScenarioName } from '@/mocks/scenarios';
@@ -122,6 +123,18 @@ describe('the page of one change', () => {
     const { text } = await detail('chg_1');
     expect(text).toContain('Undo');
     expect(text).not.toContain('The cluster differs from Git');
+  });
+
+  test('how many pods had the values when the agent last looked', async () => {
+    const change: Schemas['ChangeDetail'] = await get('/changes/chg_2', 'applying');
+    const since = '2026-12-30T13:50:00Z';
+    const inPhase = (phase: string) =>
+      show(<ChangeDetail />, 'applying', { url: '/changes/chg_2', path: '/changes/:change', change: 'chg_2', detail: { ...change, applied: { ...change.applied!, phase, since } } });
+    const [done, waiting] = await Promise.all([inPhase('Done'), inPhase('Waiting')]);
+    expect(done.text).toContain(`3 of 7 pods had the values on ${when(since)}`);
+    expect(done.text).toContain(`What the agent saw on ${when(since)}:`);
+    expect(waiting.text).toContain('3 of 7 pods have the values');
+    expect(waiting.text).not.toContain('What the agent saw');
   });
 
   test('who undid it and why', async () => {

@@ -1,7 +1,8 @@
-import { approvalState, exactTarget, isPullRequest, requestersText, rulesThatChanged, wayText, when, type Approval } from './approval';
+import { approvalState, exactTarget, isPullRequest, requestersText, rulesThatChanged, wayText, type Approval } from './approval';
 import { exactValues, RESOURCES } from './exactValues';
 import { actorText } from './changePhase';
 import { editValue, isCalculated, otherLabel, partLabel } from './fileChanges';
+import { when } from './format';
 import type { Schemas } from './v2/client';
 
 type Change = Schemas['Change'];

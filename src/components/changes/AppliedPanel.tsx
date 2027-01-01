@@ -7,8 +7,9 @@ import { Panel } from '@/components/Page';
 import { State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { mayOverride, mayStopChanges } from '@/lib/access';
-import { differsFromGit, hasEarlierValues, isHeldUp, isPartlyUndone, isUndoable, isUndoRepeated, LESS_MEMORY, lessMemory, liveText, newPodsTexts, stageOfChange, UNDO_WAITS, type Place } from '@/lib/applying';
+import { differsFromGit, hasEarlierValues, isHeldUp, isPartlyUndone, isUndoable, isUndoRepeated, lastLook, LESS_MEMORY, lessMemory, liveText, newPodsTexts, stageOfChange, UNDO_WAITS, type Place } from '@/lib/applying';
 import { actorText } from '@/lib/changePhase';
+import { when } from '@/lib/format';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
 import type { Schemas } from '@/lib/v2/client';
@@ -18,8 +19,6 @@ import { Notices } from './Notices';
 import { UndoButton } from './UndoButton';
 import { useApplyingRefresh } from './useApplyingRefresh';
 import { usePlace } from './usePlace';
-
-const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function Undo({ undo, over, waits }: { undo: Schemas['ChangeUndo']; over: boolean; waits?: Place['undoWaits'] }) {
   return (
@@ -143,7 +142,12 @@ export function AppliedPanel({ change }: { change: Schemas['Change'] }) {
           {paused && <Held cluster={workload.cluster} place={place} />}
           {place && !place.canApply && <p className="border-l-2 border-warn pl-3">The agent can&apos;t apply changes now, so it doesn&apos;t go on with this one. This is what it reported last.</p>}
           {applied.undo && <Undo undo={applied.undo} over={over || (rest && applied.undo.onlyMore)} waits={place?.undoWaits} />}
-          {!!applied.notices?.length && <Notices notices={applied.notices} />}
+          {!!applied.notices?.length && (
+            <div className="grid gap-2">
+              {lastLook(applied) && <p className="text-muted-foreground">What the agent saw on {lastLook(applied)}:</p>}
+              <Notices notices={applied.notices} />
+            </div>
+          )}
         </div>
       </Panel>
       {!loading && differsFromGit(change, { entry, stopped }) && <DiffersFromGit change={change} canApply={place?.canApply ?? true} />}

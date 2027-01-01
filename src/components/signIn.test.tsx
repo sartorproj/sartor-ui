@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { isApprover, isOther, keepsApprovals, lateDecision, ownReason, requestedByText, rulesThatChanged, when, type Approval } from '@/lib/approval';
+import { isApprover, isOther, keepsApprovals, lateDecision, ownReason, requestedByText, rulesThatChanged, type Approval } from '@/lib/approval';
 import { exactValues } from '@/lib/exactValues';
 import { differences, unknownFields } from '@/lib/approvalContent';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
@@ -17,6 +17,7 @@ import { ProviderNotices } from './access/ProviderNotices';
 import { ApprovalPanel } from './changes/ApprovalPanel';
 import { ServerGate } from './ServerGate';
 import { personLabels } from '@/lib/accessRules';
+import { when } from '@/lib/format';
 import { ServerProvider } from './ServerProvider';
 
 const PROVIDERS = [{ id: 'main', name: 'Example ID', scim: false }];
