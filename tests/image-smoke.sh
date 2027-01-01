@@ -175,6 +175,11 @@ expect /api/v2/saml/example/acs/x 413 "" --data-binary "@$answer"
 expect /api/v2/access-rules 413 "" --data-binary "@$answer"
 truncate -s 1048576 "$answer"
 expect /api/v2/saml/example/acs 200 "" --data-binary "@$answer"
+truncate -s 8388609 "$answer"
+expect /scim/v2/example/Groups 200 "stub uri=/scim/v2/example/Groups key= authorization=" --data-binary "@$answer"
+expect /mcp 200 "" --data-binary "@$answer"
+truncate -s 9437185 "$answer"
+expect /scim/v2/example/Groups 413 "" --data-binary "@$answer"
 rm -f "$answer"
 if docker logs "${PREFIX}-signin" 2>&1 | grep -q smoke-code; then fail "$CASE: a sign-in code is in the log"; else pass "$CASE: no sign-in code in the log"; fi
 if docker logs "${PREFIX}-signin" 2>&1 | grep -q 'not sending SARTOR_API_KEY'; then pass "$CASE: warns about the unused key"; else fail "$CASE: no warning about the unused key"; fi

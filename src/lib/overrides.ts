@@ -1,10 +1,15 @@
 import { EMPTY_WRITE_BACK, valuePathsMissing, writeBackErrors, writeBackOf, type WriteBackErrors, type WriteBackInput, type WriteBackType } from './generatorYaml';
-import { draftsOf, parseDrafts, SETTING_FIELDS, type Drafts } from './sizing';
+import { APPLY_WITH, draftsOf, parseDrafts, SETTING_FIELDS, type Drafts, type SizingField } from './sizing';
 import { omit } from './utils';
 import type { Schemas } from './v2/client';
 
 export type Override = Schemas['Override'];
 export type OverrideInput = Schemas['OverrideInput'];
+
+/** An override can keep a workload with pull requests. Only a policy can let an agent apply its changes. */
+export const OVERRIDE_FIELDS: readonly SizingField[] = SETTING_FIELDS.map((f) =>
+  f.path === 'applyWith' ? { ...f, options: APPLY_WITH.filter((o) => o.value === 'pullRequest'), hint: 'Only a policy can let the agent apply changes' } : f,
+);
 
 export interface OverrideDraft {
   reason: string;
@@ -42,7 +47,7 @@ function fileDraft(w: Schemas['WriteBack'] | undefined): WriteBackInput {
 export const overrideDraft = (o?: Override): OverrideDraft => ({
   reason: o?.reason ?? '',
   paused: o?.paused ?? false,
-  settings: draftsOf(SETTING_FIELDS, o?.settings),
+  settings: draftsOf(OVERRIDE_FIELDS, o?.settings),
   hasFile: !!o?.writeBack,
   file: fileDraft(o?.writeBack),
   branch: o?.writeBack?.branch ?? '',
@@ -60,7 +65,7 @@ export interface ParsedOverride {
 
 /** What the form says, on top of the override it started from. */
 export function parseOverride(draft: OverrideDraft, base?: Override): ParsedOverride {
-  const settings = parseDrafts(SETTING_FIELDS, draft.settings, base?.settings ?? {});
+  const settings = parseDrafts(OVERRIDE_FIELDS, draft.settings, base?.settings ?? {});
   const file = draft.hasFile ? writeBackErrors(draft.file) : {};
   const fileMissing = draft.hasFile && (!draft.file.repository.trim() || !draft.file.filePath.trim() || valuePathsMissing(draft.file));
   const reason = draft.reason.length > 1000 ? 'At most 1000 characters' : undefined;

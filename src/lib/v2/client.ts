@@ -22,14 +22,17 @@ export class ProblemError extends Error {
   readonly choices: string[];
   /** The policy that has the priority already, with priority_taken. */
   readonly policy?: string;
+  /** The pause or stop that is there now, with brake_differs. */
+  readonly brake?: Schemas['Brake'];
 
-  constructor(message: string, status: number, code?: string, choices: string[] = [], policy?: string) {
+  constructor(message: string, status: number, code?: string, choices: string[] = [], policy?: string, brake?: Schemas['Brake']) {
     super(message);
     this.name = 'ProblemError';
     this.status = status;
     this.code = code;
     this.choices = choices;
     this.policy = policy;
+    this.brake = brake;
   }
 }
 
@@ -55,6 +58,11 @@ export const etagOf = ({ revision }: { revision: number }) => `"${revision}"`;
 
 export const retryUnlessFinal = (failures: number, error: unknown) => !isFinal(error) && failures < 2;
 
+function brakeOf(value: unknown): Schemas['Brake'] | undefined {
+  const { id, level, by } = asRecord(value);
+  return nonEmptyString(id) && nonEmptyString(level) && nonEmptyString(asRecord(by).kind) ? (value as Schemas['Brake']) : undefined;
+}
+
 function problemOf(status: number, body: unknown): Error {
   const raw = asRecord(body);
   const code = nonEmptyString(raw.code);
@@ -64,7 +72,7 @@ function problemOf(status: number, body: unknown): Error {
   if (!code) return new ProblemError(status === 502 || status === 503 || status === 504 ? `The Sartor server can't be reached (status ${status})` : `The request failed with status ${status}`, status);
   const choices = Array.isArray(raw.choices) ? raw.choices.filter((c): c is string => typeof c === 'string') : [];
   if (status === 400 && choices.length === 0 && code !== 'several_credentials') return new BadRequestError(detail);
-  return new ProblemError(detail ?? nonEmptyString(raw.title) ?? `The request failed with status ${status}`, status, code, choices, nonEmptyString(raw.policy));
+  return new ProblemError(detail ?? nonEmptyString(raw.title) ?? `The request failed with status ${status}`, status, code, choices, nonEmptyString(raw.policy), brakeOf(raw.brake));
 }
 
 type Result<T> = { data?: T; error?: unknown; response: Response };

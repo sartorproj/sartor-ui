@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { differences, inputOf, modeText, parsePolicy, policyDraft, type Policy, type PolicyDraft, type PolicyInput } from '@/lib/policies';
 import { policyClusters } from '@/lib/access';
+import { someCanApply } from '@/lib/applying';
 import { useServer } from '@/lib/server';
 import { keepsApprovals } from '@/lib/approval';
-import { GUARDRAIL_FIELDS, isApprovalField, SETTING_FIELDS } from '@/lib/sizing';
+import { APPLY_WITH, GUARDRAIL_FIELDS, isApprovalField, SETTING_FIELDS, usedFields } from '@/lib/sizing';
 import { apiV2 } from '@/lib/v2/api';
 import { isMissing, isOutdated, isProblem, ProblemError } from '@/lib/v2/client';
 import { policiesQuery, policyPresetsQuery } from '@/lib/v2/queries';
@@ -24,6 +25,9 @@ import { PolicySummary } from './PolicySummary';
 import { SizingFields } from './SizingFields';
 
 const MODES = ['write', 'recommend'].map((value) => ({ value, label: modeText(value) }));
+
+const APPLY_WITH_FIELD = SETTING_FIELDS.filter((f) => f.path === 'applyWith');
+const MORE_FIELDS = SETTING_FIELDS.filter((f) => f.path !== 'applyWith');
 
 interface Request {
   name: string;
@@ -44,7 +48,8 @@ async function newest(name: string): Promise<Policy | undefined> {
 
 /** Creates a policy, or changes the given one. */
 export function PolicyForm({ policy }: { policy?: Policy }) {
-  const { info, signIn } = useServer();
+  const server = useServer();
+  const { info, signIn } = server;
   const clusters = policyClusters(info);
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -119,9 +124,11 @@ export function PolicyForm({ policy }: { policy?: Policy }) {
   const taken = others.filter((p) => p.name !== request.name);
   const error = current?.error ?? (save.variables && keyOf(save.variables) === keyOf(request) ? save.error : undefined);
 
-  const settingsSet = Object.values(draft.settings).filter((v) => v.trim()).length;
+  const settingsSet = MORE_FIELDS.filter((f) => draft.settings[f.path]?.trim()).length;
+  const saved = policyDraft(base);
+  const applies = someCanApply(server);
   const nameError = exists ? `There is already a policy ${draft.name.trim()}` : shown.name;
-  const openSettings = checked && Object.keys(errors.settings).length > 0;
+  const openSettings = checked && MORE_FIELDS.some((f) => errors.settings[f.path]);
   return (
     <form onSubmit={submit} noValidate className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="grid min-w-0 gap-4">
@@ -136,10 +143,10 @@ export function PolicyForm({ policy }: { policy?: Policy }) {
         <StepPanel number={2} title="Workloads">
           <ScopeFields include={draft.include} exclude={draft.exclude} onInclude={(include) => set({ include })} onExclude={(exclude) => set({ exclude })} includeError={shown.include} excludeError={shown.exclude} />
         </StepPanel>
-        <StepPanel number={3} title="Pull requests and limits">
+        <StepPanel number={3} title="Changes and limits">
           <div className="grid gap-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <SelectField label="Pull requests" value={draft.mode} onChange={(mode) => set({ mode })} options={MODES} none="Left to other policies" hint="Where several policies match, the one with the highest priority decides. What a Tailoring, an override or an annotation turned off stays off." />
+              <SelectField label="Changes" value={draft.mode} onChange={(mode) => set({ mode })} options={MODES} none="Left to other policies" hint="Where several policies match, the one with the highest priority decides. What a Tailoring, an override or an annotation turned off stays off." />
               <SelectField
                 label="Preset"
                 value={draft.preset}
@@ -148,11 +155,22 @@ export function PolicyForm({ policy }: { policy?: Policy }) {
                 none="None"
                 hint={preset?.description ?? 'Has values for what is left out below.'}
               />
+              {usedFields(APPLY_WITH_FIELD, applies, saved.settings).length > 0 && (
+                <SelectField
+                  label="Apply changes with"
+                  value={draft.settings.applyWith ?? ''}
+                  error={shown.settings.applyWith}
+                  onChange={(applyWith) => set({ settings: { ...draft.settings, applyWith } })}
+                  options={APPLY_WITH}
+                  none="Left to other policies"
+                  hint="The agent gives the values to running pods. It needs that right, Kubernetes 1.36 or newer, and somebody who approves each change after signing in."
+                />
+              )}
             </div>
             <fieldset className="min-w-0">
               <legend className="font-medium">Guardrails</legend>
               <p className="mb-3 mt-1 text-13 text-muted-foreground">Limits for what Sartor recommends and writes. Those of all matching policies apply, and the strictest wins.</p>
-              <SizingFields fields={guardrailFields} drafts={draft.guardrails} onChange={(guardrails) => set({ guardrails })} errors={shown.guardrails} preset={preset?.guardrails} />
+              <SizingFields fields={usedFields(guardrailFields, applies, saved.guardrails)} drafts={draft.guardrails} onChange={(guardrails) => set({ guardrails })} errors={shown.guardrails} preset={preset?.guardrails} />
             </fieldset>
           </div>
         </StepPanel>
@@ -160,7 +178,7 @@ export function PolicyForm({ policy }: { policy?: Policy }) {
           <details open={openSettings || undefined}>
             <summary className="w-fit cursor-pointer select-none py-1 font-medium text-primary hover:underline">Strategy, usage and limits</summary>
             <p className="mb-3 mt-2 text-13 text-muted-foreground">What isn&apos;t set is decided by the next policy, or the Atelier. A Tailoring and an override win over policies.</p>
-            <SizingFields fields={SETTING_FIELDS} drafts={draft.settings} onChange={(settings) => set({ settings })} errors={shown.settings} preset={preset?.settings} />
+            <SizingFields fields={MORE_FIELDS} drafts={draft.settings} onChange={(settings) => set({ settings })} errors={shown.settings} preset={preset?.settings} />
           </details>
         </StepPanel>
         <StepPanel number={5} title="Order">

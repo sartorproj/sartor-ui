@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { exactValues, isApprover, isOther, keepsApprovals, lateDecision, ownReason, requestedByText, rulesThatChanged, when, type Approval } from '@/lib/approval';
+import { isApprover, isOther, keepsApprovals, lateDecision, ownReason, requestedByText, rulesThatChanged, type Approval } from '@/lib/approval';
+import { exactValues } from '@/lib/exactValues';
 import { differences, unknownFields } from '@/lib/approvalContent';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { accessRule, cluster, granted, serverInfo } from '@/lib/v2/testFixtures';
@@ -16,6 +17,7 @@ import { ProviderNotices } from './access/ProviderNotices';
 import { ApprovalPanel } from './changes/ApprovalPanel';
 import { ServerGate } from './ServerGate';
 import { personLabels } from '@/lib/accessRules';
+import { when } from '@/lib/format';
 import { ServerProvider } from './ServerProvider';
 
 const PROVIDERS = [{ id: 'main', name: 'Example ID', type: 'oidc', scim: false }];
@@ -80,7 +82,7 @@ describe('the gate', () => {
   });
 
   test.each(['metadata_expired', 'something_new'])('a provider with the problem %s has no link, the others do', (problem) => {
-    const providers = [{ id: 'main', name: 'Example ID', type: 'oidc', scim: false, problem }, { id: 'other', name: 'Other', type: 'oidc', scim: false }];
+    const providers = [{ id: 'main', name: 'Example ID', type: 'saml', scim: false, problem }, { id: 'other', name: 'Other', type: 'oidc', scim: false }];
     const page = html(<p />, { url: '/sign-in', session: { signIn: { ...signIn, providers } } });
     expect(page).not.toContain('/auth/login/main');
     expect(page).toContain('/auth/login/other');
@@ -89,7 +91,7 @@ describe('the gate', () => {
   });
 
   test('a certificate that expires is only for admins, and signing in stays possible', () => {
-    const providers = [{ id: 'main', name: 'Example ID', type: 'oidc', scim: false, problem: 'certificate_expired' }];
+    const providers = [{ id: 'main', name: 'Example ID', type: 'saml', scim: false, problem: 'certificate_expired' }];
     const session = { signIn: { ...signIn, providers } };
     const page = html(<p />, { url: '/sign-in', session });
     expect(page).toContain('/auth/login/main');
@@ -276,6 +278,7 @@ describe('approvals', () => {
     id: 'chg_1',
     workload: { cluster: 'example-east', namespace: 'shop', group: 'apps', kind: 'Deployment', name: 'api' },
     phase: 'proposed',
+    applyWith: 'pullRequest',
     createdAt: '2026-01-01T00:00:00Z',
     before: [{ name: 'app', requests: { cpu: '1', memory: '1073741825' }, limits: { cpu: '2' } }],
     written: [{ name: 'app', requests: { cpu: '253m', memory: '1000000001' }, limits: { memory: '1500Mi' } }],

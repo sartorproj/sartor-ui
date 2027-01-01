@@ -51,7 +51,7 @@ export const serverInfo = ({ caller = { role: 'viewer', authenticated: true }, .
   ...over,
 });
 
-export const cluster = (name: string, over: Partial<Schemas['Cluster']> = {}): Schemas['Cluster'] => ({ name, own: name === 'example-east', workloads: 1, openPullRequests: 0, ...over });
+export const cluster = (name: string, over: Partial<Schemas['Cluster']> = {}): Schemas['Cluster'] => ({ name, own: name === 'example-east', workloads: 1, openPullRequests: 0, changesWithoutGit: false, ...over });
 
 export const agent = (state: Schemas['AgentState'], over: Partial<Schemas['Agent']> = {}): Schemas['Agent'] => ({ state, objects: 0, problems: [], missingCollectors: [], ...over });
 
@@ -182,7 +182,7 @@ export const override = (over: Partial<Schemas['Override']> = {}): Schemas['Over
 export const effectiveSettings = (over: Partial<Schemas['EffectiveSettings']> = {}): Schemas['EffectiveSettings'] => ({
   workload: identity(),
   policies: [],
-  writes: { enabled: true, blockedBy: [] },
+  writes: { enabled: true, applyWith: 'pullRequest', blockedBy: [] },
   settings: [],
   guardrails: [],
   ...over,
@@ -192,6 +192,7 @@ export const change = (over: Partial<Schemas['Change']> = {}): Schemas['Change']
   id: 'chg_1',
   workload: identity(),
   phase: 'opened',
+  applyWith: 'pullRequest',
   provider: 'github',
   number: 12,
   url: 'https://github.com/example/deployments/pull/12',

@@ -5,6 +5,7 @@ import { triggerResultView, triggerSummary, type ChangedTargets, type ChangedTri
 import { pluralCount, TONE_TEXT } from '@/lib/format';
 import { RESOURCE_LABELS } from '@/lib/tailoringDetail';
 import { cn } from '@/lib/utils';
+import { PhasePill } from '../changes/PhasePill';
 import { Pill, type PillTone } from '../ops';
 import { Button } from '../ui/button';
 import { Panel } from '../Page';
@@ -28,13 +29,13 @@ function BeforeAfter({ label, before, after, children }: { label: string; before
   );
 }
 
-function Verification({ verification: v }: { verification: ChangeVerificationView }) {
+function Verification({ verification: v, after }: { verification: ChangeVerificationView; /** "merge" */ after: string }) {
   const multi = v.evidence.length > 1;
   return (
     <div className="mt-3 rounded-md border border-border bg-panel px-3 py-2.5">
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-13 text-muted-foreground">
         <Pill tone={v.tone}>{v.label}</Pill>
-        <span className="min-w-0 [overflow-wrap:anywhere]">{v.message ?? 'After the merge'}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{v.message ?? `After the ${after}`}</span>
       </p>
       {v.evidence.map((e) => (
         <div key={e.container} className="mt-2">
@@ -48,7 +49,7 @@ function Verification({ verification: v }: { verification: ChangeVerificationVie
       ))}
       {v.evidence.length > 0 && (
         <p className="mt-1.5 text-xs text-muted-foreground">
-          {v.baselinePeriod ? `In the ${v.baselinePeriod} before the merge` : 'Before the merge'} → since the rollout.
+          {v.baselinePeriod ? `In the ${v.baselinePeriod} before the ${after}` : `Before the ${after}`} → since the rollout.
         </p>
       )}
     </div>
@@ -130,7 +131,7 @@ export function ChangeValues({ change }: { change: ChangeView }) {
       )}
       {change.scaling && <Targets scaling={change.scaling} />}
       {change.trigger && <Trigger trigger={change.trigger} />}
-      {change.verification && <Verification verification={change.verification} />}
+      {change.verification && <Verification verification={change.verification} after={change.phase ? 'change' : 'merge'} />}
     </>
   );
 }
@@ -147,15 +148,19 @@ function Change({ change }: { change: ChangeView }) {
         ) : (
           <span className="font-medium text-foreground">{change.title}</span>
         )}
-        <Pill tone={Object.hasOwn(STATE_TONES, change.state) ? STATE_TONES[change.state] : 'neutral'}>
-          <GitPullRequest />
-          {change.state}
-        </Pill>
+        {change.phase ? (
+          <PhasePill phase={change.phase} inCluster />
+        ) : (
+          <Pill tone={Object.hasOwn(STATE_TONES, change.state) ? STATE_TONES[change.state] : 'neutral'}>
+            <GitPullRequest />
+            {change.state}
+          </Pill>
+        )}
         {change.otherTarget && <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">for {change.otherTarget}, the target at that time</span>}
         <span className="text-muted-foreground">
           {[
-            change.createdAt && `opened ${day(change.createdAt)}`,
-            change.mergedAt && `merged ${day(change.mergedAt)}`,
+            change.createdAt && `${change.phase ? 'from' : 'opened'} ${day(change.createdAt)}`,
+            change.mergedAt && `${change.phase ? 'for new pods since' : 'merged'} ${day(change.mergedAt)}`,
             change.rolledOutAt && `live since ${day(change.rolledOutAt)}`,
             change.commit && `commit ${change.commit}`,
           ]
@@ -185,7 +190,7 @@ export interface ChangeHistoryCardProps {
   error?: string;
 }
 
-/** What Sartor wrote to Git for this workload: the values before and after, per pull or merge request. */
+/** What Sartor wrote to Git for this workload, or an agent applied: the values before and after, per change. */
 export function ChangeHistoryCard({ changes, kept, onMore, loadingMore, error }: ChangeHistoryCardProps) {
   return (
     <Panel id="changes" title="Change history" note={kept} flush>

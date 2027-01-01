@@ -37,7 +37,7 @@ function Conflicts({ conflicts }: { conflicts: GuardrailConflict[] }) {
   );
   const text = (c: GuardrailConflict) => (
     <>
-      {name(c.low)} wants at least {c.min} {c.resource}, {name(c.high)} at most {c.max}. A workload that both match gets no pull request.
+      {name(c.low)} wants at least {c.min} {c.resource}, {name(c.high)} at most {c.max}. A workload that both match gets no change.
     </>
   );
   return (
@@ -110,7 +110,7 @@ const columns: TableColumn<PolicyRow>[] = [
       </span>
     ),
   },
-  { key: 'mode', label: 'Pull requests', sortable: true, render: (p) => <span className={p.mode ? 'sm:whitespace-nowrap' : 'text-muted-foreground sm:whitespace-nowrap'}>{modeText(p.mode)}</span> },
+  { key: 'mode', label: 'Changes', sortable: true, render: (p) => <span className={p.mode ? 'sm:whitespace-nowrap' : 'text-muted-foreground sm:whitespace-nowrap'}>{modeText(p.mode)}</span> },
   { key: 'priority', label: 'Priority', sortable: true, className: `${right} max-sm:hidden`, render: (p) => <span className="font-mono tabular-nums">{p.priority}</span> },
 ];
 
@@ -169,7 +169,7 @@ export default function Policies() {
                 )
               }
             >
-              A policy says which workloads Sartor follows, whether it opens pull requests for them, and within which limits.{!mayWrite && ' An admin creates it.'}
+              A policy says which workloads Sartor follows, whether and how it changes them, and within which limits.{!mayWrite && ' An admin creates it.'}
             </State>
           </Panel>
         ) : (

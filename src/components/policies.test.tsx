@@ -84,7 +84,7 @@ describe('workloads that a policy selects but that are not added yet', () => {
   });
 
   test('without a policy nothing comes, and nobody follows the pull request', () => {
-    const t = page(effectiveSettings({ writes: { enabled: false, blockedBy: [{ code: 'noTailoring', message: '' }] } }), [open]);
+    const t = page(effectiveSettings({ writes: { enabled: false, applyWith: 'pullRequest', blockedBy: [{ code: 'noTailoring', message: '' }] } }), [open]);
     expect(t).not.toContain('still coming');
     expect(t).toContain('no policy applies to it');
     expect(t).toContain("PR #23 was open when Sartor last looked Sartor doesn't follow it any more, so merge or close it yourself.");
@@ -169,9 +169,9 @@ describe('a policy', () => {
     expect(t).not.toContain('"updatedBy"');
   });
 
-  test('says when it does not stop all pull requests', () => {
+  test('says when it does not stop all changes', () => {
     const t = text(<PolicyDetail />, { url: '/policies/p', path: '/policies/:policy', data: [[['policy', 'p'], policy('p', { mode: 'recommend' })], [['policies'], { items: [policy('boss', { priority: 500, mode: 'write' })] }]] });
-    expect(t).toMatch(/doesn't stop all pull requests.*boss \(500\)/);
+    expect(t).toMatch(/doesn't stop all changes.*boss \(500\)/);
   });
 
   test('shows the values of its preset', () => {
@@ -217,7 +217,7 @@ describe('a workload', () => {
   const ref = { cluster: 'example-east', namespace: 'apps', kind: 'Deployment', name: 'example-api', component: undefined };
   const card = (part: 'writes' | 'settings', settings: Schemas['EffectiveSettings'] | Error, { info = ADMIN, data = [] }: { info?: Schemas['ServerInfo']; data?: Data } = {}) =>
     html(<WorkloadSettings workload={ref} part={part} />, { info, data: [[['effective-settings', ref], settings], [['changes-waiting', ref], []], [['override', ref], null], ...data] });
-  const blocked = (...blockedBy: Schemas['EffectiveSettings']['writes']['blockedBy']) => effectiveSettings({ writes: { enabled: false, blockedBy } });
+  const blocked = (...blockedBy: Schemas['EffectiveSettings']['writes']['blockedBy']) => effectiveSettings({ writes: { enabled: false, applyWith: 'pullRequest', blockedBy } });
 
   test('says why it gets no pull request', () => {
     const t = strip(
@@ -255,19 +255,19 @@ describe('a workload', () => {
     const waiting = change({ phase: 'proposed', number: undefined, url: undefined, state: undefined, waitingFor: { code: 'gitRateLimit', message: 'The rate limit is used up.' } });
     const t = strip(card('writes', effectiveSettings(), { data: [[['changes-waiting', ref], [waiting]]] }));
     expect(t).toContain('A change is ready but has no pull request yet. The Git provider limits the requests: The rate limit is used up.');
-    expect(strip(card('writes', effectiveSettings({ writes: { enabled: false, blockedBy: [{ code: 'recommendOnly', message: 'The policy team only allows recommendations', source: { type: 'policy', name: 'team' } }] } }), { data: [[['changes-waiting', ref], [waiting]]] }))).toMatch(/^(?!.*A change is ready)(?!.*recommendations.*allows recommendations).*The policy team only allows recommendations\./);
+    expect(strip(card('writes', effectiveSettings({ writes: { enabled: false, applyWith: 'pullRequest', blockedBy: [{ code: 'recommendOnly', message: 'The policy team only allows recommendations', source: { type: 'policy', name: 'team' } }] } }), { data: [[['changes-waiting', ref], [waiting]]] }))).toMatch(/^(?!.*A change is ready)(?!.*recommendations.*allows recommendations).*The policy team only allows recommendations\./);
   });
 
-  test('says how far one pull request moves a value, also when that is the default', () => {
+  test('says how far one change moves a value, also when that is the default', () => {
     const limited = effectiveSettings({ guardrails: [{ name: 'maxChangePercent', value: 50, source: { type: 'default' }, overrode: [] }] });
     expect(strip(card('writes', limited))).toContain('Each moves a value by at most 50%, so a bigger change takes several.');
     expect(strip(card('writes', limited))).toContain('Raises after an OOM kill or with heavy throttling go all the way at once.');
     expect(strip(card('writes', effectiveSettings()))).not.toContain('at most');
     const chosen = (value: number) => effectiveSettings({ guardrails: [{ name: 'maxChangePercent', value, source: { type: 'fitProfile', name: 'web' }, overrode: [] }] });
     expect(strip(card('writes', chosen(12.5)))).toMatch(/at most 12\.5%(?!.*all the way at once)/);
-    expect(strip(card('settings', chosen(12.5)))).toContain('Largest change per pull request 12.5% Fit Profile web Nothing');
+    expect(strip(card('settings', chosen(12.5)))).toContain('Largest change at once 12.5% Fit Profile web Nothing');
     expect(strip(card('writes', chosen(200)))).not.toContain('at most');
-    expect(strip(card('settings', chosen(200)))).toContain('Largest change per pull request No limit Fit Profile web Nothing');
+    expect(strip(card('settings', chosen(200)))).toContain('Largest change at once No limit Fit Profile web Nothing');
     expect(strip(card('writes', chosen(0)))).not.toContain('at most');
   });
 
@@ -293,7 +293,7 @@ describe('a workload', () => {
       ],
     });
     const t = strip(card('settings', settings));
-    expect(t).toContain('Largest change per pull request 50% Built-in default Nothing');
+    expect(t).toContain('Largest change at once 50% Built-in default Nothing');
     expect(t).toContain('Smallest change 25% Override 10% from Atelier default');
     expect(t).toContain('Lowest CPU request 50m Policy team (preset careful) Nothing');
   });
@@ -317,7 +317,7 @@ describe('a workload', () => {
   test('the list of overrides', () => {
     const list = (...items: object[]) => text(<Overrides />, { data: [[['overrides', []], pages(...items)]] });
     expect(list()).toContain('No overrides');
-    expect(list(override({ paused: true, settings: { cooldownPeriod: '30d' } }))).toMatch(/apps\/example-api.*Paused Time between pull requests: 30d.*None given/);
+    expect(list(override({ paused: true, settings: { cooldownPeriod: '30d' } }))).toMatch(/apps\/example-api.*Paused Time between changes: 30d.*None given/);
   });
 });
 

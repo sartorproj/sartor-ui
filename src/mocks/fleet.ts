@@ -1,3 +1,4 @@
+import { withoutGit } from './applying.ts';
 import { PERSON, type Scenario } from './scenarios.ts';
 import type { Schemas } from './types.ts';
 
@@ -237,6 +238,7 @@ function makeChanges(scenario: Scenario, workloads: Schemas['Workload'][], ago: 
         workload: identity(w),
         tailoring: w.tailoring,
         phase,
+        applyWith: 'pullRequest',
         ...(phase === 'proposed'
           ? waiting(scenario, w, i, ago)
           : { provider: 'github', number, url: `https://github.com/${REPOSITORY}/pull/${number}`, state: merged ? 'merged' : phase === 'closed' ? 'closed' : 'open' }),
@@ -259,6 +261,7 @@ function makeCluster(name: string, workloads: Schemas['Workload'][], ago: (hours
     own: name === home,
     workloads: own.length,
     openPullRequests: own.filter((w) => w.pullRequest?.state === 'open').length,
+    changesWithoutGit: false,
     ...(own.length > 0 && { lastAnalysis: ago(1) }),
     agent: {
       state: name === 'prod-west' ? 'unreachable' : 'connected',
@@ -283,10 +286,15 @@ const newCluster = (name: string, ago: (hours: number) => string): Schemas['Clus
   own: true,
   workloads: 0,
   openPullRequests: 0,
+  changesWithoutGit: false,
   agent: { state: 'waiting', objects: 0, problems: [], missingCollectors: [], tokenExpiresAt: ago(-24) },
 });
 
+const applies = (cluster: Schemas['Cluster'], { applies: some }: Scenario): Schemas['Cluster'] => (some?.includes(cluster.name) ? { ...cluster, changesWithoutGit: true, agent: { ...cluster.agent!, capabilities: ['apply/v1'] } } : cluster);
+
 export function makeFleet(scenario: Scenario, now: number, ago: (hours: number) => string): MockFleet {
   const workloads = scenario.empty ? [] : makeWorkloads(scenario.clusters, ago).filter((w) => !scenario.namespaces || scenario.namespaces.includes(w.namespace));
-  return { now, workloads, changes: makeChanges(scenario, workloads, ago), clusters: scenario.clusters.map((name) => (scenario.empty && !scenario.found ? newCluster(name, ago) : makeCluster(name, workloads, ago, scenario.clusters[0]))) };
+  const made = makeChanges(scenario, workloads, ago);
+  const changes = scenario.applies ? withoutGit(made, scenario.applies, ago) : made;
+  return { now, workloads, changes, clusters: scenario.clusters.map((name) => (scenario.empty && !scenario.found ? newCluster(name, ago) : applies(makeCluster(name, workloads, ago, scenario.clusters[0]), scenario))) };
 }

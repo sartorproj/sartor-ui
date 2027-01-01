@@ -27,7 +27,7 @@ describe('workloads that are still added', () => {
 
   test('one workload that a policy selects', () => {
     const policies = [{ name: 'all', priority: 1, enabled: true }] as never;
-    const blocked = (code: string) => ({ enabled: false, blockedBy: [{ code, message: '' }] });
+    const blocked = (code: string) => ({ enabled: false, applyWith: 'pullRequest' as const, blockedBy: [{ code, message: '' }] });
     expect(isComing(effectiveSettings({ policies, writes: blocked('noFile') }))).toBe(true);
     expect(isComing(effectiveSettings({ policies, writes: blocked('controllerRunning') }))).toBe(false);
     expect(isComing(effectiveSettings({ writes: blocked('noTailoring') }))).toBe(false);

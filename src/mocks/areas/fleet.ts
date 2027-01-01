@@ -139,7 +139,9 @@ function usage(w: Schemas['Workload'], { fleet, query }: MockContext): Schemas['
   };
 }
 
-function effectiveSettings(w: Schemas['Workload']): Schemas['EffectiveSettings'] {
+function effectiveSettings(w: Schemas['Workload'], { fleet, scenario }: MockContext): Schemas['EffectiveSettings'] {
+  const agent = fleet.changes.some((c) => c.applyWith === 'agent' && c.workload.cluster === w.cluster && c.workload.name === w.name);
+  const paused = agent && w.namespace === 'payments';
   const from = (name: string, value: unknown, policy: string): Schemas['EffectiveSetting'] => ({ name, value, source: { type: 'policy', name: policy }, overrode: [] });
   return {
     workload: identity(w),
@@ -148,8 +150,10 @@ function effectiveSettings(w: Schemas['Workload']): Schemas['EffectiveSettings']
       { name: 'production-guardrails', priority: 200, mode: 'write' },
       { name: 'defaults', priority: 10, mode: 'write' },
     ],
-    writes: { enabled: true, blockedBy: [], writeBack: writeBackOf(w) },
-    settings: [from('analysisWindow', '168h', 'defaults'), from('strategy', 'percentile', 'defaults')],
+    writes: agent
+      ? { enabled: !paused, applyWith: 'agent', blockedBy: paused ? [{ code: 'changesPaused', message: 'The changes in this namespace are paused.' }] : [] }
+      : { enabled: true, applyWith: 'pullRequest', blockedBy: [], writeBack: writeBackOf(w) },
+    settings: [...(scenario.applies ? [from('applyWith', agent ? 'agent' : 'pullRequest', 'defaults')] : []), from('analysisWindow', '168h', 'defaults'), from('strategy', 'percentile', 'defaults')],
     guardrails: [from('minCPU', '100m', 'production-guardrails')],
   };
 }
@@ -207,9 +211,11 @@ function changeDetail(context: MockContext): object {
   const change = allChanges(context).find((c) => c.id === context.params.change);
   if (!change) return problem(404, 'not_found', 'There is no such change');
   const sartor: Schemas['AuditActor'] = { kind: 'system', name: 'Sartor' };
-  const events: Schemas['ChangeEvent'][] = [{ time: change.createdAt, phase: change.approval ? 'proposed' : 'opened', actor: sartor }];
+  const { applied } = change;
+  const events: Schemas['ChangeEvent'][] = [{ time: change.createdAt, phase: change.approval ? 'proposed' : applied ? 'applying' : 'opened', actor: sartor }];
   if (change.mergedAt) events.push({ time: change.mergedAt, phase: 'merged', actor: sartor });
   if (change.rolledOutAt) events.push({ time: change.rolledOutAt, phase: 'rolledOut', actor: sartor });
+  if (applied && (change.phase === 'failed' || change.phase === 'undone')) events.push({ time: applied.since!, phase: change.phase, actor: applied.undo?.requestedBy ?? sartor, message: applied.undo?.message ?? applied.message });
   const { verification: v } = change;
   if (typeof v?.checkedAt === 'string') events.push({ time: v.checkedAt, phase: change.phase, actor: sartor, message: String(v.message) });
   return { ...change, events } satisfies Schemas['ChangeDetail'];

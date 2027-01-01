@@ -25,6 +25,8 @@ export interface Scenario {
   found?: { workloads: number; analyzed: number };
   /** The server opens no pull requests. */
   recommends?: boolean;
+  /** The clusters whose agents may apply changes without Git. */
+  applies?: string[];
   /** From before it said what it can do: no alerts and no integrations. */
   previous?: boolean;
   /** How many alerts there are beside the usual ones. */
@@ -84,6 +86,8 @@ export const SCENARIOS = {
   'fresh-nometrics': { ...full, description: "Just installed, and the metrics don't answer", clusters: ['local'], empty: true, atelier: 'failing', recommends: true },
   'fresh-noatelier': { ...full, description: 'Just installed without the address of the metrics', clusters: ['local'], empty: true, atelier: 'none', recommends: true },
   nodb: { ...full, description: 'A server without a database', clusters: ['prod-east'], database: 'none' },
+  applying: { ...person, description: 'Two agents apply changes without Git, and one waits for an approval', applies: ['prod-east', 'staging'] },
+  'applying-viewer': { ...person, description: 'The same, for someone who may only look', applies: ['prod-east', 'staging'], caller: session([{ role: 'viewer' }], [SHOP]) },
   viewer: { ...full, description: 'Someone who may only look', caller: caller('viewer') },
   limited: { ...full, description: 'A key for one of the clusters', clusters: ['prod-west'], caller: caller('admin', ['prod-west']) },
   namespace: { ...full, description: 'A key for one namespace', clusters: ['prod-east'], namespaces: ['shop'], caller: caller('operator', ['prod-east'], ['shop']) },
@@ -111,7 +115,7 @@ export const SCENARIOS = {
     ...person,
     description: 'Nobody has signed in, and one of the two providers has a problem',
     server: 'signedOut',
-    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'main' ? { ...p, problem: 'metadata_expired' } : { ...p, problem: 'certificate_expired' })) },
+    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'main' ? { ...p, type: 'saml', problem: 'metadata_expired' } : { ...p, type: 'saml', problem: 'certificate_expired' })) },
   },
   certificate: {
     ...person,

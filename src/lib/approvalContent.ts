@@ -1,6 +1,8 @@
-import { approvalState, exactTarget, exactValues, isPullRequest, requestersText, RESOURCES, rulesThatChanged, when, type Approval } from './approval';
+import { approvalState, exactTarget, isPullRequest, requestersText, rulesThatChanged, wayText, type Approval } from './approval';
+import { exactValues, RESOURCES } from './exactValues';
 import { actorText } from './changePhase';
 import { editValue, isCalculated, otherLabel, partLabel } from './fileChanges';
+import { when } from './format';
 import type { Schemas } from './v2/client';
 
 type Change = Schemas['Change'];
@@ -144,7 +146,7 @@ function content(change: Change): Map<string, string> {
   }
   if (a.hiddenFileChanges) add('Something that you can\u2019t see', 'changes too');
   if (a.alignedResources?.length) add('Calculated for a target in percent', a.alignedResources.map(resourceName).join(', '));
-  add('Applied with', isPullRequest(a) ? 'A pull request' : a.applyWith);
+  add('Applied with', wayText(a) ?? a.applyWith);
   for (const p of places(change)) add(p.label, p.value);
   if (isPullRequest(a)) add('Pull request', a.pullRequest ? `Updates #${a.pullRequest.number}` : 'A new one');
   add('Asked for by', requestersText(change) ?? 'Sartor itself');

@@ -2,11 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { keepsPolicies, mayOverride } from '@/lib/access';
 import { actorText } from '@/lib/changePhase';
-import { overrideDraft, overrideInput, parseOverride, type Override, type OverrideInput } from '@/lib/overrides';
+import { someCanApply } from '@/lib/applying';
+import { OVERRIDE_FIELDS, overrideDraft, overrideInput, parseOverride, type Override, type OverrideInput } from '@/lib/overrides';
 import { kindSelector, type WorkloadRef } from '@/lib/paths';
 import { differences } from '@/lib/policies';
 import { useServer } from '@/lib/server';
-import { flatten, SETTING_FIELDS, settingLabel, settingValue } from '@/lib/sizing';
+import { flatten, settingLabel, usedFields, settingValue } from '@/lib/sizing';
 import { apiV2 } from '@/lib/v2/api';
 import { etagOf, isMissing, isOutdated, isUnavailable, type Schemas } from '@/lib/v2/client';
 import { overrideQuery } from '@/lib/v2/queries';
@@ -57,7 +58,7 @@ function useRefresh(w: WorkloadRef) {
 function OverridePreview({ changes }: { changes: Schemas['SettingChange'][] }) {
   return (
     <div role="status" aria-label="Preview" className="rounded-md border border-border bg-panel px-4 py-3 text-13">
-      <b className="font-semibold">{changes.length === 0 ? 'Nothing changes for this workload: neither its settings nor whether it gets pull requests.' : 'This workload would get:'}</b>
+      <b className="font-semibold">{changes.length === 0 ? 'Nothing changes for this workload: neither its settings nor whether it gets changes.' : 'This workload would get:'}</b>
       {changes.length > 0 && <SettingChanges changes={changes} />}
     </div>
   );
@@ -111,7 +112,8 @@ function OverrideForm({ workload, override, hasTailoring, analyzed, onClose }: F
     preview.reset();
   };
   // A Tailoring has its own strategy and file. What an override says about them is still shown, so that it can be removed.
-  const fields = hasTailoring ? SETTING_FIELDS.filter((f) => !f.path.startsWith('strategy') || draft.settings[f.path] !== undefined) : SETTING_FIELDS;
+  const used = usedFields(OVERRIDE_FIELDS, someCanApply(useServer()), overrideDraft(base).settings);
+  const fields = hasTailoring ? used.filter((f) => !f.path.startsWith('strategy') || draft.settings[f.path] !== undefined) : used;
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
@@ -123,7 +125,7 @@ function OverrideForm({ workload, override, hasTailoring, analyzed, onClose }: F
       <div className="flex items-center gap-2.5">
         <Switch id="override-paused" checked={draft.paused} onCheckedChange={(paused) => set({ paused })} />
         <Label htmlFor="override-paused" className="text-13">
-          Paused: no pull requests for this workload
+          Paused: no changes for this workload
         </Label>
       </div>
       <FormField label="Reason" hint="Why this workload is different, for those who read it later" error={parsed.reason}>
@@ -297,7 +299,7 @@ export function OverrideCard({ workload, hasTailoring, analyzed }: Omit<FormProp
                   { title: 'Replaces it, unless somebody changed it since this page was loaded:', request: { method: 'PUT', path, etag: etagOf(override), body: overrideInput(override) } },
                   { title: 'Deletes it:', request: { method: 'DELETE', path, etag: etagOf(override) } },
                 ]
-              : [{ title: 'Stops the pull requests for this workload:', request: { method: 'PUT', path, create: true, body: { reason: 'Load test until Friday', paused: true } } }]
+              : [{ title: 'Stops the changes for this workload:', request: { method: 'PUT', path, create: true, body: { reason: 'Load test until Friday', paused: true } } }]
           }
         />
       )}

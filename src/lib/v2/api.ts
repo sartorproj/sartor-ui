@@ -293,6 +293,20 @@ export const apiV2 = {
 
   rejectChange: (change: string, body: Schemas['ChangeRejectionInput']) => unwrap(v2.POST('/changes/{change}/reject', { params: { path: { change } }, body })),
 
+  /** The agent undoes it as soon as it is connected. */
+  undoChange: (change: string, message?: string) => unwrap(v2.POST('/changes/{change}/undo', { params: { path: { change } }, body: message ? { message } : {} })),
+
+  /** Writes the values that the agent applied to Git. The answer is another change. */
+  openPullRequest: (change: string) => unwrap(v2.POST('/changes/{change}/pull-request', { params: { path: { change } } })),
+
+  getApplying: (cluster: string) => unwrap(v2.GET('/clusters/{cluster}/applying', { params: { path: { cluster } } })),
+
+  /** Pauses or stops the changes of the agent, in one namespace or in the whole cluster. */
+  setBrake: (cluster: string, namespace: string | undefined, body: Schemas['BrakeInput']) => unwrap(v2.PUT('/clusters/{cluster}/brake', { params: { path: { cluster }, query: { namespace } }, body })),
+
+  /** Ends the pause or stop with this id, or that of the agent itself with `agent`. Another one stays, and is in the error. */
+  endBrake: (cluster: string, namespace: string | undefined, id: string) => unwrap(v2.DELETE('/clusters/{cluster}/brake', { params: { path: { cluster }, query: { namespace, id } } })),
+
   listPolicies: () => unwrap(v2.GET('/policies')),
 
   listPolicyPresets: () => unwrap(v2.GET('/policy-presets')),

@@ -1,14 +1,15 @@
 import { isPerson } from './access';
 import { actorText } from './changePhase';
-import type { Tone } from './format';
+import { isInCluster } from './applying';
+import { when, type Tone } from './format';
 import { isMissing, isProblem, type Schemas } from './v2/client';
+import { sentence } from './words';
 
 export type Approval = Schemas['ChangeApproval'];
 
 /** What to do when nobody else can approve. */
 export const APPROVAL_DOCS = 'https://github.com/sartorproj/sartor/blob/main/docs/policies.md#approvals';
 
-export const when = (time: string): string => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 type Change = Schemas['Change'];
 type Info = Schemas['ServerInfo'] | undefined;
 
@@ -27,6 +28,12 @@ export const approvalState = (state: string): { label: string; tone: Tone; hint?
 
 /** How the values get to the workload. Only a way that this UI knows is called a pull request. */
 export const isPullRequest = ({ applyWith }: Pick<Approval, 'applyWith'>): boolean => applyWith === 'pullRequest';
+
+/** How the values get to the workload, in words; undefined for a way that this UI doesn't know. */
+export const wayText = (a: Pick<Approval, 'applyWith'>): string | undefined => (isPullRequest(a) ? 'A pull request' : isInCluster(a) ? 'The agent, without Git' : undefined);
+
+/** Whether nobody can approve it, because whoever does could have asked for it. */
+export const isTooUnknown = (a: Approval): boolean => isInCluster(a) && a.requesterUnknown && !a.allowSelf;
 
 /** Whether policies can require approvals. They need people who can sign in. */
 export const keepsApprovals = (info: Info, signIn: Schemas['SignIn'] | undefined): boolean => !!info && !!signIn && info.database !== 'none' && !info.missing.some((m) => m.feature === 'approvals');
@@ -50,29 +57,6 @@ export function isOther(shown: Change | undefined, latest: Change): boolean {
 const whoAsked = ({ requesterUnknown, requesters, allowSelf, ruleChanges }: Approval): string =>
   JSON.stringify([requesterUnknown, allowSelf, requesters.map((r) => [r.kind, r.id, r.name]), ruleChanges.map((r) => [r.policy, !!r.deleted, r.at, r.by.kind, r.by.id, r.by.name])]);
 
-export interface ExactValue {
-  what: string;
-  before: string;
-  /** Undefined when the change leaves it as it is. */
-  after?: string;
-}
-
-export const RESOURCES = { cpu: 'CPU', memory: 'Memory' } as const;
-
-/** The values of a change as they are applied, without rounding or other units. */
-export function exactValues({ before, written }: Pick<Change, 'before' | 'written'>): Array<{ container: string; values: ExactValue[] }> {
-  const old = new Map(before.map((c) => [c.name, c]));
-  return written.map((c) => ({
-    container: c.name,
-    values: (['requests', 'limits'] as const).flatMap((kind) => {
-      const [from, to]: Array<Record<string, string | undefined>> = [old.get(c.name)?.[kind] ?? {}, c[kind] ?? {}];
-      return [...new Set([...Object.keys(RESOURCES), ...Object.keys(from), ...Object.keys(to)])]
-        .filter((name) => from[name] !== undefined || to[name] !== undefined)
-        .map((name) => ({ what: `${Object.hasOwn(RESOURCES, name) ? RESOURCES[name as keyof typeof RESOURCES] : name} ${kind === 'requests' ? 'request' : 'limit'}`, before: from[name] ?? 'none', after: to[name] }));
-    }),
-  }));
-}
-
 /** The target of an autoscaler as it is applied. */
 export const exactTarget = (value: Schemas['AutoscalingTargetValue'] | undefined): string =>
   value?.averageUtilization !== undefined ? `${value.averageUtilization}% of the request` : value?.averageValue !== undefined ? `${value.averageValue} per pod` : 'unknown';
@@ -86,6 +70,7 @@ export function decisionProblem(error: unknown, doing: 'approve' | 'reject'): st
   if (isProblem(error, 'approval_ended')) return `${nothing}: the change doesn't wait for a decision any more.`;
   if (isProblem(error, 'approvals_unavailable')) return `${nothing}: this server has no approvals at the moment, because nobody can sign in.`;
   if (isProblem(error, 'own_request')) return `${nothing}: you count as somebody who asked for this change, so somebody else has to approve it.`;
+  if (isProblem(error, 'requester_unknown')) return `${nothing}. ${sentence(message)}`;
   if (isProblem(error, 'session_required')) return `${nothing}: only somebody who signed in with a browser can decide.`;
   if (isMissing(error)) return `${nothing}: the change isn't there any more, or you may not see it.`;
   return `Could not ${doing} the change: ${message}`;

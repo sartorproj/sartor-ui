@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, CircleSlash, Hourglass } from 'lucide-react';
 import { Link } from 'react-router';
+import { isInCluster } from '@/lib/applying';
 import { waitText } from '@/lib/changePhase';
 import { blocksOf, nextText } from '@/lib/effective';
 import type { WorkloadRef } from '@/lib/paths';
@@ -15,7 +16,7 @@ function Waiting({ change }: { change: Schemas['Change'] }) {
     <li className="flex items-start gap-2 text-13">
       <Hourglass className="mt-0.5 h-4 w-4 shrink-0 text-info" />
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        A change is ready but has no pull request yet. <span className="text-muted-foreground">{wait ? waitText(wait) : 'It comes within a few minutes.'}</span>
+        A change {isInCluster(change) ? "is ready but wasn't applied yet" : 'is ready but has no pull request yet'}. <span className="text-muted-foreground">{wait ? waitText(wait) : 'It comes within a few minutes.'}</span>
         {wait?.until && <span className="text-muted-foreground"> Sartor goes on within a few minutes after {new Date(wait.until).toLocaleString()}.</span>}{' '}
         <Link to={`/changes/${encodeURIComponent(change.id)}`} className="text-primary underline underline-offset-2">
           Show the change
@@ -25,21 +26,29 @@ function Waiting({ change }: { change: Schemas['Change'] }) {
   );
 }
 
-/** Whether Sartor opens pull requests for the workload, and in plain words why not. */
+/** Whether Sartor changes the workload and how, and in plain words why not. */
 export function WritesCard({ settings, workload, beyond = [] }: { settings: Schemas['EffectiveSettings']; workload: WorkloadRef; beyond?: string[] }) {
   const { writes, tailoring } = settings;
   const { data: waiting = [] } = useQuery(waitingChangesQuery(workload));
   const file = writes.writeBack;
+  const inCluster = writes.applyWith === 'agent';
+  const change = inCluster ? 'change' : 'pull request';
   return (
-    <Section id="pull-requests" title="Pull requests">
+    <Section id="pull-requests" title={inCluster ? 'Changes without Git' : 'Pull requests'}>
       <p className="flex items-start gap-2 text-sm font-medium">
         {writes.enabled ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-good" /> : <CircleSlash className="mt-0.5 h-4 w-4 shrink-0 text-warn" />}
-        {writes.enabled ? 'Sartor opens pull requests for this workload.' : 'Sartor opens no pull requests for this workload.'}
+        {inCluster
+          ? writes.enabled
+            ? 'The agent applies changes to this workload, once somebody has approved them.'
+            : 'The agent applies no changes to this workload.'
+          : writes.enabled
+            ? 'Sartor opens pull requests for this workload.'
+            : 'Sartor opens no pull requests for this workload.'}
       </p>
       {writes.enabled && waiting.length === 0 && <p className="mt-1 pl-6 text-13 text-muted-foreground">{nextText(settings)}</p>}
       {writes.enabled && beyond.length > 0 && (
         <p className="mt-1 pl-6 text-13 text-muted-foreground [overflow-wrap:anywhere]">
-          {waiting.length ? 'One' : 'The next'} pull request goes only part of the way to the recommendation: {beyond.join(', ')}.
+          {waiting.length ? 'One' : 'The next'} {change} goes only part of the way to the recommendation: {beyond.join(', ')}.
         </p>
       )}
       {!writes.enabled && writes.blockedBy.length === 0 && <p className="mt-1 pl-6 text-13 text-muted-foreground">The server doesn&apos;t say why.</p>}

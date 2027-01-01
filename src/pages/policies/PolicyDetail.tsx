@@ -89,7 +89,7 @@ function Rows({ title, rows }: { title: string; rows: string[] }) {
 
 function sentenceOf(policy: Policy): string {
   if (!policy.enabled) return 'Turned off, so it changes nothing.';
-  const what = policy.mode === 'write' ? 'Opens pull requests' : policy.mode === 'recommend' ? 'Only recommends' : 'Leaves pull requests to other policies';
+  const what = policy.mode === 'write' ? 'Makes changes' : policy.mode === 'recommend' ? 'Only recommends' : 'Leaves changes to other policies';
   if (policy.matching === undefined) return `${what}.`;
   return policy.matching === 0 ? 'No workload matches, so it changes nothing.' : `${what}, for ${pluralCount(policy.matching, 'workload')}.`;
 }
@@ -151,7 +151,7 @@ export default function PolicyDetail() {
       <Facts
         facts={[
           { label: 'Priority', value: policy.priority },
-          { label: 'Pull requests', value: modeText(policy.mode) },
+          { label: 'Changes', value: modeText(policy.mode) },
           ...(policy.preset ? [{ label: 'Preset', value: policy.preset }] : []),
           { label: 'Last change', value: <span title={`Created by ${actorText(policy.createdBy)} on ${when(policy.createdAt)}`}>{when(policy.updatedAt)}</span>, note: `by ${actorText(policy.updatedBy)}` },
         ]}

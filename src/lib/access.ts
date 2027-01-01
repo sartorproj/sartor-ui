@@ -31,6 +31,14 @@ const adminGrants = (info: Info): Grant[] => (info?.caller.authenticated ? grant
 export const mayOverride = (info: Info, { cluster, namespace }: { cluster: string; namespace: string }): boolean =>
   grantsOf(info).some((g) => includes(g.role, 'operator') && holds(g.clusters, cluster) && holds(g.namespaces, namespace));
 
+/** Somebody who approves changes can also undo and stop them, but nobody without a key or signing in. Without a namespace it is about the whole cluster. */
+export const mayStopChanges = (info: Info, { cluster, namespace }: { cluster: string; namespace?: string }): boolean =>
+  !!info?.caller.authenticated && grantsOf(info).some((g) => g.role !== 'viewer' && holds(g.clusters, cluster) && (namespace === undefined ? !g.namespaces : holds(g.namespaces, namespace)));
+
+/** To let changes go on after a pause or stop. */
+export const mayResumeChanges = (info: Info, { cluster, namespace }: { cluster: string; namespace?: string }): boolean =>
+  !!info?.caller.authenticated && grantsOf(info).some((g) => g.role === 'admin' && holds(g.clusters, cluster) && (namespace === undefined ? !g.namespaces : holds(g.namespaces, namespace)));
+
 export const mayWritePolicies = (info: Info): boolean => adminGrants(info).length > 0;
 
 export const mayAddClusters = (info: Info): boolean => adminGrants(info).some((g) => !g.clusters);

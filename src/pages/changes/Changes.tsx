@@ -13,6 +13,7 @@ import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { Tailoring } from '@/lib/api';
+import { isInCluster, liveText } from '@/lib/applying';
 import { approvalState, isPullRequest, keepsApprovals } from '@/lib/approval';
 import { changeHistory, triggerSummary, type ChangeView } from '@/lib/changeHistory';
 import { CHANGE_AGES, CHANGE_FILTERS, changePhase, phaseCounts, sinceDay, waitLabel } from '@/lib/changePhase';
@@ -31,7 +32,7 @@ const rowOf = (c: Schemas['Change']): ChangeRow => ({
   view: changeHistory({ status: { changes: [changeRecord(c)] } } as unknown as Pick<Tailoring, 'status'>)[0],
   workloadName: `${c.workload.namespace}/${c.workload.name}`,
   cluster: c.workload.cluster,
-  phaseLabel: changePhase(c.phase).label,
+  phaseLabel: changePhase(c.phase, isInCluster(c)).label,
 });
 
 const matches = (c: ChangeRow, words: string) =>
@@ -64,7 +65,8 @@ function useColumns(): TableColumn<ChangeRow>[] {
       sortable: true,
       render: (c) => (
         <div className="flex max-w-80 flex-col items-start gap-1">
-          <PhasePill phase={c.phase} />
+          <PhasePill phase={c.phase} inCluster={isInCluster(c)} />
+          {c.phase === 'applying' && liveText(c.applied) && <span className="text-xs text-muted-foreground">{liveText(c.applied)}</span>}
           {c.approval?.state === 'approved' && c.phase === 'proposed' && <Pill tone="good">{approvalState('approved').label}</Pill>}
           {c.waitingFor && (
             <span className="line-clamp-2 min-w-28 text-xs text-muted-foreground [overflow-wrap:anywhere]" title={c.waitingFor.message}>
@@ -100,7 +102,7 @@ function useColumns(): TableColumn<ChangeRow>[] {
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         ) : (
-          <span className="whitespace-nowrap text-muted-foreground">{c.number !== undefined ? c.view.title : c.approval && !isPullRequest(c.approval) ? c.approval.applyWith : c.phase === 'withdrawn' || c.phase === 'rejected' ? 'None' : 'None yet'}</span>
+          <span className="whitespace-nowrap text-muted-foreground">{isInCluster(c) || c.number !== undefined ? c.view.title : c.approval && !isPullRequest(c.approval) ? c.approval.applyWith : c.phase === 'withdrawn' || c.phase === 'rejected' ? 'None' : 'None yet'}</span>
         ),
     },
     { key: 'total', label: 'What changes', className: 'hidden lg:table-cell', render: (c) => <span className="block min-w-48 text-muted-foreground">{c.view.total ?? (c.view.trigger ? triggerSummary(c.view.trigger) : 'See the details')}</span> },
@@ -182,7 +184,7 @@ export default function Changes() {
   const { total, phases } = data?.pages[0] ?? {};
   const filtered = !!filter.value || !!age.value || !!namespace || !!words;
   const counts = phases && phaseCounts(phases);
-  const sentence = total ? `${pluralCount(total, 'change')}${counts ? `: ${counts}` : ''}.` : 'What Sartor changes in Git, and what became of it.';
+  const sentence = total ? `${pluralCount(total, 'change')}${counts ? `: ${counts}` : ''}.` : 'What Sartor changes, and what became of it.';
   const clear = () => set({ q: '', phase: '', days: '', namespace: '' });
 
   return (
@@ -234,7 +236,7 @@ export default function Changes() {
             </State>
           ) : (
             <State kind="empty" title="No changes yet">
-              Changes appear here once Sartor has a recommendation that it writes to Git.
+              Changes appear here once Sartor has a recommendation that it writes to Git or that an agent applies.
             </State>
           )}
         </Panel>

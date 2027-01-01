@@ -2,8 +2,9 @@ import { queryOptions, skipToken } from '@tanstack/react-query';
 import type { TimelineSource } from '@/areas/types';
 import type { TimelineChart } from '@/components/Timeline';
 import type { Tailoring, UsagePoint, UsageSeries } from '@/lib/api';
+import { isInCluster } from '@/lib/applying';
 import { changeHistory, type ChangeView } from '@/lib/changeHistory';
-import { changePhase } from '@/lib/changePhase';
+import { actorText, changePhase } from '@/lib/changePhase';
 import { changeRequestLabel } from '@/lib/fleet';
 import { formatCount } from '@/lib/format';
 import type { WorkloadRef } from '@/lib/paths';
@@ -77,6 +78,8 @@ function valuesText({ containers }: ChangeView): string | undefined {
 function eventsOf(c: Schemas['Change']): TimelineEvent[] {
   const [view] = changeHistory({ status: { changes: [changeRecord(c)] } } as unknown as Pick<Tailoring, 'status'>);
   const request = c.number === undefined ? undefined : changeRequestLabel({ provider: c.provider ?? '', number: c.number });
+  const inCluster = isInCluster(c);
+  const undo = c.applied?.undo;
   const of = request ?? 'the change';
   const to = `/changes/${encodeURIComponent(c.id)}`;
   const values = valuesText(view);
@@ -84,15 +87,16 @@ function eventsOf(c: Schemas['Change']): TimelineEvent[] {
     const at = Date.parse(time ?? '');
     return Number.isNaN(at) ? [] : [{ id: `${c.id}/${name}`, time: at, label, detail, tone, to }];
   };
-  const { label, hint } = changePhase(c.phase);
+  const { label, hint } = changePhase(c.phase, inCluster);
   // Nothing says when these happened, so the first event does.
-  const ended = ['closed', 'ignored', 'withdrawn', 'proposed'].includes(c.phase) ? hint && `${hint}.` : undefined;
+  const ended = ['closed', 'ignored', 'withdrawn', 'proposed', 'rejected', 'failed', 'superseded'].includes(c.phase) ? hint && `${hint}.` : undefined;
   const { verification: v, autoscaling } = c;
   const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
   return [
-    ...event('created', c.createdAt, request ? `${request} opened` : `Change ${c.phase === 'proposed' ? 'waits for a pull request' : label.toLowerCase()}`, [values, ended].filter(Boolean).join(' ')),
-    ...event('merged', c.mergedAt, `${request ?? 'Change'} merged`, values),
+    ...event('created', c.createdAt, request ? `${request} opened` : `Change ${c.phase === 'proposed' ? (inCluster ? 'waits' : 'waits for a pull request') : inCluster && c.applied ? 'sent to the agent' : label.toLowerCase()}`, [values, ended].filter(Boolean).join(' ')),
+    ...event('merged', c.mergedAt, inCluster ? 'New pods get the change' : `${request ?? 'Change'} merged`, values),
     ...event('live', c.rolledOutAt, `${request ?? 'Change'} live`, values && `The pods have the new values. ${values}`),
+    ...(undo ? event('undone', undo.requestedAt, undo.onlyMore ? 'Sartor undoes the change' : `${actorText(undo.requestedBy)} undoes the change`, undo.message, 'warn') : []),
     ...(autoscaling?.liveAt !== c.rolledOutAt ? event('targets', autoscaling?.liveAt, `Scaling targets of ${of} live`) : []),
     ...(v && VERDICTS.has(v.phase) ? event('verdict', text(v.checkedAt), `${phaseLabel(v.phase).label} after ${of}`, text(v.message), phaseLabel(v.phase).tone) : []),
   ];

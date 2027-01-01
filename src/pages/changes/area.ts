@@ -1,8 +1,10 @@
 import { GitPullRequest } from 'lucide-react';
 import type { Area, AttentionItem } from '@/areas/types';
+import { someHaveApplying } from '@/lib/applying';
 import { isApprover, keepsApprovals } from '@/lib/approval';
 import type { ServerState } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
+import { applyingAttention } from './attention';
 
 const decides = ({ info, signIn }: ServerState) => keepsApprovals(info, signIn) && isApprover(info);
 
@@ -15,9 +17,14 @@ export const changes: Area = {
     to: '/changes',
     words: ['pull requests', 'merge requests', 'history', 'approvals'],
     count: { what: 'waiting for your approval', shown: decides, load: apiV2.countMyApprovals },
+    tabs: [
+      { to: '/changes', label: 'All changes' },
+      { to: '/changes/without-git', label: 'Without Git', words: ['agent', 'pause', 'stop', 'undo'], shown: someHaveApplying },
+    ],
   },
   routes: {
     '/changes': () => import('./Changes'),
+    '/changes/without-git': () => import('./WithoutGit'),
     '/changes/:change': () => import('./ChangeDetail'),
   },
   attention: [
@@ -37,5 +44,6 @@ export const changes: Area = {
           }),
         ),
     },
+    applyingAttention,
   ],
 };

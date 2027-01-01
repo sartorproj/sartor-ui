@@ -2,15 +2,18 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, Check, X } from 'lucide-react';
 import { Link } from 'react-router';
-import { APPROVAL_DOCS, approvalState, decisionProblem, exactValues, isPullRequest, lateDecision, ownReason, requestersText, rulesThatChanged, when, type Approval } from '@/lib/approval';
+import { isInCluster, LESS_MEMORY, lessMemory } from '@/lib/applying';
+import { APPROVAL_DOCS, approvalState, decisionProblem, isPullRequest, isTooUnknown, lateDecision, ownReason, requestersText, rulesThatChanged, wayText, type Approval } from '@/lib/approval';
 import { places, resourceName, scalingTargets, targetLabel, unknownFields, type Difference } from '@/lib/approvalContent';
 import { webUrl } from '@/lib/changeHistory';
 import { actorText } from '@/lib/changePhase';
+import { exactValues } from '@/lib/exactValues';
 import { editedFiles, editValue, otherLabel, visible, type EditedFile } from '@/lib/fileChanges';
-import { pluralCount } from '@/lib/format';
+import { pluralCount, when } from '@/lib/format';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
 import { isProblem, type Schemas } from '@/lib/v2/client';
+import { sentence } from '@/lib/words';
 import { FormField } from '../FormField';
 import { Pill } from '../ops';
 import { Panel } from '../Page';
@@ -153,14 +156,18 @@ function Who({ change, approval: a }: { change: Change; approval: Approval }) {
   rows.push(
     [
       'Required by',
-      <ul>
-        {a.policies.map((p) => (
-          <li key={p.name}>
-            <PolicyLink name={p.name} />
-            <span className="text-muted-foreground">, changed by {actorText(p.updatedBy)} on {when(p.updatedAt)}</span>
-          </li>
-        ))}
-      </ul>,
+      !a.policies.length && a.applyWith === 'agent' ? (
+        'No policy. Each change without Git needs an approval.'
+      ) : (
+        <ul>
+          {a.policies.map((p) => (
+            <li key={p.name}>
+              <PolicyLink name={p.name} />
+              <span className="text-muted-foreground">, changed by {actorText(p.updatedBy)} on {when(p.updatedAt)}</span>
+            </li>
+          ))}
+        </ul>
+      ),
     ],
     ['Asked on', when(a.requestedAt)],
   );
@@ -172,15 +179,33 @@ function Who({ change, approval: a }: { change: Change; approval: Approval }) {
   return <Rows rows={rows} />;
 }
 
-/** Where the values are written, and how. */
+/** Where the values are written, or who applies them, and how. */
 function Where({ change, approval: a }: { change: Change; approval: Approval }) {
   const url = webUrl(a.pullRequest?.url);
   const byPullRequest = isPullRequest(a);
   const rows: Row[] = [
-    ['Applied with', byPullRequest ? 'A pull request' : <span className="font-mono">{a.applyWith}</span>],
+    ['Applied with', wayText(a) ?? <span className="font-mono">{a.applyWith}</span>],
     ...(byPullRequest ? [['Pull request', a.pullRequest ? <>Updates {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">#{a.pullRequest.number}</a> : `#${a.pullRequest.number}`}, which is open</> : 'A new one'] as Row] : []),
     ...places(change).map((p): Row => [p.label, p.code ? <span className="font-mono">{visible(p.value)}</span> : p.value]),
   ];
+  if (isInCluster(a)) {
+    const less = lessMemory(change);
+    return (
+      <div className="border-t border-border pt-4">
+        <p className="mb-2 text-xs text-muted-foreground">How the values are applied</p>
+        <Rows rows={rows} />
+        <p className="mt-2 max-w-[70ch] text-13 text-muted-foreground">
+          {!less.only && 'The agent gives them to one running pod first. The others follow when that one does well for 10 minutes, and new pods start with them. '}Nothing is written to Git, so the workload and its file keep the old values.
+        </p>
+        {less.some && (
+          <p className="mt-2 flex max-w-[70ch] items-start gap-2 text-13 text-warn">
+            <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+            {LESS_MEMORY}
+          </p>
+        )}
+      </div>
+    );
+  }
   const half = Math.ceil(rows.length / 2);
   return (
     <div className="border-t border-border pt-4">
@@ -342,7 +367,7 @@ function Decide({ change, approval, me, outdated, onDecided, onFailed }: { chang
   const own = !approve && code === 'own_request';
   // The role for the workload is enough to reject, but not for what else changes with it.
   const elsewhere = !approve && reject && code === 'forbidden';
-  const why = elsewhere ? 'You can reject this, but not approve it: it also changes something where you aren\u2019t approver or admin. Somebody who is has to approve it.' : own ? ownReason(change, me) : !approve ? ((code && Object.hasOwn(WHY_NOT, code) ? WHY_NOT[code] : message) ?? 'You may not approve this change.') : undefined;
+  const why = elsewhere ? 'You can reject this, but not approve it: it also changes something where you aren\u2019t approver or admin. Somebody who is has to approve it.' : own ? ownReason(change, me) : code === 'requester_unknown' ? `You can reject this, but nobody can approve it.${message ? ` ${sentence(message)}` : ''}` : !approve ? ((code && Object.hasOwn(WHY_NOT, code) ? WHY_NOT[code] : message) ?? 'You may not approve this change.') : undefined;
   const tooLong = text.length > MAX_COMMENT ? `At most ${MAX_COMMENT} characters` : undefined;
   return (
     <div className="space-y-3">
@@ -415,7 +440,7 @@ export function ApprovalPanel({ change, approval, total, outdated, differences =
         )}
         {askedAgain && pending && (
           <p role="status" className={WARNING}>
-            This was approved, but something changed before Sartor could write it. Nothing was written, and what is shown now needs another approval.
+            This was approved, but something changed before {isInCluster(approval) ? 'the agent could apply it. Nothing was applied' : 'Sartor could write it. Nothing was written'}, and what is shown now needs another approval.
           </p>
         )}
         {hint && <p className="text-muted-foreground">{hint}</p>}
@@ -454,10 +479,11 @@ export function ApprovalPanel({ change, approval, total, outdated, differences =
                 </Button>
               </div>
             )}
-            {approval.requesterUnknown && (
+            {/* Otherwise the server says it, and what helps, where the buttons would be. */}
+            {approval.requesterUnknown && !(approval.mayDecide?.code === 'requester_unknown' && approval.mayDecide.message) && (
               <p role="status" className={`mb-3 flex items-start gap-2 ${WARNING}`}>
                 <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-                Somebody asked for this change{approval.ruleChanges.length > 0 ? ', or changed a rule behind it,' : ''} with an API key or another credential whose person Sartor doesn&apos;t know.{approval.mayDecide?.approve && ' It could be you, and nothing keeps you from approving it.'}
+                Somebody asked for this change{approval.ruleChanges.length > 0 ? ', or changed a rule behind it,' : ''} with an API key or another credential whose person Sartor doesn&apos;t know.{isTooUnknown(approval) && ' It could be anybody who approves it, so nobody can.'}{approval.mayDecide?.approve && ' It could be you, and nothing keeps you from approving it.'}
               </p>
             )}
             {!signIn && <p className="text-13 text-muted-foreground">Nobody can sign in to this server, so nobody can decide.</p>}

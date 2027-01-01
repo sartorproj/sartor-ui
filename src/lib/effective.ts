@@ -24,7 +24,7 @@ export function sourceText({ type, name, preset }: Source): string {
   return preset ? `${named} (preset ${preset})` : named;
 }
 
-/** Why there is no pull request, and what helps, in plain words. */
+/** Why there is no change, and what helps, in plain words. */
 export function blockText({ code, source }: Block, hasTailoring: boolean): { why: string; help?: string } {
   const policy = source?.type === 'policy' && source.name ? `The policy ${source.name}` : 'A policy';
   switch (code) {
@@ -35,7 +35,7 @@ export function blockText({ code, source }: Block, hasTailoring: boolean): { why
         ? { why: 'The override of this workload pauses it.', help: 'Change the override below to go on.' }
         : { why: 'The Tailoring of this workload is paused.', help: 'Set spec.paused of the Tailoring to false to go on.' };
     case 'recommendOnly':
-      return { why: `${policy} only allows recommendations.`, help: 'A policy with a higher priority can allow pull requests.' };
+      return { why: `${policy} only allows recommendations.`, help: 'A policy with a higher priority can allow changes.' };
     case 'guardrailConflict':
       return { why: 'The guardrails contradict each other: no value fits all of them.', help: 'Change one of the policies below.' };
     case 'noFile':
@@ -44,7 +44,7 @@ export function blockText({ code, source }: Block, hasTailoring: boolean): { why
         help: hasTailoring ? 'Set spec.writeBack of the Tailoring.' : 'Name the file in the override of this workload.',
       };
     case 'writesDisabled':
-      return { why: "This server doesn't write to Git, for any workload." };
+      return { why: "This server doesn't make changes, for any workload.", help: 'It was started without --enable-git-writeback, which changes without Git need too.' };
     case 'signInRequired':
       return { why: `${policy} requires an approval, but nobody can sign in to this server to give one.`, help: 'Set up sign-in for the server, or change the policy.' };
     case 'ignored':
@@ -59,8 +59,20 @@ export function blockText({ code, source }: Block, hasTailoring: boolean): { why
     case 'noTailoring':
       return {
         why: 'Sartor doesn\'t analyze this workload: it has no Tailoring, and no policy applies to it.',
-        help: 'Create a policy or a Tailoring for it to get pull requests.',
+        help: 'Create a policy or a Tailoring for it.',
       };
+    case 'noApprover':
+      return { why: 'Somebody has to approve what the agent applies, and nobody can do that for this workload.', help: 'An admin can give somebody the role approver, who then signs in once.' };
+    case 'agentCannotApply':
+      return { why: "The agent of this cluster isn't allowed to change pods in this namespace, or misses something for it.", help: 'It is turned on where the agent is installed. A policy can also choose pull requests.' };
+    case 'kindNotSupported':
+      return { why: "The agent can't change workloads of this kind.", help: 'A policy or the override can choose pull requests.' };
+    case 'kubernetesTooOld':
+      return { why: 'Kubernetes is too old in this cluster for changes without Git.', help: 'They need version 1.36 or newer. A policy can also choose pull requests.' };
+    case 'changesPaused':
+      return { why: 'The changes without Git are paused here.', help: 'An admin lets them go on under Changes, Without Git.' };
+    case 'changesStopped':
+      return { why: 'The changes without Git are stopped here.', help: 'An admin lets them go on under Changes, Without Git.' };
     default:
       return { why: '' };
   }
@@ -82,7 +94,7 @@ export const isComing = ({ tailoring, policies, writes }: Schemas['EffectiveSett
 
 export const isAnalyzed = (blocks: Block[]) => !blocks.some((b) => b.code === 'noTailoring');
 
-/** How far one pull request moves a value; undefined without a limit, or when the server doesn't say. */
+/** How far one change moves a value; undefined without a limit, or when the server doesn't say. */
 function changeLimit(guardrails: Schemas['EffectiveSetting'][]) {
   const found = guardrails.find((s) => s.name === 'maxChangePercent');
   // 0 only counts for the analysis: what is written then has no limit.
@@ -90,7 +102,7 @@ function changeLimit(guardrails: Schemas['EffectiveSetting'][]) {
   return { percent: found.value, chosen: found.source.type !== 'default' && found.source.type !== 'atelier' };
 }
 
-/** The recommended values that are further away than one pull request goes, such as "CPU request of app (200m to 66m)". */
+/** The recommended values that are further away than one change goes, such as "CPU request of app (200m to 66m)". */
 export function beyondOneChange(guardrails: Schemas['EffectiveSetting'][], containers: ContainerResources[], signals: ContainerSignals[] = []): string[] {
   const limit = changeLimit(guardrails);
   if (!limit) return [];
@@ -109,7 +121,7 @@ export function beyondOneChange(guardrails: Schemas['EffectiveSetting'][], conta
   });
 }
 
-/** When the next pull request comes, if nothing stops it. */
+/** When the next change comes, if nothing stops it. */
 export function nextText({ settings, guardrails }: Pick<Schemas['EffectiveSettings'], 'settings' | 'guardrails'>): string {
   const value = (name: string) => {
     const found = settings.find((s) => s.name === name);
