@@ -94,7 +94,7 @@ function problems(value: unknown, schema: Schema, at: string): string[] {
 const valuesIn = (description: string): string[] => (/such as|\bname\b|`id` of|^The id of|^As in|there can be others/i.test(description) ? [] : [...description.matchAll(/`([A-Za-z][\w.]*)`/g)].map((m) => m[1]));
 
 /** What newer servers send and the copy of the specification doesn't have yet. Remove it after an update of `api/v2.yaml`. */
-const NEWER = new Set(['/auth/session 200.signIn.providers[].problem: not in the specification', '/alerts/{alert}/evidence 200.startsAt: not in the specification']);
+const NEWER = new Set<string>();
 
 const ask = (path: string, scenario: ScenarioName) => handle({ method: 'GET', url: `/api/v2${path}` }, scenario, NOW);
 

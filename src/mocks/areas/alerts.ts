@@ -243,7 +243,7 @@ function promotionOf(id: string, cluster: string, w: Schemas['WorkloadIdentity']
 /** `openedAt` stays when an alert fires again. */
 const startOf = ({ alert, spec }: Pick<Made, 'alert' | 'spec'>, ago: MockContext['ago']) => (alert.generation > 1 ? ago(spec.opened / 2) : alert.openedAt);
 
-function evidence({ alert, spec, workload }: Made, { fleet, ago }: MockContext): Schemas['AlertEvidence'] & { startsAt: string } {
+function evidence({ alert, spec, workload }: Made, { fleet, ago }: MockContext): Schemas['AlertEvidence'] {
   const { generation } = alert;
   const openedAt = startOf({ alert, spec }, ago);
   const startsAt = openedAt;

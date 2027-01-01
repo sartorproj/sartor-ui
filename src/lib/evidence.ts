@@ -7,7 +7,7 @@ import type { Schemas } from './v2/client';
 
 type Change = Schemas['Change'];
 type Cause = Schemas['AlertCause'];
-type Evidence = Schemas['AlertEvidence'] & { startsAt?: string };
+type Evidence = Schemas['AlertEvidence'];
 
 const HOUR = 3_600_000;
 /** How far back the server looks for changes, and how long after the start it reads the usage. */

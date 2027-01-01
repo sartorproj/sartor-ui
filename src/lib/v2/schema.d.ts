@@ -445,8 +445,8 @@ export interface paths {
         };
         /**
          * The forecast of the cpu load of all pods, and the pods it needs
-         * @description For workloads whose setting `autoscaling.forecast` isn't `off`. It is only
-         *     shown: nothing scales on it. `/forecast` is about one container instead.
+         * @description For workloads whose setting `autoscaling.forecast` isn't `off`. `/forecast` is
+         *     about one container instead.
          */
         get: operations["getScalingForecast"];
         put?: never;
@@ -2939,12 +2939,15 @@ export interface components {
         /**
          * @description `show` forecasts the cpu load of a workload that KEDA scales, and tests on
          *     past load whether pods would have been ready earlier. Nothing scales on it.
+         *     `write` also lets KEDA scale on it: once the forecast is `ready`, a pull request
+         *     adds a trigger to the ScaledObject. The forecast can only add pods.
          * @enum {string}
          */
-        ForecastMode: "off" | "show";
+        ForecastMode: "off" | "show" | "write";
         /**
          * @description Whether a forecast of the cpu load could start pods early enough. Absent while
-         *     the setting `autoscaling.forecast` is `off`. Nothing scales on it.
+         *     the setting `autoscaling.forecast` is `off`, unless the ScaledObject still has
+         *     the trigger. `trigger` says whether KEDA scales on it.
          */
         ScalingForecast: {
             mode: components["schemas"]["ForecastMode"];
@@ -2996,6 +2999,71 @@ export interface components {
              * @description When the last forecast was made. That happens once an hour.
              */
             forecastAt?: string;
+            trigger?: components["schemas"]["ForecastTrigger"];
+        };
+        /**
+         * @description The trigger `sartor-forecast` that lets KEDA scale on the forecast. Absent for
+         *     `show`, unless the ScaledObject or an open pull request still has it.
+         */
+        ForecastTrigger: {
+            /**
+             * @description - `notAdded`: Git doesn't have it. `reason` says why.
+             *     - `proposed`: the pull request of the workload adds it. With the reason
+             *       `PullRequestClosed` it was closed.
+             *     - `starting`: Git has it, but the ScaledObject doesn't yet (`reason` is `NotDeployed`), or
+             *       only for less than 10 minutes and KEDA has never read it.
+             *     - `read`: KEDA has read it in the last 10 minutes.
+             *     - `notRead`: the ScaledObject has it, but KEDA doesn't read it. `reason` says what to check.
+             *     - `removed`: somebody has removed it from Git, so Sartor doesn't add it again until
+             *       the setting was changed to `show` or `off` in between.
+             *     - `leftOver`: the setting isn't `write` any more. The agent answers 1, and a pull
+             *       request removes the trigger. `reason` says how far that is, or what prevents it:
+             *       `RemovalProposed` when the open pull request does it, `PullRequestClosed`,
+             *       `NotDeployed` when it is merged, `NotAnalyzed` before the next analysis,
+             *       `SharedFile` while another cluster wants the trigger, or why Sartor doesn't
+             *       write to Git, such as `RecommendOnly`, `WriteBackOff`, `Paused` or `Ignored`.
+             * @enum {string}
+             */
+            state: "notAdded" | "proposed" | "starting" | "read" | "notRead" | "removed" | "leftOver";
+            reason?: components["schemas"]["ForecastReason"];
+            /** @description The address in the cluster that KEDA reads. Absent when the agent has none. */
+            url?: string;
+            /**
+             * Format: date-time
+             * @description When KEDA last read it, at most 5 minutes late. Absent when it never did.
+             */
+            lastReadAt?: string;
+            /** @description What the agent answers KEDA now, as far as the server knows. Absent when it has no address. */
+            answer?: {
+                /**
+                 * Format: int32
+                 * @description At least 1, which leaves the decision to the other triggers.
+                 */
+                pods: number;
+                /**
+                 * @description `Forecast`, or why it is 1: `NotReceived`, `Expired`, `Off`, `NotAccurate`,
+                 *     `TargetChanged`, `ClockWrong` or `ReadByAnother`, when the trigger of another
+                 *     ScaledObject reads the forecast of this one. There can be new ones.
+                 */
+                reason: string;
+                /**
+                 * Format: date-time
+                 * @description Until when the agent uses this forecast without the server.
+                 */
+                validUntil?: string;
+            };
+            /**
+             * @description Whether the ScaledObject has a `fallback`. Without one, no pods are removed
+             *     while the agent is down. Absent until it is known.
+             */
+            fallback?: boolean;
+            /**
+             * @description Whether KEDA is 2.17 or newer, so that a `fallback` is safe. An older one scales
+             *     to the fallback after a single failed read, however much load there is, so don't
+             *     add one there. With `fallback: true` and this `false`, the workload can lose pods
+             *     that it needs. Absent when the version isn't known; then treat it as `false`.
+             */
+            fallbackSupported?: boolean;
         };
         /**
          * @description What the forecast has to keep to become `ready`. They come from the guardrails
@@ -3031,8 +3099,13 @@ export interface components {
              *     `ScalesToZero`, `HasFormula`, `Paused`, `SeveralAutoscalers`,
              *     `FixedReplicas`, `NoCPUTrigger`, `Constrained`, `NotEnoughHistory`,
              *     `NoRepeatingPattern`, `NotAccurate`, `NoGain`, `TooManyExtraPods`,
-             *     `StartsTooSlowly`, `RequestNotConfirmed` or `MetricsUnavailable`. There can
-             *     be new ones.
+             *     `StartsTooSlowly`, `RequestNotConfirmed` or `MetricsUnavailable`. Those of a
+             *     `trigger` are `ForecastNotReady`, `NoAddress`, `AgentTooOld`, `WriteBackOff`,
+             *     `NotInGit`, `NotEditable`, `SharedFile`, `PullRequestClosed`, `NotAnalyzed`,
+             *     `KedaTooOld`, `NotDeployed`, `NeverRead`, `NotReadAnyMore`, `RemovedByHand`,
+             *     `RemovalProposed`, `OpenPullRequest`, `NeedsApproval`, `SignalsUnavailable`, `RecommendOnly`, `OptedOut`, `Paused` or
+             *     `Ignored`. `KedaTooOld` and `SharedFile` can also come with `starting` and `read`,
+             *     and `KedaTooOld` with `notRead`, where it comes before `NeverRead` and `NotReadAnyMore`. There can be new ones.
              */
             code: string;
             message: string;
@@ -3429,7 +3502,9 @@ export interface components {
          *     - `proposed`: There is no pull request yet. `waitingFor` says why.
          *     - `opened`: The pull request is open.
          *     - `merged`: The new values aren't in the cluster yet.
-         *     - `rolledOut`: The pods have the new values, and Sartor watches them.
+         *     - `rolledOut`: The pods have the new values, and Sartor watches them. For a
+         *       change of only the trigger for the forecast, the ScaledObject has it. That
+         *       is its last phase, and `trigger.result` says whether KEDA reads it.
          *     - `verified`, `regressed`, `inconclusive`: What it saw. `inconclusive` also
          *       when the values never arrived.
          *     - `closed`, `ignored`: The pull request was closed without merging it.
@@ -3460,6 +3535,10 @@ export interface components {
         /**
          * @description A change of the requests and limits of a workload in Git, usually a pull or
          *     merge request. `number`, `url` and `state` are absent until that exists.
+         *     With `trigger` and an empty `written`, it changes only the trigger for the
+         *     forecast. It has no `verification` then, and never becomes `verified`,
+         *     `regressed` or `inconclusive`. Without both, it is from before Sartor
+         *     recorded the values.
          */
         Change: {
             id: string;
@@ -3510,6 +3589,7 @@ export interface components {
                  */
                 liveAt?: string;
             };
+            trigger?: components["schemas"]["ChangeTrigger"];
             /** @description The signals of the containers before the change, to compare with those in `verification`. */
             baseline?: components["schemas"]["ContainerSignals"][];
             /** @description The time that `baseline` covers, as a Go duration. */
@@ -3520,6 +3600,39 @@ export interface components {
             } & {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * @description What the change does to the trigger `sartor-forecast`, which lets KEDA scale
+         *     on the forecast. Absent when it changes none.
+         */
+        ChangeTrigger: {
+            scaledObject: string;
+            /** @enum {string} */
+            action: "added" | "updated" | "removed";
+            /** @description Where KEDA reads the forecast. Absent when the trigger is removed. */
+            url?: string;
+            /**
+             * Format: int32
+             * @description The number of pods of the fallback that the change writes, 0 when it takes
+             *     the fallback out. Absent when it doesn't change it.
+             */
+            fallbackReplicas?: number;
+            /**
+             * @description What the last analysis saw after the merge. Absent before the first one.
+             *
+             *     - `notApplied`: the ScaledObject in the cluster isn't changed yet.
+             *     - `applied`: it is changed. For `removed` this is the end, otherwise KEDA
+             *       hasn't read the trigger yet.
+             *     - `read`: KEDA has read the trigger after the merge. This is the end too.
+             *     - `notRead`: KEDA hasn't read it for 10 minutes after it was applied.
+             * @enum {string}
+             */
+            result?: "notApplied" | "applied" | "read" | "notRead";
+            /**
+             * Format: date-time
+             * @description When an analysis first saw the change in the cluster.
+             */
+            appliedAt?: string;
         };
         /**
          * @description The approval that a policy requires, or the last one there was. Absent when none was
@@ -3924,6 +4037,12 @@ export interface components {
              *     percentage points above this, so above 25 without a policy.
              */
             maxForecastExtraPodHoursPercent?: number;
+            /**
+             * Format: int32
+             * @description How long KEDA uses a forecast when the server or the metrics are away. 24 when no
+             *     policy sets it. After that, the workload scales on live load alone.
+             */
+            maxForecastAgeHours?: number;
             approval?: components["schemas"]["ApprovalRule"];
         };
         /**
@@ -5460,7 +5579,11 @@ export interface components {
              * @description Starts with 1, and grows when it fires again.
              */
             generation: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it began to fire the first time. It stays the same when it fires again,
+             *     and `startsAt` of its evidence says when that was.
+             */
             openedAt: string;
             /**
              * Format: date-time
@@ -5619,6 +5742,13 @@ export interface components {
              * @description Which `generation` of the alert it is about.
              */
             generation: number;
+            /**
+             * Format: date-time
+             * @description The start that the evidence and its times are about, such as the 2 hours before
+             *     it: when this `generation` of the alert began to fire. It is later than
+             *     `openedAt` of the alert when it fired again. Absent when it isn't known.
+             */
+            startsAt?: string;
             /** @description Whether nothing is `pending` any more. */
             complete: boolean;
             cause: components["schemas"]["AlertCause"];

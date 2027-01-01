@@ -27,6 +27,8 @@ describe('states', () => {
   test('an alert that nobody ended is not called resolved', () => {
     expect(stateView(alert(), NOW)).toEqual({ label: 'Firing', tone: 'bad', text: 'Firing for 18 minutes' });
     expect(stateView(alert({ state: 'resolved', endedAt: time(3) }), NOW).text).toBe('Resolved after 15 minutes');
+    expect(stateView(alert({ generation: 2, openedAt: time(90) }), NOW).text).toBe('Firing again, first 1 hour ago');
+    expect(stateView(alert({ generation: 2, openedAt: time(90), state: 'resolved', endedAt: time(3) }), NOW).text).toBe('Resolved 3 minutes ago');
     const lost = stateView(alert({ state: 'lost', lastSeenAt: time(2 * 24 * 60), endedAt: time(60) }), NOW);
     expect(lost).toEqual({ label: 'No news', tone: 'neutral', text: 'No news for 2 days, and nobody said that it is over' });
   });

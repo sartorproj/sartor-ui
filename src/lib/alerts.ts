@@ -52,13 +52,16 @@ const SEVERITIES: Record<Severity, { label: string; tone: Tone }> = {
 
 export const severityView = (severity: string): { label: string; tone: Tone } => own(SEVERITIES, severity) ?? { label: severity, tone: 'neutral' };
 
-export function stateView({ state, severity, openedAt, endedAt, lastSeenAt }: Pick<Alert, 'state' | 'severity' | 'openedAt' | 'endedAt' | 'lastSeenAt'>, now: number): { label: string; tone: Tone; text: string } {
+/** `openedAt` is the first start. Between that and the last one the alert was over for a while, so nothing is said to have lasted since then. */
+export function stateView({ state, severity, generation = 1, openedAt, endedAt, lastSeenAt }: Pick<Alert, 'state' | 'severity' | 'openedAt' | 'endedAt' | 'lastSeenAt'> & { generation?: number }, now: number): { label: string; tone: Tone; text: string } {
   const start = Date.parse(openedAt);
   switch (state) {
     case 'firing':
-      return { label: 'Firing', tone: severity === 'critical' ? 'bad' : 'warn', text: `Firing for ${duration(now - start)}` };
-    case 'resolved':
-      return { label: 'Resolved', tone: 'good', text: `Resolved after ${duration(Date.parse(endedAt ?? lastSeenAt) - start)}` };
+      return { label: 'Firing', tone: severity === 'critical' ? 'bad' : 'warn', text: generation > 1 ? `Firing again, first ${duration(now - start)} ago` : `Firing for ${duration(now - start)}` };
+    case 'resolved': {
+      const end = Date.parse(endedAt ?? lastSeenAt);
+      return { label: 'Resolved', tone: 'good', text: generation > 1 ? `Resolved ${duration(now - end)} ago` : `Resolved after ${duration(end - start)}` };
+    }
     case 'lost':
       return { label: 'No news', tone: 'neutral', text: `No news for ${duration(now - Date.parse(lastSeenAt))}, and nobody said that it is over` };
     default:
