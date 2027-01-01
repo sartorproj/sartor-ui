@@ -63,11 +63,6 @@ export function blockText({ code, source }: Block, hasTailoring: boolean): { why
       };
     case 'noApprover':
       return { why: 'Somebody has to approve what the agent applies, and nobody can do that for this workload.', help: 'An admin can give somebody the role approver, who then signs in once.' };
-    case 'requesterUnknown':
-      return {
-        why: 'Nobody knows who last changed a policy or the override behind it, so nobody can approve what comes from it: it could be their own request.',
-        help: 'Save it again while you are signed in, with a personal token, or with a key that a signed-in person created. A policy can also let people approve what they asked for.',
-      };
     case 'agentCannotApply':
       return { why: "The agent of this cluster isn't allowed to change pods in this namespace, or misses something for it.", help: 'It is turned on where the agent is installed. A policy can also choose pull requests.' };
     case 'kindNotSupported':

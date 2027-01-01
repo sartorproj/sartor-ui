@@ -1,7 +1,7 @@
 import type { AttentionItem, AttentionSource } from '@/areas/types';
-import { brakeFor, canApply, failedIn, namespaceState, someCanApply } from '@/lib/applying';
+import { brakeFor, failedIn, hasApplying, namespaceState, someHaveApplying } from '@/lib/applying';
 import { actorText } from '@/lib/changePhase';
-import { formatCount } from '@/lib/format';
+import { formatCount, pluralCount } from '@/lib/format';
 import { inClusters } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
 import type { Schemas } from '@/lib/v2/client';
@@ -16,6 +16,7 @@ const pageOf = (cluster: string) => `/changes/without-git?${new URLSearchParams(
 export function applyingItems(all: Schemas['Applying'][]): AttentionItem[] {
   return all.flatMap((a): AttentionItem[] => {
     const { cluster, brakes, namespaces } = a;
+    const active = namespaces.flatMap((n) => (n.stopped ? [] : n.changes)).filter((c) => c.active).length;
     const action = { label: 'See the changes', to: pageOf(cluster) };
     const whole = brakes.find((b) => !b.namespace);
     const refused = brakes.filter((b) => b.error);
@@ -53,6 +54,10 @@ export function applyingItems(all: Schemas['Applying'][]): AttentionItem[] {
         action,
       }];
     });
+    const unable: AttentionItem[] =
+      !a.canApply && active > 0
+        ? [{ id: `cannot-apply/${cluster}`, tone: 'warn', title: `The agent of ${cluster} can't apply changes now`, text: `New pods of ${pluralCount(active, 'workload')} still get values that aren't in Git, as far as Sartor knows.`, action }]
+        : [];
     const failed = failedIn(a);
     const failures: AttentionItem[] =
       failed.length > SINGLE
@@ -64,16 +69,25 @@ export function applyingItems(all: Schemas['Applying'][]): AttentionItem[] {
             text: `${cluster}, ${c.workload.namespace}. The agent doesn't go on with it.`,
             action: c.known ? { label: 'Open the change', to: `/changes/${encodeURIComponent(c.id)}` } : action,
           }));
-    return [...errors, ...everywhere, ...held, ...failures];
+    return [...errors, ...unable, ...everywhere, ...held, ...failures];
   });
 }
 
 export const applyingAttention: AttentionSource = {
   id: 'changes-without-git',
   what: 'the changes without Git',
-  shown: someCanApply,
+  shown: someHaveApplying,
   load: async (selected) => {
     const { items } = await apiV2.listClusters();
-    return applyingItems(await Promise.all(items.filter((c) => inClusters(selected, c.name) && canApply(c)).map((c) => apiV2.getApplying(c.name))));
+    const names = items.filter((c) => inClusters(selected, c.name) && hasApplying(c)).map((c) => c.name);
+    const answers = await Promise.allSettled(names.map((name) => apiV2.getApplying(name)));
+    const failed = answers.find((a) => a.status === 'rejected');
+    if (failed && answers.every((a) => a.status === 'rejected')) throw failed.reason;
+    return [
+      ...applyingItems(answers.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : []))),
+      ...answers.flatMap((a, i): AttentionItem[] =>
+        a.status === 'rejected' ? [{ id: `unread/${names[i]}`, tone: 'warn', title: `Sartor couldn't check the changes without Git in ${names[i]}`, text: 'They may be stopped, or have failed.', action: { label: 'See the changes', to: pageOf(names[i]) } }] : [],
+      ),
+    ];
   },
 };

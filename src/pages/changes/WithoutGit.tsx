@@ -1,6 +1,7 @@
 import { useQueries } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { BrakeButtons } from '@/components/changes/BrakeButtons';
+import { BrakeLine } from '@/components/changes/BrakeLine';
 import { Notices } from '@/components/changes/Notices';
 import { UndoButton } from '@/components/changes/UndoButton';
 import { CodeBlock } from '@/components/CopyButton';
@@ -11,34 +12,20 @@ import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { mayStopChanges } from '@/lib/access';
 import { isAway } from '@/lib/agent';
-import { brakeFor, brakeNote, canApply, endStopCommand, namespaceState, stageOf } from '@/lib/applying';
-import { actorText } from '@/lib/changePhase';
+import { brakeFor, brakesOf, endStopCommand, hasApplying, isPartlyUndone, namespaceState, placeOf, stageOf, type Place } from '@/lib/applying';
 import { pluralCount } from '@/lib/format';
 import { withClusters, workloadPath } from '@/lib/paths';
 import { inClusters, useSelectedClusters, useServer } from '@/lib/server';
 import { isFinal, isUnavailable, type Schemas } from '@/lib/v2/client';
 import { applyingQuery } from '@/lib/v2/queries';
-import { sentence } from '@/lib/words';
 
-const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-
-function BrakeLine({ brake }: { brake: Schemas['Brake'] }) {
-  const note = brakeNote(brake);
-  return (
-    <p className="text-13 text-muted-foreground [overflow-wrap:anywhere]">
-      {brake.level === 'stop' ? 'Stopped' : 'Paused'} by {actorText(brake.by)} on {when(brake.at)}
-      {brake.reason ? `: ${sentence(brake.reason)}` : '.'}
-      {note && <span className={brake.error ? 'text-bad' : 'text-warn'}> {note}</span>}
-    </p>
-  );
-}
-
-function ChangeLine({ change }: { change: Schemas['ApplyingNamespace']['changes'][number] }) {
+function ChangeLine({ change, place: { stopped, undoWaits } }: { change: Schemas['ApplyingNamespace']['changes'][number]; place: Place }) {
   const { info } = useServer();
   const [selected] = useSelectedClusters();
   const { workload: w } = change;
-  const { label, tone, hint } = stageOf(change.phase);
-  const over = ['Undoing', 'Undone', 'Superseded'].includes(change.phase);
+  const { label, tone, hint } = stageOf(change.phase, change.active);
+  const rest = isPartlyUndone(change);
+  const over = !rest && ['Undoing', 'Undone', 'Superseded'].includes(change.phase);
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border py-2 first:border-t-0">
       <div className="min-w-0 flex-1 basis-56">
@@ -46,7 +33,7 @@ function ChangeLine({ change }: { change: Schemas['ApplyingNamespace']['changes'
           {w.name}
         </Link>
         <p className="text-13 text-muted-foreground">
-          {w.kind}. {change.active ? 'New pods get other values than the workload says.' : 'New pods get the values of the workload.'}
+          {w.kind}. {!change.active ? 'New pods get the values of the workload.' : stopped ? 'New pods get the values of the workload until the changes go on.' : 'New pods get other values than the workload says.'}
           {!change.known && " This server doesn't have the change, perhaps because its database was restored from a backup."}
         </p>
       </div>
@@ -58,27 +45,30 @@ function ChangeLine({ change }: { change: Schemas['ApplyingNamespace']['changes'
           Details
         </Link>
       )}
-      {!over && mayStopChanges(info, w) && <UndoButton size="sm" change={change.id} workload={`${w.namespace}/${w.name}`} />}
+      {!over && mayStopChanges(info, w) && <UndoButton size="sm" change={change.id} workload={`${w.namespace}/${w.name}`} rest={rest} waits={undoWaits} />}
     </li>
   );
 }
 
-function NamespaceSection({ cluster, namespace: n, brakes }: { cluster: string; namespace: Schemas['ApplyingNamespace']; brakes: Schemas['Brake'][] }) {
-  const { label, tone, text, ends } = namespaceState(n, brakes);
-  const own = brakes.find((b) => b.namespace === n.name);
-  const level = n.stopped ? 'stop' : (brakeFor(brakes, n.name)?.level ?? (n.paused ? 'pause' : undefined));
+function NamespaceSection({ data, namespace: n }: { data: Schemas['Applying']; namespace: Schemas['ApplyingNamespace'] }) {
+  const { cluster, brakes } = data;
+  const place = placeOf(data, n.name);
+  const { label, tone, text, ends } = place.state;
+  const { own, whole } = brakesOf(brakes, n.name);
+  // By what was asked for last. The agent can take a while to say that it goes on.
+  const level = n.stoppedInCluster ? 'stop' : (brakeFor(brakes, n.name)?.level ?? (n.pausedByAgent ? 'pause' : undefined));
   return (
     <section aria-label={`${n.name}, ${cluster}`} className="grid gap-2 border-t border-border px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h3 className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
           <span className="[overflow-wrap:anywhere]">{n.name}</span> <Pill tone={tone}>{label}</Pill>
         </h3>
-        <BrakeButtons cluster={cluster} namespace={n.name} level={level} resumable={!!own || (ends === 'namespace' && n.pausedByAgent)} />
+        <BrakeButtons cluster={cluster} namespace={n.name} level={level} ends={own ?? (n.pausedByAgent && !whole && !n.stoppedInCluster ? 'agent' : undefined)} whole={whole} pausedByAgent={n.pausedByAgent ? [n.name] : undefined} />
       </div>
       {text && (
         <p className="text-13 text-muted-foreground">
           {text}
-          {ends === 'cluster' && ' It is for the whole cluster, so it ends above.'}
+          {ends === 'cluster' && ` It is for the whole cluster, so it ends above.${own ? ` Until then, ending the ${own.level} of this namespace changes nothing.` : ''}`}
         </p>
       )}
       {own && <BrakeLine brake={own} />}
@@ -87,7 +77,7 @@ function NamespaceSection({ cluster, namespace: n, brakes }: { cluster: string; 
       {n.changes.length > 0 ? (
         <ul>
           {n.changes.map((c) => (
-            <ChangeLine key={c.id} change={c} />
+            <ChangeLine key={c.id} change={c} place={place} />
           ))}
         </ul>
       ) : (
@@ -100,7 +90,7 @@ function NamespaceSection({ cluster, namespace: n, brakes }: { cluster: string; 
 function ClusterPanel({ cluster, data, error, onRetry }: { cluster: Schemas['Cluster']; data?: Schemas['Applying']; error: unknown; onRetry: () => void }) {
   const whole = data?.brakes.find((b) => !b.namespace);
   return (
-    <Panel title={cluster.name} note={data && <BrakeButtons cluster={cluster.name} level={whole?.level} resumable={!!whole} />} flush>
+    <Panel title={cluster.name} note={data && <BrakeButtons cluster={cluster.name} level={whole?.level} ends={whole} pausedByAgent={data.namespaces.filter((n) => n.pausedByAgent).map((n) => n.name)} />} flush>
       {isAway(cluster.agent) && (
         <State kind="away" title="The agent is away">
           This is what it reported last. It is told about an undo, a pause or a stop as soon as it is back. To stop it before that, use kubectl in the cluster.
@@ -123,11 +113,11 @@ function ClusterPanel({ cluster, data, error, onRetry }: { cluster: Schemas['Clu
           )}
           {!data.canApply && (
             <State kind="partial" title="The agent can't apply changes now">
-              It misses something that it needs. The page of the cluster shows what it reports.
+              It misses something that it needs, or was started without the right to change pods. This is what it reported last, and new pods can still get the values below. An undo, a pause or a stop waits until it can apply changes again.
             </State>
           )}
           {data.namespaces.map((n) => (
-            <NamespaceSection key={n.name} cluster={cluster.name} namespace={n} brakes={data.brakes} />
+            <NamespaceSection key={n.name} data={data} namespace={n} />
           ))}
           {data.namespaces.length === 0 && (
             <State kind="empty" title="Nothing was changed yet">
@@ -142,7 +132,7 @@ function ClusterPanel({ cluster, data, error, onRetry }: { cluster: Schemas['Clu
 
 function sentenceOf(all: Schemas['Applying'][]): string {
   const namespaces = all.flatMap(({ brakes, namespaces }) => namespaces.map((n) => namespaceState(n, brakes)));
-  const active = all.flatMap((a) => a.namespaces.flatMap((n) => n.changes)).filter((c) => c.active).length;
+  const active = all.flatMap((a) => a.namespaces.flatMap((n) => (n.stopped ? [] : n.changes))).filter((c) => c.active).length;
   const held = namespaces.filter((s) => s.tone === 'bad' || s.tone === 'warn').length;
   const first = active === 0 ? 'No workload has values without Git now.' : `${pluralCount(active, 'workload')} ${active === 1 ? 'has' : 'have'} values that aren't in Git.`;
   return `${first}${held > 0 ? ` The changes are held up in ${pluralCount(held, 'namespace')}.` : ''}`;
@@ -152,7 +142,7 @@ function sentenceOf(all: Schemas['Applying'][]): string {
 export default function WithoutGit() {
   const { clusters } = useServer();
   const [selected] = useSelectedClusters();
-  const found = clusters.filter((c) => inClusters(selected, c.name) && canApply(c));
+  const found = clusters.filter((c) => inClusters(selected, c.name) && hasApplying(c));
   const answers = useQueries({ queries: found.map((c) => applyingQuery(c.name)) });
   const known = answers.flatMap(({ data }) => data ?? []);
   return (

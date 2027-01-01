@@ -207,8 +207,18 @@ paths:
       tags: [clusters]
       summary: Let the changes go on after a pause or stop
       description: |
-        Needs the role `admin` there. It also ends a pause that the agent began by itself, but not
-        a stop that somebody made in the cluster.
+        Needs the role `admin` there. When there is another pause or stop by now than the one with
+        this `id`, nothing is ended, and the answer is `409` and `brake_differs` with that one as
+        `brake`. When there is none any more, nothing happens. It also ends the pauses that the
+        agent began by itself, but not a stop that somebody made in the cluster.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: |
+            The `id` of the pause or stop that is meant, or `agent` for a pause that only the agent
+            began by itself.
+          schema: {type: string}
       responses:
         "200":
           description: The state of the cluster
@@ -350,7 +360,9 @@ paths:
       summary: Create or replace the override of a workload
       description: |
         Needs the role `operator`. What is left out isn't set any more. Sending the
-        same again changes nothing. The override wins over policies but not over
+        same again changes nothing, unless it was last saved with an API key and a
+        person sends it, signed in or with a personal token: then it is theirs, with
+        a new `ETag`. The override wins over policies but not over
         what the Tailoring sets, and guardrails still apply.
 
         To change one that exists, send its `ETag` as `If-Match`. Without it the
@@ -765,7 +777,9 @@ paths:
       summary: Create or replace a policy
       description: |
         Needs the role `admin`. What is left out isn't set any more. Sending the
-        same again changes nothing. Workloads get the new settings with their next
+        same again changes nothing, unless it was last saved with an API key and a
+        person sends it, signed in or with a personal token: then it is theirs, with
+        a new `ETag`. Workloads get the new settings with their next
         analysis, which starts within a few minutes.
 
         To change one that exists, send its `ETag` as `If-Match`. Without it the
@@ -2722,7 +2736,7 @@ components:
             `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`,
             `scim_not_configured`, `idp_token_invalid`, `identity_provider_unavailable`, `change_differs`,
             `already_decided`, `approval_ended`, `own_request`, `approvals_unavailable`, `requester_unknown`,
-            `not_applied`, `changes_stopped` or `pull_request_refused`. There can be others.
+            `not_applied`, `changes_stopped`, `brake_differs` or `pull_request_refused`. There can be others.
         detail: {type: string}
         choices:
           type: array
@@ -2731,6 +2745,9 @@ components:
         policy:
           type: string
           description: The policy that has the priority, with `priority_taken`. Absent when the caller can't see it.
+        brake:
+          allOf: [{$ref: "#/components/schemas/Brake"}]
+          description: The pause or stop that is there now, with `brake_differs`.
 
     ServerInfo:
       type: object
@@ -3269,7 +3286,7 @@ components:
 
     Cluster:
       type: object
-      required: [name, own, workloads, openPullRequests]
+      required: [name, own, workloads, openPullRequests, changesWithoutGit]
       properties:
         name: {type: string}
         own:
@@ -3285,6 +3302,11 @@ components:
           type: string
           format: date-time
           description: When the last one of them was analyzed.
+        changesWithoutGit:
+          type: boolean
+          description: |
+            Whether `GET /clusters/{cluster}/applying` has something to show: its agent can apply changes,
+            it has applied some before, or they are paused or stopped here.
         agent:
           $ref: "#/components/schemas/Agent"
     Agent:
@@ -3738,6 +3760,9 @@ components:
           type: integer
           format: int32
           description: Of all containers together, or at least that many. Absent when unknown.
+        oomKillsAtLeast:
+          type: boolean
+          description: True when there can be more than `oomKills`, because it is only a minimum for at least one container.
         maxCpuThrottledPercent:
           type: integer
           format: int32
@@ -4841,8 +4866,9 @@ components:
     Brake:
       type: object
       description: A pause or stop.
-      required: [level, by, at]
+      required: [id, level, by, at]
       properties:
+        id: {type: string, description: Another one each time that somebody pauses or stops.}
         namespace: {type: string, description: Absent when it is for the whole cluster.}
         level: {$ref: "#/components/schemas/BrakeLevel"}
         reason: {type: string}
@@ -4862,7 +4888,9 @@ components:
           items: {$ref: "#/components/schemas/Brake"}
         namespaces:
           type: array
-          description: Those in which the agent can apply changes, as it reported them last.
+          description: |
+            Those in which the agent can apply changes, as it reported them last. They stay when it
+            can't do that any more, because new pods may still get the values.
           items: {$ref: "#/components/schemas/ApplyingNamespace"}
     ApplyingNamespace:
       type: object
@@ -4887,7 +4915,14 @@ components:
               id: {type: string}
               workload: {$ref: "#/components/schemas/WorkloadIdentity"}
               phase: {type: string, description: As in `ChangeApplied`.}
-              active: {type: boolean, description: Whether new pods get other values than those of the workload.}
+              active: {type: boolean, description: "Whether new pods get other values than those of the workload. While the changes are stopped, they don't."}
+              newPods:
+                type: object
+                description: |
+                  What new pods get instead, by container, when `active` is true. These aren't always
+                  the values of the change: after an undo by Sartor itself, or when the change didn't
+                  get far, they can be others.
+                additionalProperties: {$ref: "#/components/schemas/ContainerResources"}
               known:
                 type: boolean
                 description: |
@@ -5533,7 +5568,8 @@ components:
                       `ignored` by the label of the last pull request, `clusterUnavailable`,
                       `signInRequired` when a policy requires an approval and nobody can sign in,
                       `noApprover` when nobody can approve what the agent would apply,
-                      `requesterUnknown` when nobody knows who last saved or removed the override or a policy of such a workload,
+                      `requesterUnknown` when nobody knows who last saved or removed the override or policies of such a workload
+                      (the message names all of them, and each has to be saved again, signed in or with a personal token),
                       `agentCannotApply`, `kindNotSupported`, `kubernetesTooOld`, `changesPaused`, `changesStopped`,
                       or `controllerRunning` while a controller in a cluster does the
                       analysis, which knows neither policies nor overrides. There

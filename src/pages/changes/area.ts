@@ -1,6 +1,6 @@
 import { GitPullRequest } from 'lucide-react';
 import type { Area, AttentionItem } from '@/areas/types';
-import { someCanApply } from '@/lib/applying';
+import { someHaveApplying } from '@/lib/applying';
 import { isApprover, keepsApprovals } from '@/lib/approval';
 import type { ServerState } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
@@ -25,7 +25,7 @@ export const changes: Area = {
     count: { what: 'waiting for your approval', shown: decides, load: async (clusters) => (await waitingForMe(clusters)).length },
     tabs: [
       { to: '/changes', label: 'All changes' },
-      { to: '/changes/without-git', label: 'Without Git', words: ['agent', 'pause', 'stop', 'undo'], shown: someCanApply },
+      { to: '/changes/without-git', label: 'Without Git', words: ['agent', 'pause', 'stop', 'undo'], shown: someHaveApplying },
     ],
   },
   routes: {

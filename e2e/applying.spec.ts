@@ -14,8 +14,9 @@ interface Sent {
 const PERSON: Schemas['AuditActor'] = { kind: 'person', name: 'Sam Rivera' };
 
 /** Answers what the page sends as the server would, and returns it. */
-async function answer(page: Page, { refuse }: { refuse?: boolean } = {}): Promise<Sent[]> {
+async function answer(page: Page, { refuse, replaced }: { refuse?: boolean; replaced?: Schemas['Brake'] } = {}): Promise<Sent[]> {
   const sent: Sent[] = [];
+  let made = 0;
   let brakes: Schemas['Brake'][] | undefined;
   let undo: Schemas['ChangeUndo'] | undefined;
   const refusal = { status: 409, contentType: 'application/problem+json', json: { type: 'about:blank', status: 409, code: 'pull_request_refused', title: 'Conflict', detail: 'The file of this workload is not known.' } };
@@ -32,7 +33,11 @@ async function answer(page: Page, { refuse }: { refuse?: boolean } = {}): Promis
     };
     if (path === '/clusters/prod-east/brake') {
       const namespace = searchParams.get('namespace') ?? undefined;
-      brakes = method === 'DELETE' ? [] : [{ ...(namespace && { namespace }), ...(request.postDataJSON() as Schemas['BrakeInput']), by: PERSON, at: NOW }];
+      if (method === 'DELETE' && replaced && searchParams.get('id') !== replaced.id) {
+        brakes = [replaced];
+        return route.fulfill({ status: 409, contentType: 'application/problem+json', json: { type: 'about:blank', status: 409, code: 'brake_differs', title: 'Conflict', detail: 'another one is there now', brake: replaced } });
+      }
+      brakes = method === 'DELETE' ? [] : [{ id: `brk_new${++made}`, ...(namespace && { namespace }), ...(request.postDataJSON() as Schemas['BrakeInput']), by: PERSON, at: NOW }];
       return route.fulfill({ json: await applying() });
     }
     if (path === '/clusters/prod-east/applying') return route.fulfill({ json: await applying() });
@@ -88,14 +93,53 @@ for (const size of Object.keys(SIZES) as Array<keyof typeof SIZES>) {
     await expect(shop.getByText('Pauses soon')).toBeVisible();
     await expect(shop.getByText(/Paused by Sam Rivera .*Load test/)).toBeVisible();
     await shop.getByRole('button', { name: 'Go on' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Go on' }).click();
+    const dialog = page.getByRole('dialog', { name: 'End the pause in shop, prod-east?' });
+    await expect(dialog).toContainText(/Paused by Sam Rivera on .*: Load test\./);
+    await dialog.getByRole('button', { name: 'Go on' }).click();
     await expect(shop.getByText('On', { exact: true })).toBeVisible();
     expect(sent).toEqual([
       { method: 'PUT', path: '/clusters/prod-east/brake?namespace=shop', body: { level: 'pause', reason: 'Load test' } },
-      { method: 'DELETE', path: '/clusters/prod-east/brake?namespace=shop', body: null },
+      { method: 'DELETE', path: '/clusters/prod-east/brake?namespace=shop&id=brk_new1', body: null },
     ]);
   });
 }
+
+test('"Go on" ends nothing when somebody made a stop of the pause meanwhile, and asks again', async ({ page }) => {
+  const stop: Schemas['Brake'] = { id: 'brk_stop', namespace: 'platform', level: 'stop', reason: 'Data loss', by: { kind: 'person', name: 'Alex Chen' }, at: NOW };
+  const sent = await answer(page, { replaced: stop });
+  await open(page, '/changes/without-git', { scenario: 'applying' });
+  await page.getByRole('button', { name: 'Go on in platform, prod-east' }).click();
+  const dialog = page.getByRole('dialog', { name: 'End the stop in platform, prod-east?' });
+  await expect(dialog).toContainText(/Stopped by Sam Rivera on .*: Sign-in is slow since yesterday\./);
+  await dialog.getByRole('button', { name: 'Go on' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Nothing has ended');
+  await expect(dialog).toContainText(/Stopped by Alex Chen on .*: Data loss\./);
+  await expect(dialog).not.toContainText('Sam Rivera');
+  expect(await problems(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Go on' }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.map((s) => s.path)).toEqual(['brk_2', 'brk_stop'].map((id) => `/clusters/prod-east/brake?namespace=platform&id=${id}`));
+});
+
+test('a pause that the agent began is ended as that one', async ({ page }) => {
+  const sent = await answer(page);
+  await open(page, '/changes/without-git', { scenario: 'applying' });
+  await page.getByRole('button', { name: 'Go on in payments, prod-east' }).click();
+  const dialog = page.getByRole('dialog', { name: 'End the pause in payments, prod-east?' });
+  await expect(dialog).toContainText('The agent paused by itself, because it had to undo several changes.');
+  await dialog.getByRole('button', { name: 'Go on' }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent).toEqual([{ method: 'DELETE', path: '/clusters/prod-east/brake?namespace=payments&id=agent', body: null }]);
+});
+
+test("the rest of what Sartor's own undo left is undone", async ({ page }) => {
+  await open(page, '/changes/chg_4', { scenario: 'applying' });
+  await expect(page.getByRole('region', { name: 'In the cluster' })).toContainText('New pods get: app: CPU request');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Undo the rest of the change of payments/ledger?' });
+  await expect(dialog).toContainText('that can happen again');
+  expect(await problems(page)).toEqual([]);
+});
 
 test('a whole cluster is stopped, with a warning about new pods', async ({ page }) => {
   const sent = await answer(page);
@@ -125,22 +169,21 @@ test('what the agent would apply is approved without anything about files', asyn
   for (const words of ['Everything that changes in Git', 'Pull request', 'Branch', 'Update the UI']) await expect(panel).not.toContainText(words);
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   await page.route('**/api/v2/changes/chg_7/approve', (route) =>
-    route.fulfill({ status: 409, contentType: 'application/problem+json', json: { type: 'about:blank', title: 'Conflict', status: 409, code: 'requester_unknown', detail: 'x' } }),
+    route.fulfill({ status: 409, contentType: 'application/problem+json', json: { type: 'about:blank', title: 'Conflict', status: 409, code: 'requester_unknown', detail: 'Nobody knows who asked for it' } }),
   );
   await panel.getByRole('button', { name: 'Approve these values' }).click();
-  await expect(panel.getByRole('alert')).toContainText('Nothing was approved: nobody knows who asked for this change.');
+  await expect(panel.getByRole('alert')).toContainText('Nothing was approved. Nobody knows who asked for it.');
   expect(await problems(page)).toEqual([]);
 });
 
 test('nobody can approve what somebody unknown asked the agent for', async ({ page }) => {
   await page.route('**/api/v2/changes/chg_7', async (route) => {
     const change: Schemas['ChangeDetail'] = await (await route.fetch()).json();
-    return route.fulfill({ json: { ...change, approval: { ...change.approval, requesterUnknown: true, mayDecide: { approve: false, reject: true, code: 'requester_unknown', message: 'x' } } } });
+    return route.fulfill({ json: { ...change, approval: { ...change.approval, requesterUnknown: true, mayDecide: { approve: false, reject: true, code: 'requester_unknown', message: 'The policy production was saved with a key. Sign in and save it again' } } } });
   });
   await open(page, '/changes/chg_7', { scenario: 'applying' });
   const panel = page.getByRole('region', { name: 'Approval' });
-  await expect(panel).toContainText('It could be anybody who approves it, so nobody can.');
-  await expect(panel).toContainText('Somebody has to ask again, signed in or with a personal token.');
+  await expect(panel).toContainText('You can reject this, but nobody can approve it. The policy production was saved with a key. Sign in and save it again.');
   await expect(panel.getByRole('button', { name: 'Approve these values' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Reject' })).toBeEnabled();
 });

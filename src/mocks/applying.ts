@@ -41,7 +41,7 @@ const MADE: Record<string, Made> = {
       phase: 'Undone',
       since: ago(26),
       wanted: pods,
-      live: 0,
+      live: pods,
       undo: { requestedAt: ago(26.5), requestedBy: SARTOR, onlyMore: true, message: 'More OOM kills than before: 3 instead of 0.', sentAt: ago(26.5) },
     }),
   },
@@ -61,6 +61,9 @@ const MADE: Record<string, Made> = {
   },
   'staging/checkout-api': { phase: 'rolledOut', applied: (pods, ago) => ({ phase: 'Watching', since: ago(4), wanted: pods, live: pods }) },
 };
+
+/** It lowered CPU and raised memory. Sartor's own undo gave the CPU back, and new pods keep the memory. */
+const PARTLY = 'prod-east/ledger';
 
 /** Waits for an approval where somebody can give one. */
 const ASKS = 'prod-east/indexer';
@@ -90,8 +93,9 @@ export function withoutGit(changes: Change[], clusters: string[], ago: Ago): Cha
     const rest = { ...change };
     for (const field of OF_PULL_REQUESTS) delete rest[field];
     if (!made) return waitingForAgent(rest, waiting!);
+    if (`${cluster}/${name}` === PARTLY) rest.written = change.written.map((c) => ({ ...c, requests: { ...c.requests, memory: '1536Mi' } }));
     const { phase } = made;
-    const applied = { ...made.applied(change.replicas ?? 1, ago), over: phase === 'undone' && made.applied(1, ago).phase === 'Undone' };
+    const applied = { ...made.applied(change.replicas ?? 1, ago), over: false };
     if (phase === 'applying' || phase === 'failed') delete rest.mergedAt;
     if (phase !== 'verified' && phase !== 'rolledOut') delete rest.rolledOutAt;
     return { ...rest, phase, applyWith: 'agent', applied };
@@ -99,6 +103,12 @@ export function withoutGit(changes: Change[], clusters: string[], ago: Ago): Cha
 }
 
 const FOR_NEW_PODS = ['Batches', 'Waiting', 'Watching', 'Done'];
+
+/** What new pods get: the values of the change, or where Sartor undid it the higher ones of before and after. */
+function forNewPods(change: Change): Schemas['ApplyingNamespace']['changes'][number]['newPods'] {
+  const partly = `${change.workload.cluster}/${change.workload.name}` === PARTLY;
+  return Object.fromEntries(change.written.map(({ name, ...written }, i) => [name, partly ? { requests: { ...written.requests, cpu: change.before[i].requests?.cpu } } : written]));
+}
 
 export function applyingIn(cluster: string, changes: Change[], ago: Ago): Schemas['Applying'] {
   const own = changes.filter((c) => c.workload.cluster === cluster && c.applied);
@@ -111,16 +121,19 @@ export function applyingIn(cluster: string, changes: Change[], ago: Ago): Schema
     notices: [],
     changes: own
       .filter((c) => c.workload.namespace === name)
-      .map((c) => ({ id: c.id, workload: c.workload, phase: c.applied!.phase!, active: FOR_NEW_PODS.includes(c.applied!.phase!), known: true })),
+      .map((c) => {
+        const active = FOR_NEW_PODS.includes(c.applied!.phase!) || `${cluster}/${c.workload.name}` === PARTLY;
+        return { id: c.id, workload: c.workload, phase: c.applied!.phase!, active, ...(active && { newPods: forNewPods(c) }), known: true };
+      }),
     ...over,
   });
   if (cluster === 'staging') {
-    return { cluster, canApply: true, brakes: [{ level: 'pause', reason: 'Upgrade of the nodes', by: PERSON, at: ago(0.05) }], namespaces: [namespace('shop')] };
+    return { cluster, canApply: true, brakes: [{ id: 'brk_1', level: 'pause', reason: 'Upgrade of the nodes', by: PERSON, at: ago(0.05) }], namespaces: [namespace('shop')] };
   }
   return {
     cluster,
     canApply: true,
-    brakes: [{ namespace: 'platform', level: 'stop', reason: 'Sign-in is slow since yesterday', by: PERSON, at: ago(0.2), sentAt: ago(0.2) }],
+    brakes: [{ id: 'brk_2', namespace: 'platform', level: 'stop', reason: 'Sign-in is slow since yesterday', by: PERSON, at: ago(0.2), sentAt: ago(0.2) }],
     namespaces: [namespace('shop'), namespace('payments', { paused: true, pausedByAgent: true }), namespace('platform', { stopped: true }), namespace('media', { stopped: true, stoppedInCluster: true })],
   };
 }

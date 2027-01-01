@@ -1,4 +1,6 @@
+import { exactValues } from './exactValues';
 import { formatCount, type Tone } from './format';
+import { parseQuantity } from './quantity';
 import type { ServerState } from './server';
 import type { Schemas } from './v2/client';
 import { sentence } from './words';
@@ -7,6 +9,7 @@ type Change = Pick<Schemas['Change'], 'applyWith' | 'applied' | 'phase'>;
 type Applying = Schemas['Applying'];
 type Namespace = Schemas['ApplyingNamespace'];
 type Brake = Schemas['Brake'];
+type Entry = Namespace['changes'][number];
 
 const CAPABILITY = 'apply/v1';
 
@@ -14,6 +17,11 @@ const CAPABILITY = 'apply/v1';
 export const canApply = (cluster: Pick<Schemas['Cluster'], 'agent'>): boolean => !!cluster.agent?.capabilities?.includes(CAPABILITY);
 
 export const someCanApply = ({ clusters }: ServerState): boolean => clusters.some(canApply);
+
+/** Whether there is something to see: an agent that isn't allowed to apply changes any more can have left some. */
+export const hasApplying = (cluster: Pick<Schemas['Cluster'], 'agent' | 'changesWithoutGit'>): boolean => cluster.changesWithoutGit || canApply(cluster);
+
+export const someHaveApplying = ({ clusters }: ServerState): boolean => clusters.some(hasApplying);
 
 export const isInCluster = (change: Pick<Partial<Schemas['Change']>, 'applyWith'>): boolean => change.applyWith === 'agent';
 
@@ -32,22 +40,30 @@ const STAGES: Record<string, Stage> = {
   Done: { label: 'Applied', tone: 'good', hint: 'The pods have the values, and new ones start with them.' },
   Undoing: { label: 'Being undone', tone: 'warn', hint: 'New pods start with the values of the workload again. Running ones get them as far as that works without a restart.' },
   Undone: { label: 'Undone', tone: 'neutral', hint: 'New pods start with the values of the workload again.' },
-  Failed: { label: 'Failed', tone: 'bad', hint: "The agent doesn't go on with the change." },
+  Failed: { label: 'Failed', tone: 'bad', hint: "The agent doesn't go on with the change. Pods that have the values keep them." },
   Superseded: { label: 'Superseded', tone: 'neutral', hint: 'The workload got other values, and those count.' },
 };
 
+/** What Sartor undoes by itself only gives CPU and memory back, and keeps what there is more of. */
+const PARTLY: Stage = { label: 'Partly undone', tone: 'warn', hint: 'Running pods got back what they had more of before. What the change raised is still there, also for new pods. Undo it to take that back too.' };
+
+/** `active` as in the state of the cluster: whether new pods still get other values. */
+export const isPartlyUndone = (entry: Pick<Entry, 'phase' | 'active'> | undefined): boolean => entry?.phase === 'Undone' && entry.active;
+
 /** How far the agent is. A newer one can have stages that this UI doesn't know. */
-export function stageOf(phase: string | undefined): Stage {
+export function stageOf(phase: string | undefined, active = false): Stage {
+  if (phase === 'Undone' && active) return PARTLY;
   if (!phase) return { label: 'Sent to the agent', tone: 'info', hint: "The agent hasn't reported the change yet." };
   return Object.hasOwn(STAGES, phase) ? STAGES[phase] : { label: phase, tone: 'neutral', hint: '' };
 }
 
-/** "7 of 10 pods have the values"; undefined when the agent doesn't say. */
+/** "7 of 10 pods have the values", or the former ones in an undo; undefined when the agent doesn't say. */
 export function liveText(applied: Schemas['ChangeApplied'] | undefined): string | undefined {
-  const { live, wanted } = applied ?? {};
+  const { live, wanted, phase, undo } = applied ?? {};
   if (live === undefined || wanted === undefined) return undefined;
   if (wanted === 0) return 'No pod runs now';
-  return `${formatCount(live)} of ${formatCount(wanted)} ${wanted === 1 ? 'pod has' : 'pods have'} the values`;
+  const values = phase !== 'Undoing' && phase !== 'Undone' ? 'the values' : undo?.onlyMore ? 'at least what they had before' : 'the old values again';
+  return `${formatCount(live)} of ${formatCount(wanted)} ${wanted === 1 ? 'pod has' : 'pods have'} ${wanted === 1 ? values.replace('they', 'it') : values}`;
 }
 
 /** An annotation keeps the agent from going on, but takes nothing back. */
@@ -80,16 +96,41 @@ const UNDOING: ReadonlySet<string | undefined> = new Set(['Undoing', 'Undone', '
 const NOTHING: ReadonlySet<string> = new Set(['proposed', 'withdrawn', 'rejected', 'superseded', 'undone'] satisfies Schemas['ChangePhase'][]);
 
 /** Whether somebody already asked to undo it. The server can be asked again when the agent refused. */
-export const undoAsked = (applied: Schemas['ChangeApplied'] | undefined): boolean => !!applied?.undo && !applied.undo.error;
+const undoAsked = ({ undo }: Schemas['ChangeApplied'], partly: boolean): boolean => !!undo && !undo.error && !(partly && undo.onlyMore);
 
-/** Whether there is something to undo. The server decides in the end. */
-export const isUndoable = ({ applyWith, applied, phase }: Change): boolean =>
-  applyWith === 'agent' && !!applied && !applied.over && !NOTHING.has(phase) && !UNDOING.has(applied.phase) && !undoAsked(applied);
+/** Whether there is something to undo, also what Sartor's own undo has left. The server decides in the end. */
+export const isUndoable = ({ applyWith, applied, phase }: Change, entry?: Entry): boolean =>
+  applyWith === 'agent' && !!applied && !applied.over && (isPartlyUndone(entry) || (!NOTHING.has(phase) && !UNDOING.has(applied.phase))) && !undoAsked(applied, isPartlyUndone(entry));
+
+/** The stage of a change on its own page, with what the state of the cluster knows about it. */
+export function stageOfChange(applied: Schemas['ChangeApplied'], entry?: Entry): Stage {
+  const partly = isPartlyUndone(entry);
+  return partly && undoAsked(applied, partly) ? stageOf('Undoing') : stageOf(applied.phase, partly);
+}
 
 const FOR_NEW_PODS: ReadonlySet<string | undefined> = new Set(['Batches', 'Waiting', 'Watching', 'Done']);
 
-/** Whether new pods start with other values than those of the workload, so that Git and the cluster differ. */
-export const differsFromGit = (change: Change): boolean => isUndoable(change) && FOR_NEW_PODS.has(change.applied?.phase);
+/** Whether new pods get values of this change, so that Git and the cluster differ and a pull request helps. While changes are stopped they don't. */
+export function differsFromGit(change: Change, { entry, stopped }: Pick<Place, 'entry' | 'stopped'> = { stopped: false }): boolean {
+  if (stopped) return false;
+  return entry ? entry.active && (FOR_NEW_PODS.has(entry.phase) || isPartlyUndone(entry)) : isUndoable(change) && FOR_NEW_PODS.has(change.applied?.phase);
+}
+
+/** Whether new pods get values, but those of a change before this one. */
+export const hasEarlierValues = ({ entry, stopped }: Pick<Place, 'entry' | 'stopped'>): boolean => !stopped && !!entry?.active && ['Checking', 'First', 'Failed'].includes(entry.phase);
+
+/** "app: CPU request 200m, Memory request 512Mi", one for each container. */
+export const newPodsTexts = ({ newPods = {} }: Entry): string[] =>
+  exactValues({ before: [], written: Object.entries(newPods).map(([name, values]) => ({ name, ...values })) }).map(({ container, values }) => `${container}: ${values.map((v) => `${v.what} ${v.after}`).join(', ')}`);
+
+/** Whether pods get less memory, which no running pod is tried with, and whether nothing else changes. */
+export function lessMemory(change: Pick<Schemas['Change'], 'before' | 'written'>): { some: boolean; only: boolean } {
+  const values = exactValues(change).flatMap((c) => c.values).filter((v) => v.after !== undefined && v.after !== v.before);
+  const less = values.filter((v) => v.what.startsWith('Memory') && parseQuantity(v.after)! < (parseQuantity(v.before) ?? (v.what === 'Memory limit' ? Infinity : 0)));
+  return { some: less.length > 0, only: less.length > 0 && less.length === values.length };
+}
+
+export const LESS_MEMORY = "Less memory isn't tried first. Each pod gets it when it is replaced.";
 
 /* Pauses and stops */
 
@@ -107,22 +148,62 @@ export interface BrakeState {
   ends?: 'namespace' | 'cluster' | 'kubectl';
 }
 
+/** The one of the namespace itself, and the one for the whole cluster. */
+export const brakesOf = (brakes: Brake[], namespace: string): { own?: Brake; whole?: Brake } => ({ own: brakes.find((b) => b.namespace === namespace), whole: brakes.find((b) => !b.namespace) });
+
 /** Whether the agent goes on in a namespace, from what it reported and what it was asked for. */
 export function namespaceState(n: Namespace, brakes: Brake[]): BrakeState {
   const brake = brakeFor(brakes, n.name);
-  const ends = brake && !brakes.some((b) => b.namespace === n.name) ? 'cluster' : 'namespace';
+  const { own, whole } = brakesOf(brakes, n.name);
+  // Ending the one of the namespace changes nothing while the cluster has one that is as strong.
+  const ends = whole && !(own?.level === 'stop' && whole.level === 'pause') ? 'cluster' : 'namespace';
   if (n.stoppedInCluster) return { label: 'Stopped in the cluster', tone: 'bad', text: 'Somebody stopped the changes with kubectl. Only that can end it.', ends: 'kubectl' };
   if (brake?.level === 'stop' && !n.stopped) return { label: 'Stops soon', tone: 'bad', text: "The agent hasn't said yet that it stopped.", ends };
   if (n.stopped) return brake?.level === 'stop' ? { label: 'Stopped', tone: 'bad', text: 'New pods start with the values of their workload. Running pods keep what they have.', ends } : { label: 'Goes on soon', tone: 'info', text: "The agent hasn't said yet that it goes on." };
-  if (n.pausedByAgent) return { label: 'Paused by the agent', tone: 'warn', text: 'It had to undo several changes. Look at them before you let it go on.', ends: 'namespace' };
+  if (n.pausedByAgent) return { label: 'Paused by the agent', tone: 'warn', text: 'It had to undo several changes. Look at them before you let it go on.', ends };
   if (brake && !n.paused) return { label: 'Pauses soon', tone: 'warn', text: "The agent hasn't said yet that it paused.", ends };
-  if (n.paused) return brake ? { label: 'Paused', tone: 'warn', text: 'No pod is changed. New pods still get the values of earlier changes.', ends } : { label: 'Goes on soon', tone: 'info', text: "The agent hasn't said yet that it goes on." };
+  if (n.paused) return brake ? { label: 'Paused', tone: 'warn', text: 'No more pods get new values. Undoing a change still works, and new pods still get the values of earlier changes.', ends } : { label: 'Goes on soon', tone: 'info', text: "The agent hasn't said yet that it goes on." };
   return { label: 'On', tone: 'good', text: '' };
 }
 
+/** Whether the agent hasn't said yet that it did what it was asked for, which only takes seconds while it is connected. */
+export const agentIsAsked = ({ canApply, brakes, namespaces }: Applying): boolean =>
+  canApply && (brakes.some((b) => !b.sentAt && !b.error) || namespaces.some((n) => namespaceState(n, brakes).label.endsWith('soon')));
+
+/** What the state of a cluster says about a namespace, and about one of its changes. */
+export interface Place {
+  entry?: Entry;
+  /** As the agent reported it: new pods get the values of their workload. */
+  stopped: boolean;
+  canApply: boolean;
+  /** Why an undo doesn't begin now. */
+  undoWaits?: 'stopped' | 'cannotApply';
+  state: BrakeState;
+  brake?: Brake;
+}
+
+export function placeOf({ canApply: can, brakes, namespaces }: Applying, namespace: string, change?: string): Place {
+  const found = namespaces.find((n) => n.name === namespace);
+  const n = found ?? { name: namespace, stopped: false, stoppedInCluster: false, paused: false, pausedByAgent: false, notices: [], changes: [] };
+  const brake = brakeFor(brakes, namespace);
+  return {
+    entry: n.changes.find((c) => c.id === change),
+    stopped: n.stopped,
+    canApply: can,
+    undoWaits: n.stopped || brake?.level === 'stop' ? 'stopped' : can ? undefined : 'cannotApply',
+    state: namespaceState(n, brakes),
+    brake: n.stoppedInCluster ? undefined : brake,
+  };
+}
+
+export const UNDO_WAITS: Record<NonNullable<Place['undoWaits']>, string> = {
+  stopped: 'The changes are stopped here, so the undo only begins when they go on.',
+  cannotApply: "The agent can't apply changes now, so the undo only begins when it can again.",
+};
+
 /** What the agent of a cluster knows about its pauses and stops. */
 export const brakeNote = ({ sentAt, error }: Brake): string | undefined =>
-  error ? `The agent didn't do it: ${sentence(error)}` : sentAt ? undefined : "The agent wasn't told yet. It is told as soon as it is connected.";
+  error ? `The agent didn't do it: ${sentence(error)}` : sentAt ? undefined : "The agent wasn't told yet. That takes some seconds while it is connected.";
 
 /** Some changes that need a look: the agent gave up on them. */
 export const failedIn = ({ namespaces }: Applying): Namespace['changes'] => namespaces.flatMap((n) => n.changes.filter((c) => c.phase === 'Failed'));

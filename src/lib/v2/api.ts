@@ -265,7 +265,8 @@ export const apiV2 = {
   /** Pauses or stops the changes of the agent, in one namespace or in the whole cluster. */
   setBrake: (cluster: string, namespace: string | undefined, body: Schemas['BrakeInput']) => unwrap(v2.PUT('/clusters/{cluster}/brake', { params: { path: { cluster }, query: { namespace } }, body })),
 
-  endBrake: (cluster: string, namespace: string | undefined) => unwrap(v2.DELETE('/clusters/{cluster}/brake', { params: { path: { cluster }, query: { namespace } } })),
+  /** Ends the pause or stop with this id, or that of the agent itself with `agent`. Another one stays, and is in the error. */
+  endBrake: (cluster: string, namespace: string | undefined, id: string) => unwrap(v2.DELETE('/clusters/{cluster}/brake', { params: { path: { cluster }, query: { namespace, id } } })),
 
   listPolicies: () => unwrap(v2.GET('/policies')),
 

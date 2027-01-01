@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { mayResumeChanges, mayStopChanges } from './access';
-import { brakeFor, brakeNote, canApply, differsFromGit, isHeldUp, isUndoable, liveText, namespaceState, noticePods, stageOf } from './applying';
+import { agentIsAsked, brakeFor, brakeNote, canApply, differsFromGit, hasApplying, hasEarlierValues, isHeldUp, isUndoable, lessMemory, liveText, namespaceState, newPodsTexts, noticePods, placeOf, stageOf, stageOfChange } from './applying';
 import { changePhase } from './changePhase';
 import { blocksOf } from './effective';
 import { OVERRIDE_FIELDS } from './overrides';
@@ -11,12 +11,14 @@ import { agent, change, cluster, serverInfo } from './v2/testFixtures';
 type Applied = Schemas['ChangeApplied'];
 type Namespace = Schemas['ApplyingNamespace'];
 type Brake = Schemas['Brake'];
+type Entry = Namespace['changes'][number];
 
 const AT = '2026-01-02T10:00:00Z';
 const PERSON: Schemas['AuditActor'] = { kind: 'person', name: 'Sam' };
 const applied = (phase: string, over: Partial<Applied> = {}) => change({ applyWith: 'agent', phase: 'merged', applied: { phase, over: false, ...over } });
 const namespace = (over: Partial<Namespace> = {}): Namespace => ({ name: 'shop', stopped: false, stoppedInCluster: false, paused: false, pausedByAgent: false, notices: [], changes: [], ...over });
-const brake = (level: Brake['level'], over: Partial<Brake> = {}): Brake => ({ level, by: PERSON, at: AT, ...over });
+const brake = (level: Brake['level'], over: Partial<Brake> = {}): Brake => ({ id: 'brk_1', level, by: PERSON, at: AT, ...over });
+const entry = (phase: string, over: Partial<Entry> = {}): Entry => ({ id: 'chg_1', workload: change({}).workload, phase, active: true, known: true, ...over });
 const undo = { requestedAt: AT, requestedBy: PERSON, onlyMore: false, message: '' };
 
 describe('changes that an agent applies', () => {
@@ -26,12 +28,22 @@ describe('changes that an agent applies', () => {
     expect(canApply(cluster('a', { agent: agent('connected', { capabilities: ['apply/v1'] }) }))).toBe(true);
   });
 
+  test('what an agent left stays visible when it may not apply changes any more', () => {
+    expect(hasApplying(cluster('a'))).toBe(false);
+    expect(hasApplying(cluster('a', { changesWithoutGit: true, agent: agent('connected') }))).toBe(true);
+    expect(hasApplying(cluster('a', { agent: agent('connected', { capabilities: ['apply/v1'] }) }))).toBe(true);
+  });
+
   test('how many pods have the values', () => {
     expect(liveText(undefined)).toBeUndefined();
     expect(liveText({ over: false, phase: 'Waiting' })).toBeUndefined();
     expect(liveText({ over: false, live: 0, wanted: 0 })).toBe('No pod runs now');
     expect(liveText({ over: false, live: 0, wanted: 1 })).toBe('0 of 1 pod has the values');
     expect(liveText({ over: false, live: 7, wanted: 10 })).toBe('7 of 10 pods have the values');
+    expect(liveText({ over: false, live: 7, wanted: 10, phase: 'Undoing' })).toBe('7 of 10 pods have the old values again');
+    const undo = { requestedBy: { kind: 'system', name: 'sartor' }, requestedAt: '', message: '', onlyMore: true } as const;
+    expect(liveText({ over: false, live: 2, wanted: 3, phase: 'Undone', undo })).toBe('2 of 3 pods have at least what they had before');
+    expect(liveText({ over: false, live: 1, wanted: 1, phase: 'Undone', undo })).toBe('1 of 1 pod has at least what it had before');
   });
 
   test('stages of a newer agent keep their name', () => {
@@ -69,6 +81,55 @@ describe('changes that an agent applies', () => {
   test('an undo can be asked for again only when the agent refused it', () => {
     expect(isUndoable(applied('Done', { undo }))).toBe(false);
     expect(isUndoable(applied('Done', { undo: { ...undo, error: 'busy' } }))).toBe(true);
+  });
+
+  test("the rest of what Sartor's own undo left can be undone, once", () => {
+    const own = { ...undo, onlyMore: true };
+    const left = (over: Partial<Applied> = {}) => ({ ...applied('Undone', { undo: own, ...over }), phase: 'undone' as const });
+    expect(isUndoable(left(), entry('Undone'))).toBe(true);
+    expect(isUndoable(left(), entry('Undone', { active: false }))).toBe(false);
+    expect(isUndoable(left())).toBe(false);
+    expect(stageOfChange(left().applied!, entry('Undone')).label).toBe('Partly undone');
+    expect(isUndoable(left({ undo }), entry('Undone'))).toBe(false);
+    expect(stageOfChange(left({ undo }).applied!, entry('Undone')).label).toBe('Being undone');
+    expect(isUndoable(left({ undo: { ...undo, error: 'busy' } }), entry('Undone'))).toBe(true);
+  });
+
+  test('Git also differs after half an undo, but neither while changes are stopped nor for the values of a change before', () => {
+    const differs = (e: Entry, stopped = false) => differsFromGit(applied(e.phase), { entry: e, stopped });
+    expect(differs(entry('Undone'))).toBe(true);
+    expect(differs(entry('Done'))).toBe(true);
+    expect(differs(entry('Done'), true)).toBe(false);
+    expect(differs(entry('Undone', { active: false }))).toBe(false);
+    for (const phase of ['Checking', 'First', 'Failed']) {
+      expect(differs(entry(phase))).toBe(false);
+      expect(hasEarlierValues({ entry: entry(phase), stopped: false })).toBe(true);
+      expect(hasEarlierValues({ entry: entry(phase), stopped: true })).toBe(false);
+      expect(hasEarlierValues({ entry: entry(phase, { active: false }), stopped: false })).toBe(false);
+    }
+  });
+
+  test('what new pods get, for each container', () => {
+    expect(newPodsTexts(entry('Undone', { newPods: { app: { requests: { cpu: '200m', memory: '512Mi' }, limits: { memory: '1Gi' } }, proxy: { requests: { cpu: '50m' } } } }))).toEqual([
+      'app: CPU request 200m, Memory request 512Mi, Memory limit 1Gi',
+      'proxy: CPU request 50m',
+    ]);
+    expect(newPodsTexts(entry('Undone'))).toEqual([]);
+  });
+
+  test('less memory, which is not tried first', () => {
+    const less = (before: object, written: object) => {
+      const { some, only } = lessMemory({ before: [{ name: 'app', ...before }], written: [{ name: 'app', ...written }] });
+      return [some, only];
+    };
+    const requests = (cpu: string, memory: string) => ({ requests: { cpu, memory } });
+    expect(less(requests('1', '1Gi'), requests('1', '512Mi'))).toEqual([true, true]);
+    expect(less(requests('1', '1Gi'), requests('1000m', '512Mi'))).toEqual([true, false]);
+    expect(less(requests('1', '1Gi'), requests('500m', '512Mi'))).toEqual([true, false]);
+    expect(less(requests('1', '1Gi'), requests('500m', '2Gi'))).toEqual([false, false]);
+    expect(less(requests('1', '1Gi'), { requests: { cpu: '500m' } })).toEqual([false, false]);
+    expect(less({}, { limits: { memory: '1Gi' } })).toEqual([true, true]);
+    expect(less({}, requests('1', '1Gi'))).toEqual([false, false]);
   });
 
   test('Git differs once new pods get the values, and no longer after an undo', () => {
@@ -110,12 +171,40 @@ describe('pauses and stops', () => {
     expect(ends({ paused: true }, brake('pause'))).toBe('cluster');
     expect(ends({ paused: true, pausedByAgent: true })).toBe('namespace');
     expect(ends({ stopped: true, stoppedInCluster: true }, brake('stop'))).toBe('kubectl');
+    const own = (level: Brake['level']) => brake(level, { namespace: 'shop' });
+    expect(ends({ stopped: true }, own('pause'), brake('stop'))).toBe('cluster');
+    expect(ends({ stopped: true }, own('stop'), brake('stop'))).toBe('cluster');
+    expect(ends({ stopped: true }, own('stop'), brake('pause'))).toBe('namespace');
+    expect(ends({ paused: true, pausedByAgent: true }, brake('pause'))).toBe('cluster');
+  });
+
+  test('when an undo waits', () => {
+    const waits = (n: Partial<Namespace>, brakes: Brake[] = [], can = true) => placeOf({ cluster: 'a', canApply: can, brakes, namespaces: [namespace(n)] }, 'shop').undoWaits;
+    expect(waits({})).toBeUndefined();
+    expect(waits({ paused: true }, [brake('pause')])).toBeUndefined();
+    expect(waits({ stopped: true }, [brake('stop')])).toBe('stopped');
+    expect(waits({}, [brake('stop')])).toBe('stopped');
+    expect(waits({ stopped: true, stoppedInCluster: true })).toBe('stopped');
+    expect(waits({}, [], false)).toBe('cannotApply');
+    expect(placeOf({ cluster: 'a', canApply: true, brakes: [brake('stop')], namespaces: [] }, 'shop', 'chg_1')).toMatchObject({ entry: undefined, stopped: false, undoWaits: 'stopped', state: { label: 'Stops soon' } });
   });
 
   test('whether the agent knows', () => {
     expect(brakeNote(brake('stop'))).toContain("wasn't told yet");
     expect(brakeNote(brake('stop', { sentAt: AT }))).toBeUndefined();
     expect(brakeNote(brake('stop', { error: 'no right to patch' }))).toBe("The agent didn't do it: no right to patch.");
+  });
+
+  test('the agent is asked more often while it has something to do', () => {
+    const asked = (n: Partial<Namespace>, brakes: Brake[] = [], canApply = true) => agentIsAsked({ cluster: 'a', canApply, brakes, namespaces: [namespace(n)] });
+    const told = brake('stop', { sentAt: AT });
+    expect(asked({})).toBe(false);
+    expect(asked({ stopped: true }, [told])).toBe(false);
+    expect(asked({}, [told])).toBe(true);
+    expect(asked({ stopped: true })).toBe(true);
+    expect(asked({ stopped: true }, [brake('stop')])).toBe(true);
+    expect(asked({ stopped: true }, [brake('stop', { error: 'no right to patch' })])).toBe(false);
+    expect(asked({}, [told], false)).toBe(false);
   });
 
   test('operators and approvers stop, only admins let it go on, and a whole cluster needs a role for all of it', () => {
@@ -142,9 +231,11 @@ describe('settings', () => {
   });
 
   test('every reason against changes without Git says why and what helps', () => {
-    for (const code of ['signInRequired', 'noApprover', 'requesterUnknown', 'agentCannotApply', 'kindNotSupported', 'kubernetesTooOld', 'changesPaused', 'changesStopped', 'writesDisabled']) {
+    for (const code of ['signInRequired', 'noApprover', 'agentCannotApply', 'kindNotSupported', 'kubernetesTooOld', 'changesPaused', 'changesStopped', 'writesDisabled']) {
       const [block] = blocksOf([{ code, message: 'x' }], false);
       expect([code, !!block.why, !!block.help]).toEqual([code, true, true]);
     }
+    // What helps depends on who asked, so only the server knows it.
+    expect(blocksOf([{ code: 'requesterUnknown', message: 'Sign in and save the policy again' }], false)[0]).toMatchObject({ why: '', message: 'Sign in and save the policy again' });
   });
 });

@@ -35,12 +35,13 @@ async function show(node: ReactNode, scenario: ScenarioName, { url = '/', path =
 }
 
 const detail = (id: string, scenario: ScenarioName = 'applying') => show(<ChangeDetail />, scenario, { url: `/changes/${id}`, path: '/changes/:change', change: id });
+const agents = (): Promise<Schemas['Applying'][]> => Promise.all(['prod-east', 'staging'].map((c) => get(`/clusters/${c}/applying`, 'applying')));
 const labels = (html: string) => [...html.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
 
 describe('the page of the changes without Git', () => {
   test('shows each namespace with its state and changes', async () => {
     const { text } = await show(<WithoutGit />, 'applying');
-    expect(text).toContain("3 workloads have values that aren't in Git. The changes are held up in 4 namespaces.");
+    expect(text).toContain("4 workloads have values that aren't in Git. The changes are held up in 4 namespaces.");
     expect(text).toMatch(/shop On .*cart.*Trying one pod.*catalog.*Waiting for new pods/);
     expect(text).toContain('payments Paused by the agent');
     expect(text).toMatch(/platform Stopped .*Sam Rivera.*Sign-in is slow since yesterday\./);
@@ -51,16 +52,16 @@ describe('the page of the changes without Git', () => {
   test('undoes one change at a time, never those of a namespace or cluster', async () => {
     const { html } = await show(<WithoutGit />, 'applying');
     const undo = labels(html).filter((l) => /undo/i.test(l));
-    expect(undo).toEqual(['cart', 'catalog', 'pricing-worker'].map((w) => `Undo the change of shop/${w}`).concat('Undo the change of payments/fraud-scoring', 'Undo the change of shop/checkout-api'));
+    expect(undo).toEqual(['cart', 'catalog', 'pricing-worker'].map((w) => `Undo the change of shop/${w}`).concat('Undo the change of payments/ledger', 'Undo the change of payments/fraud-scoring', 'Undo the change of shop/checkout-api'));
     expect(labels(html)).toContain('Stop in all of prod-east');
   });
 
   test('a stop can be neither paused nor stopped again, and one from the cluster not ended here', async () => {
     const all = labels((await show(<WithoutGit />, 'applying')).html);
     const of = (namespace: string) => all.filter((l) => l.endsWith(` in ${namespace}, prod-east`));
-    expect(of('shop')).toEqual(['Pause in shop, prod-east', 'Stop in shop, prod-east']);
-    expect(of('payments')).toEqual(['Go on in payments, prod-east', 'Stop in payments, prod-east']);
-    expect(of('platform')).toEqual(['Go on in platform, prod-east']);
+    expect(of('shop')).toEqual(['Changes in shop, prod-east', 'Pause in shop, prod-east', 'Stop in shop, prod-east']);
+    expect(of('payments')).toEqual(['Changes in payments, prod-east', 'Go on in payments, prod-east', 'Stop in payments, prod-east']);
+    expect(of('platform')).toEqual(['Changes in platform, prod-east', 'Go on in platform, prod-east']);
     expect(of('media')).toEqual([]);
   });
 
@@ -68,6 +69,34 @@ describe('the page of the changes without Git', () => {
     const { html, text } = await show(<WithoutGit />, 'applying-viewer');
     expect(text).toContain('payments Paused by the agent');
     expect(labels(html).filter((l) => /^(Undo|Pause|Stop|Go on) /.test(l))).toEqual([]);
+  });
+
+  test('a namespace can be stopped while the agent still has to go on', async () => {
+    const applying = (await agents()).map((a) => ({ ...a, brakes: [], namespaces: a.namespaces.map((n) => ({ ...n, stopped: n.name === 'shop', stoppedInCluster: false, paused: true, pausedByAgent: false })) }));
+    const { html, text } = await show(<WithoutGit />, 'applying', { applying });
+    expect(text).toMatch(/shop Goes on soon Pause Stop/);
+    expect(labels(html)).toEqual(expect.arrayContaining(['Stop in shop, prod-east', 'Stop in platform, prod-east', 'Pause in platform, prod-east']));
+    expect(labels(html).filter((l) => l.startsWith('Go on'))).toEqual([]);
+  });
+
+  test('ending the pause of a namespace changes nothing while the whole cluster is stopped', async () => {
+    const [prod] = await agents();
+    const by = { kind: 'person', name: 'Alex' } as const;
+    const at = '2026-12-30T13:00:00Z';
+    const applying = [{ ...prod, brakes: [{ id: 'brk_3', level: 'stop', by, at, sentAt: at }, { id: 'brk_4', namespace: 'shop', level: 'pause', by, at, sentAt: at }] satisfies Schemas['Brake'][], namespaces: prod.namespaces.map((n) => ({ ...n, stopped: true, stoppedInCluster: false })) }];
+    const { text } = await show(<WithoutGit />, 'applying', { applying });
+    expect(text).toMatch(/shop Stopped .*It is for the whole cluster, so it ends above\. Until then, ending the pause of this namespace changes nothing\./);
+    expect(text).toContain('New pods get the values of the workload until the changes go on.');
+    expect(text).toContain('No workload has values without Git now.');
+  });
+
+  test('changes stay visible when the agent was started without the right to change pods', async () => {
+    const applying = (await agents()).map((a) => ({ ...a, canApply: false }));
+    const { html, text } = await show(<WithoutGit />, 'applying', { applying });
+    expect(text.match(/The agent can't apply changes now/g)).toHaveLength(2);
+    expect(text).toMatch(/catalog Deployment\. New pods get other values than the workload says/);
+    expect(labels(html)).toContain('Undo the change of shop/catalog');
+    expect(applyingItems(applying).filter((i) => i.id.startsWith('cannot-apply/')).map((i) => i.title)).toEqual(["The agent of prod-east can't apply changes now", "The agent of staging can't apply changes now"]);
   });
 
   test('says when no agent can, and when nothing was changed yet', async () => {
@@ -99,7 +128,41 @@ describe('the page of one change', () => {
     const [bySartor, byPerson] = await Promise.all([detail('chg_4'), detail('chg_11')]);
     expect(bySartor.text).toMatch(/Sartor undid it, asked on .*More OOM kills than before.*don't lose any/);
     expect(byPerson.text).toMatch(/Sam Rivera undoes it, asked on .*Sign-in is slow since yesterday\./);
-    for (const { html } of [bySartor, byPerson]) expect(html).not.toContain('</svg> Undo');
+    expect(byPerson.text).toMatch(/State Being undone .*The changes are stopped here, so the undo only begins when they go on/);
+    expect(byPerson.html).not.toContain('</svg> Undo');
+  });
+
+  test('what is left after an undo by Sartor, what new pods get, and that it can be undone as well', async () => {
+    const { html, text } = await detail('chg_4');
+    expect(text).toMatch(/State Partly undone .*In the cluster .*Partly undone/);
+    expect(text).toContain('New pods get: app: CPU request 4000m, Memory request 1536Mi.');
+    expect(html).toContain('</svg> Undo');
+    expect(text).toMatch(/The cluster differs from Git.*Open a pull request/);
+  });
+
+  test('while everything is stopped it neither says what new pods get nor offers a pull request', async () => {
+    const prod: Schemas['Applying'] = await get('/clusters/prod-east/applying', 'applying');
+    const brakes: Schemas['Brake'][] = [{ id: 'brk_3', level: 'stop', by: { kind: 'person', name: 'Alex' }, at: '2026-12-30T13:00:00Z', sentAt: '2026-12-30T13:00:00Z' }];
+    const applying = [{ ...prod, brakes, namespaces: prod.namespaces.map((n) => ({ ...n, stopped: true })) }];
+    for (const id of ['chg_2', 'chg_4']) {
+      const { html, text } = await show(<ChangeDetail />, 'applying', { url: `/changes/${id}`, path: '/changes/:change', change: id, applying });
+      expect(text).toMatch(/Stopped .*New pods start with the values of their workload\. .*Stopped by Alex/);
+      expect(text).not.toMatch(/Open a pull request|New pods get|new ones start with them/);
+      expect(html).toContain('</svg> Undo');
+    }
+  });
+
+  test("an agent that can't apply changes any more: no pull request, which needs what new pods get now", async () => {
+    const applying = (await agents()).map((a) => ({ ...a, canApply: false }));
+    const { html, text } = await show(<ChangeDetail />, 'applying', { url: '/changes/chg_2', path: '/changes/:change', change: 'chg_2', applying });
+    expect(text).toMatch(/The cluster differs from Git.*can be opened when the agent can apply changes again\./);
+    expect(text).not.toContain('Open a pull request');
+    expect(html).toContain('</svg> Undo');
+  });
+
+  test('less memory is not tried with one pod', async () => {
+    expect((await detail('chg_1')).text).toContain("Less memory isn't tried first. Each pod gets it when it is replaced.");
+    expect((await detail('chg_7')).text).toContain("Less memory isn't tried first.");
   });
 
   test('a viewer can neither undo it nor write it to Git', async () => {

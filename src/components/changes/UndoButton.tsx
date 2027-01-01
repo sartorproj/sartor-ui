@@ -6,13 +6,14 @@ import { FormField } from '@/components/FormField';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { UNDO_WAITS, type Place } from '@/lib/applying';
 import { apiV2 } from '@/lib/v2/api';
 import { useApplyingRefresh } from './useApplyingRefresh';
 
 export const MAX_REASON = 1000;
 
 /** Undoes one change that the agent applied, after a question. There is none for a whole cluster: a stop is for that. */
-export function UndoButton({ change, workload, size }: { change: string; /** "shop/checkout-api" */ workload: string; size?: 'sm' }) {
+export function UndoButton({ change, workload, size, rest, waits }: { change: string; /** "shop/checkout-api" */ workload: string; size?: 'sm'; /** Sartor itself undid a part of it already. */ rest?: boolean; waits?: Place['undoWaits'] }) {
   const client = useQueryClient();
   const refresh = useApplyingRefresh();
   const [open, setOpen] = useState(false);
@@ -41,10 +42,14 @@ export function UndoButton({ change, workload, size }: { change: string; /** "sh
         </Button>
       </DialogTrigger>
       <DialogContent>
-        <DialogTitle>Undo the change of {workload}?</DialogTitle>
+        <DialogTitle>
+          Undo {rest && 'the rest of '}the change of {workload}?
+        </DialogTitle>
         <DialogDescription>
-          New pods start with the values of the workload again. Running pods get back what they had, as far as that works without a restart. Nobody has to approve it.
+          New pods start with the values of the workload again. That takes back earlier changes of the agent too. Running pods get these values as far as that works without a restart. Nobody has to approve it.
         </DialogDescription>
+        {waits && <p className="border-l-2 border-warn pl-3">{UNDO_WAITS[waits]}</p>}
+        <p className="border-l-2 border-warn pl-3">If one of the changes raised the memory of a workload that ran out of it, that can happen again.</p>
         <FormField label="Why" hint="Not needed. Everybody who can see the change can read it." error={tooLong ? `At most ${MAX_REASON} characters` : undefined}>
           {(props) => <Textarea {...props} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-14" />}
         </FormField>

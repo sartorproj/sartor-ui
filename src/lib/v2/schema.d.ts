@@ -156,8 +156,10 @@ export interface paths {
         post?: never;
         /**
          * Let the changes go on after a pause or stop
-         * @description Needs the role `admin` there. It also ends a pause that the agent began by itself, but not
-         *     a stop that somebody made in the cluster.
+         * @description Needs the role `admin` there. When there is another pause or stop by now than the one with
+         *     this `id`, nothing is ended, and the answer is `409` and `brake_differs` with that one as
+         *     `brake`. When there is none any more, nothing happens. It also ends the pauses that the
+         *     agent began by itself, but not a stop that somebody made in the cluster.
          */
         delete: operations["endBrake"];
         options?: never;
@@ -289,7 +291,9 @@ export interface paths {
         /**
          * Create or replace the override of a workload
          * @description Needs the role `operator`. What is left out isn't set any more. Sending the
-         *     same again changes nothing. The override wins over policies but not over
+         *     same again changes nothing, unless it was last saved with an API key and a
+         *     person sends it, signed in or with a personal token: then it is theirs, with
+         *     a new `ETag`. The override wins over policies but not over
          *     what the Tailoring sets, and guardrails still apply.
          *
          *     To change one that exists, send its `ETag` as `If-Match`. Without it the
@@ -709,7 +713,9 @@ export interface paths {
         /**
          * Create or replace a policy
          * @description Needs the role `admin`. What is left out isn't set any more. Sending the
-         *     same again changes nothing. Workloads get the new settings with their next
+         *     same again changes nothing, unless it was last saved with an API key and a
+         *     person sends it, signed in or with a personal token: then it is theirs, with
+         *     a new `ETag`. Workloads get the new settings with their next
          *     analysis, which starts within a few minutes.
          *
          *     To change one that exists, send its `ETag` as `If-Match`. Without it the
@@ -2114,7 +2120,7 @@ export interface components {
              *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`,
              *     `scim_not_configured`, `idp_token_invalid`, `identity_provider_unavailable`, `change_differs`,
              *     `already_decided`, `approval_ended`, `own_request`, `approvals_unavailable`, `requester_unknown`,
-             *     `not_applied`, `changes_stopped` or `pull_request_refused`. There can be others.
+             *     `not_applied`, `changes_stopped`, `brake_differs` or `pull_request_refused`. There can be others.
              */
             code: string;
             detail: string;
@@ -2122,6 +2128,8 @@ export interface components {
             choices?: string[];
             /** @description The policy that has the priority, with `priority_taken`. Absent when the caller can't see it. */
             policy?: string;
+            /** @description The pause or stop that is there now, with `brake_differs`. */
+            brake?: components["schemas"]["Brake"];
         };
         ServerInfo: {
             version: string;
@@ -2579,6 +2587,11 @@ export interface components {
              * @description When the last one of them was analyzed.
              */
             lastAnalysis?: string;
+            /**
+             * @description Whether `GET /clusters/{cluster}/applying` has something to show: its agent can apply changes,
+             *     it has applied some before, or they are paused or stopped here.
+             */
+            changesWithoutGit: boolean;
             agent?: components["schemas"]["Agent"];
         };
         /** @description The agent of a cluster that is registered with this server. */
@@ -2906,6 +2919,8 @@ export interface components {
              * @description Of all containers together, or at least that many. Absent when unknown.
              */
             oomKills?: number;
+            /** @description True when there can be more than `oomKills`, because it is only a minimum for at least one container. */
+            oomKillsAtLeast?: boolean;
             /**
              * Format: int32
              * @description Of the container that is throttled the most. Absent when unknown.
@@ -3918,6 +3933,8 @@ export interface components {
         };
         /** @description A pause or stop. */
         Brake: {
+            /** @description Another one each time that somebody pauses or stops. */
+            id: string;
             /** @description Absent when it is for the whole cluster. */
             namespace?: string;
             level: components["schemas"]["BrakeLevel"];
@@ -3939,7 +3956,10 @@ export interface components {
             canApply: boolean;
             /** @description The pauses and stops from this server. */
             brakes: components["schemas"]["Brake"][];
-            /** @description Those in which the agent can apply changes, as it reported them last. */
+            /**
+             * @description Those in which the agent can apply changes, as it reported them last. They stay when it
+             *     can't do that any more, because new pods may still get the values.
+             */
             namespaces: components["schemas"]["ApplyingNamespace"][];
         };
         ApplyingNamespace: {
@@ -3957,8 +3977,16 @@ export interface components {
                 workload: components["schemas"]["WorkloadIdentity"];
                 /** @description As in `ChangeApplied`. */
                 phase: string;
-                /** @description Whether new pods get other values than those of the workload. */
+                /** @description Whether new pods get other values than those of the workload. While the changes are stopped, they don't. */
                 active: boolean;
+                /**
+                 * @description What new pods get instead, by container, when `active` is true. These aren't always
+                 *     the values of the change: after an undo by Sartor itself, or when the change didn't
+                 *     get far, they can be others.
+                 */
+                newPods?: {
+                    [key: string]: components["schemas"]["ContainerResources"];
+                };
                 /**
                  * @description Whether this server has the change. It doesn't after its database was restored from an
                  *     older backup. Such a change can still be undone.
@@ -4457,7 +4485,8 @@ export interface components {
                      *     `ignored` by the label of the last pull request, `clusterUnavailable`,
                      *     `signInRequired` when a policy requires an approval and nobody can sign in,
                      *     `noApprover` when nobody can approve what the agent would apply,
-                     *     `requesterUnknown` when nobody knows who last saved or removed the override or a policy of such a workload,
+                     *     `requesterUnknown` when nobody knows who last saved or removed the override or policies of such a workload
+                     *     (the message names all of them, and each has to be saved again, signed in or with a personal token),
                      *     `agentCannotApply`, `kindNotSupported`, `kubernetesTooOld`, `changesPaused`, `changesStopped`,
                      *     or `controllerRunning` while a controller in a cluster does the
                      *     analysis, which knows neither policies nor overrides. There
@@ -6561,9 +6590,14 @@ export interface operations {
     };
     endBrake: {
         parameters: {
-            query?: {
+            query: {
                 /** @description Only this namespace. Without it, everything in the cluster. */
                 namespace?: string;
+                /**
+                 * @description The `id` of the pause or stop that is meant, or `agent` for a pause that only the agent
+                 *     began by itself.
+                 */
+                id: string;
             };
             header?: never;
             path: {

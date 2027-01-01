@@ -51,7 +51,7 @@ export const serverInfo = ({ caller = { role: 'viewer', authenticated: true }, .
   ...over,
 });
 
-export const cluster = (name: string, over: Partial<Schemas['Cluster']> = {}): Schemas['Cluster'] => ({ name, own: name === 'example-east', workloads: 1, openPullRequests: 0, ...over });
+export const cluster = (name: string, over: Partial<Schemas['Cluster']> = {}): Schemas['Cluster'] => ({ name, own: name === 'example-east', workloads: 1, openPullRequests: 0, changesWithoutGit: false, ...over });
 
 export const agent = (state: Schemas['AgentState'], over: Partial<Schemas['Agent']> = {}): Schemas['Agent'] => ({ state, objects: 0, problems: [], missingCollectors: [], ...over });
 

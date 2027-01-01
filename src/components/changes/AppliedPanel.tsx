@@ -1,25 +1,27 @@
 import { useMutation } from '@tanstack/react-query';
 import { GitPullRequest } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { errorMessage } from '@/components/detail/usageQueries';
 import { Pill } from '@/components/ops';
 import { Panel } from '@/components/Page';
 import { State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { mayOverride, mayStopChanges } from '@/lib/access';
-import { differsFromGit, isHeldUp, isUndoable, liveText, stageOf } from '@/lib/applying';
+import { differsFromGit, hasEarlierValues, isHeldUp, isPartlyUndone, isUndoable, LESS_MEMORY, lessMemory, liveText, newPodsTexts, stageOfChange, UNDO_WAITS, type Place } from '@/lib/applying';
 import { actorText } from '@/lib/changePhase';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
 import type { Schemas } from '@/lib/v2/client';
 import { sentence } from '@/lib/words';
+import { BrakeLine } from './BrakeLine';
 import { Notices } from './Notices';
 import { UndoButton } from './UndoButton';
 import { useApplyingRefresh } from './useApplyingRefresh';
+import { usePlace } from './usePlace';
 
 const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-function Undo({ undo, over }: { undo: Schemas['ChangeUndo']; over: boolean }) {
+function Undo({ undo, over, waits }: { undo: Schemas['ChangeUndo']; over: boolean; waits?: Place['undoWaits'] }) {
   return (
     <div className="[overflow-wrap:anywhere]">
       <p>
@@ -31,6 +33,8 @@ function Undo({ undo, over }: { undo: Schemas['ChangeUndo']; over: boolean }) {
       </p>
       {undo.error ? (
         <p className="mt-1 text-bad">The agent didn&apos;t do it: {sentence(undo.error)}</p>
+      ) : waits && !over ? (
+        <p className="mt-1 text-warn">{UNDO_WAITS[waits]}</p>
       ) : (
         !undo.sentAt && !over && <p className="mt-1 text-warn">The agent wasn&apos;t told yet. It is told as soon as it is connected.</p>
       )}
@@ -39,7 +43,7 @@ function Undo({ undo, over }: { undo: Schemas['ChangeUndo']; over: boolean }) {
 }
 
 /** Git still says something else, and what helps: a pull request with what new pods have now. */
-function DiffersFromGit({ change }: { change: Schemas['Change'] }) {
+function DiffersFromGit({ change, canApply }: { change: Schemas['Change']; canApply: boolean }) {
   const { info } = useServer();
   const navigate = useNavigate();
   const refresh = useApplyingRefresh();
@@ -56,14 +60,14 @@ function DiffersFromGit({ change }: { change: Schemas['Change'] }) {
         kind="partial"
         title="The cluster differs from Git"
         action={
-          mayOverride(info, change.workload) && (
+          canApply && mayOverride(info, change.workload) && (
             <Button variant="outline" disabled={write.isPending} onClick={() => write.mutate()}>
               <GitPullRequest /> {write.isPending ? 'Writing to Git…' : 'Open a pull request'}
             </Button>
           )
         }
       >
-        The agent gives the values to the pods. The workload itself and its file still have the old ones, and Argo CD or Flux don&apos;t show the difference. A pull request writes the values to Git.
+        The agent gives the values to the pods. The workload itself and its file still have the old ones, and Argo CD or Flux don&apos;t show the difference. A pull request writes the values to Git{!canApply && ', and can be opened when the agent can apply changes again'}.
         {write.error && (
           <p role="alert" className="mt-2 text-bad">
             There is no pull request: {errorMessage(write.error)}
@@ -74,16 +78,39 @@ function DiffersFromGit({ change }: { change: Schemas['Change'] }) {
   );
 }
 
+/** That all changes there are paused or stopped, which counts more than how far this one is. */
+function Held({ cluster, place: { state, brake } }: { cluster: string; place: Place }) {
+  return (
+    <div className="grid gap-1 border-l-2 border-warn pl-3">
+      {state.text && <p>{state.text}</p>}
+      {brake && <BrakeLine brake={brake} />}
+      <p className="text-13">
+        <Link to={`/changes/without-git?${new URLSearchParams({ cluster })}`} className="text-primary hover:underline">
+          All changes without Git in {cluster}
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+/** Until when a stage lasts in which no pod with less memory was tried. */
+const TRYING: ReadonlySet<string | undefined> = new Set(['Checking', 'First', 'Batches']);
+
 /** How far the agent is with a change, and what can be done about it. */
 export function AppliedPanel({ change }: { change: Schemas['Change'] }) {
   const { info } = useServer();
   const { applied, workload } = change;
+  const { place, loading } = usePlace(change);
   if (!applied) return null;
-  const { label, tone, hint } = stageOf(applied.phase);
+  const { entry, stopped = false } = place ?? {};
+  const { label, tone, hint } = stageOfChange(applied, entry);
   const held = isHeldUp(applied);
   const live = liveText(applied);
-  const over = applied.phase === 'Undone';
-  const undoable = isUndoable(change) && mayStopChanges(info, workload);
+  const rest = isPartlyUndone(entry);
+  const over = applied.phase === 'Undone' && !rest;
+  const undoable = isUndoable(change, entry) && mayStopChanges(info, workload);
+  const paused = place && place.state.label !== 'On';
+  const newPods = entry && !stopped && (rest || hasEarlierValues({ entry, stopped })) ? newPodsTexts(entry) : [];
   return (
     <>
       <Panel title="In the cluster" note={applied.since && `since ${when(applied.since)}`}>
@@ -93,23 +120,33 @@ export function AppliedPanel({ change }: { change: Schemas['Change'] }) {
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Pill tone={tone}>{label}</Pill>
                 {held && <Pill tone="warn">Held up</Pill>}
+                {paused && <Pill tone={place.state.tone}>{place.state.label}</Pill>}
                 {live && <span className="font-medium">{live}</span>}
               </p>
-              {hint && !held && <p className="mt-2 text-muted-foreground">{hint}</p>}
+              {/* The stages say what new pods get, which isn't so while everything is stopped. */}
+              {hint && !held && !stopped && <p className="mt-2 text-muted-foreground">{hint}</p>}
+              {TRYING.has(applied.phase) && lessMemory(change).some && <p className="mt-1 text-muted-foreground">{LESS_MEMORY}</p>}
+              {newPods.length > 0 && (
+                <p className="mt-1 [overflow-wrap:anywhere]">
+                  {rest ? 'New pods get' : 'New pods still get the values of an earlier change'}: {newPods.join('; ')}.
+                </p>
+              )}
               {held && (
                 <p className="mt-2 text-warn">
-                  An annotation turns Sartor off here, so no other running pod is changed. Those that have the values keep them, and new pods still get them.{undoable && ' Undo the change to give them the values of the workload again.'}
+                  An annotation turns Sartor off here, so no other running pod is changed. Those that have the values keep them{!stopped && ', and new pods still get them'}.{undoable && ' Undo the change to give them the values of the workload again.'}
                 </p>
               )}
               {applied.message && <p className="mt-1 text-muted-foreground [overflow-wrap:anywhere]">The agent says: {sentence(applied.message)}</p>}
             </div>
-            {undoable && <UndoButton change={change.id} workload={`${workload.namespace}/${workload.name}`} />}
+            {undoable && <UndoButton change={change.id} workload={`${workload.namespace}/${workload.name}`} rest={rest} waits={place?.undoWaits} />}
           </div>
-          {applied.undo && <Undo undo={applied.undo} over={over} />}
+          {paused && <Held cluster={workload.cluster} place={place} />}
+          {place && !place.canApply && <p className="border-l-2 border-warn pl-3">The agent can&apos;t apply changes now, so it doesn&apos;t go on with this one. This is what it reported last.</p>}
+          {applied.undo && <Undo undo={applied.undo} over={over || (rest && applied.undo.onlyMore)} waits={place?.undoWaits} />}
           {!!applied.notices?.length && <Notices notices={applied.notices} />}
         </div>
       </Panel>
-      {differsFromGit(change) && <DiffersFromGit change={change} />}
+      {!loading && differsFromGit(change, { entry, stopped }) && <DiffersFromGit change={change} canApply={place?.canApply ?? true} />}
     </>
   );
 }

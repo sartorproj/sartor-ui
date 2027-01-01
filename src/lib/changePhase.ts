@@ -16,7 +16,7 @@ const PHASES: Record<Phase, { label: string; tone: Tone; hint: string }> = {
   ignored: { label: 'Ignored', tone: 'neutral', hint: 'The pull request was closed with the label sartor-ignore, so there is no other one' },
   withdrawn: { label: 'Withdrawn', tone: 'neutral', hint: 'The change was given up before anything was written or applied' },
   rejected: { label: 'Rejected', tone: 'neutral', hint: 'Somebody decided against it' },
-  undone: { label: 'Undone', tone: 'neutral', hint: 'New pods start with the values of the workload again' },
+  undone: { label: 'Undone', tone: 'neutral', hint: 'Somebody or Sartor itself took the values back' },
   superseded: { label: 'Superseded', tone: 'neutral', hint: 'The workload got other values, and those count' },
   failed: { label: 'Failed', tone: 'bad', hint: "The agent couldn't apply it" },
 };

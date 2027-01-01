@@ -5,13 +5,15 @@ import { Link, useParams } from 'react-router';
 import { AppliedPanel } from '@/components/changes/AppliedPanel';
 import { ApprovalPanel } from '@/components/changes/ApprovalPanel';
 import { PhasePill } from '@/components/changes/PhasePill';
+import { usePlace } from '@/components/changes/usePlace';
 import { ChangeValues } from '@/components/detail/ChangeHistoryCard';
 import { errorMessage } from '@/components/detail/usageQueries';
+import { Pill } from '@/components/ops';
 import { Facts, Page, Panel, type Fact } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import type { Tailoring } from '@/lib/api';
-import { isInCluster } from '@/lib/applying';
+import { isInCluster, isPartlyUndone, stageOf } from '@/lib/applying';
 import { isOther, isPullRequest, requestedByText, when } from '@/lib/approval';
 import { differences } from '@/lib/approvalContent';
 import { changeHistory } from '@/lib/changeHistory';
@@ -78,6 +80,7 @@ function ChangePage({ id }: { id: string }) {
   }
   if (isFetchedAfterMount && !error && !compared) setCompared(true);
   const change = shown;
+  const { place } = usePlace(change);
   const all = withClusters('/changes', selected);
   const crumbs = [{ label: 'Changes', to: all }];
   if (!change) {
@@ -124,10 +127,13 @@ function ChangePage({ id }: { id: string }) {
   const name = `${w.name}${w.component ? `/${w.component}` : ''}`;
   const request = change.number === undefined ? undefined : changeRequestLabel({ provider: change.provider ?? '', number: change.number });
   const inCluster = isInCluster(change);
-  const { label, hint } = changePhase(change.phase, inCluster);
+  // The phase is the same while it is being undone, after that, and when Sartor undid only a part of it.
+  const partly = isPartlyUndone(place?.entry);
+  const undoing = change.phase === 'undone' && (partly || change.applied?.phase === 'Undoing') ? stageOf(change.applied?.phase, partly) : undefined;
+  const { label, hint } = undoing ? { label: undoing.label, hint: undefined } : changePhase(change.phase, inCluster);
   const requestedBy = requestedByText(change);
   const facts: Fact[] = [
-    { label: 'State', value: <PhasePill phase={change.phase} inCluster={inCluster} /> },
+    { label: 'State', value: undoing ? <Pill tone={undoing.tone}>{undoing.label}</Pill> : <PhasePill phase={change.phase} inCluster={inCluster} /> },
     {
       label: w.kind,
       value: (

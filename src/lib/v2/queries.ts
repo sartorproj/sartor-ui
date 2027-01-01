@@ -1,10 +1,12 @@
 import { infiniteQueryOptions, queryOptions, skipToken } from '@tanstack/react-query';
+import { agentIsAsked } from '../applying';
 import type { WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
 import { apiV2, type AuditFilters, type BlockerFilters, type ChangeFilters, type NodeFilters } from './api';
 import { isMissing, retryUnlessFinal, type Schemas } from './client';
 
 const REFRESH_MS = 30_000;
+const AGENT_MS = 3_000;
 /** Reading all workloads takes one request for every 1,000, so many of them are read less often. */
 const REFRESH_MS_PER_WORKLOAD = 100;
 
@@ -128,7 +130,10 @@ export const pendingApprovalsQuery = () =>
 
 /** What the agent of a cluster applies without Git, and what holds it up. */
 export const applyingQuery = (cluster: string) =>
-  queryOptions({ queryKey: ['v2', 'applying', cluster], queryFn: () => apiV2.getApplying(cluster), refetchInterval: REFRESH_MS, retry: retryUnlessFinal });
+  queryOptions({
+    queryKey: ['v2', 'applying', cluster], queryFn: () => apiV2.getApplying(cluster), retry: retryUnlessFinal,
+    refetchInterval: ({ state }) => (state.data && agentIsAsked(state.data) ? AGENT_MS : REFRESH_MS),
+  });
 
 export const policiesQuery = () =>
   queryOptions({ queryKey: ['v2', 'policies'], queryFn: apiV2.listPolicies, refetchInterval: SERVER_MS, retry: retryUnlessFinal });

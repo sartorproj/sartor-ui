@@ -3,6 +3,7 @@ import { actorText } from './changePhase';
 import { isInCluster } from './applying';
 import type { Tone } from './format';
 import { isMissing, isProblem, type Schemas } from './v2/client';
+import { sentence } from './words';
 
 export type Approval = Schemas['ChangeApproval'];
 
@@ -55,29 +56,6 @@ export function isOther(shown: Change | undefined, latest: Change): boolean {
 const whoAsked = ({ requesterUnknown, requesters, allowSelf, ruleChanges }: Approval): string =>
   JSON.stringify([requesterUnknown, allowSelf, requesters.map((r) => [r.kind, r.id, r.name]), ruleChanges.map((r) => [r.policy, !!r.deleted, r.at, r.by.kind, r.by.id, r.by.name])]);
 
-export interface ExactValue {
-  what: string;
-  before: string;
-  /** Undefined when the change leaves it as it is. */
-  after?: string;
-}
-
-export const RESOURCES = { cpu: 'CPU', memory: 'Memory' } as const;
-
-/** The values of a change as they are applied, without rounding or other units. */
-export function exactValues({ before, written }: Pick<Change, 'before' | 'written'>): Array<{ container: string; values: ExactValue[] }> {
-  const old = new Map(before.map((c) => [c.name, c]));
-  return written.map((c) => ({
-    container: c.name,
-    values: (['requests', 'limits'] as const).flatMap((kind) => {
-      const [from, to]: Array<Record<string, string | undefined>> = [old.get(c.name)?.[kind] ?? {}, c[kind] ?? {}];
-      return [...new Set([...Object.keys(RESOURCES), ...Object.keys(from), ...Object.keys(to)])]
-        .filter((name) => from[name] !== undefined || to[name] !== undefined)
-        .map((name) => ({ what: `${Object.hasOwn(RESOURCES, name) ? RESOURCES[name as keyof typeof RESOURCES] : name} ${kind === 'requests' ? 'request' : 'limit'}`, before: from[name] ?? 'none', after: to[name] }));
-    }),
-  }));
-}
-
 /** The target of an autoscaler as it is applied. */
 export const exactTarget = (value: Schemas['AutoscalingTargetValue'] | undefined): string =>
   value?.averageUtilization !== undefined ? `${value.averageUtilization}% of the request` : value?.averageValue !== undefined ? `${value.averageValue} per pod` : 'unknown';
@@ -91,7 +69,7 @@ export function decisionProblem(error: unknown, doing: 'approve' | 'reject'): st
   if (isProblem(error, 'approval_ended')) return `${nothing}: the change doesn't wait for a decision any more.`;
   if (isProblem(error, 'approvals_unavailable')) return `${nothing}: this server has no approvals at the moment, because nobody can sign in.`;
   if (isProblem(error, 'own_request')) return `${nothing}: you count as somebody who asked for this change, so somebody else has to approve it.`;
-  if (isProblem(error, 'requester_unknown')) return `${nothing}: nobody knows who asked for this change. Somebody has to ask again, signed in or with a personal token.`;
+  if (isProblem(error, 'requester_unknown')) return `${nothing}. ${sentence(message)}`;
   if (isProblem(error, 'session_required')) return `${nothing}: only somebody who signed in with a browser can decide.`;
   if (isMissing(error)) return `${nothing}: the change isn't there any more, or you may not see it.`;
   return `Could not ${doing} the change: ${message}`;
