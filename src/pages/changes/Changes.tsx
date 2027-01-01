@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import type { Tailoring } from '@/lib/api';
 import { isInCluster, liveText } from '@/lib/applying';
 import { approvalState, isPullRequest, keepsApprovals } from '@/lib/approval';
-import { changeHistory, type ChangeView } from '@/lib/changeHistory';
+import { changeHistory, triggerSummary, type ChangeView } from '@/lib/changeHistory';
 import { CHANGE_AGES, CHANGE_FILTERS, changePhase, phaseCounts, sinceDay, waitLabel } from '@/lib/changePhase';
 import { formatCount, pluralCount } from '@/lib/format';
 import { withClusters, workloadPath } from '@/lib/paths';
@@ -36,7 +36,9 @@ const rowOf = (c: Schemas['Change']): ChangeRow => ({
 });
 
 const matches = (c: ChangeRow, words: string) =>
-  [c.workloadName, c.workload.kind, c.workload.component, c.cluster, c.phaseLabel, c.view.title, c.view.total].some((text) => text?.toString().toLowerCase().includes(words));
+  [c.workloadName, c.workload.kind, c.workload.component, c.cluster, c.phaseLabel, c.view.title, c.view.total, c.view.trigger && triggerSummary(c.view.trigger)].some((text) =>
+    text?.toString().toLowerCase().includes(words),
+  );
 
 const detailPath = (c: Schemas['Change']) => `/changes/${encodeURIComponent(c.id)}`;
 
@@ -103,7 +105,7 @@ function useColumns(): TableColumn<ChangeRow>[] {
           <span className="whitespace-nowrap text-muted-foreground">{isInCluster(c) || c.number !== undefined ? c.view.title : c.approval && !isPullRequest(c.approval) ? c.approval.applyWith : c.phase === 'withdrawn' || c.phase === 'rejected' ? 'None' : 'None yet'}</span>
         ),
     },
-    { key: 'total', label: 'What changes', className: 'hidden lg:table-cell', render: (c) => <span className="block min-w-48 text-muted-foreground">{c.view.total ?? 'See the details'}</span> },
+    { key: 'total', label: 'What changes', className: 'hidden lg:table-cell', render: (c) => <span className="block min-w-48 text-muted-foreground">{c.view.total ?? (c.view.trigger ? triggerSummary(c.view.trigger) : 'See the details')}</span> },
     {
       key: 'createdAt',
       label: 'Created',

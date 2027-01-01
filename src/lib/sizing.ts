@@ -104,8 +104,9 @@ export const SETTING_FIELDS: readonly SizingField[] = [
     options: [
       { value: 'off', label: 'Off' },
       { value: 'show', label: 'Only show it' },
+      { value: 'write', label: 'Let KEDA scale on it' },
     ],
-    hint: 'For workloads that KEDA scales on CPU. The page of the workload then shows whether pods could be started earlier. Nothing scales on it yet.',
+    hint: 'For workloads that KEDA scales on CPU. “Only show it” shows on the page of the workload whether pods could be started earlier. “Let KEDA scale on it” also proposes a trigger for the ScaledObject in a pull request, once the forecast has passed all checks. Nothing scales on the forecast before that is merged. It can only add pods. Needs write-back to Git and an agent with --forecast-bind-address. To stop scaling on it, choose “Only show it” and merge the pull request that takes the trigger out. With “Off”, this page doesn’t show any more whether the trigger is still there.',
   },
 ];
 
@@ -117,6 +118,7 @@ export const GUARDRAIL_FIELDS: readonly SizingField[] = [
   { path: 'maxChangePercent', label: 'Largest change at once', kind: 'integer', min: 1, max: 99, unit: '%', hint: 'Up or down. Without one, the limit of the strategy or the Atelier counts, or else 50%' },
   { path: 'maxForecastErrorPercent', label: 'Largest average error of a forecast', kind: 'integer', min: 1, max: 50, unit: '%', hint: 'Without one, 20%. A forecast that has passed pauses only when it is more than 10 percentage points above.' },
   { path: 'maxForecastExtraPodHoursPercent', label: 'Most extra pod hours of a forecast', kind: 'integer', min: 1, max: 100, unit: '%', hint: 'Without one, 15%. A forecast that has passed pauses only when it is more than 10 percentage points above.' },
+  { path: 'maxForecastAgeHours', label: 'How long KEDA uses a forecast', kind: 'integer', min: 1, max: 24, unit: ' h', hint: 'In hours, while the server or the metrics are away. Without one, 24 hours. After that, KEDA scales on the live load alone.' },
   { path: 'approval.required', label: 'Approval before a change', kind: 'select', options: YES_NO, hint: 'Then somebody with the role approver or admin has to approve the exact values. It is needed if any matching policy says so.' },
   { path: 'approval.allowSelf', label: 'Approve what one asked for', kind: 'select', options: YES_NO, hint: 'Whether the one who asked for a change can approve it. No if not set.' },
   { path: 'approval.expiresAfter', label: 'Time to use an approval', kind: 'duration', example: '24h', range: [1, 7 * 24], hint: 'From 1h to 7d, 24h if not set. After that, somebody has to approve again.' },

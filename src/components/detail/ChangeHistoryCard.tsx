@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { ExternalLink, GitPullRequest } from 'lucide-react';
 import { Link } from 'react-router';
-import type { ChangedTargets, ChangeVerificationView, ChangeView } from '@/lib/changeHistory';
-import { TONE_TEXT } from '@/lib/format';
+import { triggerResultView, triggerSummary, type ChangedTargets, type ChangedTrigger, type ChangeVerificationView, type ChangeView } from '@/lib/changeHistory';
+import { pluralCount, TONE_TEXT } from '@/lib/format';
 import { RESOURCE_LABELS } from '@/lib/tailoringDetail';
 import { cn } from '@/lib/utils';
 import { PhasePill } from '../changes/PhasePill';
@@ -77,13 +77,44 @@ function Targets({ scaling: { path, targets, liveAt } }: { scaling: ChangedTarge
   );
 }
 
+function Trigger({ trigger: t }: { trigger: ChangedTrigger }) {
+  const result = triggerResultView(t);
+  return (
+    <div className="mt-3">
+      <p className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        <span>
+          {triggerSummary(t)}
+          {t.appliedAt && ` · in the cluster since ${day(t.appliedAt)}`}
+        </span>
+        {result && <Pill tone={result.tone}>{result.label}</Pill>}
+      </p>
+      {(t.fallbackReplicas !== undefined || t.url) && (
+        <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+          {t.fallbackReplicas !== undefined && (
+            <div className="min-w-0">
+              <dt className="text-xs text-muted-foreground">Fallback</dt>
+              <dd className="font-mono text-13 tabular-nums text-foreground">{t.fallbackReplicas === 0 ? (t.action === 'added' ? 'None' : 'Taken out') : pluralCount(t.fallbackReplicas, 'pod')}</dd>
+            </div>
+          )}
+          {t.url && (
+            <div className="min-w-0">
+              <dt className="text-xs text-muted-foreground">Address in the cluster</dt>
+              <dd className="font-mono text-13 text-foreground [overflow-wrap:anywhere]">{t.url}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </div>
+  );
+}
+
 /** The values before and after, per container, and how the workload did with them. */
 export function ChangeValues({ change }: { change: ChangeView }) {
   const multi = change.containers.length > 1;
   return (
     <>
       {change.containers.length === 0 ? (
-        <p className="mt-1.5 text-xs text-muted-foreground">The values were not recorded for this change.</p>
+        !change.trigger && <p className="mt-1.5 text-xs text-muted-foreground">The values were not recorded for this change.</p>
       ) : (
         change.containers.map((c) => (
           <div key={c.name} className="mt-2">
@@ -99,6 +130,7 @@ export function ChangeValues({ change }: { change: ChangeView }) {
         ))
       )}
       {change.scaling && <Targets scaling={change.scaling} />}
+      {change.trigger && <Trigger trigger={change.trigger} />}
       {change.verification && <Verification verification={change.verification} after={change.phase ? 'change' : 'merge'} />}
     </>
   );

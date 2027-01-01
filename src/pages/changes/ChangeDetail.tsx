@@ -17,7 +17,7 @@ import { isInCluster, isPartlyUndone, stageOf } from '@/lib/applying';
 import { isOther, isPullRequest, requestedByText } from '@/lib/approval';
 import { when } from '@/lib/format';
 import { differences } from '@/lib/approvalContent';
-import { changeHistory } from '@/lib/changeHistory';
+import { changeHistory, triggerPhaseHint } from '@/lib/changeHistory';
 import { actorText, changePhase, waitText } from '@/lib/changePhase';
 import { changeRequestLabel } from '@/lib/fleet';
 import { withClusters, workloadPath } from '@/lib/paths';
@@ -29,14 +29,14 @@ import { changeQuery } from '@/lib/v2/queries';
 /** Somebody else does this at the Git provider, so its time is when Sartor noticed it. */
 const NOTICED: ReadonlySet<string> = new Set(['closed', 'ignored']);
 
-function Events({ change: { events, phase, applyWith } }: { change: Schemas['ChangeDetail'] }) {
+function Events({ change: { events, phase, applyWith }, hint }: { change: Schemas['ChangeDetail']; /** Of its phase now. */ hint?: string }) {
   const inCluster = isInCluster({ applyWith });
   if (events.length === 0) return <p className="text-muted-foreground">Nothing was recorded for this change.</p>;
   return (
     <ol className="ml-1.5 border-l border-border">
       {events.map((e, i) => {
         const again = e.phase === 'opened' && events.slice(0, i).some((before) => NOTICED.has(before.phase));
-        const message = e.message ?? (again ? 'The pull request was opened again' : i === events.length - 1 && e.phase === phase ? changePhase(e.phase, inCluster).hint : undefined);
+        const message = e.message ?? (again ? 'The pull request was opened again' : i === events.length - 1 && e.phase === phase ? hint : undefined);
         return (
           <li key={`${e.time}-${i}`} className="relative pb-4 pl-5 last:pb-0">
             <span aria-hidden className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full border border-border bg-muted-foreground" />
@@ -131,7 +131,10 @@ function ChangePage({ id }: { id: string }) {
   // The phase is the same while it is being undone, after that, and when Sartor undid only a part of it.
   const partly = isPartlyUndone(place?.entry);
   const undoing = change.phase === 'undone' && (partly || change.applied?.phase === 'Undoing') ? stageOf(change.applied?.phase, partly) : undefined;
-  const { label, hint } = undoing ? { label: undoing.label, hint: undefined } : changePhase(change.phase, inCluster);
+  const triggerOnly = view.containers.length === 0 && !!view.trigger;
+  const { label: phaseLabel, hint: valuesHint } = changePhase(change.phase, inCluster);
+  const phaseHint = triggerOnly ? (triggerPhaseHint(view.trigger!, change.phase) ?? valuesHint) : valuesHint;
+  const { label, hint } = undoing ? { label: undoing.label, hint: undefined } : { label: phaseLabel, hint: phaseHint };
   const requestedBy = requestedByText(change);
   const facts: Fact[] = [
     { label: 'State', value: undoing ? <Pill tone={undoing.tone}>{undoing.label}</Pill> : <PhasePill phase={change.phase} inCluster={inCluster} /> },
@@ -200,12 +203,12 @@ function ChangePage({ id }: { id: string }) {
       )}
       {/* The approval has the exact values. These are rounded, and only one of the two is approved. */}
       {change.approval?.state !== 'pending' && (
-        <Panel title="Requests and limits" note={view.total}>
+        <Panel title={triggerOnly ? 'Forecast trigger' : 'Requests and limits'} note={view.total}>
           <ChangeValues change={view} />
         </Panel>
       )}
       <Panel title="What happened" note={info?.database === 'none' ? 'Without a database only the times of the change are known.' : 'The oldest first'}>
-        <Events change={change} />
+        <Events change={change} hint={phaseHint} />
         {change.events.at(-1)?.phase !== change.phase && <p className="mt-3 text-muted-foreground">{[label, hint].filter(Boolean).join(': ')}</p>}
       </Panel>
     </Page>

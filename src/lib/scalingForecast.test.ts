@@ -111,11 +111,19 @@ describe('settings', () => {
   const setting = (value: string) => parseDrafts(SETTING_FIELDS, { ...draftsOf(SETTING_FIELDS, {}), 'autoscaling.forecast': value }, {}).value;
   const guardrail = (value: string) => parseDrafts(GUARDRAIL_FIELDS, { ...draftsOf(GUARDRAIL_FIELDS, {}), maxForecastErrorPercent: value }, {});
 
-  test('only off and show can be chosen', () => {
-    expect(SETTING_FIELDS.find((f) => f.path === 'autoscaling.forecast')?.options?.map((o) => o.value)).toEqual(['off', 'show']);
+  test('off, show and write can be chosen', () => {
+    expect(SETTING_FIELDS.find((f) => f.path === 'autoscaling.forecast')?.options?.map((o) => o.value)).toEqual(['off', 'show', 'write']);
     expect(setting('show')).toEqual({ autoscaling: { forecast: 'show' } });
+    expect(setting('write')).toEqual({ autoscaling: { forecast: 'write' } });
     expect(setting('')).toEqual({});
     expect(settingValue('autoscaling.forecast', 'show')).toBe('Only show it');
+  });
+
+  test('the age is in whole hours, up to a day', () => {
+    const age = (value: string) => parseDrafts(GUARDRAIL_FIELDS, { ...draftsOf(GUARDRAIL_FIELDS, {}), maxForecastAgeHours: value }, {});
+    expect(age('6')).toMatchObject({ value: { maxForecastAgeHours: 6 }, errors: {} });
+    for (const wrong of ['0', '25', '1.5']) expect(Object.keys(age(wrong).errors)).toEqual(['maxForecastAgeHours']);
+    expect(settingValue('guardrails.maxForecastAgeHours', 6)).toBe('6 h');
   });
 
   test('limits are whole percentages', () => {
