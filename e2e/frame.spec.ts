@@ -43,7 +43,7 @@ for (const theme of ['light', 'dark'] as Theme[]) {
 
 test('the account is under More on a phone, and a page chosen there closes both', async ({ page }) => {
   await open(page, '/changes', { size: 'phone', scenario: 'person' });
-  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'More 2 waiting for your approval' }).click();
   await page.getByRole('button', { name: 'Account of Alex Moreno' }).click();
   await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
   await expect.soft(page).toHaveScreenshot('account-phone.png');

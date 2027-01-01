@@ -1,8 +1,8 @@
 import { infiniteQueryOptions, queryOptions, skipToken } from '@tanstack/react-query';
 import type { WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
-import { apiV2, type AuditFilters, type BlockerFilters, type ChangeFilters, type NodeFilters } from './api';
-import { isMissing, retryUnlessFinal, type Schemas } from './client';
+import { apiV2, type AlertFilters, type AuditFilters, type BlockerFilters, type ChangeFilters, type IncidentFilters, type NodeFilters, type RecordedFilters } from './api';
+import { isMissing, ProblemError, retryUnlessFinal, type Schemas } from './client';
 
 const REFRESH_MS = 30_000;
 /** Reading all workloads takes one request for every 1,000, so many of them are read less often. */
@@ -287,3 +287,93 @@ export const currentCostsQuery = () =>
 
 export const settingsQuery = () =>
   queryOptions({ queryKey: ['v2', 'settings'], queryFn: apiV2.getSettings, refetchInterval: REFRESH_30S_MS, retry: retryUnlessFinal });
+
+const paged = {
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (last: { nextPageToken?: string }) => last.nextPageToken,
+  retry: retryUnlessFinal,
+};
+
+export const alertsQuery = (filters: AlertFilters) =>
+  infiniteQueryOptions({
+    ...paged,
+    queryKey: ['v2', 'alerts', filters],
+    queryFn: ({ pageParam }) => apiV2.listAlerts(filters, pageParam),
+    // Every loaded page is read again, so whoever scrolled far gets news when the page is opened again.
+    refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) > 3 ? false : REFRESH_MS),
+  });
+
+export const alertQuery = (id: string) => queryOptions({ queryKey: ['v2', 'alert', id], queryFn: () => apiV2.getAlert(id), refetchInterval: REFRESH_MS, retry: retryUnlessFinal });
+
+const EVIDENCE_PENDING_MS = 5_000;
+const MESSAGE_MS = 2_000;
+
+type About = Pick<Schemas['AlertDetail'], 'id' | 'generation' | 'cluster' | 'workload'>;
+
+/** An alert can turn out to be about another workload while it fires. */
+export const aboutKey = ({ cluster, workload: w }: Pick<About, 'cluster' | 'workload'>): string =>
+  JSON.stringify(w ? [w.cluster, w.namespace, w.group, w.kind, w.name] : [cluster]);
+
+/** When the alert fires again or is about another workload, there is new evidence. */
+export const alertEvidenceQuery = (alert: About) =>
+  queryOptions({
+    queryKey: ['v2', 'alert-evidence', alert.id, alert.generation, aboutKey(alert)],
+    queryFn: () => apiV2.getAlertEvidence(alert.id),
+    // What comes late is added in the hour after the start.
+    refetchInterval: (query) => (query.state.data?.complete ? SERVER_MS : EVIDENCE_PENDING_MS),
+    retry: retryUnlessFinal,
+  });
+
+/** Read once on request, because each reading is recorded, and forgotten when the page is left. */
+export const alertLogsQuery = (alert: About) =>
+  queryOptions({
+    queryKey: ['v2', 'alert-logs', alert.id, alert.generation, aboutKey(alert)],
+    queryFn: async ({ client, signal }) => {
+      const logs = await apiV2.getAlertLogs(alert.id);
+      // The answer doesn't name its workload, and the alert can have moved since the page read it.
+      const now = await apiV2.getAlert(alert.id);
+      // Signing out clears the cache, and nothing may come back into it.
+      signal.throwIfAborted();
+      client.setQueryData(alertQuery(alert.id).queryKey, now);
+      if (now.generation !== alert.generation || aboutKey(now) !== aboutKey(alert)) throw new ProblemError('The alert is about something else by now', 409);
+      return logs;
+    },
+    enabled: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    refetchOnReconnect: false,
+  });
+
+export const incidentsQuery = (filters: IncidentFilters) =>
+  infiniteQueryOptions({ ...paged, queryKey: ['v2', 'incidents', filters], queryFn: ({ pageParam }) => apiV2.listIncidents(filters, pageParam), refetchInterval: SERVER_MS });
+
+/** What became of messages that were just written, until none of them waits any more. */
+export const testMessagesQuery = (sent: Schemas['Message'][]) =>
+  queryOptions({
+    queryKey: ['v2', 'messages', sent.map((m) => m.id)],
+    queryFn: async () => {
+      const { items } = await apiV2.listMessages();
+      return sent.map((m) => items.find((i) => i.id === m.id) ?? m);
+    },
+    enabled: (query) => (query.state.data ?? sent).some((m) => m.state === 'pending'),
+    refetchInterval: MESSAGE_MS,
+    retry: false,
+  });
+
+export const alertRoutesQuery = () => queryOptions({ queryKey: ['v2', 'alert-routes'], queryFn: apiV2.listAlertRoutes, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const alertRouteQuery = (name: string) => queryOptions({ queryKey: ['v2', 'alert-route', name], queryFn: () => apiV2.getAlertRoute(name), retry: retryUnlessFinal });
+
+export const integrationsQuery = () => queryOptions({ queryKey: ['v2', 'integrations'], queryFn: apiV2.listIntegrations, refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const integrationQuery = (id: string) => queryOptions({ queryKey: ['v2', 'integration', id], queryFn: () => apiV2.getIntegration(id), refetchInterval: SERVER_MS, retry: retryUnlessFinal });
+
+export const clusterChangesQuery = (filters: RecordedFilters & { types?: Schemas['ClusterChangeType'][] }) =>
+  infiniteQueryOptions({ ...paged, queryKey: ['v2', 'cluster-changes', filters], queryFn: ({ pageParam }) => apiV2.listClusterChanges(filters, pageParam) });
+
+export const promotionsQuery = (filters: RecordedFilters) =>
+  infiniteQueryOptions({ ...paged, queryKey: ['v2', 'promotions', filters], queryFn: ({ pageParam }) => apiV2.listPromotions(filters, pageParam) });
+
+export const promotionStagesQuery = (workload?: WorkloadRef, clusters: string[] = []) =>
+  infiniteQueryOptions({ ...paged, queryKey: ['v2', 'promotion-stages', workload, clusters], queryFn: ({ pageParam }) => apiV2.listPromotionStages(workload, clusters, pageParam), refetchInterval: SERVER_MS });

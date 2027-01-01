@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SafetySignalsCard } from './SafetySignalsCard';
 import { SizingCell, UnderProvisionedCount } from '@/components/TailoringSizing';
 import type { Tailoring, TailoringSummary } from '@/lib/api';
-import { containerSignals, oomValue, safetyWarnings, sizingSummary, throttlingValue, withProvisioning } from '@/lib/provisioning';
+import { containerSignals, oomValue, safetyWarnings, sizingSummary, throttlingValue, withProvisioning, type SizingFields } from '@/lib/provisioning';
 import { SAFETY_SIGNALS_STATUS } from '@/lib/serverContract.fixtures';
 import type { Verdict } from '@/lib/tailoringDetail';
 
@@ -34,11 +34,12 @@ describe('sizingSummary', () => {
   });
 
   test('a value that can be too low is not shown as fine', () => {
-    const s = (overrides: Partial<TailoringSummary>) => sizingSummary(summary({ provisioning: 'ok', oomKills: 0, maxCpuThrottledPercent: 0, signalsUnknown: true, ...overrides }))!;
+    const s = (overrides: Partial<SizingFields>) => sizingSummary({ provisioning: 'ok', oomKills: 0, maxCpuThrottledPercent: 0, signalsUnknown: true, ...overrides })!;
     expect(s({})).toMatchObject({ throttling: undefined, unknown: 'OOM kills or throttling partly unknown' });
     expect(s({ noCPULimit: true })).toMatchObject({ throttling: 'no CPU limit', unknown: 'OOM kills partly unknown' });
     expect(s({ oomKills: undefined, maxCpuThrottledPercent: undefined })).toMatchObject({ throttling: undefined, unknown: 'OOM kills and throttling unknown' });
     expect(s({ oomKills: 2 }).problems).toEqual([{ text: '2 OOM kills', tone: 'bad' }]);
+    expect(s({ oomKills: 2, oomKillsAtLeast: true }).problems).toEqual([{ text: 'At least 2 OOM kills', tone: 'bad' }]);
   });
 
   test('missing signals are called unknown', () => {
@@ -78,6 +79,12 @@ describe('containerSignals', () => {
     expect(oomValue(none[0])).toMatchObject({ text: 'Unknown', tone: 'warn' });
   });
 
+  test('a count that is only a minimum is read as one', () => {
+    const [s] = containerSignals(tailoring({ lastAnalysis: { signals: [{ name: 'app', oomKills: 3, oomKillsAtLeast: true }] } }))!;
+    expect(s.oomKillsAtLeast).toBe(true);
+    expect(oomValue(s).text).toBe('At least 3');
+  });
+
   test('malformed numbers are unknown', () => {
     const [s] = containerSignals(tailoring({ lastAnalysis: { signals: [{ name: 'app', oomKills: -1, cpuThrottledPercent: 'x', lastOOMKill: 'x' }] } }))!;
     expect(s).toMatchObject({ oomKills: undefined, throttledPercent: undefined, lastOOMKill: undefined });
@@ -91,6 +98,7 @@ describe('safetyWarnings', () => {
     const w = warnings({ name: 'app', oomKills: 2, cpuThrottledPercent: 41 }, { name: 'proxy', oomKills: 1, cpuThrottledPercent: 9 }, { name: 'agent' });
     expect(w.map((x) => [x.key, x.severe ?? false])).toEqual([['oom', true], ['throttled', true], ['unknown', false]]);
     expect(w[0].title).toBe('3 OOM kills (app and proxy)');
+    expect(warnings({ name: 'app', oomKills: 2, oomKillsAtLeast: true, cpuThrottledPercent: 41 })[0].title).toBe('At least 2 OOM kills (app)');
     expect(w[1].title).toBe('CPU throttled in 41% of periods (app +1)');
     expect(w[2].title).toBe('OOM kills and throttling unknown (agent)');
     expect(w[2].detail).toContain('If a CPU limit throttles the container, the recommended CPU is too low.');

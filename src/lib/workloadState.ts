@@ -43,7 +43,7 @@ const reasonText = (reason: string | undefined) => (reason && Object.hasOwn(REAS
 
 export function workloadState(w: Schemas['Workload']): WorkloadState {
   const kills = w.signals?.oomKills ?? 0;
-  if (kills > 0) return state('memory', `Killed ${pluralCount(kills, 'time')} for lack of memory in the analyzed time.`);
+  if (kills > 0) return state('memory', `Killed ${w.signals?.oomKillsAtLeast ? 'at least ' : ''}${pluralCount(kills, 'time')} for lack of memory in the analyzed time.`);
   const summary = workloadSummary(w);
   const analysis = describeAnalysis(summary);
   if (analysis.kind === 'failing') return state('failing', analysis.message ?? reasonText(analysis.reason));

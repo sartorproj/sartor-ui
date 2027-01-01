@@ -445,8 +445,8 @@ export interface paths {
         };
         /**
          * The forecast of the cpu load of all pods, and the pods it needs
-         * @description For workloads whose setting `autoscaling.forecast` isn't `off`. It is only
-         *     shown: nothing scales on it. `/forecast` is about one container instead.
+         * @description For workloads whose setting `autoscaling.forecast` isn't `off`. `/forecast` is
+         *     about one container instead.
          */
         get: operations["getScalingForecast"];
         put?: never;
@@ -472,7 +472,9 @@ export interface paths {
          *
          *     Changes without a pull request are only in the list when `phase` asks for
          *     them. A change keeps its id when its pull request is opened. One that
-         *     only updates an open pull request is gone once that is done.
+         *     only updates an open pull request becomes a part of the change of that
+         *     once it is written, and isn't in the list any more. Its id still leads
+         *     there, see `/changes/{change}`.
          */
         get: operations["listChanges"];
         put?: never;
@@ -490,7 +492,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One change, with everything that happened to it */
+        /**
+         * One change, with everything that happened to it
+         * @description When the change went into a pull request that was open already, the answer is the
+         *     change of that pull request, with another `id`. Events in the audit log and for
+         *     webhooks keep the id from before. It is unknown (404) when that happened before the
+         *     servers had this, and can be when servers of an older version ran since.
+         */
         get: operations["getChange"];
         put?: never;
         post?: never;
@@ -1042,8 +1050,10 @@ export interface paths {
          *     - `denied`: the identity provider refused, or the person cancelled.
          *     - `expired`: it took longer than 10 minutes, or began in another browser.
          *     - `provider_unavailable`: the identity provider doesn't answer.
+         *     - `metadata_expired`: the server has metadata of the SAML provider that is too old.
          *     - `not_provisioned`: the identity provider hasn't sent this person to Sartor over SCIM,
          *       or has disabled them.
+         *     - `busy`: the server checks too many other answers of SAML providers. Trying again helps.
          *     - `failed`: anything else. The log of the server has the reason.
          */
         get: operations["startLogin"];
@@ -1068,6 +1078,52 @@ export interface paths {
          *     what they need as the redirect URI.
          */
         get: operations["finishLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saml/{provider}/acs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Where a SAML identity provider sends people back to
+         * @description The browser brings the form fields `SAMLResponse` and `RelayState` from the identity
+         *     provider. Only an answer to a sign-in that Sartor began in this browser counts, and
+         *     each answer counts once. It needs no credentials, and is the one cross-site POST that
+         *     the server accepts: the cookie of the begun sign-in is sent because it has
+         *     `SameSite=None`.
+         */
+        post: operations["finishSAMLLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saml/{provider}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The metadata of Sartor for a SAML identity provider
+         * @description What the identity provider needs to sign in people: the entity ID of Sartor and the
+         *     address above. It has no certificate, because Sartor doesn't sign its requests and
+         *     takes no encrypted assertions.
+         */
+        get: operations["getSAMLMetadata"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1652,9 +1708,13 @@ export interface paths {
         };
         /**
          * What happened around the start of an alert
-         * @description It is collected once when the alert fires, and again when it fires again.
+         * @description It is collected when the alert fires, and some more times in the hour after,
+         *     because changes and samples come late. When it fires again or gets another
+         *     workload, it is collected anew.
+         *
          *     Each part has its own `status`, and only `ready` means that everything is
-         *     there. What is next to an alert in time doesn't have to be its cause.
+         *     there. `cause` comes from fixed rules and is never certain. What is next to an
+         *     alert in time doesn't have to be its cause.
          */
         get: operations["getAlertEvidence"];
         put?: never;
@@ -1704,8 +1764,8 @@ export interface paths {
         put?: never;
         /**
          * Open a pull request with the fix of an alert
-         * @description Needs the role `operator` for the workload. It does what `proposedFix` of
-         *     the alert says, in a pull or merge request that somebody has to merge.
+         * @description Needs the role `operator` for the workload, and always an API key, also while
+         *     the server has none. It does what `proposedFix` of the alert says, in a pull or merge request that somebody has to merge.
          *     Policies count as for every other change, also one that requires an approval first.
          *
          *     Send the `version` that you have read. If the fix is another one by now, the
@@ -1768,8 +1828,8 @@ export interface paths {
         /**
          * Where messages about alerts are sent
          * @description The first route that matches an alert counts, and the ones after it only if
-         *     it has `continue`. An alert without a route goes to the integration that has
-         *     a default destination in its settings, if there is one.
+         *     it has `continue`. An alert without a route goes to every integration that has
+         *     a default destination in its settings.
          *
          *     Only callers who can see everything see the routes.
          */
@@ -2111,11 +2171,25 @@ export interface components {
             id: string;
             /** @description For the button. */
             name: string;
+            /** @description `oidc` or `saml`. Both are used by opening `/auth/login/{id}`. */
+            type: string;
             /**
              * @description Whether it sends people and groups over SCIM. Then only those groups count, as
              *     `scimGroup`, and rules for a `group` of it have no effect.
              */
             scim: boolean;
+            /**
+             * @description Why nobody can sign in with it at the moment, or what an admin should look at. Absent
+             *     when nothing is known to be wrong or to need attention. There can be others.
+             *
+             *     - `metadata_expired`: the SAML metadata of the provider is too old. An admin has to
+             *       replace the file.
+             *     - `certificate_expired`: the certificate for signing in the metadata has expired. Sign-in
+             *       still works with it, but an admin should replace the file with new metadata.
+             *     - `certificate_expiring`: that certificate expires within 30 days. An admin should replace
+             *       the file with new metadata before then.
+             */
+            problem?: string;
         };
         LogoutResult: {
             /**
@@ -2865,12 +2939,15 @@ export interface components {
         /**
          * @description `show` forecasts the cpu load of a workload that KEDA scales, and tests on
          *     past load whether pods would have been ready earlier. Nothing scales on it.
+         *     `write` also lets KEDA scale on it: once the forecast is `ready`, a pull request
+         *     adds a trigger to the ScaledObject. The forecast can only add pods.
          * @enum {string}
          */
-        ForecastMode: "off" | "show";
+        ForecastMode: "off" | "show" | "write";
         /**
          * @description Whether a forecast of the cpu load could start pods early enough. Absent while
-         *     the setting `autoscaling.forecast` is `off`. Nothing scales on it.
+         *     the setting `autoscaling.forecast` is `off`, unless the ScaledObject still has
+         *     the trigger. `trigger` says whether KEDA scales on it.
          */
         ScalingForecast: {
             mode: components["schemas"]["ForecastMode"];
@@ -2922,6 +2999,71 @@ export interface components {
              * @description When the last forecast was made. That happens once an hour.
              */
             forecastAt?: string;
+            trigger?: components["schemas"]["ForecastTrigger"];
+        };
+        /**
+         * @description The trigger `sartor-forecast` that lets KEDA scale on the forecast. Absent for
+         *     `show`, unless the ScaledObject or an open pull request still has it.
+         */
+        ForecastTrigger: {
+            /**
+             * @description - `notAdded`: Git doesn't have it. `reason` says why.
+             *     - `proposed`: the pull request of the workload adds it. With the reason
+             *       `PullRequestClosed` it was closed.
+             *     - `starting`: Git has it, but the ScaledObject doesn't yet (`reason` is `NotDeployed`), or
+             *       only for less than 10 minutes and KEDA has never read it.
+             *     - `read`: KEDA has read it in the last 10 minutes.
+             *     - `notRead`: the ScaledObject has it, but KEDA doesn't read it. `reason` says what to check.
+             *     - `removed`: somebody has removed it from Git, so Sartor doesn't add it again until
+             *       the setting was changed to `show` or `off` in between.
+             *     - `leftOver`: the setting isn't `write` any more. The agent answers 1, and a pull
+             *       request removes the trigger. `reason` says how far that is, or what prevents it:
+             *       `RemovalProposed` when the open pull request does it, `PullRequestClosed`,
+             *       `NotDeployed` when it is merged, `NotAnalyzed` before the next analysis,
+             *       `SharedFile` while another cluster wants the trigger, or why Sartor doesn't
+             *       write to Git, such as `RecommendOnly`, `WriteBackOff`, `Paused` or `Ignored`.
+             * @enum {string}
+             */
+            state: "notAdded" | "proposed" | "starting" | "read" | "notRead" | "removed" | "leftOver";
+            reason?: components["schemas"]["ForecastReason"];
+            /** @description The address in the cluster that KEDA reads. Absent when the agent has none. */
+            url?: string;
+            /**
+             * Format: date-time
+             * @description When KEDA last read it, at most 5 minutes late. Absent when it never did.
+             */
+            lastReadAt?: string;
+            /** @description What the agent answers KEDA now, as far as the server knows. Absent when it has no address. */
+            answer?: {
+                /**
+                 * Format: int32
+                 * @description At least 1, which leaves the decision to the other triggers.
+                 */
+                pods: number;
+                /**
+                 * @description `Forecast`, or why it is 1: `NotReceived`, `Expired`, `Off`, `NotAccurate`,
+                 *     `TargetChanged`, `ClockWrong` or `ReadByAnother`, when the trigger of another
+                 *     ScaledObject reads the forecast of this one. There can be new ones.
+                 */
+                reason: string;
+                /**
+                 * Format: date-time
+                 * @description Until when the agent uses this forecast without the server.
+                 */
+                validUntil?: string;
+            };
+            /**
+             * @description Whether the ScaledObject has a `fallback`. Without one, no pods are removed
+             *     while the agent is down. Absent until it is known.
+             */
+            fallback?: boolean;
+            /**
+             * @description Whether KEDA is 2.17 or newer, so that a `fallback` is safe. An older one scales
+             *     to the fallback after a single failed read, however much load there is, so don't
+             *     add one there. With `fallback: true` and this `false`, the workload can lose pods
+             *     that it needs. Absent when the version isn't known; then treat it as `false`.
+             */
+            fallbackSupported?: boolean;
         };
         /**
          * @description What the forecast has to keep to become `ready`. They come from the guardrails
@@ -2957,8 +3099,13 @@ export interface components {
              *     `ScalesToZero`, `HasFormula`, `Paused`, `SeveralAutoscalers`,
              *     `FixedReplicas`, `NoCPUTrigger`, `Constrained`, `NotEnoughHistory`,
              *     `NoRepeatingPattern`, `NotAccurate`, `NoGain`, `TooManyExtraPods`,
-             *     `StartsTooSlowly`, `RequestNotConfirmed` or `MetricsUnavailable`. There can
-             *     be new ones.
+             *     `StartsTooSlowly`, `RequestNotConfirmed` or `MetricsUnavailable`. Those of a
+             *     `trigger` are `ForecastNotReady`, `NoAddress`, `AgentTooOld`, `WriteBackOff`,
+             *     `NotInGit`, `NotEditable`, `SharedFile`, `PullRequestClosed`, `NotAnalyzed`,
+             *     `KedaTooOld`, `NotDeployed`, `NeverRead`, `NotReadAnyMore`, `RemovedByHand`,
+             *     `RemovalProposed`, `OpenPullRequest`, `NeedsApproval`, `SignalsUnavailable`, `RecommendOnly`, `OptedOut`, `Paused` or
+             *     `Ignored`. `KedaTooOld` and `SharedFile` can also come with `starting` and `read`,
+             *     and `KedaTooOld` with `notRead`, where it comes before `NeverRead` and `NotReadAnyMore`. There can be new ones.
              */
             code: string;
             message: string;
@@ -3355,7 +3502,9 @@ export interface components {
          *     - `proposed`: There is no pull request yet. `waitingFor` says why.
          *     - `opened`: The pull request is open.
          *     - `merged`: The new values aren't in the cluster yet.
-         *     - `rolledOut`: The pods have the new values, and Sartor watches them.
+         *     - `rolledOut`: The pods have the new values, and Sartor watches them. For a
+         *       change of only the trigger for the forecast, the ScaledObject has it. That
+         *       is its last phase, and `trigger.result` says whether KEDA reads it.
          *     - `verified`, `regressed`, `inconclusive`: What it saw. `inconclusive` also
          *       when the values never arrived.
          *     - `closed`, `ignored`: The pull request was closed without merging it.
@@ -3386,6 +3535,10 @@ export interface components {
         /**
          * @description A change of the requests and limits of a workload in Git, usually a pull or
          *     merge request. `number`, `url` and `state` are absent until that exists.
+         *     With `trigger` and an empty `written`, it changes only the trigger for the
+         *     forecast. It has no `verification` then, and never becomes `verified`,
+         *     `regressed` or `inconclusive`. Without both, it is from before Sartor
+         *     recorded the values.
          */
         Change: {
             id: string;
@@ -3436,6 +3589,7 @@ export interface components {
                  */
                 liveAt?: string;
             };
+            trigger?: components["schemas"]["ChangeTrigger"];
             /** @description The signals of the containers before the change, to compare with those in `verification`. */
             baseline?: components["schemas"]["ContainerSignals"][];
             /** @description The time that `baseline` covers, as a Go duration. */
@@ -3446,6 +3600,39 @@ export interface components {
             } & {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * @description What the change does to the trigger `sartor-forecast`, which lets KEDA scale
+         *     on the forecast. Absent when it changes none.
+         */
+        ChangeTrigger: {
+            scaledObject: string;
+            /** @enum {string} */
+            action: "added" | "updated" | "removed";
+            /** @description Where KEDA reads the forecast. Absent when the trigger is removed. */
+            url?: string;
+            /**
+             * Format: int32
+             * @description The number of pods of the fallback that the change writes, 0 when it takes
+             *     the fallback out. Absent when it doesn't change it.
+             */
+            fallbackReplicas?: number;
+            /**
+             * @description What the last analysis saw after the merge. Absent before the first one.
+             *
+             *     - `notApplied`: the ScaledObject in the cluster isn't changed yet.
+             *     - `applied`: it is changed. For `removed` this is the end, otherwise KEDA
+             *       hasn't read the trigger yet.
+             *     - `read`: KEDA has read the trigger after the merge. This is the end too.
+             *     - `notRead`: KEDA hasn't read it for 10 minutes after it was applied.
+             * @enum {string}
+             */
+            result?: "notApplied" | "applied" | "read" | "notRead";
+            /**
+             * Format: date-time
+             * @description When an analysis first saw the change in the cluster.
+             */
+            appliedAt?: string;
         };
         /**
          * @description The approval that a policy requires, or the last one there was. Absent when none was
@@ -3850,6 +4037,12 @@ export interface components {
              *     percentage points above this, so above 25 without a policy.
              */
             maxForecastExtraPodHoursPercent?: number;
+            /**
+             * Format: int32
+             * @description How long KEDA uses a forecast when the server or the metrics are away. 24 when no
+             *     policy sets it. After that, the workload scales on live load alone.
+             */
+            maxForecastAgeHours?: number;
             approval?: components["schemas"]["ApprovalRule"];
         };
         /**
@@ -5386,7 +5579,11 @@ export interface components {
              * @description Starts with 1, and grows when it fires again.
              */
             generation: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it began to fire the first time. It stays the same when it fires again,
+             *     and `startsAt` of its evidence says when that was.
+             */
             openedAt: string;
             /**
              * Format: date-time
@@ -5457,17 +5654,24 @@ export interface components {
         /**
          * @description - `pending`: it isn't worked out yet.
          *     - `ready`: `POST /alerts/{alert}/fix` opens a pull request with it.
-         *     - `alreadyOpen`: there is a pull request with these values. `change` names it.
+         *     - `alreadyOpen`: somebody asked for it, or there is a pull request with these
+         *       values. `change` names the change, which can still wait for its pull request.
+         *       `message` says so then. A pull request that lowers something in Git which isn't
+         *       live yet doesn't count: the fix is `ready`, and sets that back.
          *     - `blocked`: Sartor knows what to change, but can't, for example because a
          *       policy forbids it or nobody said where the values are in Git.
-         *     - `notPossible`: Sartor knows no change of requests or limits that helps.
+         *     - `notPossible`: Sartor knows no change of requests or limits that helps, or
+         *       the fix was merged already. `outcome` is set then.
          * @enum {string}
          */
         AlertFixState: "pending" | "ready" | "alreadyOpen" | "blocked" | "notPossible";
         /** @description What Sartor would change in Git, to read before it is sent. */
         AlertFix: {
             state: components["schemas"]["AlertFixState"];
-            /** @description Changes with everything else in here except `change`. Absent when there is nothing to send. */
+            /**
+             * @description Another one for every other fix. It stays the same when only the state, the
+             *     change or the time are others. Absent when there is nothing to send.
+             */
             version?: string;
             /**
              * @description A word for programs, such as `OOMKilled` or `CPUThrottled`, or why it is
@@ -5476,8 +5680,17 @@ export interface components {
             reason?: string;
             /** @description The same for people. */
             message?: string;
-            /** @description The resources of the containers that would change. */
+            /**
+             * @description What the containers that would change run with now. When `change` has an open
+             *     pull request, it is what ran when that was opened, like in its description.
+             */
             before?: components["schemas"]["NamedResources"][];
+            /**
+             * @description What they would get. When `change` has an open pull request, it is everything
+             *     that this changes by now. That can be more than the fix asked for, and values
+             *     that it isn't about. Values that are still to be set back, because the pull
+             *     request has them below Git, are also here while the fix is `ready`.
+             */
             after?: components["schemas"]["NamedResources"][];
             /** @description What the higher requests cost with the current replicas. Absent without prices. */
             costPerMonth?: {
@@ -5493,6 +5706,18 @@ export interface components {
             };
             /** @description The `id` of the change with its pull request. */
             change?: string;
+            /**
+             * @description Whether the fix helped, once it was merged. `waiting` until that can be
+             *     told, and `unclear` when it can't.
+             * @enum {string}
+             */
+            outcome?: "waiting" | "helped" | "didNotHelp" | "unclear";
+            /**
+             * @description Where this API has the usual recommendation for the workload, which doesn't
+             *     depend on the alert. It is there when there is no fix to send.
+             * @example /api/v2/clusters/prod/namespaces/shop/workloads/Deployment/api/recommendation
+             */
+            recommendation?: string;
             /** Format: date-time */
             computedAt?: string;
         };
@@ -5527,8 +5752,18 @@ export interface components {
              * @description Which `generation` of the alert it is about.
              */
             generation: number;
+            /**
+             * Format: date-time
+             * @description The start that the evidence and its times are about, such as the 2 hours before
+             *     it: when this `generation` of the alert began to fire. It is later than
+             *     `openedAt` of the alert when it fired again. Absent when it isn't known, for
+             *     example when it fired again and ended while the server was away. The evidence is
+             *     then about the time around the end of the alert.
+             */
+            startsAt?: string;
             /** @description Whether nothing is `pending` any more. */
             complete: boolean;
+            cause: components["schemas"]["AlertCause"];
             changes: components["schemas"]["ChangeEvidence"];
             usage: components["schemas"]["UsageEvidence"];
             sizing: components["schemas"]["SizingEvidence"];
@@ -5536,8 +5771,33 @@ export interface components {
             promotions: components["schemas"]["PromotionEvidence"];
             logs: components["schemas"]["LogEvidence"];
         };
+        AlertCause: {
+            /**
+             * @description - `likely`: something went wrong in the workload itself, and the reasons say what came before it.
+             *     - `possible`: it is only near in time, or a hint.
+             *     - `unknown`: nothing was found, which doesn't mean that all is well.
+             * @enum {string}
+             */
+            confidence: "likely" | "possible" | "unknown";
+            /**
+             * @description What it is about. Absent when it is `unknown`. There can be more of them later.
+             * @enum {string}
+             */
+            kind?: "outOfMemory" | "rollout" | "settings" | "podsFail" | "cpuThrottling" | "sartorChange";
+            /** @description One sentence. */
+            summary: string;
+            /** @description What speaks for it. */
+            reasons: string[];
+            /** @description What couldn't be looked at, so that another cause can be hidden there. */
+            missing: string[];
+            /** @description The `id` of the one of `changes` that it is about. */
+            change?: string;
+        };
         ChangeEvidence: components["schemas"]["EvidencePart"] & {
-            /** @description What changed in the 2 hours before the alert, the nearest first. At most 50. */
+            /**
+             * @description What changed from 2 hours before the alert to 15 minutes after its start,
+             *     the nearest first. At most 50.
+             */
             items: components["schemas"]["ClusterChange"][];
             gaps?: components["schemas"]["RecorderGap"][];
         };
@@ -5549,7 +5809,10 @@ export interface components {
             containers: components["schemas"]["EvidenceSizing"][];
         };
         SartorChangeEvidence: components["schemas"]["EvidencePart"] & {
-            /** @description The changes of Sartor that went live before the alert, the last first. At most 5. */
+            /**
+             * @description The pull requests of Sartor that went live in the 24 hours before the alert,
+             *     the last first, and those that are open or wait. At most 5.
+             */
             items: components["schemas"]["Change"][];
         };
         PromotionEvidence: components["schemas"]["EvidencePart"] & {
@@ -5567,14 +5830,21 @@ export interface components {
             cpu?: components["schemas"]["EvidencePoint"][];
             /** @description In GiB, of the pod that uses most. */
             memory?: components["schemas"]["EvidencePoint"][];
+            /** @description In the time since the point before. */
             throttledPercent?: components["schemas"]["EvidencePoint"][];
-            /** @description How many there were since the point before, in all pods. */
+            /**
+             * @description How many there were since the point before, in all pods. Often there are
+             *     only two points, the first one without a value.
+             */
             restarts?: components["schemas"]["EvidencePoint"][];
         };
         EvidencePoint: {
             /** Format: date-time */
             at: string;
-            /** @description Absent when there is no sample. */
+            /**
+             * Format: double
+             * @description Absent when there is no sample.
+             */
             value?: number;
         };
         EvidenceSizing: {
@@ -5603,6 +5873,11 @@ export interface components {
             }[];
             /** @description Whether there were more in this time. */
             truncated: boolean;
+            /**
+             * @description `true` when there was too much in the log to read up to the start of the alert,
+             *     so all lines are from before it. Else absent.
+             */
+            beforeStart?: boolean;
             /** @description How many values were removed. */
             redacted: number;
             /** Format: date-time */
@@ -5809,6 +6084,7 @@ export interface components {
             /**
              * @description `off` when recording is turned off, `noAgent`, `agentTooOld`, `agentAway`
              *     when the agent didn't run, `bufferFull` when it had to drop some,
+             *     `refused` when the database couldn't store them,
              *     `watchFailed` when the agent ran but got no changes from Kubernetes,
              *     `forbidden` when it lacks the permission, or `expired` for what is older
              *     than what is kept. There can be new ones.
@@ -5864,6 +6140,10 @@ export interface components {
             name?: string;
             /** @description `Pending`, `Running`, `Succeeded`, `Failed`, `Errored` or `Aborted`, as Kargo says it. There can be new ones. */
             phase: string;
+            /**
+             * @description From Kargo. It is free text that can name anything, so those who don't
+             *     see everything get a text that says so instead.
+             */
             message?: string;
             freight?: components["schemas"]["Freight"];
             /** Format: date-time */
@@ -5872,8 +6152,17 @@ export interface components {
             startedAt?: string;
             /** Format: date-time */
             finishedAt?: string;
-            /** @description Those that the caller can see. Empty when Sartor can't tell which ones it changes. */
+            /**
+             * @description Those that this promotion changes and the caller can see, which can be others
+             *     than those of the stage today. Empty when Sartor can't tell which ones it
+             *     changes, for example because labels select the Applications of Argo CD.
+             */
             workloads: components["schemas"]["WorkloadIdentity"][];
+            /**
+             * @description True if `workloads` can lack something: Sartor doesn't know what a step
+             *     does, there is too much, or the caller can't see it all.
+             */
+            incomplete?: boolean;
         };
         PromotionList: {
             items: components["schemas"]["Promotion"][];
@@ -5893,6 +6182,7 @@ export interface components {
             /**
              * @description The files or folders in Git that the stage writes to, as far as Sartor
              *     can tell. A change of Sartor in there can be overwritten by the next promotion.
+             *     Absent for those who don't see everything that the stage changes.
              */
             writesTo?: {
                 /** @description Without credentials. */
@@ -5900,6 +6190,11 @@ export interface components {
                 branch?: string;
                 path?: string;
             }[];
+            /**
+             * @description True if `writesTo` or `workloads` can lack something: Sartor doesn't
+             *     know what a step does, there is too much, or the caller can't see it all.
+             */
+            incomplete?: boolean;
             /** @description Those that the caller can see. Empty when Sartor can't tell which ones are in it. */
             workloads: components["schemas"]["WorkloadIdentity"][];
         };
@@ -6676,6 +6971,13 @@ export interface operations {
                  *     `phase`. Can be repeated.
                  */
                 approval?: ("pending" | "approved")[];
+                /**
+                 * @description With `true`, only changes that wait for an approval and that the caller may approve now:
+                 *     those with `approval.mayDecide.approve`. `total` counts them on all pages. It needs neither
+                 *     `approval` nor `phase`. There are none for callers who never can approve, such as API
+                 *     keys. `false` is the same as leaving it out.
+                 */
+                mayApprove?: boolean;
                 /** @description How far the change is. Can be repeated. `all` is for every phase. */
                 phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn" | "rejected")[];
                 /** @description Only changes created at this time or later. */
@@ -7567,6 +7869,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    finishSAMLLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To `return` with a new session, or to `/sign-in` of the UI */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSAMLMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata as XML */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/samlmetadata+xml": string;
+                };
             };
             default: components["responses"]["Problem"];
         };

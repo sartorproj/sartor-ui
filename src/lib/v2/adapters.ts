@@ -57,6 +57,7 @@ export function workloadSummary(w: Schemas['Workload']): TailoringSummary {
     convertible: isConvertible(w.autoscaling),
     provisioning: w.provisioning,
     oomKills: w.signals?.oomKills,
+    oomKillsAtLeast: w.signals?.oomKillsAtLeast,
     maxCpuThrottledPercent: w.signals?.maxCpuThrottledPercent,
     noCPULimit: w.signals?.noCpuLimit,
     signalsUnknown: w.signals?.incomplete,

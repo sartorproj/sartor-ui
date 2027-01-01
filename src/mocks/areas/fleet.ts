@@ -30,13 +30,18 @@ const sizesOf = ({ savings: { cpu, memory } }: Schemas['Workload']) => ({
 
 const writeBackOf = (w: Schemas['Workload']): Schemas['WriteBack'] => ({ repository: REPOSITORY, path: `apps/${w.name}/values.yaml`, type: 'helm' });
 
+const FEATURES = ['alertEvidence', 'alertFixes', 'alertLogs', 'alertRoutes', 'alerts', 'clusterChanges', 'integrations', 'messages', 'promotions'];
+
 export function serverInfo({ scenario }: MockContext): Schemas['ServerInfo'] {
-  const missing = scenario.database === 'none' ? ['policies', 'agents', 'auditEvents', 'consolidation'].map((feature) => ({ feature, reason: 'The server runs without a database' })) : [];
+  const reason = 'The server runs without a database';
+  const kept = scenario.previous ? [] : FEATURES.filter((f) => f !== 'integrations');
+  const missing = scenario.database === 'none' ? ['policies', 'agents', 'auditEvents', 'consolidation', ...kept].map((feature) => ({ feature, reason })) : [];
   if (scenario.recommends) missing.push({ feature: 'gitWriteback', reason: 'The server only recommends for the clusters with an agent, because it was started without --enable-git-writeback' });
   return {
     version: '0.5.0',
     cluster: scenario.clusters[0],
     database: scenario.database,
+    ...(!scenario.previous && { features: FEATURES }),
     missing,
     problems: scenario.problems ?? [],
     caller: scenario.caller,
@@ -74,7 +79,7 @@ function workloadDetail(w: Schemas['Workload'], context: MockContext): Schemas['
     ...(open && { pullRequest: { provider: open.provider!, number: open.number!, url: open.url!, state: 'open' } }),
     conditions: [{ type: 'Ready', status: w.ready!.status, reason: w.ready!.reason!, message: w.ready!.message ?? '', lastTransitionTime: ago(30) }],
     autoscalerDetails: w.autoscalers.map((kind) => ({ kind: kind === 'HPA' ? 'HorizontalPodAutoscaler' : 'ScaledObject', name: w.name })),
-    containerSignals: [{ name: 'app', cpuThrottledPercent: w.signals?.maxCpuThrottledPercent, oomKills: w.signals?.oomKills, restarts: w.signals?.oomKills, ...(w.signals?.oomKills && { lastOOMKill: ago(31) }) }],
+    containerSignals: [{ name: 'app', cpuThrottledPercent: w.signals?.maxCpuThrottledPercent, oomKills: w.signals?.oomKills, restarts: w.signals?.oomKills, ...(w.signals?.oomKills && { oomKillsAtLeast: true, lastOOMKill: ago(31) }) }],
     pricing: PRICING,
     autoscaling: autoscalingOf(w, context),
     writeBack: writeBackOf(w),
@@ -187,6 +192,7 @@ function changeList(context: MockContext): Schemas['ChangeList'] {
     ({ workload: w, createdAt }) => inCluster(w.cluster) && is('namespace', w.namespace) && is('kind', w.kind) && is('name', w.name) && Date.parse(createdAt) >= since,
   );
   const items = mine.filter((c) => {
+    if (query.get('mayApprove') === 'true') return c.phase === 'proposed' && !!c.approval?.mayDecide?.approve;
     if (approvals.length > 0) return c.phase === 'proposed' && approvals.includes(c.approval?.state ?? '') && (phases.length === 0 || phases.includes(c.phase));
     return phases.length === 0 ? c.phase !== 'proposed' : phases.includes('all') || phases.includes(c.phase);
   });

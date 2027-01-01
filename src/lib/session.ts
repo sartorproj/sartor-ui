@@ -50,8 +50,7 @@ export function logoutTarget(redirectTo: string | undefined): string {
   return SIGN_IN;
 }
 
-/** Servers that take SAML also say what is wrong with a provider. Others leave it out. */
-type Provider = Session['signIn']['providers'][number] & { problem?: string };
+type Provider = Session['signIn']['providers'][number];
 type Providers = Provider[];
 
 export const providerName = (providers: Providers | undefined, id: string | undefined): string | undefined => providers?.find((p) => p.id === id)?.name ?? id;

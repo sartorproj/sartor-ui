@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { AREAS } from '@/areas';
 import { tabsAt } from '@/areas/navigation';
@@ -20,8 +20,19 @@ export interface PageTab {
 
 /** Tabs that are addresses. For tabs within a page use `ui/tabs`. */
 export function PageTabs({ label, tabs }: { label: string; tabs: PageTab[] }) {
+  const { pathname } = useLocation();
+  const nav = useRef<HTMLElement>(null);
+  // On a phone the current tab can be past the edge. scrollIntoView could also move the page.
+  useLayoutEffect(() => {
+    const row = nav.current;
+    const tab = row?.querySelector('[aria-current]')?.getBoundingClientRect();
+    if (!row || !tab) return;
+    const { left, right } = row.getBoundingClientRect();
+    if (tab.right > right) row.scrollLeft += tab.right - right + 16;
+    else if (tab.left < left) row.scrollLeft -= left - tab.left + 16;
+  }, [pathname, tabs.length]);
   return (
-    <nav aria-label={label} className="flex gap-1 overflow-x-auto border-b border-border px-4 sm:px-6">
+    <nav ref={nav} aria-label={label} className="flex gap-1 overflow-x-auto border-b border-border px-4 sm:px-6">
       {tabs.map(({ to, label, count, end }) => (
         <NavLink
           key={to}
