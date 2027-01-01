@@ -20,7 +20,7 @@ The web UI of [Sartor](https://github.com/sartorproj/sartor), which recommends C
 - **Nodes**: what keeps Karpenter or the Cluster Autoscaler from removing them
 - **Clusters, policies and access**: several clusters, settings for many workloads, sign-in, access rules and the audit log
 
-[Pages](docs/pages.md) describes each of them, and how to read the numbers. Pages that your server has no data for, or that your rights don't cover, are left out.
+[Pages](docs/pages.md) describes each of them, and how to read the numbers. Pages that your server has no data for, or that your rights don't cover, are left out. Changes without Git, changes recorded in the cluster, the logs of an alert and scaling ahead with KEDA also need settings of the agent that chart 0.3.12 doesn't have yet.
 
 ## Install
 
