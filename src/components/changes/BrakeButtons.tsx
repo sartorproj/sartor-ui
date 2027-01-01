@@ -74,6 +74,7 @@ export function BrakeButtons({ cluster, namespace, level, ends, whole, pausedByA
   const [replaced, setReplaced] = useState(false);
   const [used, setUsed] = useState(false);
   const [reason, setReason] = useState('');
+  const [alsoEnded, setAlsoEnded] = useState<string[]>([]);
   const group = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement>(null);
   const sending = useRef(false);
@@ -87,6 +88,7 @@ export function BrakeButtons({ cluster, namespace, level, ends, whole, pausedByA
     onSuccess: (now) => {
       client.setQueryData(['v2', 'applying', cluster], now);
       setAction(undefined);
+      setAlsoEnded(now.agentPausesEnded ?? []);
       return refresh(cluster);
     },
     onError: (error) => {
@@ -136,6 +138,9 @@ export function BrakeButtons({ cluster, namespace, level, ends, whole, pausedByA
           <OctagonX /> Stop
         </Button>
       )}
+      <p role="status" className="basis-full border-l-2 border-warn pl-3 text-sm [overflow-wrap:anywhere] empty:hidden">
+        {alsoEnded.length > 0 && `The agent had also paused ${listed(alsoEnded)} by itself, because it had to undo several changes. That ended too, so look at them.`}
+      </p>
       <Dialog open={!!about} onOpenChange={(open) => !open && setAction(undefined)}>
         {about && action && (
           <DialogContent

@@ -158,8 +158,10 @@ export interface paths {
          * Let the changes go on after a pause or stop
          * @description Needs the role `admin` there. When there is another pause or stop by now than the one with
          *     this `id`, nothing is ended, and the answer is `409` and `brake_differs` with that one as
-         *     `brake`. When there is none any more, nothing happens. It also ends the pauses that the
-         *     agent began by itself, but not a stop that somebody made in the cluster.
+         *     `brake`. When there is none any more, nothing happens. An `id` that is for another
+         *     namespace, or for the whole cluster, is answered with `400`. It also ends the pauses that the
+         *     agent began by itself, which the answer has in `agentPausesEnded`, but not a stop that
+         *     somebody made in the cluster.
          */
         delete: operations["endBrake"];
         options?: never;
@@ -1162,8 +1164,10 @@ export interface paths {
          *     - `denied`: the identity provider refused, or the person cancelled.
          *     - `expired`: it took longer than 10 minutes, or began in another browser.
          *     - `provider_unavailable`: the identity provider doesn't answer.
+         *     - `metadata_expired`: the server has metadata of the SAML provider that is too old.
          *     - `not_provisioned`: the identity provider hasn't sent this person to Sartor over SCIM,
          *       or has disabled them.
+         *     - `busy`: the server checks too many other answers of SAML providers. Trying again helps.
          *     - `failed`: anything else. The log of the server has the reason.
          */
         get: operations["startLogin"];
@@ -1188,6 +1192,52 @@ export interface paths {
          *     what they need as the redirect URI.
          */
         get: operations["finishLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saml/{provider}/acs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Where a SAML identity provider sends people back to
+         * @description The browser brings the form fields `SAMLResponse` and `RelayState` from the identity
+         *     provider. Only an answer to a sign-in that Sartor began in this browser counts, and
+         *     each answer counts once. It needs no credentials, and is the one cross-site POST that
+         *     the server accepts: the cookie of the begun sign-in is sent because it has
+         *     `SameSite=None`.
+         */
+        post: operations["finishSAMLLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saml/{provider}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The metadata of Sartor for a SAML identity provider
+         * @description What the identity provider needs to sign in people: the entity ID of Sartor and the
+         *     address above. It has no certificate, because Sartor doesn't sign its requests and
+         *     takes no encrypted assertions.
+         */
+        get: operations["getSAMLMetadata"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2234,11 +2284,25 @@ export interface components {
             id: string;
             /** @description For the button. */
             name: string;
+            /** @description `oidc` or `saml`. Both are used by opening `/auth/login/{id}`. */
+            type: string;
             /**
              * @description Whether it sends people and groups over SCIM. Then only those groups count, as
              *     `scimGroup`, and rules for a `group` of it have no effect.
              */
             scim: boolean;
+            /**
+             * @description Why nobody can sign in with it at the moment, or what an admin should look at. Absent
+             *     when nothing is known to be wrong or to need attention. There can be others.
+             *
+             *     - `metadata_expired`: the SAML metadata of the provider is too old. An admin has to
+             *       replace the file.
+             *     - `certificate_expired`: the certificate for signing in the metadata has expired. Sign-in
+             *       still works with it, but an admin should replace the file with new metadata.
+             *     - `certificate_expiring`: that certificate expires within 30 days. An admin should replace
+             *       the file with new metadata before then.
+             */
+            problem?: string;
         };
         LogoutResult: {
             /**
@@ -3816,15 +3880,19 @@ export interface components {
             since?: string;
             /**
              * Format: int32
-             * @description How many pods should have the values. Absent when the agent hasn't said it, or has another change by now.
+             * @description How many pods should have the values. Absent in `Checking` and `Failed`, when the agent
+             *     hasn't said it, and when it has another change by now.
+             *
+             *     In `Done` and `Undone`, this, `live` and `notices` are from the time in `since`. The agent
+             *     doesn't count after that, so they don't change when the workload is scaled or pods are replaced.
              */
             wanted?: number;
             /**
              * Format: int32
-             * @description How many of them do.
+             * @description How many of them do, or have the former values again in `Undoing` and `Undone`. From the same time as `wanted`.
              */
             live?: number;
-            /** @description Why some pods don't have the values, and what else is unusual. */
+            /** @description Why some pods don't have the values, and what else is unusual. From the same time as `wanted`. */
             notices?: components["schemas"]["AppliedNotice"][];
             undo?: components["schemas"]["ChangeUndo"];
         };
@@ -3850,10 +3918,14 @@ export interface components {
             message: string;
             /**
              * Format: date-time
-             * @description When the agent was told. Absent before that.
+             * @description When the agent was told, or with an `error`, when Sartor stopped asking it. Absent before that.
              */
             sentAt?: string;
-            /** @description Why the agent didn't do it. */
+            /**
+             * @description Why the agent didn't do it, as it said last, or that it hasn't answered. Without `sentAt`,
+             *     Sartor asks it again about every 30 seconds: for 25 hours when it refuses, and otherwise until
+             *     it answers. Until then, asking for the undo again changes nothing, unless `onlyMore` is true.
+             */
             error?: string;
         };
         ChangeUndoInput: {
@@ -3897,6 +3969,11 @@ export interface components {
              *     can't do that any more, because new pods may still get the values.
              */
             namespaces: components["schemas"]["ApplyingNamespace"][];
+            /**
+             * @description Only in the answer to the end of a pause or stop: the namespaces in which the agent had
+             *     also paused the changes by itself, because it had to undo several. That ended too.
+             */
+            agentPausesEnded?: string[];
         };
         ApplyingNamespace: {
             name: string;
@@ -8029,6 +8106,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    finishSAMLLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To `return` with a new session, or to `/sign-in` of the UI */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSAMLMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata as XML */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/samlmetadata+xml": string;
+                };
             };
             default: components["responses"]["Problem"];
         };

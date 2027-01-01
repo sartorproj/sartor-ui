@@ -7,7 +7,7 @@ export interface Scenario {
   clusters: string[];
   database: Info['database'];
   /** Without it, people can't sign in to the server. */
-  signIn?: components['schemas']['SignIn'] & { providers: { problem?: string }[] };
+  signIn?: components['schemas']['SignIn'];
   problems?: Info['problems'];
   /** The database was restored, and the identity provider hasn't sent the members of its groups since. */
   restored?: boolean;
@@ -49,8 +49,8 @@ export const SHOP = { id: 'grp_shop', name: 'Shop on-call' };
 const signIn: NonNullable<Scenario['signIn']> = {
   enabled: true,
   providers: [
-    { id: 'main', name: 'Example ID', scim: true },
-    { id: 'partners', name: 'Partner login', scim: false },
+    { id: 'main', name: 'Example ID', type: 'oidc', scim: true },
+    { id: 'partners', name: 'Partner login', type: 'oidc', scim: false },
   ],
   recovery: false,
 };
@@ -106,7 +106,7 @@ export const SCENARIOS = {
     ...person,
     description: 'Nobody has signed in, and one of the two providers has a problem',
     server: 'signedOut',
-    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'main' ? { ...p, problem: 'metadata_expired' } : { ...p, problem: 'certificate_expired' })) },
+    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'main' ? { ...p, type: 'saml', problem: 'metadata_expired' } : { ...p, type: 'saml', problem: 'certificate_expired' })) },
   },
   certificate: {
     ...person,

@@ -14,7 +14,7 @@ interface Sent {
 const PERSON: Schemas['AuditActor'] = { kind: 'person', name: 'Sam Rivera' };
 
 /** Answers what the page sends as the server would, and returns it. */
-async function answer(page: Page, { refuse, replaced, undoErrors = [] }: { refuse?: boolean; replaced?: Schemas['Brake']; undoErrors?: string[] } = {}): Promise<Sent[]> {
+async function answer(page: Page, { refuse, replaced, undoErrors = [], agentPausesEnded }: { refuse?: boolean; replaced?: Schemas['Brake']; undoErrors?: string[]; agentPausesEnded?: string[] } = {}): Promise<Sent[]> {
   const sent: Sent[] = [];
   let made = 0;
   let brakes: Schemas['Brake'][] | undefined;
@@ -38,7 +38,7 @@ async function answer(page: Page, { refuse, replaced, undoErrors = [] }: { refus
         return route.fulfill({ status: 409, contentType: 'application/problem+json', json: { type: 'about:blank', status: 409, code: 'brake_differs', title: 'Conflict', detail: 'another one is there now', brake: replaced } });
       }
       brakes = method === 'DELETE' ? [] : [{ id: `brk_new${++made}`, ...(namespace && { namespace }), ...(request.postDataJSON() as Schemas['BrakeInput']), by: PERSON, at: NOW }];
-      return route.fulfill({ json: await applying() });
+      return route.fulfill({ json: { ...(await applying()), ...(method === 'DELETE' && { agentPausesEnded }) } });
     }
     if (path === '/clusters/prod-east/applying') return route.fulfill({ json: await applying() });
     if (path.startsWith('/changes/chg_2')) {
@@ -141,6 +141,16 @@ test('a pause that the agent began is ended as that one', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Go on' }).click();
   await expect(dialog).toBeHidden();
   expect(sent).toEqual([{ method: 'DELETE', path: '/clusters/prod-east/brake?namespace=payments&id=agent', body: null }]);
+});
+
+test('the end of a stop says which pauses of the agent ended too', async ({ page }) => {
+  await answer(page, { agentPausesEnded: ['platform'] });
+  await open(page, '/changes/without-git', { scenario: 'applying' });
+  await page.getByRole('button', { name: 'Go on in platform, prod-east' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'paused platform' })).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Go on' }).click();
+  await expect(page.getByRole('region', { name: 'platform, prod-east' }).getByRole('status')).toContainText('The agent had also paused platform by itself');
+  expect(await problems(page)).toEqual([]);
 });
 
 test("the rest of what Sartor's own undo left is undone", async ({ page }) => {

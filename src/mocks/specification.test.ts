@@ -93,9 +93,6 @@ function problems(value: unknown, schema: Schema, at: string): string[] {
 /** Values that a description lists. Those after "such as" are only examples, and one alone is something else. */
 const valuesIn = (description: string): string[] => (/such as|\bname\b|^As in|^The id of/i.test(description) ? [] : [...description.matchAll(/`([A-Za-z][\w.]*)`/g)].map((m) => m[1]));
 
-/** What newer servers send and the copy of the specification doesn't have yet. Remove it after an update of `api/v2.yaml`. */
-const NEWER = new Set(['/auth/session 200.signIn.providers[].problem: not in the specification']);
-
 const ask = (path: string, scenario: ScenarioName) => handle({ method: 'GET', url: `/api/v2${path}` }, scenario, NOW);
 
 type Item = Record<string, string>;
@@ -133,7 +130,7 @@ for (const scenario of Object.keys(SCENARIOS) as ScenarioName[]) {
         const { content } = deref(operation.responses[answer.status] ?? operation.responses.default ?? {});
         const schema = Object.values(content ?? {})[0]?.schema;
         if (!schema) found.add(`${path}: no answer with status ${answer.status}`);
-        else for (const problem of problems(await answer.json(), schema, `${path} ${answer.status}`)) if (!NEWER.has(problem)) found.add(problem);
+        else for (const problem of problems(await answer.json(), schema, `${path} ${answer.status}`)) found.add(problem);
         tested.add(route.path);
       }
     }
