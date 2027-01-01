@@ -33,6 +33,7 @@ export function autoscalingOf(w: Schemas['Workload'], { ago }: MockContext): Sch
         lastReadAt: ago(0.05),
         answer: { pods: 7, reason: 'Forecast', validUntil: ago(-23.5) },
         fallback: false,
+        fallbackSupported: true,
       },
     },
   };

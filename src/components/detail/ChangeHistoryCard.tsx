@@ -92,7 +92,7 @@ function Trigger({ trigger: t }: { trigger: ChangedTrigger }) {
           {t.fallbackReplicas !== undefined && (
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Fallback</dt>
-              <dd className="font-mono text-13 tabular-nums text-foreground">{t.fallbackReplicas === 0 ? 'Removed' : pluralCount(t.fallbackReplicas, 'pod')}</dd>
+              <dd className="font-mono text-13 tabular-nums text-foreground">{t.fallbackReplicas === 0 ? (t.action === 'added' ? 'None' : 'Taken out') : pluralCount(t.fallbackReplicas, 'pod')}</dd>
             </div>
           )}
           {t.url && (

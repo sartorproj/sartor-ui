@@ -191,11 +191,11 @@ function changedTrigger(raw: unknown): ChangedTrigger | undefined {
   };
 }
 
-/** Short text for the Changes table when a change only touches the forecast trigger. */
+/** What the change does, whether or not it was merged. */
 export function triggerSummary(t: ChangedTrigger): string {
-  if (t.action === 'added') return `Forecast trigger added to ${t.scaledObject}`;
-  if (t.action === 'removed') return `Forecast trigger removed from ${t.scaledObject}`;
-  return `Forecast trigger updated in ${t.scaledObject}`;
+  if (t.action === 'added') return `Add the forecast trigger to ${t.scaledObject}`;
+  if (t.action === 'removed') return `Take the forecast trigger out of ${t.scaledObject}`;
+  return `Update the forecast trigger in ${t.scaledObject}`;
 }
 
 export function triggerResultView(t: ChangedTrigger): { label: string; tone: Tone } | undefined {
@@ -211,6 +211,12 @@ export function triggerResultView(t: ChangedTrigger): { label: string; tone: Ton
     default:
       return undefined;
   }
+}
+
+/** The phases of a change speak of new values for the pods, which one with only the trigger doesn't have. */
+export function triggerPhaseHint(t: ChangedTrigger, phase: string): string | undefined {
+  if (phase !== 'merged' && phase !== 'rolledOut') return undefined;
+  return triggerResultView(t)?.label ?? (phase === 'merged' ? "The ScaledObject in the cluster doesn't have the change yet" : 'The ScaledObject has the change');
 }
 
 type HistoryOf = Pick<Tailoring, 'status'> & Partial<Pick<Tailoring, 'metadata' | 'spec'>>;

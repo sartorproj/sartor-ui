@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { forecastTriggerView, triggerPullRequest } from './forecastTrigger';
 import type { Schemas } from './v2/client';
 
-type Trigger = Parameters<typeof forecastTriggerView>[0];
+type Trigger = Schemas['ForecastTrigger'];
 
 const view = (trigger: Trigger) => forecastTriggerView(trigger);
 const live = { url: 'http://sartor-forecast.example.svc/v1/apps/example-api', lastReadAt: '2026-01-08T10:00:00Z', fallback: true, fallbackSupported: true };
@@ -42,6 +42,7 @@ describe('reason', () => {
     expect(reason('NoKeda')).toBe('KEDA isn’t installed in the cluster.');
     expect(reason('SomethingNew')).toBe('SomethingNew');
     expect(reason('toString')).toBe('toString');
+    expect(reason('PullRequestClosed', 'merge request !19 was closed')).toBe('Merge request !19 was closed.');
   });
 });
 
@@ -109,6 +110,11 @@ describe('KEDA too old', () => {
     expect(view({ ...read, fallback: false, fallbackSupported: false }).tone).toBe('good');
   });
 
+  test('says what the server says only once', () => {
+    const v = view({ state: 'read', fallback: true, fallbackSupported: false, reason: because('KedaTooOld', 'KEDA 2.16.1 scales to it') });
+    expect(v).toMatchObject({ reason: undefined, warning: { detail: ': KEDA 2.16.1 scales to it.', severe: true } });
+  });
+
   test('is explained without a message', () => {
     expect(view({ state: 'notAdded', reason: because('KedaTooOld') }).reason).toContain('2.17 or newer');
     expect(view({ state: 'starting', reason: because('KedaTooOld', 'KEDA is 2.16 here') }).reason).toBe('KEDA is 2.16 here.');
@@ -119,8 +125,9 @@ describe('left over', () => {
   const left = (code: string, message = '') => view({ state: 'leftOver', reason: because(code, message) });
 
   test('promises a pull request only when there is or will be one', () => {
-    expect(left('RemovalProposed')).toMatchObject({ label: 'Removal waits for the merge', reason: undefined });
-    expect(left('PullRequestClosed').text).toContain('proposes it again after the cooldown');
+    expect(left('RemovalProposed')).toMatchObject({ label: 'Removal waits for the merge', reason: 'The open pull request takes the trigger out.' });
+    expect(left('RemovalProposed', 'The open !7 takes the trigger out').reason).toBe('The open !7 takes the trigger out.');
+    expect(left('PullRequestClosed').reason).toContain('proposes it again after the cooldown');
     expect(left('NotDeployed')).toMatchObject({ label: 'Removed from Git, not from the cluster yet' });
     for (const code of ['SharedFile', 'NotAnalyzed', 'OpenPullRequest', 'WriteBackOff', 'Paused', 'Ignored', 'RecommendOnly', 'OptedOut']) {
       const { label, text, reason } = left(code);

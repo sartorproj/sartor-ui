@@ -8,7 +8,7 @@ import { Facts, Page, Panel, type Fact } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import type { Tailoring } from '@/lib/api';
-import { changeHistory, triggerResultView } from '@/lib/changeHistory';
+import { changeHistory, triggerPhaseHint } from '@/lib/changeHistory';
 import { actorText, changePhase, waitText } from '@/lib/changePhase';
 import { changeRequestLabel } from '@/lib/fleet';
 import { withClusters, workloadPath } from '@/lib/paths';
@@ -22,13 +22,13 @@ const when = (time: string) => new Date(time).toLocaleString(undefined, { dateSt
 /** Somebody else does this at the Git provider, so its time is when Sartor noticed it. */
 const NOTICED: ReadonlySet<string> = new Set(['closed', 'ignored']);
 
-function Events({ events, phase }: { events: Schemas['ChangeEvent'][]; /** Of the change now. */ phase: Schemas['ChangePhase'] }) {
+function Events({ events, phase, hint }: { events: Schemas['ChangeEvent'][]; /** Of the change now. */ phase: Schemas['ChangePhase']; hint?: string }) {
   if (events.length === 0) return <p className="text-muted-foreground">Nothing was recorded for this change.</p>;
   return (
     <ol className="ml-1.5 border-l border-border">
       {events.map((e, i) => {
         const again = e.phase === 'opened' && events.slice(0, i).some((before) => NOTICED.has(before.phase));
-        const message = e.message ?? (again ? 'The pull request was opened again' : i === events.length - 1 && e.phase === phase ? changePhase(e.phase).hint : undefined);
+        const message = e.message ?? (again ? 'The pull request was opened again' : i === events.length - 1 && e.phase === phase ? hint : undefined);
         return (
           <li key={`${e.time}-${i}`} className="relative pb-4 pl-5 last:pb-0">
             <span aria-hidden className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full border border-border bg-muted-foreground" />
@@ -100,7 +100,6 @@ export default function ChangeDetail() {
   const w = change.workload;
   const name = `${w.name}${w.component ? `/${w.component}` : ''}`;
   const request = change.number === undefined ? undefined : changeRequestLabel({ provider: change.provider ?? '', number: change.number });
-  const { label, hint } = changePhase(change.phase);
   const facts: Fact[] = [
     { label: 'State', value: <PhasePill phase={change.phase} /> },
     {
@@ -131,12 +130,10 @@ export default function ChangeDetail() {
     ...(change.requestedBy ? [{ label: 'Requested by', value: actorText(change.requestedBy) }] : []),
   ];
   const triggerOnly = view.containers.length === 0 && !!view.trigger;
-  const sentence =
-    triggerOnly && change.phase === 'rolledOut'
-      ? `${triggerResultView(view.trigger!)?.label ?? 'The ScaledObject has the change'}.`
-      : `${hint ?? label}.`;
+  const { label, hint: valuesHint } = changePhase(change.phase);
+  const hint = triggerOnly ? (triggerPhaseHint(view.trigger!, change.phase) ?? valuesHint) : valuesHint;
   return (
-    <Page title={`${request ?? 'Change'} for ${name}`} sentence={sentence} crumbs={crumbs}>
+    <Page title={`${request ?? 'Change'} for ${name}`} sentence={`${hint ?? label}.`} crumbs={crumbs}>
       <Panel>
         <Facts facts={facts} />
       </Panel>
@@ -152,7 +149,7 @@ export default function ChangeDetail() {
         <ChangeValues change={view} />
       </Panel>
       <Panel title="What happened" note={info?.database === 'none' ? 'Without a database only the times of the change are known.' : 'The oldest first'}>
-        <Events events={change.events} phase={change.phase} />
+        <Events events={change.events} phase={change.phase} hint={hint} />
         {change.events.at(-1)?.phase !== change.phase && <p className="mt-3 text-muted-foreground">{[label, hint].filter(Boolean).join(': ')}</p>}
       </Panel>
     </Page>

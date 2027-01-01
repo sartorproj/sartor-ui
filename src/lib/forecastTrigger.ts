@@ -3,8 +3,7 @@ import { isFiniteNumber, pluralCount, type Tone } from './format';
 import { known, reasonText } from './scalingForecast';
 import type { Schemas } from './v2/client';
 
-/** `fallbackSupported` says whether KEDA is 2.17 or newer; absent when that isn't known. */
-type Trigger = Schemas['ForecastTrigger'] & { fallbackSupported?: boolean };
+type Trigger = Schemas['ForecastTrigger'];
 type State = Trigger['state'];
 
 /** The pull request of the workload. The API has no link of its own for the trigger. */
@@ -21,17 +20,17 @@ const STATES: Record<State, { label: string; tone: Tone; text: string }> = {
   read: { label: 'In use', tone: 'good', text: 'KEDA also scales on the forecast. It can only add pods to what the other triggers ask for.' },
   notRead: { label: 'Not read', tone: 'warn', text: 'The ScaledObject has the trigger, but KEDA doesn’t read it.' },
   removed: { label: 'Removed', tone: 'warn', text: 'KEDA doesn’t scale on the forecast. To get the trigger back, choose “Only show it”, wait for the next analysis, and then choose “Let KEDA scale on it” again.' },
-  leftOver: { label: 'To be removed', tone: 'warn', text: 'The setting doesn’t let KEDA scale on the forecast any more, so the trigger adds no pods. It stays until it is taken out of Git.' },
+  leftOver: { label: 'To be removed', tone: 'warn', text: 'The setting doesn’t let KEDA scale on the forecast any more, so the trigger adds no pods.' },
 };
 
 /** `starting` before the cluster has what was merged. */
 const NOT_DEPLOYED = { label: 'Merged, not applied in the cluster yet', tone: 'info' as const, text: 'KEDA scales on the forecast once the ScaledObject in the cluster has the trigger.' };
 
-/** What `leftOver` means for the reasons that say how the trigger goes away. */
+/** `leftOver` by reason, with the text for one without a message. */
 const LEAVING: Record<string, { label: string; text: string }> = {
-  RemovalProposed: { label: 'Removal waits for the merge', text: 'The setting doesn’t let KEDA scale on the forecast any more, so the trigger adds no pods. It goes away once the open pull request is merged and deployed.' },
-  NotDeployed: { label: 'Removed from Git, not from the cluster yet', text: 'The trigger adds no pods. It goes away once the change is deployed.' },
-  PullRequestClosed: { label: 'Removal closed', text: 'The setting doesn’t let KEDA scale on the forecast any more, so the trigger adds no pods. The pull request that takes it out was closed without merging it. Sartor proposes it again after the cooldown.' },
+  RemovalProposed: { label: 'Removal waits for the merge', text: 'The open pull request takes the trigger out.' },
+  NotDeployed: { label: 'Removed from Git, not from the cluster yet', text: 'The trigger goes away once the change is deployed.' },
+  PullRequestClosed: { label: 'Removal closed', text: 'The pull request that takes the trigger out was closed without merging it. Sartor proposes it again after the cooldown.' },
 };
 
 /** For a reason without a message. */
@@ -74,7 +73,8 @@ const NO_PODS: Record<string, string> = {
 const IN_CLUSTER: ReadonlySet<string> = new Set<State>(['starting', 'read', 'notRead', 'leftOver']);
 
 /** The server's messages have no full stop at the end. */
-const ended = (message: string) => (/[.!?]$/.test(message) ? message : `${message}.`);
+/** A message of the server as a sentence; some start with "merge request !7". */
+const ended = (message: string) => message.replace(/^(merge|pull) request/, (m) => m[0].toUpperCase() + m.slice(1)).replace(/[^.!?]$/, '$&.');
 
 const notDeployed = ({ state, reason }: Trigger) => state === 'starting' && reason?.code === 'NotDeployed';
 
@@ -96,6 +96,9 @@ const closedBefore = ({ state, reason }: Trigger, pullRequest?: OpenPullRequest)
 /** KEDA before 2.17 scales to the fallback after one failed read. */
 const losesPods = ({ fallback, fallbackSupported, reason }: Trigger) => fallback === true && (fallbackSupported === false || (fallbackSupported === undefined && reason?.code === 'KedaTooOld'));
 
+/** The server's message about a live trigger next to a fallback, which the warning shows instead of the reason. */
+const explainsFallback = (trigger: Trigger) => (trigger.state === 'starting' || trigger.state === 'read') && losesPods(trigger) && trigger.reason?.code === 'KedaTooOld' && !!trigger.reason.message;
+
 const OLD_KEDA = 'KEDA before 2.17 scales to the fallback after a single failed read, however much load there is';
 
 function fallbackWarning(trigger: Trigger, live: boolean, pullRequest?: OpenPullRequest): SummaryWarning | undefined {
@@ -104,8 +107,9 @@ function fallbackWarning(trigger: Trigger, live: boolean, pullRequest?: OpenPull
   if (fallback === undefined || !(live || coming)) return undefined;
   const warning = (title: string, detail: string, severe = false): SummaryWarning => ({ key: 'fallback', title, detail: `: ${detail}`, severe });
   if (losesPods(trigger)) {
+    if (live && explainsFallback(trigger)) return warning('Pods that are needed can be lost', ended(trigger.reason!.message).replace(/^The /, 'the '), true);
     return live
-      ? warning('Pods that are needed can be lost', `${OLD_KEDA}. Update KEDA to 2.17 or newer, or take the trigger out of the ScaledObject.`, true)
+      ? warning('Pods that are needed can be lost', `${OLD_KEDA}. Update KEDA to 2.17 or newer, or take the fallback out of the ScaledObject.`, true)
       : warning('Update KEDA before the ScaledObject gets the trigger', `it has a fallback, and ${OLD_KEDA}. Pods that are needed can then be lost.`, true);
   }
   if (fallback) {
@@ -144,14 +148,14 @@ function headOf(trigger: Trigger, pullRequest: OpenPullRequest | undefined, now:
   if (state === 'read' && answer && answer.reason !== 'Forecast') return { label: 'Read, adds no pods', tone: 'warn', text: 'KEDA reads the forecast, but it adds no pods now. The other triggers go on as before.' };
   if (state === 'read' && (losesPods(trigger) || reason?.code === 'KedaTooOld')) return { ...STATES.read, label: 'In use, but not safe', tone: 'warn' };
   const leaving = state === 'leftOver' && reason ? known(LEAVING, reason.code) : undefined;
-  return { ...(known(STATES, state) ?? { label: state, tone: 'neutral', text: '' }), ...leaving };
+  return { ...(known(STATES, state) ?? { label: state, tone: 'neutral', text: '' }), ...(leaving && { label: leaving.label }) };
 }
 
 function reasonOf({ state, reason }: Trigger): string | undefined {
   if (!reason) return undefined;
   if (reason.message) return ended(reason.message);
-  if (state === 'leftOver' && known(LEAVING, reason.code)) return undefined;
-  return known(REASONS, reason.code) ?? reasonText(reason);
+  const leaving = state === 'leftOver' ? known(LEAVING, reason.code)?.text : undefined;
+  return leaving ?? known(REASONS, reason.code) ?? reasonText(reason);
 }
 
 /** The pull request of the workload, when it is the one about the trigger. */
@@ -174,5 +178,5 @@ export function forecastTriggerView(trigger: Trigger, pullRequest?: OpenPullRequ
     facts.push({ label: 'Last read by KEDA', value: lastReadAt ? at(lastReadAt) : 'Never', note: lastReadAt && 'up to 5 minutes late' });
     if (url) facts.push({ label: 'Address in the cluster', value: url, mono: true });
   }
-  return { ...headOf(trigger, pullRequest, now), reason: reasonOf(trigger), facts, warning: fallbackWarning(trigger, live, pullRequest) };
+  return { ...headOf(trigger, pullRequest, now), reason: explainsFallback(trigger) ? undefined : reasonOf(trigger), facts, warning: fallbackWarning(trigger, live, pullRequest) };
 }
