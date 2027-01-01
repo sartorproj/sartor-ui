@@ -36,6 +36,7 @@ export const seesEverything = (info: Info): boolean => grantsOf(info).some((g) =
 /** Integrations and alert routes are for all clusters, so the role has to be too. */
 export const managesAlerts = (info: Info): boolean => !!info?.caller.authenticated && holds(info, ['admin'], undefined);
 
-export const mayFix = (info: Info, place: Place): boolean => holds(info, ['operator', 'admin'], place);
+/** Without sign-in and keys everybody has every role, but the server only does this for somebody it knows. */
+export const mayFix = (info: Info, place: Place): boolean => !!info?.caller.authenticated && holds(info, ['operator', 'admin'], place);
 
-export const mayReadLogs = (info: Info, place: Place): boolean => holds(info, ['operator', 'approver', 'admin'], place);
+export const mayReadLogs = (info: Info, place: Place): boolean => !!info?.caller.authenticated && holds(info, ['operator', 'approver', 'admin'], place);

@@ -67,6 +67,7 @@ function Content({ alert, now, stale }: { alert: Schemas['AlertDetail']; now: nu
           {failed && <Panel title="What happened"><ApiProblem error={error} what="what happened around the alert" /></Panel>}
           {collected && !failed && alert.workload && (
             <>
+              {!!error && !stale && <Panel flush><State kind="away" title="What happened may be out of date">The server didn&apos;t answer the last request for it.</State></Panel>}
               {evidence && <CausePanel cause={evidence.cause} />}
               <WhatHappened alert={alert} evidence={evidence} now={now} />
               <ChangedBefore alert={alert} evidence={evidence} limited={!!info && !seesAllNamespaces(info, alert.workload.cluster)} />
@@ -76,7 +77,7 @@ function Content({ alert, now, stale }: { alert: Schemas['AlertDetail']; now: nu
           <SignalsPanel alert={alert} now={now} />
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:col-start-2">
-          <MessagesPanel messages={alert.messages} now={now} />
+          <MessagesPanel alert={alert} now={now} />
           {collected && evidence && alert.workload && <EvidenceParts evidence={evidence} />}
         </div>
       </div>

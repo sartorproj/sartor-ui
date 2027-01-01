@@ -136,6 +136,7 @@ export default function IntegrationDetail() {
         </Panel>
       ) : (
         <>
+          {!!error && <Panel flush><State kind="away" title="This state may be out of date">The server didn&apos;t answer the last request.</State></Panel>}
           <Problem integration={data} />
           {!!data.clusters?.length && <Clusters clusters={data.clusters} now={now} />}
           {data.kinds.includes('promotions') && promotions && <Stages />}

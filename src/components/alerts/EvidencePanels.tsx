@@ -5,7 +5,7 @@ import { Loading, State } from '@/components/State';
 import { EventList, Timeline } from '@/components/Timeline';
 import { Button } from '@/components/ui/button';
 import { evidenceNote, fixValues, type EvidencePart } from '@/lib/alerts';
-import { alertSpan, causeView, changedBefore, evidenceRows, usageLines, type UsageLine } from '@/lib/evidence';
+import { causeView, changedBefore, evidenceRows, evidenceSpan, evidenceStart, usageLines, type UsageLine } from '@/lib/evidence';
 import { PROMOTIONS_LIMITED } from '@/lib/recorded';
 import { formatCpu, formatMemoryBytes, GIB } from '@/lib/resourceUnits';
 import { eventTime, timelineEntries } from '@/lib/timeline';
@@ -53,8 +53,9 @@ export function CausePanel({ cause }: { cause: Cause }) {
 /** What happened around the start of the alert, on one axis with the usage. */
 export function WhatHappened({ alert, evidence, now }: { alert: Schemas['AlertDetail']; evidence?: Evidence; now: number }) {
   const [picked, setPicked] = useState('');
-  const span = alertSpan(alert.openedAt, now);
-  const rows = evidenceRows(alert, evidence, span);
+  const start = evidenceStart(alert, evidence);
+  const span = evidenceSpan(alert, start, now);
+  const rows = evidenceRows(alert, evidence, span, start);
   const [value] = fixValues(alert.proposedFix);
   const lines = evidence ? usageLines(evidence, value && { container: value.container, resource: value.label.startsWith('CPU') ? 'cpu' : 'memory' }) : [];
   const line = lines.find((l) => lineKey(l) === picked) ?? lines[0];
@@ -70,7 +71,7 @@ export function WhatHappened({ alert, evidence, now }: { alert: Schemas['AlertDe
         {...span}
         rows={rows}
         chart={line && { label: `${lineName(line)}, busiest pod`, points: line.points, limit: line.limit === undefined ? undefined : [{ time: span.from, value: line.limit }], limitName: 'Limit at the last analysis:', format }}
-        focus={{ time: Date.parse(alert.openedAt), label: 'The alert fired' }}
+        focus={start === undefined ? undefined : { time: start, label: 'The alert fired' }}
       />
       {evidence && line === undefined && <Incomplete part={evidence.usage} what="Usage" />}
       {timelineEntries(rows, span.from, span.to).length > 0 && (
@@ -88,12 +89,13 @@ const FIRST = 8;
 /** Candidates for a cause, nearest first. That one was near is all that is claimed. */
 export function ChangedBefore({ alert, evidence, limited }: { alert: Schemas['AlertDetail']; evidence?: Evidence; limited?: boolean }) {
   const [all, setAll] = useState(false);
-  const start = Date.parse(alert.openedAt);
+  const start = evidenceStart(alert, evidence);
   const items = evidence ? changedBefore(evidence, start) : [];
+  const unsure = !!evidence && start === undefined;
   const shown = all ? items : items.slice(0, FIRST);
   const complete = evidence && evidence.changes.status === 'ready' && evidence.sartorChanges.status === 'ready' && !evidence.changes.gaps?.length;
   return (
-    <Panel title="Changed before the alert" note="Nearest first. It doesn't prove the cause." flush>
+    <Panel title={unsure ? 'Changed around the alert' : 'Changed before the alert'} note={`${unsure ? 'Newest' : 'Nearest'} first. It doesn't prove the cause.`} flush>
       {!evidence ? (
         <Loading what="what changed" />
       ) : (
@@ -111,7 +113,8 @@ export function ChangedBefore({ alert, evidence, limited }: { alert: Schemas['Al
             </ul>
           )}
           {items.length > shown.length && <div className="border-t border-border px-4 py-2.5"><Button variant="outline" size="sm" onClick={() => setAll(true)}>Show all {items.length}</Button></div>}
-          {items.length === 0 && complete && <State kind="empty" title="Nothing was changed in the 2 hours before">The agent was watching all the time.</State>}
+          {items.length === 0 && complete && unsure && <State kind="notRecorded" title="No changes are listed">The alert fired more than once, and Sartor doesn't say which hours it looked at. So something can have been changed before.</State>}
+          {items.length === 0 && complete && !unsure && <State kind="empty" title="Nothing was changed in the 2 hours before">The agent was watching all the time.</State>}
           <Incomplete part={evidence.changes} what="Changes in the cluster" />
           <Incomplete part={evidence.sartorChanges} what="Changes by Sartor" />
           {!['off', 'notSupported', 'ready'].includes(evidence.promotions.status) && <Incomplete part={evidence.promotions} what="Promotions" />}

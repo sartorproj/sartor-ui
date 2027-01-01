@@ -44,7 +44,8 @@ describe('rights', () => {
   });
 
   test('without a sign-in nobody changes routes, and nobody has rights before the server answered', () => {
-    expect(managesAlerts(who({ role: 'admin', authenticated: false }))).toBe(false);
+    const nobody = who({ role: 'admin', authenticated: false });
+    expect([managesAlerts(nobody), mayReadLogs(nobody, PLACE), mayFix(nobody, PLACE)]).toEqual([false, false, false]);
     expect([seesEverything(undefined), managesAlerts(undefined), mayReadLogs(undefined, PLACE)]).toEqual([false, false, false]);
   });
 });

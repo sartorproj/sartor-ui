@@ -49,6 +49,14 @@ function Section({ title, filters, now, filtered, empty }: { title: string; filt
   );
 }
 
+/** Whether no service sends alerts, so that an empty list says nothing. Undefined until it is known. */
+function useSilent() {
+  const enabled = useFeature('integrations');
+  const { data, error } = useQuery({ ...integrationsQuery(), enabled });
+  if (!enabled || (!data && error)) return false;
+  return data?.items.filter((i) => i.kinds.includes('alerts')).every((i) => i.state === 'notConfigured');
+}
+
 function AlertList() {
   const now = useNow();
   const [selected] = useSelectedClusters();
@@ -59,8 +67,7 @@ function AlertList() {
   const days = known('days', PERIODS);
   const namespace = params.get('namespace') ?? '';
   const [typed, setTyped] = useState(namespace);
-  const integrations = useFeature('integrations');
-  const { data: connections } = useQuery({ ...integrationsQuery(), enabled: integrations });
+  const silent = useSilent();
 
   const set = (changes: Record<string, string>) =>
     setParams((current) => {
@@ -79,8 +86,6 @@ function AlertList() {
   const common = { clusters: selected, severity: severity ? [severity as 'critical'] : undefined, namespace: namespace || undefined };
   const filtered = !!severity || !!namespace || selected.length > 0;
   const past = { ...common, since: sinceDays(days, now) };
-  const receivers = connections?.items.filter((i) => i.kinds.includes('alerts'));
-  const silent = receivers?.every((i) => i.state === 'notConfigured');
   return (
     <>
       <FilterBar
@@ -138,8 +143,9 @@ export default function Alerts() {
   const [selected] = useSelectedClusters();
   const { data } = useInfiniteQuery({ ...alertsQuery({ clusters: selected, state: ['firing'] }), enabled });
   const firing = data?.pages.at(-1)?.total;
+  const silent = useSilent();
   return (
-    <Page title="Alerts" sentence={firing === undefined ? undefined : firing === 0 ? 'None is firing.' : `${pluralCount(firing, 'alert')} ${firing === 1 ? 'is' : 'are'} firing.`} clusters="switch">
+    <Page title="Alerts" sentence={firing === undefined ? undefined : firing === 0 ? (silent === false ? 'None is firing.' : undefined) : `${pluralCount(firing, 'alert')} ${firing === 1 ? 'is' : 'are'} firing.`} clusters="switch">
       {enabled ? <AlertList /> : <Panel flush><FeatureState feature="alerts" what="Alerts" /></Panel>}
     </Page>
   );

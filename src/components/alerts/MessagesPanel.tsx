@@ -4,14 +4,21 @@ import { State } from '@/components/State';
 import { ago, messageView, serviceName } from '@/lib/alerts';
 import type { Schemas } from '@/lib/v2/client';
 
+/** The server deletes those that were sent or given up when their alert is over for this long, and keeps alerts for longer. */
+const KEPT = 30 * 24 * 3_600_000;
+
 const WHEN: Record<string, string> = { sent: 'Sent', failed: 'Given up', pending: 'Waiting for' };
 
 /** Who got a message about the alert. */
-export function MessagesPanel({ messages, now }: { messages: Schemas['AlertMessage'][]; now: number }) {
+export function MessagesPanel({ alert: { messages, endedAt }, now }: { alert: Schemas['AlertDetail']; now: number }) {
   return (
     <Panel title="Messages" flush>
       {messages.length === 0 ? (
-        <State kind="empty" title="Nobody got a message">No route and no default channel is for this alert, or no service for messages is connected.</State>
+        endedAt && now - Date.parse(endedAt) > KEPT ? (
+          <State kind="empty" title="No messages are kept any more">Sartor deletes them 30 days after the end of an alert, so it isn't known who got one.</State>
+        ) : (
+          <State kind="empty" title="No message yet">It can take a moment. It can also be that no route and no default channel is for this alert, or that no service for messages is connected.</State>
+        )
       ) : (
         <ul>
           {messages.map((m, i) => {

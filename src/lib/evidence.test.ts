@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test';
-import { alertSpan, causeView, changedBefore, evidenceRows, usageLines } from './evidence';
+import { alertSpan, causeView, changedBefore, evidenceRows, evidenceSpan, evidenceStart, usageLines } from './evidence';
 import type { Schemas } from './v2/client';
 
 type Evidence = Schemas['AlertEvidence'];
-
 
 const OPENED = '2026-12-30T12:00:00Z';
 const START = Date.parse(OPENED);
@@ -66,6 +65,37 @@ test('what changed before is nearest first, with gaps and without warnings', () 
     },
   });
   expect(changedBefore(e, START).map((i) => (i.kind === 'change' ? i.change.id : i.kind === 'gap' ? i.gap.reason : i.kind))).toEqual(['near', 'agentAway', 'far']);
+});
+
+test('the start is the one that the server used, and is not guessed for an alert that fired again', () => {
+  const again = { ...alert, generation: 2 };
+  expect(evidenceStart(alert, evidence())).toBe(START);
+  expect(evidenceStart(alert)).toBe(START);
+  expect(evidenceStart(again)).toBeUndefined();
+  expect(evidenceStart(again, evidence({ generation: 2 }))).toBeUndefined();
+  expect(evidenceStart(again, { generation: 2, startsAt: time(25) })).toBe(START + 25 * 60_000);
+});
+
+test('what changed before an alert fired again is listed and in the picture, with and without the start', () => {
+  const again = { ...alert, generation: 2 };
+  const e = evidence({ generation: 2, changes: { status: 'ready', items: [change('between', 150)] } });
+  const ids = (start?: number) => changedBefore(e, start).flatMap((i) => (i.kind === 'change' ? i.change.id : []));
+  const now = START + 4 * HOUR;
+  const second = START + 155 * 60_000;
+  expect([ids(START), ids(second), ids()]).toEqual([[], ['between'], ['between']]);
+  expect(evidenceSpan(again, second, now)).toEqual({ from: second - 2 * HOUR, to: second + HOUR });
+  expect(evidenceSpan(again, undefined, now)).toEqual({ from: START - 2 * HOUR, to: now });
+  expect(evidenceRows(again, e, evidenceSpan(again, second, now), second)[0].events.map((x) => x.label)).toEqual(['First fired', 'Fired again']);
+  expect(evidenceRows(again, e, evidenceSpan(again, undefined, now))[0].events.map((x) => x.label)).toEqual(['First fired']);
+});
+
+test('a total of restarts is not put at one minute', () => {
+  const pods = (restarts: Schemas['EvidencePoint'][]) => row('pods', evidence({ usage: { status: 'ready', containers: [{ container: 'app', restarts }] } }));
+  const total = pods([{ at: time(-60) }, { at: time(60), value: 7 }]);
+  expect(total?.events).toEqual([]);
+  expect(total?.state).toMatch(/^7 restarts between .+ and .+$/);
+  expect(pods([{ at: time(-60) }, { at: time(60), value: 0 }])).toBeUndefined();
+  expect(pods([{ at: time(0) }, { at: time(1), value: 1 }])?.events).toHaveLength(1);
 });
 
 test('usage has gaps and limits, and starts with what the fix is about', () => {

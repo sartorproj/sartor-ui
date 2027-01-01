@@ -163,7 +163,7 @@ function alertDetail(made: Made, context: MockContext): Schemas['AlertDetail'] {
       description: i === 0 && spec.title.includes(HOSTILE) ? HOSTILE : 'Memory of the container is at its limit.',
       labels: { alertname: 'ContainerOutOfMemory', ...(alert.cluster && { cluster: alert.cluster }), ...pods, severity: alert.severity },
       sourceURL: i === 1 ? 'javascript:alert(1)' : 'https://prometheus.example.com/graph?g0.expr=up',
-      startsAt: alert.openedAt,
+      startsAt: startOf(made, ago),
       ...((alert.endedAt || i === 2) && { endsAt: alert.endedAt ?? ago(0.1) }),
       lastSeenAt: alert.lastSeenAt,
       seenCount: 4,
@@ -218,7 +218,7 @@ function usageOf(openedAt: string, now: number, gib: number): Schemas['EvidenceU
       container: 'app',
       memory: points.map((minute) => ({ at: at(minute), ...(minute !== -40 && { value: +(gib * Math.min(1, share(minute) + random() * 0.03)).toFixed(3) }) })),
       cpu: points.map((minute) => ({ at: at(minute), value: +(0.4 + random() * 0.2).toFixed(3) })),
-      restarts: points.filter((minute) => minute >= 0 && minute % 12 === 0).map((minute) => ({ at: at(minute), value: 1 })),
+      restarts: [{ at: at(-60) }, { at: at(points[points.length - 1]), value: 3 }],
     },
   ];
 }
@@ -240,16 +240,21 @@ function promotionOf(id: string, cluster: string, w: Schemas['WorkloadIdentity']
   };
 }
 
-function evidence({ alert, spec, workload }: Made, { fleet, ago }: MockContext): Schemas['AlertEvidence'] {
-  const { generation, openedAt } = alert;
+/** `openedAt` stays when an alert fires again. */
+const startOf = ({ alert, spec }: Pick<Made, 'alert' | 'spec'>, ago: MockContext['ago']) => (alert.generation > 1 ? ago(spec.opened / 2) : alert.openedAt);
+
+function evidence({ alert, spec, workload }: Made, { fleet, ago }: MockContext): Schemas['AlertEvidence'] & { startsAt: string } {
+  const { generation } = alert;
+  const openedAt = startOf({ alert, spec }, ago);
+  const startsAt = openedAt;
   const w = alert.workload;
   if (!w || !workload) {
     const none = { status: 'noWorkload' as const };
-    return { generation, complete: true, cause: { confidence: 'unknown', summary: "The alert isn't about a workload that Sartor knows, so it didn't look for a cause", reasons: [], missing: [] }, changes: { ...none, items: [] }, usage: { ...none, containers: [] }, sizing: { ...none, containers: [] }, sartorChanges: { ...none, items: [] }, promotions: { ...none, items: [] }, logs: none };
+    return { generation, startsAt, complete: true, cause: { confidence: 'unknown', summary: "The alert isn't about a workload that Sartor knows, so it didn't look for a cause", reasons: [], missing: [] }, changes: { ...none, items: [] }, usage: { ...none, containers: [] }, sizing: { ...none, containers: [] }, sartorChanges: { ...none, items: [] }, promotions: { ...none, items: [] }, logs: none };
   }
   if (spec.evidence === 'pending') {
     const none = { status: 'pending' as const };
-    return { generation, complete: false, cause: { confidence: 'unknown', summary: 'Sartor is still looking for a cause', reasons: [], missing: ['Changes in the cluster: not read yet', 'Usage and restarts: not read yet'] }, changes: { ...none, items: [] }, usage: { ...none, containers: [] }, sizing: { ...none, containers: [] }, sartorChanges: { status: 'ready', items: [] }, promotions: { status: 'off', items: [] }, logs: none };
+    return { generation, startsAt, complete: false, cause: { confidence: 'unknown', summary: 'Sartor is still looking for a cause', reasons: [], missing: ['Changes in the cluster: not read yet', 'Usage and restarts: not read yet'] }, changes: { ...none, items: [] }, usage: { ...none, containers: [] }, sizing: { ...none, containers: [] }, sartorChanges: { status: 'ready', items: [] }, promotions: { status: 'off', items: [] }, logs: none };
   }
   const { cores, gib } = sizeOf(workload);
   const collectedAt = ago(0.1);
@@ -258,12 +263,13 @@ function evidence({ alert, spec, workload }: Made, { fleet, ago }: MockContext):
   const sartorChanges: Schemas['SartorChangeEvidence'] = { status: 'ready', collectedAt, items: mine };
   if (spec.evidence === 'unavailable') {
     const none = { status: 'unavailable' as const, message: 'Prometheus did not answer' };
-    return { generation, complete: true, cause: { confidence: 'unknown', summary: 'Sartor found nothing that explains it', reasons: [], missing: ['Changes in the cluster: The agent has version 0.4.0, and recording needs 0.5.0', 'Usage and restarts: Prometheus did not answer'] }, changes: { status: 'agentTooOld', message: 'The agent has version 0.4.0, and recording needs 0.5.0', items: [] }, usage: { ...none, containers: [] }, sizing, sartorChanges, promotions: { status: 'off', items: [] }, logs: { status: 'gone', message: 'The pod was deleted' } };
+    return { generation, startsAt, complete: true, cause: { confidence: 'unknown', summary: 'Sartor found nothing that explains it', reasons: [], missing: ['Changes in the cluster: The agent has version 0.4.0, and recording needs 0.5.0', 'Usage and restarts: Prometheus did not answer'] }, changes: { status: 'agentTooOld', message: 'The agent has version 0.4.0, and recording needs 0.5.0', items: [] }, usage: { ...none, containers: [] }, sizing, sartorChanges, promotions: { status: 'off', items: [] }, logs: { status: 'gone', message: 'The pod was deleted' } };
   }
   const changes = changesNear(w, openedAt, alert.id);
   const partial = spec.evidence === 'partial';
   return {
     generation,
+    startsAt,
     complete: true,
     cause: partial
       ? { confidence: 'possible', kind: 'settings', change: changes[2].id, summary: `ConfigMap ${w.name}-settings was changed (data.workers) 48 minutes before the alert`, reasons: ['Nothing else shows that the alert comes from it'], missing: ['Changes in the cluster: The agent was away for a part of the 2 hours', 'Usage and restarts: Prometheus answered with status 403'] }

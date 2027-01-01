@@ -7,7 +7,7 @@ import type { Schemas } from './v2/client';
 
 type Change = Schemas['Change'];
 type Cause = Schemas['AlertCause'];
-type Evidence = Schemas['AlertEvidence'];
+type Evidence = Schemas['AlertEvidence'] & { startsAt?: string };
 
 const HOUR = 3_600_000;
 /** How far back the server looks for changes, and how long after the start it reads the usage. */
@@ -22,6 +22,22 @@ export interface Span {
 export function alertSpan(openedAt: string, now: number): Span {
   const start = Date.parse(openedAt);
   return { from: start - BEFORE, to: Math.max(start + 60_000, Math.min(start + AFTER, now)) };
+}
+
+/**
+ * The start that the evidence and all its times are about. `openedAt` is the first one, so it says nothing
+ * about an alert that fired again. Undefined when the server doesn't know it.
+ */
+export function evidenceStart({ generation, openedAt }: Pick<Schemas['Alert'], 'generation' | 'openedAt'>, evidence?: Pick<Evidence, 'generation' | 'startsAt'>): number | undefined {
+  const at = evidence?.startsAt ?? ((evidence?.generation ?? generation) > 1 ? undefined : openedAt);
+  return at === undefined ? undefined : Date.parse(at);
+}
+
+/** Without a known start, all the time from the first one on. */
+export function evidenceSpan(alert: Pick<Schemas['Alert'], 'openedAt' | 'endedAt'>, start: number | undefined, now: number): Span {
+  if (start !== undefined) return alertSpan(new Date(start).toISOString(), now);
+  const { from, to } = alertSpan(alert.openedAt, now);
+  return { from, to: Math.max(to, alert.endedAt ? Date.parse(alert.endedAt) : now) };
 }
 
 const sartorTime = (c: Change) => c.rolledOutAt ?? c.mergedAt ?? c.createdAt;
@@ -43,12 +59,31 @@ function rowOf(id: string, label: string, part: EvidencePart, events: TimelineEv
   return { id, label, events, gaps, ...(note && events.length === 0 && gaps.length === 0 && { state: note.row }) };
 }
 
-export function evidenceRows(alert: Schemas['Alert'], evidence: Evidence | undefined, { from, to }: Span): TimelineRow[] {
+/** Longer than this between two samples, a count says nothing about when it was. */
+const APART = 10 * 60_000;
+const clock = (time: number) => new Date(time).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+/** Each count is of the time since the point before, and often there is only one for all the time. */
+function restartsRow(containers: Schemas['EvidenceUsage'][]): TimelineRow[] {
+  const counts = containers.flatMap(({ container, restarts = [] }) =>
+    restarts.flatMap((p, i) => (p.value ? [{ container, value: p.value, at: Date.parse(p.at), since: i > 0 ? Date.parse(restarts[i - 1].at) : undefined }] : [])),
+  );
+  if (counts.length === 0) return [];
+  const row = { id: 'pods', label: 'Pods' };
+  if (counts.some((c) => c.since !== undefined && c.at - c.since > APART)) {
+    const total = counts.reduce((sum, c) => sum + c.value, 0);
+    return [{ ...row, events: [], state: `${pluralCount(total, 'restart')} between ${clock(Math.min(...counts.map((c) => c.since ?? c.at)))} and ${clock(Math.max(...counts.map((c) => c.at)))}` }];
+  }
+  return [{ ...row, events: counts.map((c): TimelineEvent => ({ id: `${c.container}/${c.at}`, time: c.at, label: pluralCount(c.value, 'restart'), detail: `Container ${c.container}, in all pods.`, tone: 'warn' })) }];
+}
+
+export function evidenceRows(alert: Schemas['Alert'], evidence: Evidence | undefined, { from, to }: Span, start?: number): TimelineRow[] {
   const alertRow: TimelineRow = {
     id: 'alert',
     label: 'Alert',
     events: [
       { id: 'opened', time: Date.parse(alert.openedAt), label: alert.generation > 1 ? 'First fired' : 'Fired', tone: 'bad' },
+      ...(alert.generation > 1 && start !== undefined && start > Date.parse(alert.openedAt) ? [{ id: 'again', time: start, label: 'Fired again', tone: 'bad' as const }] : []),
       ...(alert.endedAt ? [{ id: 'ended', time: Date.parse(alert.endedAt), label: alert.state === 'lost' ? 'No more news' : 'Resolved', tone: alert.state === 'lost' ? ('neutral' as const) : ('good' as const) }] : []),
     ],
   };
@@ -58,14 +93,11 @@ export function evidenceRows(alert: Schemas['Alert'], evidence: Evidence | undef
   const known = [...CHANGE_TYPES, ...EVENT_TYPES] as string[];
   const others = [...new Set(changes.items.map((c) => c.type as string).filter((t) => !known.includes(t)))];
   const gaps = changes.gaps ?? [];
-  const restarts = usage.containers.flatMap((c) =>
-    (c.restarts ?? []).flatMap((p): TimelineEvent[] => (p.value ? [{ id: `${c.container}/${p.at}`, time: Date.parse(p.at), label: pluralCount(p.value, 'restart'), detail: `Container ${c.container}, in all pods.`, tone: 'warn' }] : [])),
-  );
   return [
     alertRow,
     rowOf('changes', 'Changes', changes, ofTypes([...CHANGE_TYPES, ...others]), gapsBetween(gaps, from, to, CHANGE_TYPES)),
     rowOf('kubernetes', 'Kubernetes', changes, ofTypes(EVENT_TYPES), gapsBetween(gaps, from, to, EVENT_TYPES)),
-    ...(restarts.length > 0 ? [{ id: 'pods', label: 'Pods', events: restarts }] : []),
+    ...restartsRow(usage.containers),
     rowOf('sartor', 'Sartor', sartorChanges, sartorEvents(sartorChanges.items)),
     // Most clusters have no Kargo, and a row about it would only take space.
     ...(['off', 'notSupported'].includes(promotions.status) ? [] : [rowOf('promotions', 'Promotions', promotions, promotions.items.map(promotionEvent))]),
@@ -83,8 +115,8 @@ export const causeView = ({ confidence }: Pick<Cause, 'confidence'>) => (Object.
 
 export type Nearby = { time: number } & ({ kind: 'change'; change: ClusterChange } | { kind: 'sartor'; change: Change } | { kind: 'promotion'; promotion: Promotion } | { kind: 'gap'; gap: RecorderGap });
 
-/** What changed before the alert, nearest first. Warnings of Kubernetes are signs of the problem and not changes, and an open pull request has changed nothing yet. */
-export function changedBefore({ cause, changes, sartorChanges, promotions }: Evidence, start: number): Nearby[] {
+/** What changed before the alert, nearest first, or everything when its start isn't known. Warnings of Kubernetes are signs of the problem and not changes, and an open pull request has changed nothing yet. */
+export function changedBefore({ cause, changes, sartorChanges, promotions }: Evidence, start: number = Number.MAX_SAFE_INTEGER): Nearby[] {
   const items: Nearby[] = [
     ...changes.items.filter((c) => c.type !== 'kubernetesEvent').map((change): Nearby => ({ kind: 'change', change, time: Date.parse(change.at) })),
     ...sartorChanges.items.filter((c) => c.mergedAt ?? c.rolledOutAt).map((change): Nearby => ({ kind: 'sartor', change, time: Date.parse(sartorTime(change)) })),

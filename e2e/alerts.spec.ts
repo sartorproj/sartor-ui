@@ -105,6 +105,9 @@ test('a fix is sent after a question, with the keyboard alone', async ({ page })
   await page.keyboard.press('Enter');
   expect((await sent).postDataJSON()).toEqual({ version: 'v1' });
   await expect(page.getByRole('link', { name: 'See what becomes of it' })).toHaveAttribute('href', /^\/changes\//);
+  await expect(page.getByRole('group', { name: 'Fix of the alert' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'See what becomes of it' })).toBeFocused();
 });
 
 test('a fix that waits for an approval is not called a pull request', async ({ page }) => {
@@ -157,8 +160,131 @@ test('a fix that changed meanwhile is not sent', async ({ page }) => {
   await reply(page, '/alerts/alr_0', 'GET', 200, { ...alert, proposedFix: { state: 'pending', message: 'Sartor is still looking into it' } });
   await page.getByRole('dialog').getByRole('button', { name: 'Open pull request' }).click();
   await expect(panel(page, 'Proposed fix')).toContainText('Sartor is still looking into it');
-  await expect(page.getByRole('alert')).toContainText('nothing was sent');
+  await expect(page.getByRole('alert')).toContainText('The fix is another one by now');
+  await expect(page.locator('main')).not.toContainText(/nothing was sent/i);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+for (const { name, answer, text } of [
+  { name: 'takes long', answer: { status: 503, code: 'timeout' }, text: 'Sartor is still sending the fix to Git' },
+  { name: 'fails in the server', answer: { status: 500, code: 'internal' }, text: "It isn't known whether the fix was sent" },
+  { name: 'gets a timeout of something in between', answer: { status: 504, code: 'timeout' }, text: "It isn't known whether the fix was sent" },
+  { name: 'loses its connection', answer: undefined, text: "It isn't known whether the fix was sent" },
+]) {
+  test(`a request for a fix that ${name} is not called unsent`, async ({ page }) => {
+    await open(page, '/alerts/alr_0');
+    if (answer) await reply(page, '/alerts/alr_0/fix', 'POST', answer.status, { title: 'Failed', ...answer });
+    else await page.route('**/api/v2/alerts/alr_0/fix', (route) => route.abort());
+    await page.getByRole('button', { name: 'Open pull request' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Open pull request' }).press('Enter');
+    await expect(panel(page, 'Proposed fix')).toContainText(text);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Fix of the alert' })).toBeFocused();
+    await expect(page.locator('main')).not.toContainText(/nothing was sent/i);
+    await expect(panel(page, 'Proposed fix').getByRole('link', { name: 'See the changes' })).toBeVisible();
+    expect(await problems(page)).toEqual([]);
+  });
+}
+
+test('a refused fix was certainly not sent, and the question stays', async ({ page }) => {
+  await open(page, '/alerts/alr_0');
+  await reply(page, '/alerts/alr_0/fix', 'POST', 403, { title: 'Forbidden', detail: 'This needs the role operator', status: 403, code: 'forbidden' });
+  await page.getByRole('button', { name: 'Open pull request' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Open pull request' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Nothing was sent: This needs the role operator');
+});
+
+test('a server without sign-in and keys gives nobody logs or a fix', async ({ page }) => {
+  await open(page, '/');
+  const info = await page.evaluate(async () => (await fetch('/api/v2/server-info')).json());
+  await reply(page, '/server-info', 'GET', 200, { ...info, caller: { role: 'admin', authenticated: false } });
+  await page.goto('/alerts/alr_0');
+  await expect(panel(page, 'Logs')).toContainText('Reading logs needs sign-in or an API key');
+  await expect(panel(page, 'Logs')).not.toContainText('everyone who can open this UI');
+  await expect(panel(page, 'Proposed fix')).toContainText('this server has neither');
+  for (const name of ['Show the logs', 'Open pull request']) await expect(page.getByRole('button', { name })).toHaveCount(0);
+});
+
+test('that everybody can read the logs is said only where the UI has the key', async ({ page }) => {
+  const warning = 'everyone who can open this UI can read these';
+  await open(page, '/alerts/alr_0');
+  await expect(panel(page, 'Logs')).toContainText(warning);
+  await open(page, '/alerts/alr_0', { scenario: 'person' });
+  await expect(page.getByRole('button', { name: 'Show the logs' })).toBeVisible();
+  await expect(panel(page, 'Logs')).not.toContainText(warning);
+});
+
+test('lines of another workload are never shown under the name of the one before', async ({ page }) => {
+  await open(page, '/alerts/alr_0');
+  const alert = await page.evaluate(async () => (await fetch('/api/v2/alerts/alr_0')).json());
+  await reply(page, '/alerts/alr_0', 'GET', 200, { ...alert, title: 'About the other one', workload: { ...alert.workload, name: 'other' } });
+  await page.getByRole('button', { name: 'Show the logs' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('About the other one');
+  await expect(page.getByRole('button', { name: 'Show the logs' })).toBeEnabled();
+  await expect(page.locator('pre')).toHaveCount(0);
+});
+
+test('the keyboard stays where the logs appeared', async ({ page }) => {
+  await open(page, '/alerts/alr_0');
+  await page.getByRole('button', { name: 'Show the logs' }).press('Enter');
+  const logs = page.getByRole('group', { name: 'Logs of the alert' });
+  await expect(logs).toBeFocused();
+  await expect(logs.getByRole('status').filter({ hasText: 'Logs loaded' })).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(logs.locator('pre').first()).toBeFocused();
+});
+
+test('an alert that fired again has the times of its last start, and none when that is not known', async ({ page }) => {
+  await open(page, '/alerts/alr_0');
+  const [alert, evidence] = await page.evaluate(async () => Promise.all(['', '/evidence'].map(async (path) => (await fetch(`/api/v2/alerts/alr_0${path}`)).json())));
+  const empty = { ...evidence, generation: 2, cause: { confidence: 'unknown', summary: 'Nothing found', reasons: [], missing: [] }, changes: { status: 'ready', items: [] }, sartorChanges: { status: 'ready', items: [] }, promotions: { status: 'off', items: [] } };
+  await reply(page, '/alerts/alr_0', 'GET', 200, { ...alert, generation: 2 });
+  await reply(page, '/alerts/alr_0/evidence', 'GET', 200, empty);
+  await page.reload();
+  await expect(panel(page, 'Changed before the alert')).toContainText('Nothing was changed in the 2 hours before');
+  await reply(page, '/alerts/alr_0/evidence', 'GET', 200, { ...empty, startsAt: undefined });
+  await page.reload();
+  await expect(panel(page, 'Changed around the alert')).toContainText("Sartor doesn't say which hours it looked at");
+  await expect(page.locator('main')).not.toContainText('Nothing was changed');
+  expect(await problems(page)).toEqual([]);
+});
+
+test('no message means something else long after the alert', async ({ page }) => {
+  await open(page, '/alerts/alr_7');
+  const alert = await page.evaluate(async () => (await fetch('/api/v2/alerts/alr_7')).json());
+  const before = (days: number) => new Date(Date.parse(alert.endedAt) - days * 86_400_000).toISOString();
+  await reply(page, '/alerts/alr_7', 'GET', 200, { ...alert, messages: [] });
+  await page.reload();
+  await expect(panel(page, 'Messages')).toContainText('No message yet');
+  await reply(page, '/alerts/alr_7', 'GET', 200, { ...alert, messages: [], openedAt: before(32), endedAt: before(31) });
+  await page.reload();
+  await expect(panel(page, 'Messages')).toContainText('No messages are kept any more');
+  await reply(page, '/alerts/alr_7', 'GET', 200, { ...alert, state: 'firing', messages: [], openedAt: before(40), endedAt: undefined });
+  await page.reload();
+  await expect(panel(page, 'Messages')).toContainText('No message yet');
+});
+
+test('what the server did not confirm lately is called out of date', async ({ page }) => {
+  await open(page, '/alerts/alr_0');
+  await reply(page, '/alerts/alr_0/evidence', 'GET', 500);
+  await page.clock.runFor(400_000);
+  await expect(page.getByText('What happened may be out of date')).toBeVisible();
+  await open(page, '/integrations/slack');
+  await reply(page, '/integrations/slack', 'GET', 500);
+  await page.clock.runFor(400_000);
+  await expect(page.getByText('This state may be out of date')).toBeVisible();
+});
+
+test('without a service that sends alerts nothing is called quiet', async ({ page }) => {
+  await open(page, '/alerts');
+  const integrations = await page.evaluate(async () => (await fetch('/api/v2/integrations')).json());
+  await page.route(/\/api\/v2\/alerts(\?|$)/, (route) => route.fulfill({ json: { items: [], total: 0 } }));
+  await page.reload();
+  await expect(page.locator('main')).toContainText('None is firing.');
+  await page.route(/\/api\/v2\/integrations(\?|$)/, (route) => route.fulfill({ json: { ...integrations, items: integrations.items.map((i: object) => ({ ...i, state: 'notConfigured' })) } }));
+  await page.reload();
+  await expect(page.getByRole('link', { name: /integrations|connect/i }).first()).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('None is firing.');
 });
 
 test('an alert that is about another workload by now leaves nothing of the one before', async ({ page }) => {

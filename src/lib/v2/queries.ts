@@ -2,7 +2,7 @@ import { infiniteQueryOptions, queryOptions, skipToken } from '@tanstack/react-q
 import type { WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
 import { apiV2, type AlertFilters, type AuditFilters, type BlockerFilters, type ChangeFilters, type IncidentFilters, type NodeFilters, type RecordedFilters } from './api';
-import { isMissing, retryUnlessFinal, type Schemas } from './client';
+import { isMissing, ProblemError, retryUnlessFinal, type Schemas } from './client';
 
 const REFRESH_MS = 30_000;
 /** Reading all workloads takes one request for every 1,000, so many of them are read less often. */
@@ -328,7 +328,14 @@ export const alertEvidenceQuery = (alert: About) =>
 export const alertLogsQuery = (alert: About) =>
   queryOptions({
     queryKey: ['v2', 'alert-logs', alert.id, alert.generation, aboutKey(alert)],
-    queryFn: () => apiV2.getAlertLogs(alert.id),
+    queryFn: async ({ client }) => {
+      const logs = await apiV2.getAlertLogs(alert.id);
+      // The answer doesn't name its workload, and the alert can have moved since the page read it.
+      const now = await apiV2.getAlert(alert.id);
+      client.setQueryData(alertQuery(alert.id).queryKey, now);
+      if (now.generation !== alert.generation || aboutKey(now) !== aboutKey(alert)) throw new ProblemError('The alert is about something else by now', 409);
+      return logs;
+    },
     enabled: false,
     staleTime: Infinity,
     gcTime: 0,
