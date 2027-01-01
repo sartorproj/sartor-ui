@@ -99,7 +99,11 @@ const closedBefore = ({ state, reason }: Trigger, pullRequest?: OpenPullRequest)
 const losesPods = ({ fallback, fallbackSupported, reason }: Trigger) => fallback === true && (fallbackSupported === false || (fallbackSupported === undefined && reason?.code === 'KedaTooOld'));
 
 /** The server's message about a live trigger next to a fallback, which the warning shows instead of the reason. */
-const explainsFallback = (trigger: Trigger) => (trigger.state === 'starting' || trigger.state === 'read') && losesPods(trigger) && trigger.reason?.code === 'KedaTooOld' && !!trigger.reason.message;
+const explainsFallback = (trigger: Trigger) =>
+  (trigger.state === 'starting' || trigger.state === 'read' || trigger.state === 'notRead') &&
+  losesPods(trigger) &&
+  trigger.reason?.code === 'KedaTooOld' &&
+  !!trigger.reason.message;
 
 const OLD_KEDA = 'KEDA before 2.17 scales to the fallback after a single failed read, however much load there is';
 
@@ -152,6 +156,9 @@ function headOf(trigger: Trigger, pullRequest: OpenPullRequest | undefined, now:
   // KEDA can read the trigger and still get nothing from it.
   if (state === 'read' && answer && answer.reason !== 'Forecast') return { label: 'Read, adds no pods', tone: 'warn', text: 'KEDA reads the forecast, but it adds no pods now. The other triggers go on as before.' };
   if (state === 'read' && (losesPods(trigger) || reason?.code === 'KedaTooOld')) return { ...STATES.read, label: 'In use, but not safe', tone: 'warn' };
+  if (state === 'notRead' && (losesPods(trigger) || reason?.code === 'KedaTooOld')) {
+    return { label: 'Not read, and not safe', tone: 'bad', text: 'The ScaledObject has the trigger, and KEDA doesn’t read it. With a fallback and KEDA before 2.17, that can scale the workload down to the fallback.' };
+  }
   const leaving = state === 'leftOver' && reason ? known(LEAVING, reason.code) : undefined;
   return { ...(known(STATES, state) ?? { label: state, tone: 'neutral', text: '' }), ...(leaving && { label: leaving.label }) };
 }

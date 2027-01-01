@@ -119,6 +119,19 @@ describe('KEDA too old', () => {
     expect(view({ state: 'notAdded', reason: because('KedaTooOld') }).reason).toContain('2.17 or newer');
     expect(view({ state: 'starting', reason: because('KedaTooOld', 'KEDA is 2.16 here') }).reason).toBe('KEDA is 2.16 here.');
   });
+
+  test('notRead with KedaTooOld looks urgent, not like a network problem', () => {
+    const v = view({ state: 'notRead', fallback: true, fallbackSupported: false, reason: because('KedaTooOld', 'The ScaledObject has a fallback. KEDA 2.16.1 scales to it') });
+    expect(v).toMatchObject({ label: 'Not read, and not safe', tone: 'bad', reason: undefined, warning: { title: 'Pods that are needed can be lost', detail: ': the ScaledObject has a fallback. KEDA 2.16.1 scales to it.', severe: true } });
+    expect(v.text).toContain('fallback');
+  });
+
+  test('long NeedsApproval and SignalsUnavailable messages are kept in full', () => {
+    const longApproval = 'Take the fallback out of the ScaledObject in Git by hand now. A policy requires an approval for changes of this workload, and Sartor can’t ask for one for the trigger yet, so it doesn’t add, change or take out the trigger or its fallback.';
+    const longSignals = 'Take the fallback out of the ScaledObject in Git by hand if KEDA is older than 2.17. Memory kills couldn’t be read right now, so nothing new is written to Git until they can be read again.';
+    expect(view({ state: 'read', reason: because('NeedsApproval', longApproval) }).reason).toBe(longApproval);
+    expect(view({ state: 'read', reason: because('SignalsUnavailable', longSignals) }).reason).toBe(longSignals);
+  });
 });
 
 describe('left over', () => {
