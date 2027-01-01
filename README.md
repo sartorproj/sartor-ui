@@ -1,180 +1,32 @@
 # Sartor UI
 
-Modern React frontend for the Sartor Kubernetes resource optimization platform.
+[![CI](https://github.com/sartorproj/sartor-ui/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sartorproj/sartor-ui/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/sartorproj/sartor-ui)](LICENSE)
 
-## Features
+The web UI of [Sartor](https://github.com/sartorproj/sartor), which recommends CPU and memory for Kubernetes workloads from their real usage. The UI shows what each workload requests and needs, what right-sizing would save, and every pull request that Sartor opened. It reads everything from the API of the Sartor server, and can change something only if you allow it.
 
-- 📊 **Home** - What needs a person, the serious things first and each with its next step: workloads that run out of memory, a Git token that expired, clusters that are away, changes that made it worse. Below are the newest changes and what was saved. After the installation it also lists the steps to set Sartor up, with the next one to do, until the first workload is followed and analyzed
-- 🖥️ **Clusters** - Every cluster the server knows, problems first: the state and version of its agent, the last contact, workloads, savings, open PRs and the last analysis. With several clusters, a switch in the header limits the other pages to one. A page for each cluster says what is wrong and how to fix it. With an admin key, the UI also adds clusters: it shows the commands for the agent, for kubectl or Helm, and then whether it connected
-- ✂️ **Workloads** - All workloads of the clusters in three lists: those that Sartor follows, each once with the clusters it runs in; those it doesn't follow yet, with what right-sizing them would save and which GPU nodes could be removed or replaced by a smaller type; and those the scan left out, with the reason. For each one it follows: what is too large or too small, OOM kills and CPU throttling, how reliable each recommendation is, the FitProfile that suits the usage pattern, what each merged change did, and which GitOps tool (Flux or Argo CD) deploys the workload, and how busy its GPUs are
-- 🔔 **Alerts** - What fires in the clusters and what fired in the last 90 days: what changed before, the usage, the logs of that time, the messages that were sent, and a fix that becomes a pull request. Incidents of PagerDuty and incident.io are next to them
-- 🔌 **Integrations** - Which services send alerts, get messages and give data, whether they work, a test of the connection, and the routes that say which alerts go to which channel. Secrets are never asked for or shown
-- 🔀 **Changes** - Every pull request that Sartor opened and what became of it, and the changes that wait for one with the reason. Where an agent applies changes without Git, how far it is with each, and buttons to undo one and to pause or stop a namespace or cluster
-- 🛡️ **Policies** - Settings, limits, and whether and how Sartor makes changes, for many workloads at once, and the overrides of single workloads. Before a policy or an override is saved or deleted, the UI shows what changes for which workloads
-- 🔑 **Access rules** - Which API key, person or group has which role in which clusters and namespaces
-- 👤 **Sign-in** - With an identity provider that the server knows, everybody signs in and has their own rights. Personal tokens let programs act for somebody
-- ✅ **Approvals** - A policy can require that somebody approves the exact values before Sartor or an agent applies them
-- 📜 **Audit log** - Who did what, from where and with which result, with filters and a download as CSV or JSON Lines
-- ✨ **Fit Profiles** - Manage optimization profiles with strategy-specific configurations
-- 📈 **Savings** - What was saved and verified after the rollout, what is still possible and where, and how requests and usage went over time with the changes that Sartor merged
-- 💰 **Costs** - What the clusters cost, read from OpenCost
-- ⚓ **Node blockers** - What keeps Karpenter or the Cluster Autoscaler from removing nodes, how to fix it, and what that could save
-- 📝 **YAML Generator** - Create FitProfile, Tailoring and Atelier resources, with Prometheus or ClickHouse (OpenTelemetry or SigNoz tables) as the metrics source, GitHub or GitLab as the Git provider, write-back to manifests, Helm values, kustomize or Flux, and the prices of CPU, memory and GPUs
-- ⚙️ **Settings** - View global configuration, the metrics source and connection status, with the reason when Git is not connected and a warning before its token expires
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workloads-dark.png">
+  <img src="docs/images/workloads-light.png" alt="The list of workloads, with the requests they have, the requests they need, and what the difference costs a month">
+</picture>
 
-The search finds pages, workloads and clusters by name: `Ctrl+K`, or `⌘K` on a Mac. The theme is that of the system until someone picks another one. Addresses of older versions, such as `/analytics` and `/atelier`, lead to the new ones.
+## What it shows
 
-## Getting Started
+- **Home**: what needs a person, the serious things first, and after an install the steps that are left
+- **Workloads**: requests, usage and recommendation of each, with OOM kills, CPU throttling, autoscalers and GPUs
+- **Savings**: what was verified after the rollout, what is still possible, and the costs from OpenCost
+- **Changes**: every pull request and what became of it, [approvals](docs/pages.md), and changes that agents made without Git
+- **Alerts**: what fires, what changed before and what probably caused it, the messages that were sent, and the state of each **integration**
+- **Nodes**: what keeps Karpenter or the Cluster Autoscaler from removing them
+- **Clusters, policies and access**: several clusters, settings for many workloads, sign-in, access rules and the audit log
 
-### Prerequisites
+[Pages](docs/pages.md) describes each of them, and how to read the numbers. Pages that your server has no data for, or that your rights don't cover, are left out.
 
-- **Bun** (recommended) - Install from [bun.sh](https://bun.sh)
-  ```bash
-  curl -fsSL https://bun.sh/install | bash
-  ```
-  Or use npm/node as fallback (Node.js 22.22+)
-- Sartor API server running (default: http://localhost:8080)
+## Install
 
-### Installation
+The [Helm chart](https://github.com/sartorproj/sartorproj-helm#quick-start) installs the UI together with the server, and gives it a key that can only read. The image is only for amd64 nodes for now.
 
-```bash
-# Install dependencies
-bun install
-
-# Copy environment variables
-cp .env.example .env
-
-# Edit .env and set your API URL
-# VITE_API_URL=http://localhost:8080
-```
-
-### Development
-
-```bash
-# Start development server
-bun run dev
-```
-
-The UI will be available at http://localhost:3001.
-
-Without a Sartor server, start it with invented data:
-
-```bash
-bun run dev:mock
-```
-
-`?mock=<name>` in the address of any page switches to another state of the server, until the browser is closed: `full` (three clusters), `one` (one cluster), `empty` (just installed, the agent is expected), `fresh` and `fresh-admin` (a few minutes later, with the key of the UI or as an admin), `fresh-nometrics` and `fresh-noatelier` (just installed, but the metrics fail or have no address), `nodb` (no database), `viewer` (may only look), `applying` and `applying-viewer` (two agents apply changes without Git, and one waits for an approval), `limited` (a key for one cluster), `person` (an admin who signed in, with changes that wait for an approval), `approver` (may approve in one cluster), `partial` (may only reject a change that is also about a namespace they can't see), `norights` (signed in without any rights), `signedout` (nobody has signed in), `expired` (the same, and nobody can sign in with one of the providers), `certificate` (an admin, and the certificate of a SAML provider has expired), `restored` and `nogroups` (an admin and somebody without rights after the database was restored from a backup), `namespace` (a key for one namespace), `many` (thousands of alerts), `previous` (the release before, without alerts and integrations), `down` and `old` (without the API v2). The data is in `src/mocks`, typed by the API; nothing can be changed there, and it is not part of a production build. A new endpoint is one more entry in the list of routes of its area in `src/mocks/areas`. A test compares every answer with `api/v2.yaml`, also with values that only a description lists, such as `ok` or `underProvisioned`.
-
-`/dev/components` shows every shared component in all its states, in development only.
-
-### Build
-
-```bash
-# Build for production
-bun run build
-
-# Preview production build
-bun run preview
-```
-
-### Tests
-
-```bash
-bun run lint
-bun run test       # unit tests
-bun run test:e2e   # browser tests, need Docker
-```
-
-The browser tests open every kind of page with the invented data, light and dark, wide and on a phone. They look for problems with accessibility (axe), for pages wider than the screen, and compare pictures with those in `e2e/pictures`. They always run in the Playwright container, because fonts look different on each system.
-
-When a change of the look is wanted, take the pictures again with `bun run test:e2e --update-snapshots`, look at them, and commit them. Without Docker, download `new-pictures` from the failed run of CI and copy its files to `e2e/pictures`.
-
-## Adding a page
-
-The UI is made of areas: Home, Alerts, Changes, Workloads, Savings, Nodes, Clusters, Policies, Integrations, Access and Settings. Each has a folder in `src/pages` with an `area.ts`, which is all that the rest of the UI knows about it. `src/areas/types.ts` describes every field.
-
-```ts
-export const alerts: Area = {
-  id: 'alerts',
-  nav: { group: 'troubleshoot', label: 'Alerts', icon: Bell, to: '/alerts', words: ['incidents'] },
-  shown: ({ info }) => !info?.missing.some((m) => m.feature === 'alerts'),
-  routes: {
-    '/alerts': () => import('./Alerts'),
-    '/alerts/:alert': () => import('./AlertDetail'),
-  },
-};
-```
-
-1. **Put the page into the folder of its area** and its address into `routes`. `App.tsx` and `Layout.tsx` stay as they are. An area without `nav` isn't in the navigation. Pages load when they are opened, so an area never imports one at its top.
-2. **Hide with `shown`, explain on the page.** `shown` decides about the navigation and the search: whether the server has the feature, and whether the caller may use it. The address keeps working, because people share links, and the page says with `State` what is missing.
-3. **Pages beside each other are `nav.tabs`**, the first at the address of the area. The frame draws them, and leaves out those whose `shown` says no. When an address changes, the old one goes into `redirects`; its query and hash stay.
-4. **A number that waits for this person is `nav.count`**, for example changes that wait for an approval. The area loads it with `load`, says with `what` what screen readers read after the number ("waiting for your approval"), and leaves it out with `shown`. The frame draws it at the link, and on phones at *More* when the link is in there. Nothing is shown at 0, while it loads and when it fails, and more than 99 is "99+". It is asked again every minute. After an action that changes it, invalidate `['v2', 'nav-count', '<id of the area>']`.
-5. **Start with `Page`**, also while it loads or fails: a title, and one sentence about what is the case now. It brings the search, the cluster switch (`clusters="switch"`), the name of the browser tab and the tabs of the area.
-6. **Show every state that can occur** with `Loading` and `State`: nothing yet, filters that match nothing, only a part, no right, server away, not set up, not recorded, server too old. "Nobody was watching" is never shown as "nothing happened".
-7. **Keep filters in the address**, so that a link shows the same. Links to other pages go through `withClusters`, which keeps the picked clusters.
-8. **Add invented answers** for its endpoints to the file of the area in `src/mocks/areas`, for all scenarios that matter.
-9. **Add it to the browser tests**: to `PAGES` in `e2e/pages.spec.ts`, and its states to `STATES`. That takes the pictures (light, dark, phone) and looks for problems with accessibility.
-
-An area can also add to pages of others. It gives data and never draws there: `attention` for what needs a person on Home, `timeline` for a row on the timeline of a workload, and `workloadTabs` for a tab on its page. Each has its own `shown`, which leaves it out when the server doesn't have the feature or the caller may not use it.
-
-A row of the timeline can also be there and say why it is empty. Use `shown` when the server is too old to know such events, and `missing` when it knows them but something isn't set up, as "No service mesh is connected".
-
-`src/areas/areas.test.ts` checks the rules that a machine can check.
-
-## Reading the Signals
-
-The UI needs a Sartor server with the API v2, of the same release or newer. Parts of a page that the server has no data for are left out.
-
-- **Clusters**: the state, version and last contact are shown for clusters with an agent. The numbers of a cluster whose agent is away stay in all totals as the server last knew them, with a note that says how old they are. With one cluster, the switch and the cluster columns are left out, and so is the page unless the server accepts agents.
-- **Changes without Git** are under *Changes, Without Git*, which is there once an agent is installed with the right to change pods. It is off by default, and somebody has to approve every change. Each page says how many pods have the new values and why others don't, for example because the agent can't see how full the nodes are. One change at a time can be undone, by operators, approvers and admins. For a namespace or a whole cluster there is a pause, which keeps what was changed, and a stop, after which new pods start with the values of their workload; only an admin lets it go on. An agent that is away does it as soon as it is back. The values are not in Git until somebody opens a pull request with them, which the page of the change offers.
-- **Without a database** the server knows only the last 10 changes of each Tailoring. With one, the change history has all of them.
-- **Keys that are limited to some clusters or namespaces** show only these, and a note under the totals says how many namespaces they are about. The costs need a key for all clusters and namespaces and say so; the GPUs of the scans are left out for such a key. What the key may see is shown as usual.
-- **The page of a workload** has five tabs, each with its own address. *Timeline* shows the usage and what happened on the same axis of time: the changes of Sartor, how many pods ran, and when one ran out of memory, for up to 30 days. What stands side by side happened about the same time; that alone doesn't make one the cause of the other. A row says so when its data is missing, and striped parts are times that nobody recorded. *Sizing* has the recommendation and how it was calculated, *Usage* the usage of each container, *Scaling* the autoscalers, and *Settings* what decides about the workload. Open pull requests with values that may be too low are named above the timeline, with what to check before merging them.
-- **Pull requests of a workload**: the tab *Settings* of a workload says whether Sartor opens pull requests for it, or an agent applies its changes, and names everything that stops them, for example an annotation, an override, a policy or a missing file. While the controller of a cluster writes the changes itself, policies and overrides don't count there, and the page says so. It also shows where each value comes from and what it replaced. For settings, the first that has one wins: the Tailoring, the override, the policies from the highest priority down, then the Atelier. Of the guardrails of all matching policies, the strictest applies. Whether there are pull requests is decided by the matching policy with the highest priority, so one that only recommends protects nothing from a higher one that opens them.
-- **Scaling targets**: when an HPA or KEDA scales a workload on a percentage of its CPU or memory request, a lower request makes it add pods earlier. The tab *Scaling* of the workload shows which fixed value stands for the same usage, how low the requests could then go, or why a target can't be converted. The possible saving replaces that of the recommendation and isn't added to it. *Savings* and *Workloads* can be filtered by HPA, KEDA and VPA and by the workloads whose target can be converted, and *Savings* then shows the possible total. Policies and overrides can turn converting on. The pull request then changes the target together with the requests, and the change shows both. The timeline of the workload warns when only the requests of a merged change are live. A Tailoring or an override can say where Git has the HPA or ScaledObject; for Helm values that is needed.
-- **Scaling forecast**: a policy or an override can turn on *Forecast of the load* for workloads that KEDA scales on CPU. The tab *Scaling* of the workload then shows the measured load next to the forecast, how much time with too few pods it would have saved last week, what the extra pods would cost, and how accurate it was over time, or why there is no forecast. With *Let KEDA scale on it*, Sartor also proposes a trigger for the ScaledObject in a pull request, once the forecast has passed all checks; nothing scales on it before that is merged. The trigger can only add pods to what the other triggers ask for. The tab says whether KEDA reads it, what the agent answers, and warns when the ScaledObject has no fallback, or has one with a KEDA before 2.17, which scales to it after one failed read. It needs write-back to Git and an agent with `--forecast-bind-address`. A forecast that has passed all checks pauses only when it is more than 10 percentage points over a limit.
-- **Changing things** is only possible when the key and `SARTOR_MAX_ROLE` allow it: overrides need `operator`, policies, clusters and access rules `admin`. Otherwise the UI shows the API call instead of a button. Policies, overrides, access rules, the audit log and new clusters need a server with a database.
-- **When two people edit the same policy, override or access rule**, the second one is told what the other changed, and nothing is overwritten without asking. A key that is limited to some clusters can't change a policy that also names other clusters.
-- **Access rules** are only shown to an admin of all clusters. Rules add up: none takes anything away, and an API key also keeps the role that it was created with. The UI warns when a rule is for its own key. The server refuses a change after which nobody would be admin of all clusters.
-- **The audit log** needs the role `admin`. An admin of some clusters sees only the events in these. *Started* means that the event was written before something was changed outside of the database; the result follows as another event of the same operation. The last row of a download says that it is complete. When it is missing, the UI says that the download broke off, and names the file accordingly if you save it anyway.
-- **Sign-in**: when the server has it, nothing is shown to somebody who isn't signed in, and every page follows the rights of the person. Without an access rule for them or one of their groups, they see why they have no access yet. After the session ended, the UI asks to sign in again and goes back to the same page. Signing out opens the logout address of the identity provider, so the browser history keeps that address like any visited page. The recovery key makes its user admin for an hour, and a note above every page says so. A server without sign-in, or an older one, works as before.
-- **An identity provider that sends people and groups by itself (SCIM)**: the page *Groups* shows them and the address to enter at the provider. Then only these groups count, so the UI offers them for access rules, and marks rules for groups from the sign-in as without effect. After the database was restored from a backup, all these groups are empty until the provider sends them again. Whoever has rights only from them sees why they have none, and admins are asked to start a full sync there. The note goes away with the first member, so it never means that everybody has arrived: *Groups* shows how many people are in each group. When nobody is admin through the admin group in the settings of the server, a red note above every page tells admins why.
-- **Personal tokens** are shown only once and stop on the date chosen, after at most 90 days. They also pause when their owner hasn't signed in for some time. An admin of all clusters can end the sessions and tokens of somebody on the page *People*.
-- **Approvals**: the page of a change shows the exact values, how they are applied, the repository, the branch and the file, every value that changes in Git (`fileChanges`; what isn't surely one of the calculated values is marked, and what is for another workload names it; `hiddenFileChanges` says that there is more that this person may not see), who asked, and the policies that require it. Only somebody who signed in with a browser and has the role `approver` or `admin` for the workload can decide, and not about what they asked for themselves unless the policy allows it. While the page is open, it keeps what it shows: if the values change in between, it says so, and the new ones need their own click. *Changes* shows how many wait.
-- **An older server** has neither access rules nor this audit log, so both pages are left out of the menu.
-- **The token of a new cluster** is shown only once. When it is lost or has expired, create another one from the Clusters page.
-- **When the server has a problem**, for example because its analyses are late, a note above every page says so.
-- **A policy for many workloads**: the server adds them step by step. Until all are there, *Home* and *Workloads* say how many are missing at least, and the page of such a workload says that its recommendations are still coming.
-- **Large fleets**: the UI reads at most 10,000 workloads. Beyond that the totals still cover all of them, but the lists are cut and the pages narrow the selection.
-
-- **CPU throttling and OOM kills** are shown as *Unknown* when the metrics source does not report them, never as zero. ClickHouse with the `otel` or `signoz` preset has no throttling data. *No CPU limit* means that the container cannot be throttled.
-- **Two confidence values**: the confidence of a recommendation says how much usage data is behind its numbers; the confidence of a pattern says how clearly the usage fits the recommended FitProfile. One can be high while the other is low.
-- **Savings and costs don't add up**: *Savings* shows what is verified, what is still possible and what the clusters cost next to each other, and says how they relate. Verified savings count a merged change only after its rollout was watched for 3 days without more OOM kills or throttling than before; they are already in place and not part of what is possible. Both are the price of the requests, and the costs only go down when nodes go away. OpenCost doesn't say in which currency it counts, so its costs are plain numbers.
-- **Running time of jobs**: a CronJob, Job or ScaledJob has no replicas, so its row shows how long all its pods run together per day, for example `8h 20m/day`. Savings count only this time, and a large job that runs briefly saves little. The time is an average over the analysis window, so it is too low for a job that is newer than the window.
-- **Deployed by** names the Flux or Argo CD resource that deploys a workload, and warns when a merge may not reach it, for example because a HelmRelease is suspended. *None found* means that Sartor looked and found no tool; *Not checked* means that it did not look. Whether a resource of Flux is suspended or ready is shown only when the Atelier has `flux.enabled`.
-- **Not followed yet** and **Left out** need a server that runs with `--auto-discover`, and with `--auto-discover-cluster` when the Atelier sets `prometheus.clusterLabel` or, for ClickHouse, `metricsSource.clickhouse.clusterAttribute`. Decreases with a low confidence are shown apart and are not part of the net savings. The lists combine the scans of the clusters the switch shows, and a cluster without a scan is named above them. A workload that Sartor follows is only in the list of those. The totals of a scan cover every workload of its cluster, so they include the followed ones and are not added to other numbers.
-- **Node blockers**, under **Nodes**, need an agent that collects the nodes, which is off by default. The page says for each cluster why nothing or nothing new is known, so an empty list isn't taken for good news. The amount in a row is what goes when only that blocker is fixed. One node can have several blockers, so the total counts each node once and isn't the sum of the rows. The amounts are apart from the savings for CPU, memory and GPUs, because they can be about the same nodes, and clusters with different currencies have a total each. The page of a workload shows the blockers that hold its pods. Sartor only reports them and changes nothing.
-- **GPU savings** are only shown for whole nodes that can be removed or replaced by a smaller type. GPUs that become free on a node that stays are shown as GPU hours, because the bill stays the same. *Unknown* means that the metrics or missing prices don't allow an answer, *None* that Sartor looked and found nothing. The amounts cover all clusters in the metrics and overlap with the CPU and memory savings, so don't add them up. Without GPU metrics, and with a server that doesn't report GPUs, these parts are left out. Sartor changes no GPU request or node.
-- **URLs** of the metrics source and OpenCost are shown as the server sends them, without credentials. The YAML generator does not fill them in.
-
-## Configuration
-
-By default the UI calls the API on its own origin (`/api/...`). In development, Vite proxies `/api` to http://localhost:8080; in the container image, nginx proxies it to `SARTOR_API_URL`.
-
-Build time (baked into the public JS bundle, so never put secrets here):
-
-- `VITE_API_URL` - Optional absolute URL of the Sartor API server, only if it is served from another origin (default: same origin)
-
-Container runtime (nginx image), read when the container starts:
-
-- `SARTOR_API_URL` - Upstream for `/api/`, as `scheme://host[:port]` with no path, for example `http://sartor-server.sartor-system.svc.cluster.local:8080`. There is no default. If it is unset, invalid, or the host does not resolve, nginx still starts and serves the UI, and `/api/` returns 502.
-  Use a fully qualified host name: nginx resolves it per request through the DNS servers in the container's `/etc/resolv.conf`, and those lookups skip DNS search domains, so a short name such as `sartor-server` only works where the DNS server itself answers it (for example Docker's embedded DNS on a user-defined network).
-- `SARTOR_API_KEY` - Optional API key that nginx adds as `X-API-Key` on proxied requests; mount it from a Secret. Allowed characters: letters, digits and `._~+/=-`. When unset, no key is sent, and a key supplied by the browser is never forwarded.
-- `SARTOR_MAX_ROLE` - The most that visitors may do with that key: `viewer` (default), `operator` or `admin`. nginx sends it as `X-Sartor-Max-Role`, and the server lowers the rights of the key to it. A value from the browser is replaced. With anything but `viewer`, everyone who can reach the UI can use the API to change things: with `operator` the overrides of workloads, with `admin` also the policies for all workloads, the access rules, which give any API key any role, and new clusters, whose tokens let an agent connect. `admin` also shows them the audit log. The server records these changes under the name of the key, not of the visitor. Keep `viewer` unless a proxy before the UI lets in only those who may do this.
-
-- `SARTOR_SIGN_IN` - Set it to `true` exactly when people sign in to the server (default: `false`). Then nginx sends neither `SARTOR_API_KEY` nor `SARTOR_MAX_ROLE`, also not values from the browser, so that everybody only has their own rights. Never set it for a server without sign-in and without API keys: without `SARTOR_MAX_ROLE`, everyone who can reach the UI could change things. Sessions are cookies, so the UI and the API need the same address: leave `VITE_API_URL` unset. Then nginx also passes on `/scim/`, `/mcp` and `/.well-known/oauth-protected-resource` with the `Authorization` header as sent, for identity providers that send people and groups, and for MCP clients. On these paths, `X-API-Key` and `X-Sartor-Max-Role` of the caller are passed on too: the server checks the key, and the role can only lower its rights. Without `SARTOR_SIGN_IN` these paths answer with 404.
-
-Without `SARTOR_SIGN_IN`, deploy the UI on a private network or behind an authenticating proxy; the server-side key proxy gives the API to anyone who can reach the UI. Never expose it publicly.
+To run only the UI, for a server that you have already:
 
 ```bash
 docker run --read-only --tmpfs /tmp -p 5173:5173 \
@@ -183,99 +35,32 @@ docker run --read-only --tmpfs /tmp -p 5173:5173 \
   ghcr.io/sartorproj/sartor-ui:latest
 ```
 
-The pages have a content security policy that only lets scripts of the UI run. The access log leaves out the query of the addresses used for signing in and for SCIM, because it can have a code or the email of somebody.
+Then open <http://localhost:5173>. `latest` is built from `main`, and needs a server with the API v2 that is as new.
 
-The image runs as UID 101 and supports `readOnlyRootFilesystem: true` when `/tmp` is writable (for example an `emptyDir`). HTTP/2 and HTTP/3 are disabled.
+**Everyone who can open the UI can use its key**, so never expose it publicly without sign-in.
 
-`tests/image-smoke.sh <image>` checks this behaviour against a built image (CI runs it on every pull request).
+## Configuration
 
-## Tech Stack
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `SARTOR_API_URL` | Address of the server, as `scheme://host[:port]` | None |
+| `SARTOR_API_KEY` | Key that the UI adds to each request | None |
+| `SARTOR_MAX_ROLE` | The most that visitors may do with it: `viewer`, `operator` or `admin` | `viewer` |
+| `SARTOR_SIGN_IN` | `true` when people sign in to the server. Then the key isn't used | `false` |
 
-- **Bun** - Package manager and runtime (faster than npm)
-- **React 19** - UI framework
-- **TypeScript 6.0** - Type safety
-- **Vite 8** - Build tool
-- **React Router 8** - Routing
-- **TanStack Query 5** - Data fetching and caching
-- **Tailwind CSS 4** - Styling
-- **shadcn/ui** - Component library (Radix UI primitives)
-- **Recharts** - Resource usage charts and visualizations
-- **openapi-fetch** - HTTP client with the types of the API
-- **Playwright** and **axe** - Browser tests
-- **Lucide React** - Icons
-- **next-themes** - Dark/light mode support
-- **date-fns** - Date formatting
+[Configuration](docs/configuration.md) has the details, and what each role allows.
 
-## Using npm instead of Bun
+## Development
 
-If you prefer to use npm instead of Bun, you can replace `bun` with `npm` in all commands. The project is compatible with both package managers.
-
-## Project Structure
-
-```
-src/
-├── components/     # Reusable components
-│   ├── Layout.tsx  # Navigation, search and theme around every page
-│   ├── Page.tsx    # Title, panels and facts: what a page is made of
-│   ├── State.tsx   # Loading, empty, no right and all other reasons why something isn't there
-│   ├── Timeline.tsx # Events of several kinds on one axis of time, and as a list
-│   └── ui/         # Buttons, fields, dialogs
-├── areas/          # The list of areas, what one can have, and the routes made from it
-├── pages/          # The pages. Each area has a folder with its `area.ts`
-├── lib/            # Utilities and API clients
-│   ├── v2/         # API v2: generated types, client and queries
-│   └── api.ts      # The types of the pages, and what makes them from answers
-├── mocks/          # Invented answers of the API, for development and tests
-├── dev/            # The page with all components
-├── App.tsx         # Main app component
-└── main.tsx        # Entry point
-```
-
-## API Integration
-
-The UI connects to the Sartor API server. Make sure the API server is running and accessible at the configured URL.
-
-All pages use the API v2. `api/v2.yaml` is a copy of the server's specification, and the types in `src/lib/v2/schema.d.ts` are generated from it. To update both:
+With [Bun](https://bun.sh), this starts the UI with invented data at <http://localhost:3001>, without a server:
 
 ```bash
-scripts/update-api.sh          # from the main branch of sartorproj/sartor
-scripts/update-api.sh v1.2.3   # from a tag, branch or commit
+bun install
+bun run dev:mock
 ```
 
-API v2 endpoints used (`/api/v2/...`, `GET` where nothing else is said):
-- `server-info` - Version, database, what the server can do, what of it is off and why, and what the API key allows
-- `alerts`, `incidents`, `cluster-changes`, `promotions` - What fired, and what was recorded in the clusters
-- `alert-routes`, `integrations` - Where messages go, and the state of each connection
-- `auth/session`, `auth/login/{provider}`, `POST auth/logout` and `POST auth/recovery` - Who is signed in, and signing in and out
-- `auth/tokens` (also `POST`) and `DELETE auth/tokens/{token}` - The personal tokens of whoever is signed in
-- `users` and `DELETE users/{user}/sessions` - Everybody who has signed in or was sent by an identity provider, and ending their sessions
-- `groups` and `scim-providers` - The groups that identity providers send
-- `clusters` - All clusters with the state of their agents
-- `workloads` - All workloads that a Tailoring or a policy applies to: savings, state and the last pull request
-- `clusters/{cluster}/namespaces/{namespace}/workloads/{kind}/{name}` - One workload, with `/recommendation`, `/metrics`, `/forecast` and `/scaling-forecast`
-- `changes` and `changes/{change}` - What Sartor wrote or is about to write to Git, and what happened to one change
-- `POST changes/{change}/approve` and `/reject` - Decides about a change that waits for an approval
-- `clusters/{cluster}/applying`, `PUT` and `DELETE clusters/{cluster}/brake`, `POST changes/{change}/undo` and `POST changes/{change}/pull-request` - The changes that agents apply without Git: how far they are, pausing, stopping and undoing them, and writing one to Git afterwards
-- `policies`, `policies/{policy}` (also `PUT` and `DELETE`), `policy-presets` and `POST policies:preview` - The policies, and which workloads a change of one affects
-- `overrides`, and below a workload `/override` (also `PUT` and `DELETE`), `POST …/override:preview` and `/effective-settings` - The settings of single workloads, and where each value comes from
-- `access-rules` and `access-rules/{rule}` (also `PUT` and `DELETE`) - Which role an API key, a person or a group has, and where
-- `api-keys` - The API keys that a rule can be for
-- `audit-events` and `audit-events:export` - Who did what, page by page or as a download
-- `POST clusters` and `POST clusters/{cluster}/bootstrap-tokens` - Adds a cluster, and creates a token for its agent
-- `analytics/fleet` - Total requests, limits, usage and recommendations over time, and merged changes
-- `analytics/verified-savings` - Savings of merged changes and what happened after each
-- `discovery` - The scan of each cluster: off, pending, failed or ready, with its totals
-- `discovery/workloads` - Every workload a scan analysed, with or without a Tailoring
-- `discovery/skipped` - The workloads a scan left out, and why
-- `consolidation` - The state and the last report on the nodes of each cluster
-- `consolidation/blockers` - What keeps nodes from being removed, also for one workload
-- `consolidation/nodes` - The nodes, whether each could go, and what holds it
-- `fit-profiles` and `clusters/{cluster}/namespaces/{namespace}/fit-profiles/{name}` - The Fit Profiles of the clusters shown, and one of them
-- `strategies` and `strategies/{name}` - The strategies a FitProfile can use
-- `settings` - The configuration of the server: metrics source, Git provider, Argo CD, Flux and OpenCost
-- `costs` - What the pods cost in a window, by namespace or controller, highest first
-- `costs/current` - The hourly prices, capacity, use, nodes and top consumers of OpenCost
+[Development](docs/development.md) describes the tests, how to add a page, and how to use a real server.
 
 ## License
 
-Apache License 2.0 - See [LICENSE](LICENSE) for details.
+[Apache License 2.0](LICENSE)
