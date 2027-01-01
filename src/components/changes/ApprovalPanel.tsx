@@ -13,7 +13,6 @@ import { pluralCount, when } from '@/lib/format';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
 import { isProblem, type Schemas } from '@/lib/v2/client';
-import { changeQuery } from '@/lib/v2/queries';
 import { sentence } from '@/lib/words';
 import { FormField } from '../FormField';
 import { Pill } from '../ops';

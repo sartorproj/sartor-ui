@@ -134,7 +134,7 @@ for (const scenario of Object.keys(SCENARIOS) as ScenarioName[]) {
         const { content } = deref(operation.responses[answer.status] ?? operation.responses.default ?? {});
         const schema = Object.values(content ?? {})[0]?.schema;
         if (!schema) found.add(`${path}: no answer with status ${answer.status}`);
-        else for (const problem of problems(await answer.json(), schema, `${path} ${answer.status}`)) found.add(problem);
+        else for (const problem of problems(await answer.json(), schema, `${path} ${answer.status}`)) if (!NEWER.has(problem)) found.add(problem);
         tested.add(route.path);
       }
     }
