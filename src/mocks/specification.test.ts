@@ -90,8 +90,11 @@ function problems(value: unknown, schema: Schema, at: string): string[] {
   return found;
 }
 
-/** Values that a description lists. Those after "such as" are only examples, and one alone is something else. */
-const valuesIn = (description: string): string[] => (/such as|\bname\b|^As in|^The id of/i.test(description) ? [] : [...description.matchAll(/`([A-Za-z][\w.]*)`/g)].map((m) => m[1]));
+/** Values that a description lists. Those after "such as" are only examples, one alone is something else, and where there can be others any text fits. */
+const valuesIn = (description: string): string[] => (/such as|\bname\b|`id` of|^The id of|^As in|there can be others/i.test(description) ? [] : [...description.matchAll(/`([A-Za-z][\w.]*)`/g)].map((m) => m[1]));
+
+/** What newer servers send and the copy of the specification doesn't have yet. Remove it after an update of `api/v2.yaml`. */
+const NEWER = new Set<string>();
 
 const ask = (path: string, scenario: ScenarioName) => handle({ method: 'GET', url: `/api/v2${path}` }, scenario, NOW);
 
@@ -100,7 +103,8 @@ type Item = Record<string, string>;
 /** Paths with everything that the answers of the lists have. `/changes/:change` takes the ids or names of `/changes`. */
 async function pathsOf(route: string, scenario: ScenarioName): Promise<string[]> {
   if (!route.includes(':')) return [route];
-  const [parent, name] = route.split('/:');
+  const [parent, rest] = route.split('/:');
+  const [name] = rest.split('/');
   const list = route.includes('/workloads/:kind/') ? '/workloads' : route.includes('/fit-profiles/') ? '/fit-profiles' : parent;
   const answer = ask(list, scenario);
   if (!answer.ok) return [];

@@ -47,9 +47,11 @@ export const isApprover = (info: Info): boolean => isPerson(info) && info?.calle
  */
 export function isOther(shown: Change | undefined, latest: Change): boolean {
   if (shown?.approval?.state !== 'pending') return false;
-  if (latest.id !== shown.id || latest.approval?.digest !== shown.approval.digest) return true;
+  if (latest.approval?.digest !== shown.approval.digest) return true;
+  // Once decided, the same values can be a part of a pull request that was open already, which has another id.
+  if (latest.approval.state !== 'pending') return false;
   // Who asked isn't a part of the digest.
-  return latest.approval.state === 'pending' && whoAsked(latest.approval) !== whoAsked(shown.approval);
+  return latest.id !== shown.id || whoAsked(latest.approval) !== whoAsked(shown.approval);
 }
 
 const whoAsked = ({ requesterUnknown, requesters, allowSelf, ruleChanges }: Approval): string =>

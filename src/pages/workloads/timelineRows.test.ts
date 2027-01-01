@@ -134,6 +134,8 @@ describe('what the metrics know', () => {
     const last = memoryRow([{ name: 'app', noCPULimit: false, oomKills: 3, lastOOMKill: new Date(AT) }]);
     expect(last.events).toMatchObject([{ time: AT, label: 'Out of memory', tone: 'bad', detail: expect.stringContaining('The last of 3') }]);
     expect(memoryRow([{ name: 'app', noCPULimit: false, oomKills: 3 }]).state).toContain('not known when');
+    expect(memoryRow([{ name: 'app', noCPULimit: false, oomKills: 3, oomKillsAtLeast: true }]).state).toBe('At least 3 OOM kills, but not known when');
+    expect(memoryRow([{ name: 'app', noCPULimit: false, oomKills: 1, oomKillsAtLeast: true, lastOOMKill: new Date(AT) }]).events[0].detail).toContain('There can be more');
     expect(memoryRow([{ name: 'app', noCPULimit: false }]).state).toContain('not in the metrics');
     expect(memoryRow([{ name: 'app', noCPULimit: false, oomKills: 0 }])).toEqual({ id: 'pods', label: 'Pods', events: [] });
   });

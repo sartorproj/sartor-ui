@@ -8,12 +8,6 @@ import { applyingAttention } from './attention';
 
 const decides = ({ info, signIn }: ServerState) => keepsApprovals(info, signIn) && isApprover(info);
 
-/** Only those that this person can approve. Their own requests, which they can only reject, wait for somebody else. */
-const waitingForMe = async (clusters: string[]) => {
-  const { items } = await apiV2.listAllChanges({ clusters: clusters.length > 0 ? clusters : undefined, approval: ['pending'] });
-  return items.filter((c) => c.approval?.mayDecide?.approve);
-};
-
 export const changes: Area = {
   id: 'changes',
   nav: {
@@ -22,7 +16,7 @@ export const changes: Area = {
     icon: GitPullRequest,
     to: '/changes',
     words: ['pull requests', 'merge requests', 'history', 'approvals'],
-    count: { what: 'waiting for your approval', shown: decides, load: async (clusters) => (await waitingForMe(clusters)).length },
+    count: { what: 'waiting for your approval', shown: decides, load: apiV2.countMyApprovals },
     tabs: [
       { to: '/changes', label: 'All changes' },
       { to: '/changes/without-git', label: 'Without Git', words: ['agent', 'pause', 'stop', 'undo'], shown: someHaveApplying },
@@ -39,7 +33,7 @@ export const changes: Area = {
       what: 'the approvals',
       shown: decides,
       load: async (clusters) =>
-        (await waitingForMe(clusters)).map(
+        (await apiV2.listMyApprovals(clusters)).map(
           (c): AttentionItem => ({
             id: `approval-${c.id}`,
             title: `${c.workload.name} waits for an approval`,

@@ -1,4 +1,6 @@
+import { alertPath } from './alerts';
 import type { Tone } from './format';
+import { integrationPath } from './integrations';
 import { workloadPath } from './paths';
 import type { AuditFilters } from './v2/api';
 import type { Schemas } from './v2/client';
@@ -55,6 +57,14 @@ const ACTIONS: Record<string, string> = {
   'approval.approve': 'Approved a change',
   'approval.reject': 'Rejected a change',
   'approval.ended': 'An approval ended unused',
+  'integration.test': 'Tested an integration',
+  'alert_route.create': 'Created an alert route',
+  'alert_route.update': 'Changed an alert route',
+  'alert_route.delete': 'Deleted an alert route',
+  'fix.propose': 'Sent the fix of an alert to Git',
+  'alert.fired': 'Alert fired',
+  'alert.resolved': 'Alert resolved',
+  'alert.logs_read': 'Read the logs of an alert',
   'change.opening': 'Is writing a change to Git',
   'change.opened': 'Pull request opened',
   'change.reopened': 'Pull request reopened',
@@ -84,6 +94,8 @@ export const actionText = (action: string): string => lookUp(ACTIONS, action);
 const GROUPS: Record<string, string> = {
   'access.refused': 'Refused requests',
   'access_rule.*': 'Access rules',
+  'alert.*': 'Alerts',
+  'alert_route.*': 'Alert routes',
   'api_key.*': 'API keys',
   'approval.*': 'Approvals',
   'argocd.*': 'Argo CD',
@@ -92,6 +104,8 @@ const GROUPS: Record<string, string> = {
   'changes.*': 'Pauses and stops',
   'cluster.*': 'Clusters',
   'cluster_token.*': 'Tokens of clusters',
+  'fix.*': 'Fixes of alerts',
+  'integration.*': 'Integrations',
   'group.*': 'Groups',
   'override.*': 'Overrides',
   'personal_token.*': 'Personal tokens',
@@ -106,11 +120,14 @@ const GROUPS: Record<string, string> = {
 
 const TYPES: Record<string, string> = {
   accessRule: 'Access rule',
+  alert: 'Alert',
+  alertRoute: 'Alert route',
   apiKey: 'API key',
   argocdApplication: 'Argo CD application',
   auditLog: 'Audit log',
   change: 'Change',
   cluster: 'Cluster',
+  integration: 'Integration',
   group: 'Group',
   operation: 'Operation',
   personalToken: 'Personal token',
@@ -202,7 +219,7 @@ export const fromLocal = (text: string): string => time(text) ?? '';
 
 /** What an event is about, in the words of its time. */
 export function objectText({ type, id, namespace, kind, name, component }: AuditEvent['object']): string {
-  if (type === 'workload' && name) return [[namespace, name, component].filter(Boolean).join('/'), kind && `(${kind})`].filter(Boolean).join(' ');
+  if ((type === 'workload' || type === 'alert') && name) return [[namespace, name, component].filter(Boolean).join('/'), kind && `(${kind})`].filter(Boolean).join(' ');
   return name || id || '';
 }
 
@@ -210,6 +227,9 @@ export function objectText({ type, id, namespace, kind, name, component }: Audit
 export function objectPath({ type, id, cluster, namespace, group, kind, name, component }: AuditEvent['object']): string | undefined {
   if (type === 'policy' && name) return `/policies/${encodeURIComponent(name)}`;
   if (type === 'accessRule' && name) return `/access/${encodeURIComponent(name)}`;
+  if (type === 'alert' && id) return alertPath(id);
+  if (type === 'alertRoute' && id) return `/integrations/routes/${encodeURIComponent(id)}`;
+  if (type === 'integration' && id) return integrationPath(id);
   if (type === 'change' && id) return `/changes/${encodeURIComponent(id)}`;
   if (type === 'workload' && cluster && namespace && kind && name) return workloadPath({ cluster, namespace, group, kind, name, component });
   return undefined;

@@ -8,7 +8,7 @@ import { actorText, changePhase } from '@/lib/changePhase';
 import { changeRequestLabel } from '@/lib/fleet';
 import { formatCount } from '@/lib/format';
 import type { WorkloadRef } from '@/lib/paths';
-import type { ContainerSignals } from '@/lib/provisioning';
+import { oomText, type ContainerSignals } from '@/lib/provisioning';
 import { formatResource, GIB, memoryUnitFor, MIB, parseResource, seriesToBase, type MemoryUnit, type Resource } from '@/lib/resourceUnits';
 import type { ServerState } from '@/lib/server';
 import type { ChartPoint, TimelineEvent, TimelineGap, TimelineRow } from '@/lib/timeline';
@@ -129,7 +129,7 @@ export function memoryRow(signals: ContainerSignals[]): TimelineRow {
   const row = { id: 'pods', label: 'Pods' };
   const timed = signals.filter((s) => s.lastOOMKill);
   const kills = signals.reduce((sum, s) => sum + (s.oomKills ?? 0), 0);
-  if (timed.length === 0 && kills > 0) return { ...row, events: [], state: `${formatCount(kills)} OOM kills, but not known when` };
+  if (timed.length === 0 && kills > 0) return { ...row, events: [], state: `${oomText(kills, signals.some((s) => s.oomKillsAtLeast))}, but not known when` };
   if (timed.length === 0 && signals.every((s) => s.oomKills === undefined)) return { ...row, events: [], state: 'OOM kills are not in the metrics' };
   return {
     ...row,
@@ -138,7 +138,7 @@ export function memoryRow(signals: ContainerSignals[]): TimelineRow {
       time: s.lastOOMKill!.getTime(),
       label: 'Out of memory',
       tone: 'bad',
-      detail: [`Container ${s.name || '(unnamed)'}.`, (s.oomKills ?? 0) > 1 && `The last of ${formatCount(s.oomKills!)} OOM kills in the analysis window; the times of the others are not known.`].filter(Boolean).join(' '),
+      detail: [`Container ${s.name || '(unnamed)'}.`, s.oomKills === 1 && s.oomKillsAtLeast && 'There can be more OOM kills in the analysis window.', (s.oomKills ?? 0) > 1 && `The last of ${s.oomKillsAtLeast ? 'at least ' : ''}${formatCount(s.oomKills!)} OOM kills in the analysis window; the times of the others are not known.`].filter(Boolean).join(' '),
     })),
   };
 }

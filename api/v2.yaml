@@ -527,8 +527,8 @@ paths:
       tags: [workloads]
       summary: The forecast of the cpu load of all pods, and the pods it needs
       description: |
-        For workloads whose setting `autoscaling.forecast` isn't `off`. It is only
-        shown: nothing scales on it. `/forecast` is about one container instead.
+        For workloads whose setting `autoscaling.forecast` isn't `off`. `/forecast` is
+        about one container instead.
       responses:
         "200":
           description: |
@@ -551,8 +551,10 @@ paths:
 
         Changes without a pull request are only in the list when `phase` asks for
         them. A change keeps its id when its pull request is opened. One that
-        only updates an open pull request is gone once that is done. For one that the
-        agent applies, the same is true until the agent has it.
+        only updates an open pull request becomes a part of the change of that
+        once it is written, and isn't in the list any more. Its id still leads
+        there, see `/changes/{change}`. One that the agent applies is also only in
+        the list when `phase` asks for it, until the agent has it.
       parameters:
         - $ref: "#/components/parameters/ClusterFilter"
         - name: namespace
@@ -584,6 +586,14 @@ paths:
               type: string
               enum: [pending, approved]
               x-enum-varnames: [OnlyPendingApproval, OnlyApproved]
+        - name: mayApprove
+          in: query
+          description: |
+            With `true`, only changes that wait for an approval and that the caller may approve now:
+            those with `approval.mayDecide.approve`. `total` counts them on all pages. It needs neither
+            `approval` nor `phase`. There are none for callers who never can approve, such as API
+            keys. `false` is the same as leaving it out.
+          schema: {type: boolean}
         - name: phase
           in: query
           description: How far the change is. Can be repeated. `all` is for every phase.
@@ -616,6 +626,11 @@ paths:
       operationId: getChange
       tags: [changes]
       summary: One change, with everything that happened to it
+      description: |
+        When the change went into a pull request that was open already, the answer is the
+        change of that pull request, with another `id`. Events in the audit log and for
+        webhooks keep the id from before. It is unknown (404) when that happened before the
+        servers had this, and can be when servers of an older version ran since.
       parameters:
         - $ref: "#/components/parameters/ChangePath"
       responses:
@@ -2125,9 +2140,13 @@ paths:
       tags: [alerts]
       summary: What happened around the start of an alert
       description: |
-        It is collected once when the alert fires, and again when it fires again.
+        It is collected when the alert fires, and some more times in the hour after,
+        because changes and samples come late. When it fires again or gets another
+        workload, it is collected anew.
+
         Each part has its own `status`, and only `ready` means that everything is
-        there. What is next to an alert in time doesn't have to be its cause.
+        there. `cause` comes from fixed rules and is never certain. What is next to an
+        alert in time doesn't have to be its cause.
       responses:
         "200":
           description: What is known so far
@@ -2163,8 +2182,8 @@ paths:
       tags: [alerts]
       summary: Open a pull request with the fix of an alert
       description: |
-        Needs the role `operator` for the workload. It does what `proposedFix` of
-        the alert says, in a pull or merge request that somebody has to merge.
+        Needs the role `operator` for the workload, and always an API key, also while
+        the server has none. It does what `proposedFix` of the alert says, in a pull or merge request that somebody has to merge.
         Policies count as for every other change, also one that requires an approval first.
 
         Send the `version` that you have read. If the fix is another one by now, the
@@ -2243,8 +2262,8 @@ paths:
       summary: Where messages about alerts are sent
       description: |
         The first route that matches an alert counts, and the ones after it only if
-        it has `continue`. An alert without a route goes to the integration that has
-        a default destination in its settings, if there is one.
+        it has `continue`. An alert without a route goes to every integration that has
+        a default destination in its settings.
 
         Only callers who can see everything see the routes.
       responses:
@@ -3929,19 +3948,22 @@ components:
                 Absent when there is no price.
     ForecastMode:
       type: string
-      enum: ["off", show]
+      enum: ["off", show, write]
       x-go-type: autoscalingv1alpha1.ForecastMode
       x-go-type-import: *types
       description: |
         `show` forecasts the cpu load of a workload that KEDA scales, and tests on
         past load whether pods would have been ready earlier. Nothing scales on it.
+        `write` also lets KEDA scale on it: once the forecast is `ready`, a pull request
+        adds a trigger to the ScaledObject. The forecast can only add pods.
     ScalingForecast:
       x-go-type: forecast.Report
       x-go-type-import: &forecast {path: github.com/sartorproj/sartor/internal/forecast}
       type: object
       description: |
         Whether a forecast of the cpu load could start pods early enough. Absent while
-        the setting `autoscaling.forecast` is `off`. Nothing scales on it.
+        the setting `autoscaling.forecast` is `off`, unless the ScaledObject still has
+        the trigger. `trigger` says whether KEDA scales on it.
       required: [mode, state, reasons, limits]
       properties:
         mode: {$ref: "#/components/schemas/ForecastMode"}
@@ -3979,6 +4001,67 @@ components:
             maximum of the ScaledObject. Absent without a forecast for now.
         checkedAt: {type: string, format: date-time, description: When the forecast was last tested on past load. That happens once a day.}
         forecastAt: {type: string, format: date-time, description: When the last forecast was made. That happens once an hour.}
+        trigger: {$ref: "#/components/schemas/ForecastTrigger"}
+    ForecastTrigger:
+      type: object
+      description: |
+        The trigger `sartor-forecast` that lets KEDA scale on the forecast. Absent for
+        `show`, unless the ScaledObject or an open pull request still has it.
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [notAdded, proposed, starting, read, notRead, removed, leftOver]
+          description: |
+            - `notAdded`: Git doesn't have it. `reason` says why.
+            - `proposed`: the pull request of the workload adds it. With the reason
+              `PullRequestClosed` it was closed.
+            - `starting`: Git has it, but the ScaledObject doesn't yet (`reason` is `NotDeployed`), or
+              only for less than 10 minutes and KEDA has never read it.
+            - `read`: KEDA has read it in the last 10 minutes.
+            - `notRead`: the ScaledObject has it, but KEDA doesn't read it. `reason` says what to check.
+            - `removed`: somebody has removed it from Git, so Sartor doesn't add it again until
+              the setting was changed to `show` or `off` in between.
+            - `leftOver`: the setting isn't `write` any more. The agent answers 1, and a pull
+              request removes the trigger. `reason` says how far that is, or what prevents it:
+              `RemovalProposed` when the open pull request does it, `PullRequestClosed`,
+              `NotDeployed` when it is merged, `NotAnalyzed` before the next analysis,
+              `SharedFile` while another cluster wants the trigger, or why Sartor doesn't
+              write to Git, such as `RecommendOnly`, `WriteBackOff`, `Paused` or `Ignored`.
+        reason: {$ref: "#/components/schemas/ForecastReason"}
+        url: {type: string, description: The address in the cluster that KEDA reads. Absent when the agent has none.}
+        lastReadAt:
+          type: string
+          format: date-time
+          description: When KEDA last read it, at most 5 minutes late. Absent when it never did.
+        answer:
+          type: object
+          description: What the agent answers KEDA now, as far as the server knows. Absent when it has no address.
+          required: [pods, reason]
+          properties:
+            pods: {type: integer, format: int32, description: "At least 1, which leaves the decision to the other triggers."}
+            reason:
+              type: string
+              description: |
+                `Forecast`, or why it is 1: `NotReceived`, `Expired`, `Off`, `NotAccurate`,
+                `TargetChanged`, `ClockWrong` or `ReadByAnother`, when the trigger of another
+                ScaledObject reads the forecast of this one. There can be new ones.
+            validUntil:
+              type: string
+              format: date-time
+              description: Until when the agent uses this forecast without the server.
+        fallback:
+          type: boolean
+          description: |
+            Whether the ScaledObject has a `fallback`. Without one, no pods are removed
+            while the agent is down. Absent until it is known.
+        fallbackSupported:
+          type: boolean
+          description: |
+            Whether KEDA is 2.17 or newer, so that a `fallback` is safe. An older one scales
+            to the fallback after a single failed read, however much load there is, so don't
+            add one there. With `fallback: true` and this `false`, the workload can lose pods
+            that it needs. Absent when the version isn't known; then treat it as `false`.
     ForecastLimits:
       type: object
       description: |
@@ -4017,8 +4100,13 @@ components:
             `ScalesToZero`, `HasFormula`, `Paused`, `SeveralAutoscalers`,
             `FixedReplicas`, `NoCPUTrigger`, `Constrained`, `NotEnoughHistory`,
             `NoRepeatingPattern`, `NotAccurate`, `NoGain`, `TooManyExtraPods`,
-            `StartsTooSlowly`, `RequestNotConfirmed` or `MetricsUnavailable`. There can
-            be new ones.
+            `StartsTooSlowly`, `RequestNotConfirmed` or `MetricsUnavailable`. Those of a
+            `trigger` are `ForecastNotReady`, `NoAddress`, `AgentTooOld`, `WriteBackOff`,
+            `NotInGit`, `NotEditable`, `SharedFile`, `PullRequestClosed`, `NotAnalyzed`,
+            `KedaTooOld`, `NotDeployed`, `NeverRead`, `NotReadAnyMore`, `RemovedByHand`,
+            `RemovalProposed`, `OpenPullRequest`, `NeedsApproval`, `SignalsUnavailable`, `RecommendOnly`, `OptedOut`, `Paused` or
+            `Ignored`. `KedaTooOld` and `SharedFile` can also come with `starting` and `read`,
+            and `KedaTooOld` with `notRead`, where it comes before `NeverRead` and `NotReadAnyMore`. There can be new ones.
         message: {type: string}
     ForecastReplay:
       type: object
@@ -4453,7 +4541,9 @@ components:
         - `proposed`: There is no pull request yet. `waitingFor` says why.
         - `opened`: The pull request is open.
         - `merged`: The new values aren't in the cluster yet.
-        - `rolledOut`: The pods have the new values, and Sartor watches them.
+        - `rolledOut`: The pods have the new values, and Sartor watches them. For a
+          change of only the trigger for the forecast, the ScaledObject has it. That
+          is its last phase, and `trigger.result` says whether KEDA reads it.
         - `verified`, `regressed`, `inconclusive`: What it saw. `inconclusive` also
           when the values never arrived.
         - `closed`, `ignored`: The pull request was closed without merging it.
@@ -4508,6 +4598,10 @@ components:
         A change of the requests and limits of a workload in Git, usually a pull or
         merge request. `number`, `url` and `state` are absent until that exists, and always
         when the agent applies the change without Git.
+        With `trigger` and an empty `written`, it changes only the trigger for the
+        forecast. It has no `verification` then, and never becomes `verified`,
+        `regressed` or `inconclusive`. Without both, it is from before Sartor
+        recorded the values.
       required: [id, workload, phase, applyWith, createdAt, before, written]
       properties:
         id: {type: string}
@@ -4563,6 +4657,7 @@ components:
               type: string
               format: date-time
               description: When all of them were first seen in the cluster.
+        trigger: {$ref: "#/components/schemas/ChangeTrigger"}
         baseline:
           type: array
           description: The signals of the containers before the change, to compare with those in `verification`.
@@ -4577,6 +4672,38 @@ components:
           x-go-type-import: *types
           properties:
             phase: {type: string}
+    ChangeTrigger:
+      type: object
+      description: |
+        What the change does to the trigger `sartor-forecast`, which lets KEDA scale
+        on the forecast. Absent when it changes none.
+      required: [scaledObject, action]
+      properties:
+        scaledObject: {type: string}
+        action:
+          type: string
+          enum: [added, updated, removed]
+          x-enum-varnames: [ChangeTriggerAdded, ChangeTriggerUpdated, ChangeTriggerRemoved]
+        url: {type: string, description: Where KEDA reads the forecast. Absent when the trigger is removed.}
+        fallbackReplicas:
+          type: integer
+          format: int32
+          description: |
+            The number of pods of the fallback that the change writes, 0 when it takes
+            the fallback out. Absent when it doesn't change it.
+        result:
+          type: string
+          enum: [notApplied, applied, read, notRead]
+          x-enum-varnames: [ChangeTriggerNotApplied, ChangeTriggerApplied, ChangeTriggerRead, ChangeTriggerNotRead]
+          description: |
+            What the last analysis saw after the merge. Absent before the first one.
+
+            - `notApplied`: the ScaledObject in the cluster isn't changed yet.
+            - `applied`: it is changed. For `removed` this is the end, otherwise KEDA
+              hasn't read the trigger yet.
+            - `read`: KEDA has read the trigger after the merge. This is the end too.
+            - `notRead`: KEDA hasn't read it for 10 minutes after it was applied.
+        appliedAt: {type: string, format: date-time, description: When an analysis first saw the change in the cluster.}
     ChangeApproval:
       type: object
       description: |
@@ -4922,7 +5049,7 @@ components:
         stopped: {type: boolean}
         stoppedInCluster: {type: boolean, description: Whether somebody stopped it in the cluster. Only they can end that.}
         paused: {type: boolean}
-        pausedByAgent: {type: boolean, description: "Whether the agent did it by itself, because it had to undo several changes."}
+        pausedByAgent: {type: boolean, description: "Whether the agent began the pause by itself, because it had to undo several changes. It stays true when somebody has paused the changes since."}
         notices:
           type: array
           items: {$ref: "#/components/schemas/AppliedNotice"}
@@ -5230,6 +5357,14 @@ components:
             How many more pod hours a forecast can cost. 15 when no policy sets it. A
             forecast that is `ready` becomes `paused` when it is more than 10
             percentage points above this, so above 25 without a policy.
+        maxForecastAgeHours:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 24
+          description: |
+            How long KEDA uses a forecast when the server or the metrics are away. 24 when no
+            policy sets it. After that, the workload scales on live load alone.
         approval: {$ref: "#/components/schemas/ApprovalRule"}
         pullRequestOnly:
           type: boolean
@@ -7093,7 +7228,12 @@ components:
           description: Absent when it isn't about exactly one workload that Sartor knows.
         unmatched: {type: string, description: Why there is no workload or no cluster.}
         generation: {type: integer, format: int32, description: "Starts with 1, and grows when it fires again."}
-        openedAt: {type: string, format: date-time}
+        openedAt:
+          type: string
+          format: date-time
+          description: |
+            When it began to fire the first time. It stays the same when it fires again,
+            and `startsAt` of its evidence says when that was.
         endedAt: {type: string, format: date-time, description: Absent while it is firing.}
         lastSeenAt: {type: string, format: date-time}
         signalCount: {type: integer, description: How many alerts of the service are in it.}
@@ -7161,10 +7301,14 @@ components:
       description: |
         - `pending`: it isn't worked out yet.
         - `ready`: `POST /alerts/{alert}/fix` opens a pull request with it.
-        - `alreadyOpen`: there is a pull request with these values. `change` names it.
+        - `alreadyOpen`: somebody asked for it, or there is a pull request with these
+          values. `change` names the change, which can still wait for its pull request.
+          `message` says so then. A pull request that lowers something in Git which isn't
+          live yet doesn't count: the fix is `ready`, and sets that back.
         - `blocked`: Sartor knows what to change, but can't, for example because a
           policy forbids it or nobody said where the values are in Git.
-        - `notPossible`: Sartor knows no change of requests or limits that helps.
+        - `notPossible`: Sartor knows no change of requests or limits that helps, or
+          the fix was merged already. `outcome` is set then.
       enum: [pending, ready, alreadyOpen, blocked, notPossible]
       x-enum-varnames: [FixPending, FixReady, FixAlreadyOpen, FixBlocked, FixNotPossible]
     AlertFix:
@@ -7175,7 +7319,9 @@ components:
         state: {$ref: "#/components/schemas/AlertFixState"}
         version:
           type: string
-          description: Changes with everything else in here except `change`. Absent when there is nothing to send.
+          description: |
+            Another one for every other fix. It stays the same when only the state, the
+            change or the time are others. Absent when there is nothing to send.
         reason:
           type: string
           description: |
@@ -7184,10 +7330,17 @@ components:
         message: {type: string, description: The same for people.}
         before:
           type: array
-          description: The resources of the containers that would change.
+          description: |
+            What the containers that would change run with now. When `change` has an open
+            pull request, it is what ran when that was opened, like in its description.
           items: {$ref: "#/components/schemas/NamedResources"}
         after:
           type: array
+          description: |
+            What they would get. When `change` has an open pull request, it is everything
+            that this changes by now. That can be more than the fix asked for, and values
+            that it isn't about. Values that are still to be set back, because the pull
+            request has them below Git, are also here while the fix is `ready`.
           items: {$ref: "#/components/schemas/NamedResources"}
         costPerMonth:
           type: object
@@ -7207,6 +7360,20 @@ components:
             branch: {type: string}
             path: {type: string}
         change: {type: string, description: The `id` of the change with its pull request.}
+        outcome:
+          type: string
+          description: |
+            Whether the fix helped, once it was merged. `waiting` until that can be
+            told, and `unclear` when it can't.
+          enum: [waiting, helped, didNotHelp, unclear]
+          x-go-type-name: AlertFixOutcome
+          x-enum-varnames: [FixWaiting, FixHelped, FixDidNotHelp, FixUnclear]
+        recommendation:
+          type: string
+          description: |
+            Where this API has the usual recommendation for the workload, which doesn't
+            depend on the alert. It is there when there is no fix to send.
+          example: /api/v2/clusters/prod/namespaces/shop/workloads/Deployment/api/recommendation
         computedAt: {type: string, format: date-time}
     AlertFixRequest:
       type: object
@@ -7240,16 +7407,47 @@ components:
         collectedAt: {type: string, format: date-time}
     AlertEvidence:
       type: object
-      required: [generation, complete, changes, usage, sizing, sartorChanges, promotions, logs]
+      required: [generation, complete, cause, changes, usage, sizing, sartorChanges, promotions, logs]
       properties:
         generation: {type: integer, format: int32, description: Which `generation` of the alert it is about.}
+        startsAt:
+          type: string
+          format: date-time
+          description: |
+            The start that the evidence and its times are about, such as the 2 hours before
+            it: when this `generation` of the alert began to fire. It is later than
+            `openedAt` of the alert when it fired again. Absent when it isn't known, for
+            example when it fired again and ended while the server was away. The evidence is
+            then about the time around the end of the alert.
         complete: {type: boolean, description: Whether nothing is `pending` any more.}
+        cause: {$ref: "#/components/schemas/AlertCause"}
         changes: {$ref: "#/components/schemas/ChangeEvidence"}
         usage: {$ref: "#/components/schemas/UsageEvidence"}
         sizing: {$ref: "#/components/schemas/SizingEvidence"}
         sartorChanges: {$ref: "#/components/schemas/SartorChangeEvidence"}
         promotions: {$ref: "#/components/schemas/PromotionEvidence"}
         logs: {$ref: "#/components/schemas/LogEvidence"}
+    AlertCause:
+      type: object
+      required: [confidence, summary, reasons, missing]
+      properties:
+        confidence:
+          type: string
+          description: |
+            - `likely`: something went wrong in the workload itself, and the reasons say what came before it.
+            - `possible`: it is only near in time, or a hint.
+            - `unknown`: nothing was found, which doesn't mean that all is well.
+          enum: [likely, possible, unknown]
+          x-enum-varnames: [CauseLikely, CausePossible, CauseUnknown]
+        kind:
+          type: string
+          description: What it is about. Absent when it is `unknown`. There can be more of them later.
+          enum: [outOfMemory, rollout, settings, podsFail, cpuThrottling, sartorChange]
+          x-enum-varnames: [CauseOutOfMemory, CauseRollout, CauseSettings, CausePodsFail, CauseCPUThrottling, CauseSartorChange]
+        summary: {type: string, description: One sentence.}
+        reasons: {type: array, items: {type: string}, description: What speaks for it.}
+        missing: {type: array, items: {type: string}, description: "What couldn't be looked at, so that another cause can be hidden there."}
+        change: {type: string, description: The `id` of the one of `changes` that it is about.}
     ChangeEvidence:
       allOf:
         - $ref: "#/components/schemas/EvidencePart"
@@ -7258,7 +7456,9 @@ components:
           properties:
             items:
               type: array
-              description: What changed in the 2 hours before the alert, the nearest first. At most 50.
+              description: |
+                What changed from 2 hours before the alert to 15 minutes after its start,
+                the nearest first. At most 50.
               items: {$ref: "#/components/schemas/ClusterChange"}
             gaps:
               type: array
@@ -7290,7 +7490,9 @@ components:
           properties:
             items:
               type: array
-              description: The changes of Sartor that went live before the alert, the last first. At most 5.
+              description: |
+                The pull requests of Sartor that went live in the 24 hours before the alert,
+                the last first, and those that are open or wait. At most 5.
               items: {$ref: "#/components/schemas/Change"}
     PromotionEvidence:
       allOf:
@@ -7324,17 +7526,20 @@ components:
           items: {$ref: "#/components/schemas/EvidencePoint"}
         throttledPercent:
           type: array
+          description: In the time since the point before.
           items: {$ref: "#/components/schemas/EvidencePoint"}
         restarts:
           type: array
-          description: How many there were since the point before, in all pods.
+          description: |
+            How many there were since the point before, in all pods. Often there are
+            only two points, the first one without a value.
           items: {$ref: "#/components/schemas/EvidencePoint"}
     EvidencePoint:
       type: object
       required: [at]
       properties:
         at: {type: string, format: date-time}
-        value: {type: number, description: Absent when there is no sample.}
+        value: {type: number, format: double, description: Absent when there is no sample.}
     EvidenceSizing:
       type: object
       required: [container]
@@ -7371,6 +7576,11 @@ components:
               time: {type: string, format: date-time}
               text: {type: string}
         truncated: {type: boolean, description: Whether there were more in this time.}
+        beforeStart:
+          type: boolean
+          description: |
+            `true` when there was too much in the log to read up to the start of the alert,
+            so all lines are from before it. Else absent.
         redacted: {type: integer, description: How many values were removed.}
         readAt: {type: string, format: date-time}
         expiresAt: {type: string, format: date-time, description: When they are deleted. Absent when they aren't stored.}
@@ -7567,6 +7777,7 @@ components:
           description: |
             `off` when recording is turned off, `noAgent`, `agentTooOld`, `agentAway`
             when the agent didn't run, `bufferFull` when it had to drop some,
+            `refused` when the database couldn't store them,
             `watchFailed` when the agent ran but got no changes from Kubernetes,
             `forbidden` when it lacks the permission, or `expired` for what is older
             than what is kept. There can be new ones.
@@ -7641,15 +7852,27 @@ components:
         phase:
           type: string
           description: "`Pending`, `Running`, `Succeeded`, `Failed`, `Errored` or `Aborted`, as Kargo says it. There can be new ones."
-        message: {type: string}
+        message:
+          type: string
+          description: |
+            From Kargo. It is free text that can name anything, so those who don't
+            see everything get a text that says so instead.
         freight: {$ref: "#/components/schemas/Freight"}
         createdAt: {type: string, format: date-time}
         startedAt: {type: string, format: date-time}
         finishedAt: {type: string, format: date-time}
         workloads:
           type: array
-          description: Those that the caller can see. Empty when Sartor can't tell which ones it changes.
+          description: |
+            Those that this promotion changes and the caller can see, which can be others
+            than those of the stage today. Empty when Sartor can't tell which ones it
+            changes, for example because labels select the Applications of Argo CD.
           items: {$ref: "#/components/schemas/WorkloadIdentity"}
+        incomplete:
+          type: boolean
+          description: |
+            True if `workloads` can lack something: Sartor doesn't know what a step
+            does, there is too much, or the caller can't see it all.
     PromotionList:
       type: object
       required: [items]
@@ -7674,6 +7897,7 @@ components:
           description: |
             The files or folders in Git that the stage writes to, as far as Sartor
             can tell. A change of Sartor in there can be overwritten by the next promotion.
+            Absent for those who don't see everything that the stage changes.
           items:
             type: object
             required: [repository]
@@ -7682,6 +7906,11 @@ components:
               repository: {type: string, description: Without credentials.}
               branch: {type: string}
               path: {type: string}
+        incomplete:
+          type: boolean
+          description: |
+            True if `writesTo` or `workloads` can lack something: Sartor doesn't
+            know what a step does, there is too much, or the caller can't see it all.
         workloads:
           type: array
           description: Those that the caller can see. Empty when Sartor can't tell which ones are in it.

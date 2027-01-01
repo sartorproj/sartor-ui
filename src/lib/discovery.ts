@@ -34,6 +34,7 @@ function summarizeSignals(signals: ContainerSignals[]) {
   const throttled = signals.flatMap((s) => s.throttledPercent ?? []);
   return {
     oomKills: kills.length > 0 ? kills.reduce((sum, n) => sum + n, 0) : undefined,
+    oomKillsAtLeast: kills.length > 0 && signals.some((s) => s.oomKillsAtLeast) ? true : undefined,
     maxCpuThrottledPercent: throttled.length > 0 ? Math.max(...throttled) : undefined,
     noCPULimit: signals.length > 0 && signals.every((s) => s.noCPULimit),
     signalsUnknown: signals.some((s) => s.oomKills === undefined || (s.throttledPercent === undefined && !s.noCPULimit)),

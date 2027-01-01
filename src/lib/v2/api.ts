@@ -101,13 +101,31 @@ export interface ChangeFilters {
   since?: string;
 }
 
+export type AlertFilters = Pick<NonNullable<operations['listAlerts']['parameters']['query']>, 'state' | 'severity' | 'namespace' | 'since' | 'before'> & { clusters?: string[] };
+export type IncidentFilters = Pick<NonNullable<operations['listIncidents']['parameters']['query']>, 'state' | 'since'>;
+
+/** What happened between two times, for one workload or for the picked clusters. */
+export interface RecordedFilters {
+  clusters?: string[];
+  workload?: WorkloadRef;
+  since: string;
+  before: string;
+}
+
+const recordedParams = ({ clusters, workload: w, since, before }: RecordedFilters) => ({
+  ...(w ? { cluster: [w.cluster], namespace: w.namespace, kind: kindSelector(w), name: w.name } : { cluster: clusters }),
+  since,
+  before,
+});
+
 export type AuditFilters = Omit<NonNullable<operations['listAuditEvents']['parameters']['query']>, 'pageSize' | 'pageToken'>;
 export type ExportFormat = 'jsonl' | 'csv';
 
 const NO_SIGN_IN: Schemas['Session'] = { signIn: { enabled: false, providers: [], recovery: false } };
-/** How long a server that refused `phase` isn't asked with it. It can be updated while the page is open. */
+/** How long a server that refused a parameter isn't asked with it. It can be updated while the page is open. */
 const REFUSED_MS = 10 * 60_000;
 let refusedPhaseAt = -Infinity;
+let refusedMayApproveAt = -Infinity;
 
 /** Older servers refuse `phase` and answer with all changes that have a pull request. The caller has to filter them. */
 async function getChanges(query: NonNullable<operations['listChanges']['parameters']['query']>): Promise<Schemas['ChangeList']> {
@@ -125,6 +143,22 @@ async function getChanges(query: NonNullable<operations['listChanges']['paramete
     refusedPhaseAt = Date.now();
     return get(rest);
   }
+}
+
+/** The newest changes that the caller may approve, and how many there are. Older servers can't pick them, so only their newest pending ones count. */
+async function getMine(clusters: string[], pageSize: number): Promise<{ items: Schemas['Change'][]; total: number }> {
+  const cluster = clusters.length > 0 ? clusters : undefined;
+  if (Date.now() - refusedMayApproveAt >= REFUSED_MS) {
+    try {
+      const { items, total } = await getChanges({ cluster, mayApprove: true, pageSize });
+      return { items, total };
+    } catch (error) {
+      if (!(error instanceof BadRequestError) || !error.message.includes('no parameter "mayApprove"')) throw error;
+      refusedMayApproveAt = Date.now();
+    }
+  }
+  const items = (await getChanges({ cluster, approval: ['pending'], pageSize: 50 })).items.filter((c) => c.approval?.mayDecide?.approve);
+  return { items, total: items.length };
 }
 
 type BlockerQuery = NonNullable<operations['listConsolidationBlockers']['parameters']['query']>;
@@ -245,6 +279,11 @@ export const apiV2 = {
     getChanges({ cluster: clusters, namespace: namespace || undefined, phase: phases, approval, since, pageSize: 50, pageToken }),
 
   getChange: async (change: string) => withPhase(await unwrap(v2.GET('/changes/{change}', { params: { path: { change } } }))),
+
+  /** What waits for the approval of the caller, newest first. Own requests, which they can only reject, wait for somebody else. */
+  listMyApprovals: async (clusters: string[]) => (await getMine(clusters, 50)).items,
+
+  countMyApprovals: async (clusters: string[]) => (await getMine(clusters, 1)).total,
 
   /** How many changes wait for an approval. */
   countPendingApprovals: async () => ({ total: (await unwrap(v2.GET('/changes', { params: { query: { approval: ['pending'], pageSize: 1 } } }))).total }),
@@ -402,4 +441,61 @@ export const apiV2 = {
   /** Total requests, limits and usage over time. */
   getFleet: async ({ clusters, namespaces, scope, window }: FleetQuery): Promise<FleetReport> =>
     normalizeFleet(await unwrap(v2.GET('/analytics/fleet', { params: { query: { cluster: clusters, namespace: namespaces, scope, window } } }))),
+
+  /** One page of the alerts, the one that opened last first. */
+  listAlerts: ({ clusters, ...filters }: AlertFilters, pageToken?: string, pageSize = 50) =>
+    unwrap(v2.GET('/alerts', { params: { query: { ...filters, namespace: filters.namespace || undefined, cluster: clusters, pageSize, pageToken } } })),
+
+  /** The alerts about a workload that were firing at some time in between. */
+  listAlertsOf: (w: WorkloadRef, since: string, before: string, pageToken?: string) =>
+    unwrap(v2.GET('/alerts', { params: { query: { ...recordedParams({ workload: w, since, before }), pageSize: PAGE, pageToken } } })),
+
+  getAlert: (alert: string) => unwrap(v2.GET('/alerts/{alert}', { params: { path: { alert } } })),
+
+  getAlertEvidence: (alert: string) => unwrap(v2.GET('/alerts/{alert}/evidence', { params: { path: { alert } } })),
+
+  /** The server writes down who reads them, so only on request. */
+  getAlertLogs: (alert: string) => unwrap(v2.GET('/alerts/{alert}/logs', { params: { path: { alert } } })),
+
+  /** Opens the pull request of the fix, if it is still the one that was read. */
+  proposeAlertFix: (alert: string, version: string) => unwrap(v2.POST('/alerts/{alert}/fix', { params: { path: { alert } }, body: { version } })),
+
+  listIncidents: (filters: IncidentFilters, pageToken?: string) => unwrap(v2.GET('/incidents', { params: { query: { ...filters, pageSize: 50, pageToken } } })),
+
+  listAlertRoutes: () => unwrap(v2.GET('/alert-routes')),
+
+  getAlertRoute: (route: string) => unwrap(v2.GET('/alert-routes/{route}', { params: { path: { route } } })),
+
+  /** Creates the route, or replaces `current` if nobody changed it since. */
+  saveAlertRoute: (route: string, body: Schemas['AlertRouteInput'], current?: { revision: number }) => {
+    const request = unwrap(v2.PUT('/alert-routes/{route}', { params: { path: { route }, ...ifUnchanged(current) }, body }));
+    return current ? request : creating(request, `There is already a route ${route}`);
+  },
+
+  deleteAlertRoute: (route: string, current: { revision: number }) => done(v2.DELETE('/alert-routes/{route}', { params: { path: { route }, ...ifMatch(current) } })),
+
+  /** Sends a message to every destination of the route. */
+  testAlertRoute: (route: string) => unwrap(v2.POST('/alert-routes/{route}/test', { params: { path: { route } } })),
+
+  /** The newest ones. */
+  listMessages: () => unwrap(v2.GET('/messages')),
+
+  listIntegrations: () => unwrap(v2.GET('/integrations')),
+
+  getIntegration: (integration: string) => unwrap(v2.GET('/integrations/{integration}', { params: { path: { integration } } })),
+
+  /** Only reads something there, so nobody gets a message. */
+  testIntegration: (integration: string) => unwrap(v2.POST('/integrations/{integration}/test', { params: { path: { integration } } })),
+
+  listClusterChanges: ({ types, ...filters }: RecordedFilters & { types?: Schemas['ClusterChangeType'][] }, pageToken?: string, pageSize = 100) =>
+    unwrap(v2.GET('/cluster-changes', { params: { query: { ...recordedParams(filters), type: types, pageSize, pageToken } } })),
+
+  listPromotions: (filters: RecordedFilters, pageToken?: string, pageSize = 100) => unwrap(v2.GET('/promotions', { params: { query: { ...recordedParams(filters), pageSize, pageToken } } })),
+
+  listPromotionStages: (workload?: WorkloadRef, clusters: string[] = [], pageToken?: string) =>
+    unwrap(
+      v2.GET('/promotion-stages', {
+        params: { query: { ...(workload ? { cluster: [workload.cluster], namespace: workload.namespace, kind: kindSelector(workload), name: workload.name } : { cluster: clusters }), pageSize: 100, pageToken } },
+      }),
+    ),
 };

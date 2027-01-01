@@ -124,7 +124,7 @@ function makeWorkloads(clusters: string[], ago: (hours: number) => string): Sche
         autoscalerConflicts: name === 'query-api' ? 1 : 0,
         pullRequest: pullRequestOf(i, 300 + c * NAMES.length + i),
         gitOps: { owners: [{ tool: flux ? 'flux' : 'argocd', kind: flux ? 'HelmRelease' : 'Application', namespace: 'gitops', name, ready: true }] },
-        signals: { oomKills: name === 'fraud-scoring' ? 4 : 0, maxCpuThrottledPercent: tooSmall ? 31 : 2 },
+        signals: { oomKills: name === 'fraud-scoring' ? 4 : 0, ...(name === 'fraud-scoring' && { oomKillsAtLeast: true }), maxCpuThrottledPercent: tooSmall ? 31 : 2 },
         profileFit: { pattern: 'steady', strategy: 'percentile', confidence: 80, matchesActive: i % 3 !== 0 },
       };
     }),
@@ -293,7 +293,7 @@ const newCluster = (name: string, ago: (hours: number) => string): Schemas['Clus
 const applies = (cluster: Schemas['Cluster'], { applies: some }: Scenario): Schemas['Cluster'] => (some?.includes(cluster.name) ? { ...cluster, changesWithoutGit: true, agent: { ...cluster.agent!, capabilities: ['apply/v1'] } } : cluster);
 
 export function makeFleet(scenario: Scenario, now: number, ago: (hours: number) => string): MockFleet {
-  const workloads = scenario.empty ? [] : makeWorkloads(scenario.clusters, ago);
+  const workloads = scenario.empty ? [] : makeWorkloads(scenario.clusters, ago).filter((w) => !scenario.namespaces || scenario.namespaces.includes(w.namespace));
   const made = makeChanges(scenario, workloads, ago);
   const changes = scenario.applies ? withoutGit(made, scenario.applies, ago) : made;
   return { now, workloads, changes, clusters: scenario.clusters.map((name) => (scenario.empty && !scenario.found ? newCluster(name, ago) : applies(makeCluster(name, workloads, ago, scenario.clusters[0]), scenario))) };

@@ -53,6 +53,44 @@ describe('scenarios', () => {
   });
 });
 
+describe('alerts', () => {
+  const send = (method: string, path: string, body?: unknown, scenario: ScenarioName = 'full') => handle({ method, url: `/api/v2${path}`, body }, scenario, NOW);
+
+  test('thousands of them are read page by page, each once', async () => {
+    const ids: string[] = [];
+    let token: string | undefined = '0';
+    let total = 0;
+    while (token) {
+      const page: { items: { id: string }[]; total: number; nextPageToken?: string } = await get(`/alerts?pageSize=200&pageToken=${token}`, 'many').json();
+      ids.push(...page.items.map((a) => a.id));
+      ({ total, nextPageToken: token } = page);
+    }
+    expect(ids.length).toBeGreaterThan(3000);
+    expect([new Set(ids).size, total]).toEqual([ids.length, ids.length]);
+  });
+
+  test('a key for one cluster sees no others, and nothing that is in none', async () => {
+    const { items } = await get('/alerts', 'limited').json();
+    expect(new Set(items.map((a: { cluster?: string }) => a.cluster))).toEqual(new Set(['prod-west']));
+    expect((await get('/incidents', 'limited').json()).items).toEqual([]);
+    expect(get('/alert-routes', 'limited').status).toBe(403);
+    expect(get('/alerts/alr_0', 'limited').status).toBe(404);
+  });
+
+  test('a fix is only sent as it was shown', async () => {
+    expect(send('POST', '/alerts/alr_0/fix', { version: 'v1' }).status).toBe(202);
+    expect((await send('POST', '/alerts/alr_0/fix', { version: 'v0' }).json()).code).toBe('fix_changed');
+    expect((await send('POST', '/alerts/alr_1/fix', { version: 'v1' }).json()).code).toBe('fix_not_possible');
+    expect(send('POST', '/alerts/alr_0/fix', { version: 'v1' }, 'viewer').status).toBe(403);
+    expect(get('/alerts/alr_0/logs', 'viewer').status).toBe(403);
+  });
+
+  test('servers without a database say so, and those of before know none of it', () => {
+    for (const path of ['/alerts', '/incidents', '/alert-routes', '/cluster-changes', '/promotions']) expect([get(path, 'nodb').status, get(path, 'previous').status]).toEqual([501, 404]);
+    expect([get('/integrations', 'nodb').status, get('/integrations', 'previous').status]).toEqual([200, 404]);
+  });
+});
+
 test('what it does not know is said, not made up', async () => {
   expect((await get('/nope').json()).code).toBe('not_implemented');
   expect(handle({ method: 'DELETE', url: '/api/v2/policies/defaults' }, 'full', NOW).status).toBe(501);

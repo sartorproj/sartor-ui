@@ -100,7 +100,7 @@ export const CHANGE_FILTERS: readonly ChangeFilter[] = [
 ];
 
 export function actorText({ kind, name }: Schemas['AuditActor']): string {
-  if (kind === 'apiKey') return `API key ${name}`;
+  if (kind === 'apiKey') return /^api key\b/i.test(name) ? name : `API key ${name}`;
   if (kind === 'agent') return `agent ${name}`;
   if (kind === 'recovery') return 'the recovery key';
   return name || kind;

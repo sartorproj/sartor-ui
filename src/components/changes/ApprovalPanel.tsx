@@ -353,7 +353,8 @@ function Decide({ change, approval, me, outdated, onDecided, onFailed }: { chang
     mutationFn: ({ doing, digest, comment }: { doing: Doing; digest: string; comment: string }) =>
       doing === 'approve' ? apiV2.approveChange(change.id, { digest, ...(comment && { comment }) }) : apiV2.rejectChange(change.id, { digest, comment }),
     onSuccess: (decided) => {
-      client.setQueryData(changeQuery(change.id).queryKey, (now) => now && { ...now, ...decided });
+      // The page can have it under an earlier id.
+      client.setQueriesData<Schemas['ChangeDetail']>({ queryKey: ['v2', 'change'] }, (now) => (now?.id === change.id ? { ...now, ...decided } : now));
       onDecided();
     },
     onError: (error, { doing }) => onFailed(error, doing),
