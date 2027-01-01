@@ -69,7 +69,7 @@ export function WhatHappened({ alert, evidence, now }: { alert: Schemas['AlertDe
         label={`Timeline of ${alert.workload?.name ?? alert.title}`}
         {...span}
         rows={rows}
-        chart={line && { label: `${lineName(line)}, busiest pod`, points: line.points, limit: line.limit === undefined ? undefined : [{ time: span.from, value: line.limit }], format }}
+        chart={line && { label: `${lineName(line)}, busiest pod`, points: line.points, limit: line.limit === undefined ? undefined : [{ time: span.from, value: line.limit }], limitName: 'Limit at the last analysis:', format }}
         focus={{ time: Date.parse(alert.openedAt), label: 'The alert fired' }}
       />
       {evidence && line === undefined && <Incomplete part={evidence.usage} what="Usage" />}

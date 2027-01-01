@@ -201,6 +201,7 @@ test('missing evidence is said, and never looks like nothing happened', async ({
 test('a cause comes with what speaks for it and what could not be looked at', async ({ page }) => {
   await open(page, '/alerts/alr_0');
   await expect(panel(page, 'Likely cause')).toContainText('never certain');
+  await expect(panel(page, 'What happened')).toContainText('Limit at the last analysis:');
   await expect(panel(page, 'Likely cause')).toContainText('Containers fail again and again');
   await expect(panel(page, 'Changed before the alert').getByRole('listitem').filter({ hasText: 'Likely cause' })).toHaveCount(1);
   await open(page, '/alerts/alr_1');

@@ -25,6 +25,8 @@ export interface TimelineChart {
   points: ChartPoint[];
   /** Kept until the next point. */
   limit?: ChartPoint[];
+  /** Says when a limit is known for one moment only, and can have been another one before. */
+  limitName?: string;
   /** As the limit. */
   request?: ChartPoint[];
   format: (value: number) => string;
@@ -103,7 +105,7 @@ function Chart({ chart, from, to, width, focus }: { chart: TimelineChart; from: 
       {/* The limit above its line and the request below, because they are often close. */}
       {limit.last !== undefined && (
         <span aria-hidden className="absolute right-1 whitespace-nowrap rounded bg-panel px-1 text-xs font-medium" style={{ top: Math.max(0, y(limit.last) - 20) }}>
-          {same ? 'Request and limit' : 'Limit'} {chart.format(limit.last)}
+          {same ? 'Request and limit' : (chart.limitName ?? 'Limit')} {chart.format(limit.last)}
         </span>
       )}
       {request.last !== undefined && !same && (
