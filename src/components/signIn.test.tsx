@@ -18,7 +18,7 @@ import { ServerGate } from './ServerGate';
 import { personLabels } from '@/lib/accessRules';
 import { ServerProvider } from './ServerProvider';
 
-const PROVIDERS = [{ id: 'main', name: 'Example ID', scim: false }];
+const PROVIDERS = [{ id: 'main', name: 'Example ID', type: 'oidc', scim: false }];
 const signIn: Schemas['SignIn'] = { enabled: true, providers: PROVIDERS, recovery: false };
 const person = (over: Partial<Schemas['Caller']> = {}, ...grants: Schemas['Grant'][]): Schemas['Caller'] => ({
   ...granted(...grants).caller,
@@ -80,7 +80,7 @@ describe('the gate', () => {
   });
 
   test.each(['metadata_expired', 'something_new'])('a provider with the problem %s has no link, the others do', (problem) => {
-    const providers = [{ id: 'main', name: 'Example ID', scim: false, problem }, { id: 'other', name: 'Other', scim: false }];
+    const providers = [{ id: 'main', name: 'Example ID', type: 'oidc', scim: false, problem }, { id: 'other', name: 'Other', type: 'oidc', scim: false }];
     const page = html(<p />, { url: '/sign-in', session: { signIn: { ...signIn, providers } } });
     expect(page).not.toContain('/auth/login/main');
     expect(page).toContain('/auth/login/other');
@@ -89,7 +89,7 @@ describe('the gate', () => {
   });
 
   test('a certificate that expires is only for admins, and signing in stays possible', () => {
-    const providers = [{ id: 'main', name: 'Example ID', scim: false, problem: 'certificate_expired' }];
+    const providers = [{ id: 'main', name: 'Example ID', type: 'oidc', scim: false, problem: 'certificate_expired' }];
     const session = { signIn: { ...signIn, providers } };
     const page = html(<p />, { url: '/sign-in', session });
     expect(page).toContain('/auth/login/main');
@@ -172,7 +172,7 @@ describe('access rules for people', () => {
 });
 
 describe('groups that an identity provider sends', () => {
-  const scimSession = (caller = ADMIN) => ({ signIn: { ...signIn, providers: [{ id: 'main', name: 'Example ID', scim: true }] }, caller });
+  const scimSession = (caller = ADMIN) => ({ signIn: { ...signIn, providers: [{ id: 'main', name: 'Example ID', type: 'oidc', scim: true }] }, caller });
   const provider = (over: Partial<Schemas['ScimProvider']> = {}): Schemas['ScimProvider'] => ({ id: 'main', name: 'Example ID', baseUrl: 'https://sartor.example.com/scim/v2/main', users: 1, groups: 2, groupRulesWithoutEffect: 0, ...over });
   const group = (id: string, over: Partial<Schemas['Group']> = {}): Schemas['Group'] => ({ id, provider: 'main', name: 'Platform', members: 1, adminGroup: false, createdAt: '2026-01-01T00:00:00Z', ...over });
   const pages = (items: unknown[]) => ({ pages: [{ items }], pageParams: [undefined] });

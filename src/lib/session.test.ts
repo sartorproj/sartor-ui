@@ -31,7 +31,7 @@ test('signing out only goes on to a web address', () => {
 });
 
 test('why signing in failed, without text from the address', () => {
-  const providers = [{ id: 'main', name: 'Example ID', scim: false }];
+  const providers = [{ id: 'main', name: 'Example ID', type: 'oidc', scim: false }];
   expect(signInError(null, 'main', providers)).toBeUndefined();
   expect(signInError('denied', 'main', providers)).toStartWith('Example ID refused');
   expect(signInError('not_provisioned', 'main', providers)).toStartWith("Example ID hasn't given you access");
@@ -45,7 +45,7 @@ test('why signing in failed, without text from the address', () => {
 });
 
 test('a provider that nobody can sign in with', () => {
-  const provider = { id: 'main', name: 'Example ID', scim: false };
+  const provider = { id: 'main', name: 'Example ID', type: 'oidc', scim: false };
   expect(providerProblem(provider)).toBeUndefined();
   expect(providerProblem({ ...provider, problem: 'metadata_expired' })).toMatch(/Example ID.*has expired.*administrator.*saml\.metadataFile/);
   const unknown = providerProblem({ ...provider, problem: 'constructor' })!;

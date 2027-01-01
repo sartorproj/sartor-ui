@@ -9,7 +9,7 @@ export interface Scenario {
   namespaces?: string[];
   database: Info['database'];
   /** Without it, people can't sign in to the server. */
-  signIn?: components['schemas']['SignIn'] & { providers: { problem?: string }[] };
+  signIn?: components['schemas']['SignIn'];
   problems?: Info['problems'];
   /** The database was restored, and the identity provider hasn't sent the members of its groups since. */
   restored?: boolean;
@@ -53,8 +53,8 @@ export const SHOP = { id: 'grp_shop', name: 'Shop on-call' };
 const signIn: NonNullable<Scenario['signIn']> = {
   enabled: true,
   providers: [
-    { id: 'main', name: 'Example ID', scim: true },
-    { id: 'partners', name: 'Partner login', scim: false },
+    { id: 'main', name: 'Example ID', type: 'oidc', scim: true },
+    { id: 'partners', name: 'Partner login', type: 'saml', scim: false },
   ],
   recovery: false,
 };
