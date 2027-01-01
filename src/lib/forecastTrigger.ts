@@ -46,6 +46,8 @@ const REASONS: Record<string, string> = {
   PullRequestClosed: 'The pull request with the trigger was closed without merging it.',
   OpenPullRequest: 'Another pull request of the workload has to be merged or closed first.',
   NotAnalyzed: 'The next analysis takes care of the trigger.',
+  NeedsApproval: 'A policy requires an approval for changes of this workload, and Sartor can’t ask for one for the trigger yet, so it doesn’t add, change or take out the trigger or its fallback. Do it in Git by hand, or leave the workload out of the policy.',
+  SignalsUnavailable: 'Memory kills couldn’t be read right now, so nothing new is written to Git until they can be read again.',
   Paused: 'The Tailoring is paused, so the trigger stays as it is.',
   Ignored: 'The last pull request has the label sartor-ignore, so Sartor opens no other one.',
   RecommendOnly: 'Sartor only recommends for this workload and opens no pull requests.',
@@ -108,6 +110,9 @@ function fallbackWarning(trigger: Trigger, live: boolean, pullRequest?: OpenPull
   const warning = (title: string, detail: string, severe = false): SummaryWarning => ({ key: 'fallback', title, detail: `: ${detail}`, severe });
   if (losesPods(trigger)) {
     if (live && explainsFallback(trigger)) return warning('Pods that are needed can be lost', ended(trigger.reason!.message).replace(/^The /, 'the '), true);
+    if (live && trigger.reason?.code === 'NeedsApproval') {
+      return warning('Pods that are needed can be lost', `${OLD_KEDA}. Update KEDA to 2.17 or newer, or take the fallback out of the ScaledObject in Git by hand — Sartor won’t do it while approvals are required.`, true);
+    }
     return live
       ? warning('Pods that are needed can be lost', `${OLD_KEDA}. Update KEDA to 2.17 or newer, or take the fallback out of the ScaledObject.`, true)
       : warning('Update KEDA before the ScaledObject gets the trigger', `it has a fallback, and ${OLD_KEDA}. Pods that are needed can then be lost.`, true);

@@ -129,12 +129,19 @@ describe('left over', () => {
     expect(left('RemovalProposed', 'The open !7 takes the trigger out').reason).toBe('The open !7 takes the trigger out.');
     expect(left('PullRequestClosed').reason).toContain('proposes it again after the cooldown');
     expect(left('NotDeployed')).toMatchObject({ label: 'Removed from Git, not from the cluster yet' });
-    for (const code of ['SharedFile', 'NotAnalyzed', 'OpenPullRequest', 'WriteBackOff', 'Paused', 'Ignored', 'RecommendOnly', 'OptedOut']) {
+    for (const code of ['SharedFile', 'NotAnalyzed', 'OpenPullRequest', 'NeedsApproval', 'SignalsUnavailable', 'WriteBackOff', 'Paused', 'Ignored', 'RecommendOnly', 'OptedOut']) {
       const { label, text, reason } = left(code);
       expect(label).toBe('To be removed');
       expect(text).not.toContain('pull request');
       expect(reason).not.toBe(code);
     }
+  });
+
+  test('an unsafe fallback under NeedsApproval tells to take it out in Git by hand', () => {
+    const v = view({ state: 'read', fallback: true, fallbackSupported: false, reason: because('NeedsApproval') });
+    expect(v.warning).toMatchObject({ title: 'Pods that are needed can be lost', severe: true });
+    expect(v.warning?.detail).toContain('in Git by hand');
+    expect(v.reason).toContain('approval');
   });
 
   test('a code of a newer server shows its message', () => {
