@@ -259,6 +259,9 @@ test('no message means something else long after the alert', async ({ page }) =>
   await reply(page, '/alerts/alr_7', 'GET', 200, { ...alert, messages: [], openedAt: before(32), endedAt: before(31) });
   await page.reload();
   await expect(panel(page, 'Messages')).toContainText('No messages are kept any more');
+  await reply(page, '/alerts/alr_7', 'GET', 200, { ...alert, messages: [], openedAt: before(40) });
+  await page.reload();
+  await expect(panel(page, 'Messages')).toContainText('No messages are kept any more');
   await reply(page, '/alerts/alr_7', 'GET', 200, { ...alert, state: 'firing', messages: [], openedAt: before(40), endedAt: undefined });
   await page.reload();
   await expect(panel(page, 'Messages')).toContainText('No message yet');

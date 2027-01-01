@@ -328,10 +328,12 @@ export const alertEvidenceQuery = (alert: About) =>
 export const alertLogsQuery = (alert: About) =>
   queryOptions({
     queryKey: ['v2', 'alert-logs', alert.id, alert.generation, aboutKey(alert)],
-    queryFn: async ({ client }) => {
+    queryFn: async ({ client, signal }) => {
       const logs = await apiV2.getAlertLogs(alert.id);
       // The answer doesn't name its workload, and the alert can have moved since the page read it.
       const now = await apiV2.getAlert(alert.id);
+      // Signing out clears the cache, and nothing may come back into it.
+      signal.throwIfAborted();
       client.setQueryData(alertQuery(alert.id).queryKey, now);
       if (now.generation !== alert.generation || aboutKey(now) !== aboutKey(alert)) throw new ProblemError('The alert is about something else by now', 409);
       return logs;
