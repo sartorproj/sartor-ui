@@ -7,7 +7,7 @@ import { Panel } from '@/components/Page';
 import { State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { mayOverride, mayStopChanges } from '@/lib/access';
-import { differsFromGit, hasEarlierValues, isHeldUp, isPartlyUndone, isUndoable, LESS_MEMORY, lessMemory, liveText, newPodsTexts, stageOfChange, UNDO_WAITS, type Place } from '@/lib/applying';
+import { differsFromGit, hasEarlierValues, isHeldUp, isPartlyUndone, isUndoable, isUndoRepeated, LESS_MEMORY, lessMemory, liveText, newPodsTexts, stageOfChange, UNDO_WAITS, type Place } from '@/lib/applying';
 import { actorText } from '@/lib/changePhase';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
@@ -31,13 +31,13 @@ function Undo({ undo, over, waits }: { undo: Schemas['ChangeUndo']; over: boolea
         {sentence(undo.message)}
         {undo.onlyMore && ' Running pods only get CPU and memory back, and don\'t lose any.'}
       </p>
-      {undo.error ? (
-        <p className="mt-1 text-bad">The agent didn&apos;t do it: {sentence(undo.error)}</p>
-      ) : waits && !over ? (
-        <p className="mt-1 text-warn">{UNDO_WAITS[waits]}</p>
-      ) : (
-        !undo.sentAt && !over && <p className="mt-1 text-warn">The agent wasn&apos;t told yet. It is told as soon as it is connected.</p>
+      {!over && undo.error && (
+        <p role="status" className="mt-1 text-bad">
+          The agent didn&apos;t do it{isUndoRepeated(undo) && ' yet'}: {sentence(undo.error)} {isUndoRepeated(undo) ? 'Sartor asks it again about every 30 seconds.' : "Sartor doesn't ask it any more."}
+        </p>
       )}
+      {!over && waits && <p className="mt-1 text-warn">{UNDO_WAITS[waits]}</p>}
+      {!over && !waits && !undo.error && !undo.sentAt && <p className="mt-1 text-warn">The agent wasn&apos;t told yet. It is told as soon as it is connected.</p>}
     </div>
   );
 }
@@ -105,7 +105,7 @@ export function AppliedPanel({ change }: { change: Schemas['Change'] }) {
   const { entry, stopped = false } = place ?? {};
   const { label, tone, hint } = stageOfChange(applied, entry);
   const held = isHeldUp(applied);
-  const live = liveText(applied);
+  const live = liveText(applied, place);
   const rest = isPartlyUndone(entry);
   const over = applied.phase === 'Undone' && !rest;
   const undoable = isUndoable(change, entry) && mayStopChanges(info, workload);

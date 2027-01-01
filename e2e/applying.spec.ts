@@ -14,7 +14,7 @@ interface Sent {
 const PERSON: Schemas['AuditActor'] = { kind: 'person', name: 'Sam Rivera' };
 
 /** Answers what the page sends as the server would, and returns it. */
-async function answer(page: Page, { refuse, replaced }: { refuse?: boolean; replaced?: Schemas['Brake'] } = {}): Promise<Sent[]> {
+async function answer(page: Page, { refuse, replaced, undoErrors = [] }: { refuse?: boolean; replaced?: Schemas['Brake']; undoErrors?: string[] } = {}): Promise<Sent[]> {
   const sent: Sent[] = [];
   let made = 0;
   let brakes: Schemas['Brake'][] | undefined;
@@ -44,6 +44,7 @@ async function answer(page: Page, { refuse, replaced }: { refuse?: boolean; repl
     if (path.startsWith('/changes/chg_2')) {
       const change: Schemas['ChangeDetail'] = await (await route.fetch({ method: 'GET', url: request.url().replace(/chg_2.*/, 'chg_2'), postData: undefined })).json();
       if (path.endsWith('/undo')) undo = { requestedAt: NOW, requestedBy: PERSON, onlyMore: false, message: (request.postDataJSON() as Schemas['ChangeUndoInput']).message ?? '' };
+      else if (undo && undoErrors.length > 0) undo = { ...undo, error: undoErrors.shift() };
       return route.fulfill({ json: undo ? { ...change, applied: { ...change.applied, undo } } : change });
     }
     return method === 'GET' ? route.fallback() : route.fulfill({ status: 500 });
@@ -68,6 +69,16 @@ test('one change is undone after a question, and the page says who asked for it'
   await expect(page.getByText("The agent wasn't told yet.")).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   expect(sent).toEqual([{ method: 'POST', path: '/changes/chg_2/undo', body: { message: 'Slow since the change' } }]);
+});
+
+test('an undo that the agent refuses at first says why, without a reload', async ({ page }) => {
+  await answer(page, { undoErrors: ['the API server is busy'] });
+  await open(page, '/changes/chg_2', { scenario: 'applying' });
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Undo the change' }).click();
+  await expect(page.getByRole('status').filter({ hasText: "The agent didn't do it yet: The API server is busy. Sartor asks it again about every 30 seconds." })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  expect(await problems(page)).toEqual([]);
 });
 
 test('Cancel changes nothing', async ({ page }) => {

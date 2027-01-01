@@ -14,12 +14,12 @@ import WithoutGit from './WithoutGit';
 const NOW = Date.parse('2026-12-30T14:00:00Z');
 const get = (path: string, scenario: ScenarioName) => handle({ method: 'GET', url: `/api/v2${path}` }, scenario, NOW).json();
 
-async function show(node: ReactNode, scenario: ScenarioName, { url = '/', path = '*', change, applying }: { url?: string; path?: string; change?: string; applying?: Schemas['Applying'][] } = {}) {
+async function show(node: ReactNode, scenario: ScenarioName, { url = '/', path = '*', change, detail, applying }: { url?: string; path?: string; change?: string; detail?: Schemas['ChangeDetail']; applying?: Schemas['Applying'][] } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
   client.setQueryData(['v2', 'server-info'], await get('/server-info', scenario));
   client.setQueryData(['v2', 'clusters'], await get('/clusters', scenario));
   for (const a of applying ?? (await Promise.all(['prod-east', 'staging'].map((c) => get(`/clusters/${c}/applying`, scenario))))) client.setQueryData(['v2', 'applying', a.cluster], a);
-  if (change) client.setQueryData(['v2', 'change', change], await get(`/changes/${change}`, scenario));
+  if (change) client.setQueryData(['v2', 'change', change], detail ?? await get(`/changes/${change}`, scenario));
   const html = renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[url]}>
@@ -132,6 +132,20 @@ describe('the page of one change', () => {
     expect(byPerson.html).not.toContain('</svg> Undo');
   });
 
+  test('why an undo takes so long, and that it can be asked for again once Sartor stopped asking', async () => {
+    const change: Schemas['ChangeDetail'] = await get('/changes/chg_2', 'applying');
+    const withUndo = (undo: Partial<Schemas['ChangeUndo']>, phase = change.applied!.phase) => {
+      const asked = { requestedAt: '2026-12-30T13:50:00Z', requestedBy: { kind: 'person', name: 'Sam Rivera' }, message: 'Slow since the change', onlyMore: false, ...undo } as Schemas['ChangeUndo'];
+      return show(<ChangeDetail />, 'applying', { url: '/changes/chg_2', path: '/changes/:change', change: 'chg_2', detail: { ...change, applied: { ...change.applied!, phase, undo: asked } } });
+    };
+    const [repeated, gaveUp, done] = await Promise.all([withUndo({ error: 'the API server is busy' }), withUndo({ error: 'the API server is busy', sentAt: '2026-12-30T13:59:00Z' }), withUndo({ error: 'the API server is busy' }, 'Undone')]);
+    expect(repeated.text).toContain("The agent didn't do it yet: the API server is busy. Sartor asks it again about every 30 seconds.");
+    expect(repeated.html).not.toContain('</svg> Undo');
+    expect(gaveUp.text).toContain("The agent didn't do it: the API server is busy. Sartor doesn't ask it any more.");
+    expect(gaveUp.html).toContain('</svg> Undo');
+    expect(done.text).not.toContain('busy');
+  });
+
   test('what is left after an undo by Sartor, what new pods get, and that it can be undone as well', async () => {
     const { html, text } = await detail('chg_4');
     expect(text).toMatch(/State Partly undone .*In the cluster .*Partly undone/);
@@ -150,6 +164,20 @@ describe('the page of one change', () => {
       expect(text).not.toMatch(/Open a pull request|New pods get|new ones start with them/);
       expect(html).toContain('</svg> Undo');
     }
+  });
+
+  test('no number of pods for an undo that waits, and for a change that waits to begin', async () => {
+    const prod: Schemas['Applying'] = await get('/clusters/prod-east/applying', 'applying');
+    const change: Schemas['ChangeDetail'] = await get('/changes/chg_2', 'applying');
+    const page = (applied: Partial<Schemas['ChangeApplied']>, n: Partial<Schemas['ApplyingNamespace']>) =>
+      show(<ChangeDetail />, 'applying', { url: '/changes/chg_2', path: '/changes/:change', change: 'chg_2', detail: { ...change, applied: { ...change.applied!, ...applied } }, applying: [{ ...prod, namespaces: prod.namespaces.map((p) => ({ ...p, ...n })) }] });
+    const undo: Schemas['ChangeUndo'] = { requestedAt: '2026-12-30T13:50:00Z', sentAt: '2026-12-30T13:50:01Z', requestedBy: { kind: 'person', name: 'Sam Rivera' }, message: '', onlyMore: false };
+    const undoing = await page({ phase: 'Undoing', live: 3, wanted: 3, undo }, { stopped: true });
+    expect(undoing.text).toMatch(/Being undone .*the undo only begins when they go on/);
+    expect(undoing.text).not.toMatch(/of 3 pods|No pod runs/);
+    const checking = await page({ phase: 'Checking', live: 0, wanted: 0 }, { paused: true });
+    expect(checking.text).toContain('No pod was changed yet.');
+    expect(checking.text).not.toMatch(/of 0 pods|No pod runs/);
   });
 
   test("an agent that can't apply changes any more: no pull request, which needs what new pods get now", async () => {

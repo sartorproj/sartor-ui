@@ -117,11 +117,15 @@ export const allChangesQuery = (filters: ChangeFilters) =>
 /** An approved change is written, or asked for again, within seconds. */
 const APPROVED_MS = 3_000;
 
+/** Somebody waits for an undo until the agent has it. An error comes again with the next try. */
+const undoMs = (applied: Schemas['ChangeApplied'] | undefined) =>
+  !applied?.undo || applied.over ? SERVER_MS : applied.undo.sentAt || applied.undo.error ? REFRESH_MS : AGENT_MS;
+
 export const changeQuery = (id: string) =>
   queryOptions({
     queryKey: ['v2', 'change', id],
     queryFn: () => apiV2.getChange(id),
-    refetchInterval: ({ state }) => (state.data?.approval?.state === 'approved' && !state.error ? APPROVED_MS : SERVER_MS),
+    refetchInterval: ({ state }) => (state.error ? SERVER_MS : state.data?.approval?.state === 'approved' ? APPROVED_MS : undoMs(state.data?.applied)),
     retry: retryUnlessFinal,
   });
 

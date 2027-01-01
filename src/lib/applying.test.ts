@@ -37,13 +37,37 @@ describe('changes that an agent applies', () => {
   test('how many pods have the values', () => {
     expect(liveText(undefined)).toBeUndefined();
     expect(liveText({ over: false, phase: 'Waiting' })).toBeUndefined();
-    expect(liveText({ over: false, live: 0, wanted: 0 })).toBe('No pod runs now');
+    expect(liveText({ over: false, live: 0, wanted: 0, phase: 'Waiting' })).toBe('No pod runs now');
     expect(liveText({ over: false, live: 0, wanted: 1 })).toBe('0 of 1 pod has the values');
     expect(liveText({ over: false, live: 7, wanted: 10 })).toBe('7 of 10 pods have the values');
-    expect(liveText({ over: false, live: 7, wanted: 10, phase: 'Undoing' })).toBe('7 of 10 pods have the old values again');
-    const undo = { requestedBy: { kind: 'system', name: 'sartor' }, requestedAt: '', message: '', onlyMore: true } as const;
+    expect(liveText({ over: false, live: 7, wanted: 10, phase: 'Undoing' }, {})).toBe('7 of 10 pods have the old values again');
+    const undo = { requestedBy: { kind: 'system', name: 'sartor' }, requestedAt: AT, sentAt: AT, message: '', onlyMore: true } as const;
     expect(liveText({ over: false, live: 2, wanted: 3, phase: 'Undone', undo })).toBe('2 of 3 pods have at least what they had before');
     expect(liveText({ over: false, live: 1, wanted: 1, phase: 'Undone', undo })).toBe('1 of 1 pod has at least what it had before');
+  });
+
+  test('no number of pods before the agent has counted them in this phase', () => {
+    const undo = { requestedBy: { kind: 'person', name: 'Sam' }, requestedAt: AT, sentAt: AT, message: '', onlyMore: false } as const;
+    const live = (phase: string, live: number, more: Partial<Schemas['ChangeApplied']> = {}, place?: Parameters<typeof liveText>[1]) => liveText({ over: false, phase, live, wanted: 3, ...more }, place);
+    expect(live('Checking', 0, { wanted: 0 }, {})).toBeUndefined();
+    expect(live('Checking', 2, {}, {})).toBeUndefined();
+    // It never began, or its pods have the values of a newer change.
+    for (const phase of ['Failed', 'Undone', 'Superseded']) expect(live(phase, 0, { wanted: 0 }, {})).toBeUndefined();
+
+    expect(live('Undoing', 2, { undo }, {})).toBe('2 of 3 pods have the old values again');
+    expect(live('Undoing', 2, { undo: { ...undo, sentAt: undefined } }, {})).toBeUndefined();
+    expect(live('Undoing', 2, { undo: { ...undo, sentAt: undefined, error: 'busy' } }, {})).toBeUndefined();
+    expect(live('Undoing', 2, { undo }, { undoWaits: 'stopped' })).toBeUndefined();
+    expect(live('Undoing', 2, { undo }, { undoWaits: 'cannotApply' })).toBeUndefined();
+    expect(live('Undoing', 2, { undo })).toBeUndefined();
+    expect(live('Undoing', 3, { undo }, {})).toBeUndefined();
+
+    expect(live('Undone', 3, { undo }, { undoWaits: 'stopped' })).toBe('3 of 3 pods have the old values again');
+    // Somebody undoes the rest of what Sartor left.
+    const partly = { entry: entry('Undone') };
+    expect(live('Undone', 3, { undo: { ...undo, onlyMore: true } }, partly)).toBe('3 of 3 pods have at least what they had before');
+    expect(live('Undone', 3, { undo: { ...undo, sentAt: undefined } }, partly)).toBeUndefined();
+    expect(live('Undone', 3, { undo }, partly)).toBeUndefined();
   });
 
   test('stages of a newer agent keep their name', () => {
@@ -78,9 +102,11 @@ describe('changes that an agent applies', () => {
     expect(isUndoable(applied('Batches', { reason: 'OptedOut' }))).toBe(true);
   });
 
-  test('an undo can be asked for again only when the agent refused it', () => {
+  test('an undo can be asked for again once Sartor stopped asking the agent, and while only Sartor itself wants it', () => {
     expect(isUndoable(applied('Done', { undo }))).toBe(false);
-    expect(isUndoable(applied('Done', { undo: { ...undo, error: 'busy' } }))).toBe(true);
+    expect(isUndoable(applied('Done', { undo: { ...undo, error: 'busy' } }))).toBe(false);
+    expect(isUndoable(applied('Done', { undo: { ...undo, error: 'busy', sentAt: AT } }))).toBe(true);
+    expect(isUndoable(applied('Done', { undo: { ...undo, error: 'busy', onlyMore: true } }))).toBe(true);
   });
 
   test("the rest of what Sartor's own undo left can be undone, once", () => {
@@ -92,7 +118,8 @@ describe('changes that an agent applies', () => {
     expect(stageOfChange(left().applied!, entry('Undone')).label).toBe('Partly undone');
     expect(isUndoable(left({ undo }), entry('Undone'))).toBe(false);
     expect(stageOfChange(left({ undo }).applied!, entry('Undone')).label).toBe('Being undone');
-    expect(isUndoable(left({ undo: { ...undo, error: 'busy' } }), entry('Undone'))).toBe(true);
+    expect(isUndoable(left({ undo: { ...undo, error: 'busy' } }), entry('Undone'))).toBe(false);
+    expect(isUndoable(left({ undo: { ...undo, error: 'busy', sentAt: AT } }), entry('Undone'))).toBe(true);
   });
 
   test('Git also differs after half an undo, but neither while changes are stopped nor for the values of a change before', () => {

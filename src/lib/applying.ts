@@ -57,11 +57,24 @@ export function stageOf(phase: string | undefined, active = false): Stage {
   return Object.hasOwn(STAGES, phase) ? STAGES[phase] : { label: phase, tone: 'neutral', hint: '' };
 }
 
-/** "7 of 10 pods have the values", or the former ones in an undo; undefined when the agent doesn't say. */
-export function liveText(applied: Schemas['ChangeApplied'] | undefined): string | undefined {
+/** In the others, 0 can also mean that the agent hasn't counted. */
+const COUNTED: ReadonlySet<string | undefined> = new Set(['Batches', 'Waiting', 'Watching', 'Done']);
+
+/**
+ * Whether the number is still the one from before the phase, because the agent counts only when it goes on.
+ * An undo that has reached all pods isn't `Undoing` any more.
+ */
+function isOldCount({ phase, undo, live = 0, wanted = 0 }: Schemas['ChangeApplied'], place?: Pick<Place, 'undoWaits' | 'entry'>): boolean {
+  const asked = !!undo && (!undo.sentAt || !!undo.error);
+  if (phase === 'Undoing') return asked || !place || !!place.undoWaits || live >= wanted;
+  return phase === 'Checking' || (phase === 'Undone' && (asked || (isPartlyUndone(place?.entry) && !!undo && !undo.onlyMore)));
+}
+
+/** "7 of 10 pods have the values", or the former ones in an undo; undefined when it isn't known. Without `place` that is so for each undo that goes on. */
+export function liveText(applied: Schemas['ChangeApplied'] | undefined, place?: Pick<Place, 'undoWaits' | 'entry'>): string | undefined {
   const { live, wanted, phase, undo } = applied ?? {};
-  if (live === undefined || wanted === undefined) return undefined;
-  if (wanted === 0) return 'No pod runs now';
+  if (!applied || live === undefined || wanted === undefined || isOldCount(applied, place)) return undefined;
+  if (wanted === 0) return COUNTED.has(phase) ? 'No pod runs now' : undefined;
   const values = phase !== 'Undoing' && phase !== 'Undone' ? 'the values' : undo?.onlyMore ? 'at least what they had before' : 'the old values again';
   return `${formatCount(live)} of ${formatCount(wanted)} ${wanted === 1 ? 'pod has' : 'pods have'} ${wanted === 1 ? values.replace('they', 'it') : values}`;
 }
@@ -95,8 +108,12 @@ const UNDOING: ReadonlySet<string | undefined> = new Set(['Undoing', 'Undone', '
 /** Nothing was applied, or it doesn't count any more. */
 const NOTHING: ReadonlySet<string> = new Set(['proposed', 'withdrawn', 'rejected', 'superseded', 'undone'] satisfies Schemas['ChangePhase'][]);
 
-/** Whether somebody already asked to undo it. The server can be asked again when the agent refused. */
-const undoAsked = ({ undo }: Schemas['ChangeApplied'], partly: boolean): boolean => !!undo && !undo.error && !(partly && undo.onlyMore);
+/** Whether Sartor still asks the agent, although that answered with an error. It stops after a day. */
+export const isUndoRepeated = (undo: Schemas['ChangeUndo']): boolean => !!undo.error && !undo.sentAt;
+
+/** Whether somebody already asked to undo it. While Sartor repeats that, asking again changes nothing. */
+const undoAsked = ({ undo }: Schemas['ChangeApplied'], partly: boolean): boolean =>
+  !!undo && (undo.onlyMore ? !undo.error && !partly : !undo.error || isUndoRepeated(undo));
 
 /** Whether there is something to undo, also what Sartor's own undo has left. The server decides in the end. */
 export const isUndoable = ({ applyWith, applied, phase }: Change, entry?: Entry): boolean =>
