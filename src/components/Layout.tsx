@@ -10,6 +10,7 @@ import { useSelectedClusters, useServer } from '@/lib/server';
 import { cn } from '@/lib/utils';
 import { NavBadge } from './NavBadge';
 import { SearchDialog } from './SearchDialog';
+import { UserMenu } from './sign-in/UserMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog';
 
@@ -62,19 +63,22 @@ export function NavList({ areas, counts, current, onPick }: { areas: NavArea[]; 
 }
 
 /** What the key allows, the version of the server and the theme. */
-function NavFoot() {
+function NavFoot({ onPick }: { onPick?: () => void }) {
   const { info } = useServer();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      {info && (
-        <div className="min-w-0 text-xs text-muted-foreground">
-          <div className="capitalize">{info.caller.role}</div>
-          <div className="truncate font-mono" title={`Sartor server ${info.version}`}>
-            {info.version}
+    <div className="space-y-2">
+      <UserMenu onPick={onPick} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {info && (
+          <div className="min-w-0 text-xs text-muted-foreground">
+            <div className="capitalize">{info.caller.role}</div>
+            <div className="truncate font-mono" title={`Sartor server ${info.version}`}>
+              {info.version}
+            </div>
           </div>
-        </div>
-      )}
-      <ThemeToggle />
+        )}
+        <ThemeToggle />
+      </div>
     </div>
   );
 }
@@ -109,7 +113,7 @@ export function PhoneBar({ areas, counts, current }: { areas: NavArea[]; counts:
           <nav aria-label="All pages">
             <NavList areas={areas} counts={counts} current={current} onPick={() => setOpen(false)} />
           </nav>
-          <NavFoot />
+          <NavFoot onPick={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
     </nav>

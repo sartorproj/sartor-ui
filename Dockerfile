@@ -17,6 +17,7 @@ FROM ghcr.io/nginx/nginx-unprivileged:1.30.8-alpine@sha256:637c35e46af7bc0dd3d3b
 #   SARTOR_API_URL  upstream for /api/ (scheme://fqdn[:port], no path); unset means /api/ returns 502.
 #   SARTOR_API_KEY  optional key sent to the server as X-API-Key; mount it from a Secret.
 #   SARTOR_MAX_ROLE viewer (default), operator or admin: the most that visitors may do with that key.
+#   SARTOR_SIGN_IN  true when people sign in to the server; then neither the key nor the role is sent.
 # 18-sartor-api.envsh validates them, then the entrypoint renders the template into /tmp.
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
     NGINX_ENVSUBST_FILTER=^SARTOR_

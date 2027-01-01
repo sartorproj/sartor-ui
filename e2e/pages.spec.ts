@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { ScenarioName } from '../src/mocks/scenarios';
 import { besideNavigation, open, problems, SIZES, type Theme, type View } from './open';
 
 const WORKLOAD = '/clusters/prod-east/namespaces/shop/workloads/Deployment/checkout-api';
@@ -33,9 +34,18 @@ const PAGES: Record<string, string> = {
   generator: '/generator',
   access: '/access',
   'access-rule': '/access/shop-operators',
+  people: '/people',
+  groups: '/groups',
+  'personal-tokens': '/personal-tokens',
   audit: '/audit',
   settings: '/settings',
+  'sign-in': '/sign-in',
+  approvals: '/changes?phase=approval',
+  approval: '/changes/chg_26',
 };
+
+/** Pages that have something to show only where people sign in. */
+const SCENARIOS: Partial<Record<string, ScenarioName>> = { people: 'person', groups: 'person', 'personal-tokens': 'person', 'sign-in': 'signedout', approvals: 'person', approval: 'person' };
 
 const VIEWS = (['light', 'dark'] as Theme[]).flatMap((theme) => (Object.keys(SIZES) as Array<keyof typeof SIZES>).map((size) => ({ theme, size })));
 
@@ -44,7 +54,7 @@ for (const [name, path] of Object.entries(PAGES)) {
     test(`${name}, ${view.size}, ${view.theme}`, async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      await open(page, path, view);
+      await open(page, path, { ...view, scenario: SCENARIOS[name] });
       // The dark phone has nothing that the other three don't show, and pictures make the repository large.
       if (view.size === 'wide' || view.theme === 'light') await expect.soft(page).toHaveScreenshot(`${name}-${view.size}-${view.theme}.png`, await besideNavigation(page));
       expect.soft(await problems(page)).toEqual([]);
@@ -75,6 +85,17 @@ const STATES: Array<[name: string, path: string, view: View]> = [
   ['viewer-policies', '/policies', { scenario: 'viewer' }],
   ['viewer-access', '/access', { scenario: 'viewer' }],
   ['nodb-audit', '/audit', { scenario: 'nodb' }],
+  ['norights-home', '/', { scenario: 'norights' }],
+  ['approver-home', '/', { scenario: 'approver' }],
+  ['restored-home', '/', { scenario: 'restored' }],
+  ['nogroups-home', '/', { scenario: 'nogroups' }],
+  ['sign-in-refused', '/sign-in?error=denied&provider=main', { scenario: 'signedout' }],
+  ['sign-in-expired', '/sign-in', { scenario: 'expired' }],
+  ['certificate-access', '/access', { scenario: 'certificate' }],
+  ['own-approval', '/changes/chg_16', { scenario: 'person' }],
+  ['restored-groups', '/groups', { scenario: 'restored' }],
+  ['restored-access', '/access', { scenario: 'restored' }],
+  ['restored-audit', '/audit', { scenario: 'restored' }],
   ['limited-costs', '/savings/costs', { scenario: 'limited' }],
   ['down-home', '/', { scenario: 'down' }],
   ['old-home', '/', { scenario: 'old' }],
@@ -89,6 +110,16 @@ const STATES: Array<[name: string, path: string, view: View]> = [
   ['missing-cluster', '/clusters/nothing-here', {}],
   ['missing-page', '/nothing-here', {}],
 ];
+
+test('Home tells an admin about an expired certificate, and the page for signing in does not', async ({ page }) => {
+  await open(page, '/', { scenario: 'certificate' });
+  await page.getByRole('button', { name: /^Show \d+ more$/ }).click();
+  await expect(page.getByText('The certificate of Partner login has expired', { exact: true })).toBeVisible();
+  expect(await problems(page)).toEqual([]);
+  await open(page, '/sign-in', { scenario: 'expired' });
+  await expect(page.getByRole('link', { name: 'Sign in with Partner login' })).toBeVisible();
+  await expect(page.getByText('certificate')).toHaveCount(0);
+});
 
 for (const [name, path, view] of STATES) {
   test(`${name}`, async ({ page }) => {

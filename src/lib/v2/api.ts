@@ -16,7 +16,7 @@ import {
 import { kindSelector, type WorkloadRef } from '../paths';
 import type { WorkloadFilters } from '../workloadQuery';
 import { withPhase, workloadRow } from './adapters';
-import { done, etagOf, ProblemError, unwrap, v2, type Schemas } from './client';
+import { done, etagOf, isUnavailable, ProblemError, unwrap, v2, type Schemas } from './client';
 import type { operations } from './schema';
 
 const PAGE = 1000;
@@ -95,6 +95,8 @@ export interface ChangeFilters {
   namespace?: string;
   /** None for all that have a pull request. */
   phases?: NonNullable<NonNullable<operations['listChanges']['parameters']['query']>['phase']>;
+  /** Only changes without a pull request whose approval is in this state. */
+  approval?: NonNullable<NonNullable<operations['listChanges']['parameters']['query']>['approval']>;
   /** Only changes created at this time or later. */
   since?: string;
 }
@@ -102,6 +104,7 @@ export interface ChangeFilters {
 export type AuditFilters = Omit<NonNullable<operations['listAuditEvents']['parameters']['query']>, 'pageSize' | 'pageToken'>;
 export type ExportFormat = 'jsonl' | 'csv';
 
+const NO_SIGN_IN: Schemas['Session'] = { signIn: { enabled: false, providers: [], recovery: false } };
 /** How long a server that refused `phase` isn't asked with it. It can be updated while the page is open. */
 const REFUSED_MS = 10 * 60_000;
 let refusedPhaseAt = -Infinity;
@@ -131,6 +134,37 @@ export type BlockerFilters = Pick<BlockerQuery, 'cluster' | 'namespace' | 'autos
 export type NodeFilters = Pick<NodeQuery, 'cluster' | 'autoscaler' | 'outcome' | 'blocker' | 'search' | 'sort' | 'order'>;
 
 export const apiV2 = {
+  /** Also for servers without sign-in: older ones don't know it, or ask for a key first. */
+  getSession: async (): Promise<Schemas['Session']> => {
+    try {
+      return await unwrap(v2.GET('/auth/session'));
+    } catch (error) {
+      if (isUnavailable(error) || (error instanceof ProblemError && [401, 403, 404].includes(error.status))) return NO_SIGN_IN;
+      throw error;
+    }
+  },
+
+  logout: () => unwrap(v2.POST('/auth/logout')),
+
+  recover: (key: string) => done(v2.POST('/auth/recovery', { body: { key } })),
+
+  listPersonalTokens: () => unwrap(v2.GET('/auth/tokens')),
+
+  createPersonalToken: (body: Schemas['PersonalTokenInput']) => unwrap(v2.POST('/auth/tokens', { body })),
+
+  revokePersonalToken: (token: string) => done(v2.DELETE('/auth/tokens/{token}', { params: { path: { token } } })),
+
+  /** One page of the people who have signed in or whom an identity provider has sent, by name. */
+  listUsers: (search: string, pageToken?: string, pageSize = 100) => unwrap(v2.GET('/users', { params: { query: { search: search || undefined, pageSize, pageToken } } })),
+
+  /** One page of the groups that identity providers have sent, by name. */
+  listGroups: (search: string, pageToken?: string, pageSize = 100) => unwrap(v2.GET('/groups', { params: { query: { search: search || undefined, pageSize, pageToken } } })),
+
+  listScimProviders: () => unwrap(v2.GET('/scim-providers')),
+
+
+  endUserSessions: (user: string) => done(v2.DELETE('/users/{user}/sessions', { params: { path: { user } } })),
+
   getServerInfo: () => unwrap(v2.GET('/server-info')),
 
   listClusters: () => unwrap(v2.GET('/clusters')),
@@ -207,10 +241,18 @@ export const apiV2 = {
   },
 
   /** One page of the changes of all workloads, newest first. */
-  listAllChanges: ({ clusters, namespace, phases, since }: ChangeFilters, pageToken?: string) =>
-    getChanges({ cluster: clusters, namespace: namespace || undefined, phase: phases, since, pageSize: 50, pageToken }),
+  listAllChanges: ({ clusters, namespace, phases, approval, since }: ChangeFilters, pageToken?: string) =>
+    getChanges({ cluster: clusters, namespace: namespace || undefined, phase: phases, approval, since, pageSize: 50, pageToken }),
 
   getChange: async (change: string) => withPhase(await unwrap(v2.GET('/changes/{change}', { params: { path: { change } } }))),
+
+  /** How many changes wait for an approval. */
+  countPendingApprovals: async () => ({ total: (await unwrap(v2.GET('/changes', { params: { query: { approval: ['pending'], pageSize: 1 } } }))).total }),
+
+  /** Approves what has this digest, and nothing else. */
+  approveChange: (change: string, body: Schemas['ChangeApprovalInput']) => unwrap(v2.POST('/changes/{change}/approve', { params: { path: { change } }, body })),
+
+  rejectChange: (change: string, body: Schemas['ChangeRejectionInput']) => unwrap(v2.POST('/changes/{change}/reject', { params: { path: { change } }, body })),
 
   listPolicies: () => unwrap(v2.GET('/policies')),
 

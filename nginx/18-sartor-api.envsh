@@ -75,5 +75,22 @@ case "$SARTOR_MAX_ROLE" in
         ;;
 esac
 
-export SARTOR_API_URL SARTOR_API_KEY SARTOR_MAX_ROLE SARTOR_RESOLVERS
+# With sign-in on the server, everybody has their own rights. Then nothing is sent that
+# could give them others: no key, and no highest role.
+case "${SARTOR_SIGN_IN:-false}" in
+    true)
+        if [ -n "$SARTOR_API_KEY" ]; then
+            echo "$sartor_me: SARTOR_SIGN_IN is true; not sending SARTOR_API_KEY" >&2
+        fi
+        SARTOR_API_KEY=""
+        SARTOR_MAX_ROLE=""
+        ;;
+    false) SARTOR_SIGN_IN=false ;;
+    *)
+        echo "$sartor_me: SARTOR_SIGN_IN must be true or false; using false" >&2
+        SARTOR_SIGN_IN=false
+        ;;
+esac
+
+export SARTOR_API_URL SARTOR_API_KEY SARTOR_MAX_ROLE SARTOR_SIGN_IN SARTOR_RESOLVERS
 unset sartor_me sartor_resolvers sartor_nl sartor_cr

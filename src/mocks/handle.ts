@@ -40,8 +40,11 @@ export function handle({ method, url, body }: MockRequest, name: ScenarioName, n
   if (!pathname.startsWith(`${BASE}/`) || ('server' in scenario && scenario.server === 'old')) return new Response('404 page not found', { status: 404, headers: { 'content-type': 'text/plain' } });
   if ('server' in scenario && scenario.server === 'down') return problem(503, 'database_unavailable', 'The database is not available, so API keys cannot be checked');
 
-  const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
   const path = pathname.slice(BASE.length);
+  if ('server' in scenario && scenario.server === 'signedOut' && path !== '/auth/session') return problem(401, 'sign_in_required', 'Sign in first');
+  if (scenario.caller.role === 'none' && !['/auth/session', '/server-info'].includes(path)) return problem(403, 'forbidden', 'You have no rights here yet');
+
+  const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
   for (const route of ROUTES) {
     const params = (route.method ?? 'GET') === method ? matchPath(route.path, path) : undefined;
     if (!params) continue;
