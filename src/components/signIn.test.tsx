@@ -321,6 +321,10 @@ describe('approvals', () => {
     expect(isOther(shown, change({ approval: approval({ state: 'approved' }) }))).toBe(false);
     expect(isOther(change({ approval: approval({ state: 'expired' }) }), change({ approval: approval({ digest: 'd2' }) }))).toBe(false);
     expect(isOther(undefined, shown)).toBe(false);
+    const inOpenRequest = (a: Partial<Approval>) => change({ id: 'chg_open', approval: approval(a) });
+    for (const state of ['approved', 'used', 'rejected'] as const) expect(isOther(shown, inOpenRequest({ state }))).toBe(false);
+    expect(isOther(shown, inOpenRequest({ state: 'used', digest: 'd2' }))).toBe(true);
+    expect(isOther(shown, inOpenRequest({}))).toBe(true);
     expect(panel(shown, true)).toContain('changed after the page loaded it');
   });
 
