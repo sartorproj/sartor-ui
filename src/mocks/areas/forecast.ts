@@ -16,7 +16,7 @@ export function autoscalingOf(w: Schemas['Workload'], { ago }: MockContext): Sch
     cpuRequestFloor: 'scalingPoint',
     targets: [],
     forecast: {
-      mode: 'show',
+      mode: 'write',
       state: 'ready',
       reasons: [],
       method: 'sameTime',
@@ -27,6 +27,14 @@ export function autoscalingOf(w: Schemas['Workload'], { ago }: MockContext): Sch
       pods: 7,
       checkedAt: ago(10),
       forecastAt: ago(0.5),
+      trigger: {
+        state: 'read',
+        url: 'http://sartor-agent-forecast.sartor-system.svc:8089/v1/shop/catalog',
+        lastReadAt: ago(0.05),
+        answer: { pods: 7, reason: 'Forecast', validUntil: ago(-23.5) },
+        fallback: false,
+        fallbackSupported: true,
+      },
     },
   };
 }

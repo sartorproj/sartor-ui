@@ -24,7 +24,7 @@ export function SizingFields({ fields, drafts, onChange, errors, preset }: Props
         const value = drafts[f.path] ?? '';
         const set = (text: string) => onChange({ ...drafts, [f.path]: text });
         const given = f.path in fromPreset ? `Preset: ${settingValue(f.path, fromPreset[f.path])}` : undefined;
-        const field = { label: f.unit ? `${f.label} (${f.unit})` : f.label, hint: f.hint, error: errors[f.path] };
+        const field = { label: f.unit ? `${f.label} (${f.unit.trim()})` : f.label, hint: f.hint, error: errors[f.path] };
         if (f.kind === 'select' || f.kind === 'strategy') {
           const options = f.options ?? strategies?.items.map((s) => ({ value: s.name, label: s.displayName || s.name })) ?? [];
           return <SelectField key={f.path} {...field} value={value} onChange={set} options={options} none={given ?? 'Not set'} />;

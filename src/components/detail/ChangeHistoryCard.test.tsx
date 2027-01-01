@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Tailoring } from '@/lib/api';
-import { changeHistory } from '@/lib/changeHistory';
+import { changeHistory, triggerPhaseHint, triggerSummary } from '@/lib/changeHistory';
 import { CHANGE_RECORDS } from '@/lib/serverContract.fixtures';
 import { scalingTarget } from '@/lib/v2/testFixtures';
 import { ChangeHistoryCard } from './ChangeHistoryCard';
@@ -135,8 +135,40 @@ describe('ChangeHistoryCard', () => {
     expect(text([{ ...RECORD, before: [], written: [] }])).toContain('The values were not recorded for this change.');
   });
 
+  test('shows a forecast trigger change without complaining about missing values', () => {
+    const shown = text([
+      {
+        ...RECORD,
+        before: [],
+        written: [],
+        verification: undefined,
+        trigger: { scaledObject: 'web', action: 'added', url: 'http://sartor-forecast/v1/shop/web', fallbackReplicas: 3, result: 'read', appliedAt: '2026-12-30T12:00:00Z' },
+      },
+    ]);
+    expect(shown).toContain('Add the forecast trigger to web');
+    expect(shown).toContain('Read by KEDA');
+    expect(shown).toContain('3 pods');
+    expect(shown).toContain('http://sartor-forecast/v1/shop/web');
+    expect(shown).not.toContain('not recorded');
+  });
+
   test('explains why a change can stay open', () => {
     expect(text([{ ...RECORD, state: 'open' }])).toContain('--track-pull-requests');
     expect(text(CHANGE_RECORDS)).not.toContain('--track-pull-requests');
+  });
+});
+
+describe('a change of only the forecast trigger', () => {
+  const removed = { action: 'removed', scaledObject: 'web' } as const;
+
+  test('says what it does, also when it was never merged', () => {
+    expect(triggerSummary(removed)).toBe('Take the forecast trigger out of web');
+  });
+
+  test('never speaks of new values', () => {
+    expect(triggerPhaseHint({ ...removed, result: 'notApplied' }, 'merged')).toBe('Merged, not applied in the cluster yet');
+    expect(triggerPhaseHint({ ...removed, result: 'applied' }, 'rolledOut')).toBe('Removed from the cluster');
+    expect(triggerPhaseHint(removed, 'merged')).toBe("The ScaledObject in the cluster doesn't have the change yet");
+    expect(triggerPhaseHint(removed, 'closed')).toBeUndefined();
   });
 });

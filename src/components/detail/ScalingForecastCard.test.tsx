@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { ProblemError, type Schemas } from '@/lib/v2/client';
 import { scalingForecastQuery } from '@/lib/v2/queries';
 import { scalingForecast } from '@/lib/v2/testFixtures';
+import { ForecastTrigger } from './ForecastTrigger';
 import { ScalingForecastCard } from './ScalingForecastCard';
 
 const target = { cluster: 'example-east', namespace: 'apps', kind: 'Deployment', name: 'example-api', component: undefined };
@@ -27,9 +28,17 @@ function card(over: Partial<Schemas['ScalingForecast']> = {}, series?: Partial<S
 }
 
 describe('ScalingForecastCard', () => {
-  test('says that nothing scales on it', () => {
-    expect(card({}, {})).toContain('Nothing scales on this forecast yet');
-    expect(card({ mode: 'write' as 'show' }, {})).not.toContain('Nothing scales');
+  test('says that nothing scales on it, unless there is a trigger', () => {
+    expect(card({}, {})).toContain('Nothing scales on this forecast.');
+    expect(card({ mode: 'write', trigger: { state: 'read' } }, {})).not.toContain('Nothing scales');
+    expect(card({ trigger: { state: 'leftOver' } }, {})).not.toContain('Nothing scales');
+  });
+
+  test('links the open pull request only while the trigger waits for it', () => {
+    const html = (state: Schemas['ForecastTrigger']['state'], url?: string) => renderToStaticMarkup(<ForecastTrigger trigger={{ state }} pullRequest={{ label: 'MR !7', url }} />);
+    expect(html('proposed', 'https://git.example.com/7')).toContain('href="https://git.example.com/7"');
+    expect(html('proposed')).not.toContain('<a');
+    expect(html('read', 'https://git.example.com/7')).not.toContain('MR !7');
   });
 
   test('all reasons', () => {
