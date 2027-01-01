@@ -58,7 +58,7 @@ export function LogsPanel({ alert, evidence, now }: { alert: Schemas['AlertDetai
   const enabled = useFeature('alertLogs');
   const { hash } = useLocation();
   const panel = useRef<HTMLDivElement>(null);
-  const { data, error, isFetching, refetch } = useQuery(alertLogsQuery(alert.id, alert.generation));
+  const { data, error, isFetching, refetch } = useQuery(alertLogsQuery(alert));
   const linked = hash === '#logs';
   // The panels above grow when the evidence is there.
   const placed = !!evidence;

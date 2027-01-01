@@ -308,21 +308,27 @@ export const alertQuery = (id: string) => queryOptions({ queryKey: ['v2', 'alert
 const EVIDENCE_PENDING_MS = 5_000;
 const MESSAGE_MS = 2_000;
 
-/** When the alert fires again, there is new evidence. */
-export const alertEvidenceQuery = (id: string, generation: number) =>
+type About = Pick<Schemas['AlertDetail'], 'id' | 'generation' | 'cluster' | 'workload'>;
+
+/** An alert can turn out to be about another workload while it fires. */
+export const aboutKey = ({ cluster, workload: w }: Pick<About, 'cluster' | 'workload'>): string =>
+  JSON.stringify(w ? [w.cluster, w.namespace, w.group, w.kind, w.name] : [cluster]);
+
+/** When the alert fires again or is about another workload, there is new evidence. */
+export const alertEvidenceQuery = (alert: About) =>
   queryOptions({
-    queryKey: ['v2', 'alert-evidence', id, generation],
-    queryFn: () => apiV2.getAlertEvidence(id),
+    queryKey: ['v2', 'alert-evidence', alert.id, alert.generation, aboutKey(alert)],
+    queryFn: () => apiV2.getAlertEvidence(alert.id),
     // What comes late is added in the hour after the start.
     refetchInterval: (query) => (query.state.data?.complete ? SERVER_MS : EVIDENCE_PENDING_MS),
     retry: retryUnlessFinal,
   });
 
 /** Read once on request, because each reading is recorded, and forgotten when the page is left. */
-export const alertLogsQuery = (id: string, generation: number) =>
+export const alertLogsQuery = (alert: About) =>
   queryOptions({
-    queryKey: ['v2', 'alert-logs', id, generation],
-    queryFn: () => apiV2.getAlertLogs(id),
+    queryKey: ['v2', 'alert-logs', alert.id, alert.generation, aboutKey(alert)],
+    queryFn: () => apiV2.getAlertLogs(alert.id),
     enabled: false,
     staleTime: Infinity,
     gcTime: 0,

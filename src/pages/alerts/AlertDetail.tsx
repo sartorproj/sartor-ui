@@ -47,7 +47,7 @@ function Sentence({ alert, now }: { alert: Schemas['AlertDetail']; now: number }
 function Content({ alert, now, stale }: { alert: Schemas['AlertDetail']; now: number; stale: boolean }) {
   const { info } = useServer();
   const enabled = useFeature('alertEvidence');
-  const { data: evidence, error } = useQuery({ ...alertEvidenceQuery(alert.id, alert.generation), enabled });
+  const { data: evidence, error } = useQuery({ ...alertEvidenceQuery(alert), enabled });
   const collected = enabled && !isUnavailable(error);
   const failed = collected && !!error && !evidence;
   return (
@@ -89,7 +89,9 @@ export default function AlertDetail() {
   const now = useNow();
   const [selected] = useSelectedClusters();
   const enabled = useFeature('alerts');
-  const { data, error, refetch } = useQuery({ ...alertQuery(id), enabled });
+  const { data: kept, error, refetch } = useQuery({ ...alertQuery(id), enabled });
+  // It can move to a workload that this person may not see while the page is open.
+  const data = isMissing(error) ? undefined : kept;
   const list = withClusters('/alerts', selected);
   return (
     <Page

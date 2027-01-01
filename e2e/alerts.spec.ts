@@ -161,6 +161,34 @@ test('a fix that changed meanwhile is not sent', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('an alert that is about another workload by now leaves nothing of the one before', async ({ page }) => {
+  await open(page, '/alerts/alr_0');
+  const [alert, evidence] = await page.evaluate(async () => Promise.all(['', '/evidence'].map(async (path) => (await fetch(`/api/v2/alerts/alr_0${path}`)).json())));
+  await page.getByRole('button', { name: 'Show the logs' }).click();
+  await expect(panel(page, 'Logs').locator('pre').first()).toBeVisible();
+  await reply(page, '/alerts/alr_0/fix', 'POST', 202, { id: 'chg_1', phase: 'proposed' });
+  await page.getByRole('button', { name: 'Open pull request' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Open pull request' }).click();
+  await expect(page.getByRole('link', { name: 'See what becomes of it' })).toBeVisible();
+
+  await reply(page, '/alerts/alr_0', 'GET', 200, { ...alert, workload: { ...alert.workload, name: 'other' } });
+  await reply(page, '/alerts/alr_0/evidence', 'GET', 200, { ...evidence, cause: { confidence: 'unknown', summary: 'Nothing is known about the other one', reasons: [], missing: [] } });
+  await page.clock.runFor(35_000);
+  await expect(page.locator('main')).toContainText('Nothing is known about the other one');
+  await expect(panel(page, 'Logs').locator('pre')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show the logs' })).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'See what becomes of it' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open pull request' })).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Show the logs' }).click();
+  await expect(panel(page, 'Logs').locator('pre').first()).toBeVisible();
+  await reply(page, '/alerts/alr_0', 'GET', 404, { title: 'Not Found', status: 404, code: 'not_found' });
+  await page.clock.runFor(35_000);
+  await expect(page.getByText("This alert isn't there")).toBeVisible();
+  await expect(page.locator('main')).not.toContainText(alert.title);
+  await expect(page.locator('pre')).toHaveCount(0);
+});
+
 test('missing evidence is said, and never looks like nothing happened', async ({ page }) => {
   await open(page, '/alerts/alr_1');
   await expect(panel(page, 'Changed before the alert')).toContainText('The agent was not running.');

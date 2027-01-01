@@ -16,6 +16,7 @@ import { mayFix } from '@/lib/rights';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
 import { isProblem, type Schemas } from '@/lib/v2/client';
+import { aboutKey } from '@/lib/v2/queries';
 
 type Fix = Schemas['AlertFix'];
 
@@ -33,21 +34,22 @@ function Values({ fix }: { fix: Fix }) {
 }
 
 /** Lives as long as the panel, because the alert is read again after an answer and the fix can be another one or gone by then. */
-function useProposal(alertId: string, state?: Fix['state']) {
+function useProposal(alert: Schemas['AlertDetail']) {
   const client = useQueryClient();
   // What is shown stays while the question is open, so that nobody sends values they haven't seen.
   const [shown, setShown] = useState<Fix>();
   const close = () => setShown(undefined);
-  const { mutate, data, error, isPending, reset } = useMutation({
-    mutationFn: (version: string) => apiV2.proposeAlertFix(alertId, version),
-    onSettled: () => client.invalidateQueries({ queryKey: ['v2', 'alert', alertId] }),
+  const about = aboutKey(alert);
+  const { mutate, data, variables, error, isPending, reset } = useMutation({
+    mutationFn: ({ version }: { version: string; about: string }) => apiV2.proposeAlertFix(alert.id, version),
+    onSettled: () => client.invalidateQueries({ queryKey: ['v2', 'alert', alert.id] }),
     onSuccess: close,
     onError: (e) => {
       if (isProblem(e, 'fix_changed') || isProblem(e, 'fix_not_possible')) close();
     },
   });
   // The same fix can be offered again after a request ended, and then it needs its button back.
-  const over = !!data && state !== 'ready';
+  const over = !!data && (alert.proposedFix?.state !== 'ready' || variables.about !== about);
   useEffect(() => {
     if (over) reset();
   }, [over, reset]);
@@ -55,13 +57,13 @@ function useProposal(alertId: string, state?: Fix['state']) {
   const gone = isProblem(error, 'fix_not_possible');
   return {
     shown,
-    sent: data,
+    sent: over ? undefined : data,
     isPending,
     nothingSent: changed ? 'The proposal changed after you opened this page, and nothing was sent. Look at the new one first.' : gone ? 'This fix is not possible any more, and nothing was sent.' : undefined,
     failed: error && !changed && !gone ? errorMessage(error) : undefined,
     open: (fix: Fix) => { reset(); setShown(fix); },
     close,
-    send: () => mutate(shown!.version!),
+    send: () => mutate({ version: shown!.version!, about }),
   };
 }
 
@@ -106,7 +108,7 @@ export function FixPanel({ alert, className }: { alert: Schemas['AlertDetail']; 
   const { info } = useServer();
   const enabled = useFeature('alertFixes');
   const fix = alert.proposedFix;
-  const proposal = useProposal(alert.id, fix?.state);
+  const proposal = useProposal(alert);
   if (!enabled || !knowsFixes(fix)) return null;
   const reason = fixReason(fix);
   const none = noFixNote(fix);
