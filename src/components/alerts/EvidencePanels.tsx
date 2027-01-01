@@ -113,7 +113,7 @@ export function ChangedBefore({ alert, evidence, limited }: { alert: Schemas['Al
             </ul>
           )}
           {items.length > shown.length && <div className="border-t border-border px-4 py-2.5"><Button variant="outline" size="sm" onClick={() => setAll(true)}>Show all {items.length}</Button></div>}
-          {items.length === 0 && complete && unsure && <State kind="notRecorded" title="No changes are listed">The alert fired more than once, and Sartor doesn't say which hours it looked at. So something can have been changed before.</State>}
+          {items.length === 0 && complete && unsure && <State kind="notRecorded" title="No changes are listed">{alert.endedAt ? "When the alert started again isn't known, so Sartor looked at the hours around its end." : "The alert fired more than once, and Sartor doesn't say which hours it looked at."} So something can have been changed before.</State>}
           {items.length === 0 && complete && !unsure && <State kind="empty" title="Nothing was changed in the 2 hours before">The agent was watching all the time.</State>}
           <Incomplete part={evidence.changes} what="Changes in the cluster" />
           <Incomplete part={evidence.sartorChanges} what="Changes by Sartor" />

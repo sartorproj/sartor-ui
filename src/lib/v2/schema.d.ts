@@ -5679,8 +5679,15 @@ export interface components {
             reason?: string;
             /** @description The same for people. */
             message?: string;
-            /** @description The resources of the containers that would change. */
+            /**
+             * @description What the containers that would change run with now. When `change` has an open
+             *     pull request, it is what ran when that was opened, like in its description.
+             */
             before?: components["schemas"]["NamedResources"][];
+            /**
+             * @description What they would get. When `change` has an open pull request, it is what that
+             *     has by now, which can be more than the fix asked for.
+             */
             after?: components["schemas"]["NamedResources"][];
             /** @description What the higher requests cost with the current replicas. Absent without prices. */
             costPerMonth?: {
@@ -5746,7 +5753,9 @@ export interface components {
              * Format: date-time
              * @description The start that the evidence and its times are about, such as the 2 hours before
              *     it: when this `generation` of the alert began to fire. It is later than
-             *     `openedAt` of the alert when it fired again. Absent when it isn't known.
+             *     `openedAt` of the alert when it fired again. Absent when it isn't known, for
+             *     example when it fired again and ended while the server was away. The evidence is
+             *     then about the time around the end of the alert.
              */
             startsAt?: string;
             /** @description Whether nothing is `pending` any more. */

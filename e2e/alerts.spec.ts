@@ -245,6 +245,9 @@ test('an alert that fired again has the times of its last start, and none when t
   await reply(page, '/alerts/alr_0/evidence', 'GET', 200, { ...empty, startsAt: undefined });
   await page.reload();
   await expect(panel(page, 'Changed around the alert')).toContainText("Sartor doesn't say which hours it looked at");
+  await reply(page, '/alerts/alr_0', 'GET', 200, { ...alert, generation: 2, state: 'resolved', endedAt: alert.lastSeenAt });
+  await page.reload();
+  await expect(panel(page, 'Changed around the alert')).toContainText('Sartor looked at the hours around its end');
   await expect(page.locator('main')).not.toContainText('Nothing was changed');
   expect(await problems(page)).toEqual([]);
 });

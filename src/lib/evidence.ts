@@ -33,11 +33,11 @@ export function evidenceStart({ generation, openedAt }: Pick<Schemas['Alert'], '
   return at === undefined ? undefined : Date.parse(at);
 }
 
-/** Without a known start, all the time from the first one on. */
+/** Without a known start, the evidence of an alert that is over is about the time around its end. Before it is over, all the time from the first start on. */
 export function evidenceSpan(alert: Pick<Schemas['Alert'], 'openedAt' | 'endedAt'>, start: number | undefined, now: number): Span {
   if (start !== undefined) return alertSpan(new Date(start).toISOString(), now);
-  const { from, to } = alertSpan(alert.openedAt, now);
-  return { from, to: Math.max(to, alert.endedAt ? Date.parse(alert.endedAt) : now) };
+  if (alert.endedAt) return alertSpan(alert.endedAt, now);
+  return { from: alertSpan(alert.openedAt, now).from, to: now };
 }
 
 const sartorTime = (c: Change) => c.rolledOutAt ?? c.mergedAt ?? c.createdAt;
