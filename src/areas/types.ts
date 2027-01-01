@@ -7,7 +7,7 @@ import type { Tone } from '@/lib/format';
 
 /*
  * What a part of the UI adds to it. Each has its own folder with one `area.ts`, and nothing outside
- * the folder knows its pages. How to add one is in the README, under "Adding a page".
+ * the folder knows its pages. How to add one is in docs/development.md, under "Adding a page".
  */
 
 /** Loads a page when it is opened: `() => import('./Alerts')`. */
