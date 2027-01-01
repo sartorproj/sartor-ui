@@ -38,11 +38,12 @@ fi
 # The stub is nginx from the image under test; it echoes the request URI, API key and highest role.
 STUB_CONF="pid /tmp/stub.pid; error_log /dev/stderr; events {}
 http {
-  access_log off;
+  access_log off; client_max_body_size 0;
   client_body_temp_path /tmp/cb; proxy_temp_path /tmp/pt; fastcgi_temp_path /tmp/ft;
   uwsgi_temp_path /tmp/ut; scgi_temp_path /tmp/st;
   server {
     listen ${STUB_PORT};
+    location ~ ^/(scim|mcp|\\.well-known)(/|\$) { default_type text/plain; return 200 \"stub uri=\$request_uri key=\$http_x_api_key authorization=\$http_authorization\"; }
     location / { default_type text/plain; return 200 \"stub uri=\$request_uri key=\$http_x_api_key role=\$http_x_sartor_max_role\"; }
   }
 }"
@@ -144,12 +145,51 @@ expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=test-key role=viewer"
 expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=test-key role=viewer" -H 'X-API-Key: from-browser'
 expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key=test-key role=viewer" -H 'X-Sartor-Max-Role: admin'
 expect / 200
+expect /scim/v2/example/Users 404
+expect /mcp 404
+expect /.well-known/oauth-protected-resource/mcp 404
 stop_ui key
 
 CASE="SARTOR_MAX_ROLE set"
 start_ui role -e SARTOR_API_URL="$STUB_URL" -e SARTOR_MAX_ROLE=operator
 expect /api/v1/atelier 200 "stub uri=/api/v1/atelier key= role=operator" -H 'X-Sartor-Max-Role: admin'
 stop_ui role
+
+CASE="SARTOR_SIGN_IN=true"
+start_ui signin -e SARTOR_API_URL="$STUB_URL" -e SARTOR_SIGN_IN=true -e SARTOR_API_KEY=test-key -e SARTOR_MAX_ROLE=admin
+expect /api/v2/server-info 200 "stub uri=/api/v2/server-info key= role="
+expect /api/v2/server-info 200 "stub uri=/api/v2/server-info key= role=" -H 'X-API-Key: from-browser' -H 'X-Sartor-Max-Role: admin' -H 'Cookie: __Host-sartor-session=x'
+expect "/api/v2/auth/callback/example?code=smoke-code" 200 "stub uri=/api/v2/auth/callback/example?code=smoke-code key= role=" -H 'X-API-Key: from-browser'
+expect "/api/v2//auth/callback/example?code=smoke-code" 200
+expect "/scim/v2/example/Users?filter=userName%20eq%20%22smoke-person%22" 200 "stub uri=/scim/v2/example/Users?filter=userName%20eq%20%22smoke-person%22 key= authorization=Bearer scim-token" -H 'Authorization: Bearer scim-token'
+if docker logs "${PREFIX}-signin" 2>&1 | grep -q smoke-person; then fail "$CASE: a user name of SCIM is in the log"; else pass "$CASE: no user name of SCIM in the log"; fi
+expect /mcp 200 "stub uri=/mcp key= authorization=Bearer mcp-token" -H 'Authorization: Bearer mcp-token'
+expect /.well-known/oauth-protected-resource 200 "stub uri=/.well-known/oauth-protected-resource key= authorization="
+expect /.well-known/oauth-protected-resource/mcp 200 "stub uri=/.well-known/oauth-protected-resource/mcp key= authorization="
+expect /mcpx 200
+answer=$(mktemp)
+head -c 1500000 /dev/zero | tr '\0' a > "$answer"
+expect /api/v2/saml/example/acs 200 "stub uri=/api/v2/saml/example/acs key= role=" -H 'X-API-Key: from-browser' --data-binary "@$answer"
+expect /api/v2/saml/example/metadata 413 "" --data-binary "@$answer"
+expect /api/v2/saml/example/acs/x 413 "" --data-binary "@$answer"
+expect /api/v2/access-rules 413 "" --data-binary "@$answer"
+truncate -s 1048576 "$answer"
+expect /api/v2/saml/example/acs 200 "" --data-binary "@$answer"
+rm -f "$answer"
+if docker logs "${PREFIX}-signin" 2>&1 | grep -q smoke-code; then fail "$CASE: a sign-in code is in the log"; else pass "$CASE: no sign-in code in the log"; fi
+if docker logs "${PREFIX}-signin" 2>&1 | grep -q 'not sending SARTOR_API_KEY'; then pass "$CASE: warns about the unused key"; else fail "$CASE: no warning about the unused key"; fi
+stop_ui signin
+
+CASE="SARTOR_SIGN_IN=true, unresolvable upstream"
+start_ui signindown -e SARTOR_API_URL=http://sartor-server.invalid:8080 -e SARTOR_SIGN_IN=true
+expect "/api/v2/auth/callback/example?code=smoke-code" 502
+if docker logs "${PREFIX}-signindown" 2>&1 | grep -q smoke-code; then fail "$CASE: a sign-in code is in the log"; else pass "$CASE: no sign-in code in the log"; fi
+stop_ui signindown
+
+CASE="session cookie without SARTOR_SIGN_IN"
+start_ui cookie -e SARTOR_API_URL="$STUB_URL" -e SARTOR_API_KEY=test-key -e SARTOR_SIGN_IN=yes
+expect /api/v2/server-info 200 "stub uri=/api/v2/server-info key=test-key role=viewer" -H 'Cookie: __Host-sartor-session=x' -H 'X-Sartor-Max-Role: admin'
+stop_ui cookie
 
 CASE="invalid SARTOR_MAX_ROLE"
 start_ui badrole -e SARTOR_API_URL="$STUB_URL" -e SARTOR_MAX_ROLE='owner"'

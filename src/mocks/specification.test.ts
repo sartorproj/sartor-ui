@@ -91,15 +91,10 @@ function problems(value: unknown, schema: Schema, at: string): string[] {
 }
 
 /** Values that a description lists. Those after "such as" are only examples, and one alone is something else. */
-const valuesIn = (description: string): string[] => (/such as|\bname\b|^As in/i.test(description) ? [] : [...description.matchAll(/`([A-Za-z][\w.]*)`/g)].map((m) => m[1]));
+const valuesIn = (description: string): string[] => (/such as|\bname\b|^As in|^The id of/i.test(description) ? [] : [...description.matchAll(/`([A-Za-z][\w.]*)`/g)].map((m) => m[1]));
 
 /** What newer servers send and the copy of the specification doesn't have yet. Remove it after an update of `api/v2.yaml`. */
-const NEWER = new Set([
-  '/settings 200.metricsSource.connected: missing',
-  ...['checkedBy', 'checkedAt', 'clusters'].map((name) => `/settings 200.metricsSource.${name}: not in the specification`),
-  '/settings 200.gitProvider.connected: missing',
-  '/settings 200.gitProvider.checkedAt: not in the specification',
-]);
+const NEWER = new Set(['/auth/session 200.signIn.providers[].problem: not in the specification']);
 
 const ask = (path: string, scenario: ScenarioName) => handle({ method: 'GET', url: `/api/v2${path}` }, scenario, NOW);
 

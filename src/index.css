@@ -23,14 +23,13 @@
   --color-secondary: #eef0f3;
   --color-accent: #e3e6eb;
 
-  /* Two levels of text. "subtle" is the older name of the second one, for the pages of access rules and signing in. */
+  /* Two levels of text. */
   --color-foreground: #14171c;
   --color-card-foreground: #14171c;
   --color-popover-foreground: #14171c;
   --color-secondary-foreground: #14171c;
   --color-accent-foreground: #14171c;
   --color-muted-foreground: #525a66;
-  --color-subtle: #525a66;
 
   /* Links, actions and what is selected. Never a state. */
   --color-primary: #1c5bc7;
@@ -93,7 +92,6 @@
   --color-secondary-foreground: #e9ebee;
   --color-accent-foreground: #e9ebee;
   --color-muted-foreground: #a7afba;
-  --color-subtle: #a7afba;
 
   --color-primary: #86b4ff;
   --color-primary-foreground: #0d1420;

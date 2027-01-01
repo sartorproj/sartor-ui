@@ -45,6 +45,8 @@ export function blockText({ code, source }: Block, hasTailoring: boolean): { why
       };
     case 'writesDisabled':
       return { why: "This server doesn't write to Git, for any workload." };
+    case 'signInRequired':
+      return { why: `${policy} requires an approval, but nobody can sign in to this server to give one.`, help: 'Set up sign-in for the server, or change the policy.' };
     case 'ignored':
       return { why: 'The last pull request was closed with the label sartor-ignore.', help: 'Remove the label from it to get pull requests again.' };
     case 'controllerRunning':

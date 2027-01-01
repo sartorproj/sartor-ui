@@ -145,7 +145,7 @@ describe('an access rule', () => {
   test('says what helps when nobody would be admin any more', () => {
     const t = text(<AccessProblem error={new ProblemError('x', 409, 'last_admin')} doing="delete" />);
     expect(t).toContain('Nothing was deleted');
-    expect(t).toContain('First give it to another API key');
+    expect(t).toContain('First give it to somebody else');
     expect(text(<AccessProblem error={new ProblemError('Too many rules', 409, 'too_many_access_rules')} doing="save" />)).toContain('Could not save the access rule: Too many rules');
   });
 });

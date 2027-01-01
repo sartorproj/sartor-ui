@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { ProviderNotices } from '@/components/access/ProviderNotices';
+import { ScimNotices } from '@/components/access/ScimProviders';
 import { AccessGate } from '@/components/access/AccessGate';
 import { ApiProblem } from '@/components/ApiProblem';
 import { DataTable, type TableColumn } from '@/components/DataTable';
@@ -9,12 +11,12 @@ import { Page, Panel } from '@/components/Page';
 import { Loading, State } from '@/components/State';
 import { Button } from '@/components/ui/button';
 import { keepsAccess, mayManageAccess, placeText } from '@/lib/access';
-import { isSame, subjectText, type AccessRule } from '@/lib/accessRules';
+import { isAbout, isReplaced, subjectText, type AccessRule } from '@/lib/accessRules';
 import { actorText } from '@/lib/changePhase';
 import { useServer } from '@/lib/server';
 import { accessRulesQuery, apiKeysQuery } from '@/lib/v2/queries';
 
-type RuleRow = AccessRule & { who: string; where: string; own: boolean; /** Why the rule has no effect. */ idle?: string };
+type RuleRow = AccessRule & { who: string; where: string; own: boolean; /** Why the rule has no effect. */ idle?: string; replaced: boolean };
 
 const rulePath = (r: Pick<AccessRule, 'name'>) => `/access/${encodeURIComponent(r.name)}`;
 
@@ -45,9 +47,9 @@ const columns: TableColumn<RuleRow>[] = [
         <span className="max-w-full truncate" title={`${r.who} (${r.subject.id})`}>
           {r.who}
         </span>
-        {r.own && <Pill tone="info">This UI</Pill>}
+        {r.own && <Pill tone="info">{r.subject.type === 'person' ? 'You' : r.subject.type !== 'apiKey' ? 'Your group' : 'This UI'}</Pill>}
         {r.idle && (
-          <Pill tone="warn" title="The rule has no effect">
+          <Pill tone="warn" title={r.replaced ? 'The rule has no effect, because the identity provider now sends its groups by itself. Make a rule for one of those.' : 'The rule has no effect'}>
             {r.idle}
           </Pill>
         )}
@@ -84,7 +86,7 @@ const columns: TableColumn<RuleRow>[] = [
 
 function Rules() {
   const navigate = useNavigate();
-  const { info } = useServer();
+  const { info, signIn } = useServer();
   const { state } = useLocation() as { state?: { saved?: string; deleted?: string } };
   const { data, error, refetch } = useQuery(accessRulesQuery());
   const { data: keys } = useQuery(apiKeysQuery());
@@ -92,12 +94,14 @@ function Rules() {
   const states = new Map(keys?.items.map((k) => [k.id, k.state]));
   const rows = data.items.map((r): RuleRow => {
     const keyState = r.subject.type === 'apiKey' ? states.get(r.subject.id) : undefined;
+    const replaced = isReplaced(r.subject, signIn?.providers);
     return {
       ...r,
+      replaced,
       who: subjectText(r.subject),
       where: placeText(r),
-      own: isSame(r.subject, info?.caller.subject),
-      idle: r.subject.name === undefined ? 'Not there any more' : keyState === 'revoked' ? 'Revoked' : keyState === 'expired' ? 'Expired' : undefined,
+      own: isAbout(r.subject, info?.caller),
+      idle: replaced ? 'No effect any more' : r.subject.type !== 'group' && r.subject.name === undefined ? 'Not there any more' : keyState === 'revoked' ? 'Revoked' : keyState === 'expired' ? 'Expired' : undefined,
     };
   });
   return (
@@ -107,11 +111,13 @@ function Rules() {
           {state.saved ? `Saved ${state.saved}.` : `Deleted ${state.deleted}.`} That counts from now on.
         </p>
       )}
-      <p className="text-xs text-muted-foreground">Rules add up, and an API key also keeps the role that it was created with. Keys in the Kubernetes Secret are always admin and have no rules.</p>
+      <ProviderNotices />
+      <ScimNotices />
+      <p className="text-xs text-muted-foreground">Rules add up, and an API key also keeps the role that it was created with. Keys in the Kubernetes Secret are always admin and have no rules.{signIn && ' People can only do what the rules for them and their groups allow.'}</p>
       {rows.length === 0 ? (
         <Panel flush>
           <State kind="empty" title="No access rules yet">
-            Every API key has only the role that it was created with. A rule gives a key another role, in all or some clusters and namespaces.
+            Every API key has only the role that it was created with. A rule gives a key another role, in all or some clusters and namespaces.{signIn && ' People who sign in may see nothing until a rule is for them or one of their groups.'}
           </State>
         </Panel>
       ) : (

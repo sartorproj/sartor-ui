@@ -500,6 +500,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/changes/{change}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a change that waits for it
+         * @description Lets Sartor apply exactly these values once, in exactly the way that was shown. Only somebody who
+         *     signed in with a browser and has the role `approver` or `admin` for the workload, and for
+         *     the namespaces of everything else in `fileChanges`, can do it. API keys, personal tokens,
+         *     the recovery key and MCP never can, and get `403` and `session_required`. Whoever asked for the change gets `403` and `own_request`, unless
+         *     `allowSelf` is true.
+         *
+         *     `409` means that nothing was decided:
+         *
+         *     - `change_differs`: The digest is another one by now, because the values, the file, the
+         *       branch, how they are applied or the policies changed. Read the change again and show it.
+         *     - `already_decided`: Somebody else was faster.
+         *     - `approval_ended`: The change doesn't wait for a decision, for example because the
+         *       request expired.
+         *
+         *     Sartor checks everything again when it uses the approval. It ends when something
+         *     changed, when it expires, or when the one who gave it can't approve there any more.
+         */
+        post: operations["approveChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/changes/{change}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a change that waits for an approval
+         * @description The change is over then. An open pull request stays as it is, unless its values are too
+         *     low by now, because Sartor has closed it then. The same values aren't proposed again
+         *     until the cooldown is over. The rest is as for `approve`, but
+         *     everybody who can approve there can also reject their own request.
+         */
+        post: operations["rejectChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/policies": {
         parameters: {
             query?: never;
@@ -984,6 +1042,8 @@ export interface paths {
          *     - `denied`: the identity provider refused, or the person cancelled.
          *     - `expired`: it took longer than 10 minutes, or began in another browser.
          *     - `provider_unavailable`: the identity provider doesn't answer.
+         *     - `not_provisioned`: the identity provider hasn't sent this person to Sartor over SCIM,
+         *       or has disabled them.
          *     - `failed`: anything else. The log of the server has the reason.
          */
         get: operations["startLogin"];
@@ -1113,9 +1173,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The people who have signed in
+         * The people who have signed in, or whom an identity provider has sent
          * @description For choosing the subject of an access rule, and for ending somebody's access. It needs
-         *     the role `admin` for all clusters.
+         *     the role `admin` for all clusters. Somebody whom an identity provider has deleted isn't
+         *     in it.
          */
         get: operations["listUsers"];
         put?: never;
@@ -1138,10 +1199,55 @@ export interface paths {
         post?: never;
         /**
          * End all sessions and personal tokens of somebody
-         * @description It counts from the next request on. They can sign in again as long as the identity
-         *     provider lets them. It needs the role `admin` for all clusters.
+         * @description It counts from the next request on, also for tokens that their identity provider has
+         *     issued before. They can sign in again as long as the identity provider lets them. It
+         *     needs the role `admin` for all clusters.
          */
         delete: operations["endUserSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The groups that identity providers have sent over SCIM
+         * @description For choosing a `scimGroup` as the subject of an access rule. Groups from the sign-in
+         *     aren't here, because Sartor only knows those of people who have signed in. It needs the
+         *     role `admin` for all clusters. Without an identity provider that uses SCIM the answer is
+         *     `501` and `scim_not_configured`.
+         */
+        get: operations["listGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The identity providers that send people and groups over SCIM
+         * @description It needs the role `admin` for all clusters. Without any the answer is `501` and
+         *     `scim_not_configured`.
+         */
+        get: operations["listScimProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1600,7 +1706,7 @@ export interface paths {
          * Open a pull request with the fix of an alert
          * @description Needs the role `operator` for the workload. It does what `proposedFix` of
          *     the alert says, in a pull or merge request that somebody has to merge.
-         *     Policies count as for every other change.
+         *     Policies count as for every other change, also one that requires an approval first.
          *
          *     Send the `version` that you have read. If the fix is another one by now, the
          *     answer is `409` and `fix_changed`. If there is nothing that can be done, it
@@ -1841,7 +1947,9 @@ export interface components {
              *     `too_many_exports`, `integration_not_testable`, `fix_changed`,
              *     `fix_not_possible`, `position_taken`, `too_many_routes`,
              *     `sign_in_required`, `sign_in_not_configured`, `session_required`, `several_credentials`, `cross_origin`, `personal_token_invalid`,
-             *     `too_many_personal_tokens`, `recovery_key_invalid` or `too_many_attempts`. There can be others.
+             *     `too_many_personal_tokens`, `recovery_key_invalid`, `too_many_attempts`,
+             *     `scim_not_configured`, `idp_token_invalid`, `identity_provider_unavailable`, `change_differs`,
+             *     `already_decided`, `approval_ended`, `own_request` or `approvals_unavailable`. There can be others.
              */
             code: string;
             detail: string;
@@ -1884,15 +1992,15 @@ export interface components {
          */
         DatabaseState: "none" | "ready" | "unavailable";
         ServerProblem: {
-            /** @description `analysesLate` when analyses are repeated much later than `--analysis-interval` says, for example because the servers can't keep up. There can be others. */
+            /** @description `analysesLate` when analyses are repeated much later than `--analysis-interval` says, for example because the servers can't keep up. `adminGroupMissing` when nobody has the role `admin` from the group in the settings of the sign-in, which only callers with that role everywhere see. There can be others. */
             code: string;
             message: string;
         };
         MissingFeature: {
             /**
              * @description `apiKeys`, `longHistory`, `agents`, `discovery`, `consolidation`,
-             *     `auditEvents`, `accessRules`, `signIn`, `webhooks`, `policies`, `gitWriteback`,
-             *     `integrations`, `alerts`, `messages`, `alertEvidence`, `alertLogs`,
+             *     `auditEvents`, `accessRules`, `signIn`, `webhooks`, `policies`, `approvals`,
+             *     `gitWriteback`, `integrations`, `alerts`, `messages`, `alertEvidence`, `alertLogs`,
              *     `alertFixes`, `alertRoutes`, `clusterChanges` or `promotions`. There can
              *     be others.
              */
@@ -1921,8 +2029,8 @@ export interface components {
             authenticated: boolean;
             subject?: components["schemas"]["CallerSubject"];
             /**
-             * @description How the caller showed who they are: `apiKey`, `session`, `personalToken` or
-             *     `recovery`. Absent without any. There can be others. Only somebody with the `subject.type`
+             * @description How the caller showed who they are: `apiKey`, `session`, `personalToken`, `idpToken` for
+             *     a token that an MCP client got from the identity provider, or `recovery`. Absent without any. There can be others. Only somebody with the `subject.type`
              *     `person` and the `credential` `session` can decide about changes that wait for an approval.
              */
             credential?: string;
@@ -1933,17 +2041,35 @@ export interface components {
             expiresAt?: string;
             /**
              * @description The ids of the groups of a person that count at the moment. A rule is also about
-             *     the caller when its `subject` has the type `group`, the same `provider`, and one of these as `id`.
+             *     the caller when its `subject` has the same `provider`, one of these as `id`, and the
+             *     type `scimGroup` if that provider has `scim`, or else `group`.
              */
             groups?: string[];
+            groupDetails?: components["schemas"]["GroupDetails"];
             noAccess?: components["schemas"]["NoAccess"];
+            /**
+             * @description True for everybody of an identity provider that has `syncNeededSince` in
+             *     `GET /scim-providers`: the database was restored, so groups give no rights until the
+             *     provider sends their members again. `grants` can have less than usual then. It doesn't
+             *     say whether the caller has lost anything. Absent otherwise, and as soon as the first member of
+             *     any group has arrived, so the caller's own groups can still be missing.
+             */
+            syncNeeded?: boolean;
+        };
+        /** @description The same groups as in `groups`, in the same order, with their names. */
+        GroupDetails: components["schemas"]["GroupDetail"][];
+        GroupDetail: {
+            id: string;
+            /** @description What it is called now. Absent for a group from the sign-in, of which only the id is known. */
+            name?: string;
         };
         /** @description Why somebody who signed in has no rights. */
         NoAccess: {
             /**
              * @description `no_matching_rule`: no access rule is about them or one of their groups. `no_groups`: neither,
              *     and the identity provider sent no groups. `too_many_groups`: it left them out because there are too
-             *     many. There can be others.
+             *     many. `sync_needed`: no rule is about them, and groups give no rights, as `syncNeeded` of the
+             *     caller says. There can be others.
              */
             code: string;
             message: string;
@@ -1985,6 +2111,11 @@ export interface components {
             id: string;
             /** @description For the button. */
             name: string;
+            /**
+             * @description Whether it sends people and groups over SCIM. Then only those groups count, as
+             *     `scimGroup`, and rules for a `group` of it have no effect.
+             */
+            scim: boolean;
         };
         LogoutResult: {
             /**
@@ -2043,16 +2174,97 @@ export interface components {
             name: string;
             userName?: string;
             email?: string;
-            /** @description The ids of their groups at the last sign-in. */
+            /**
+             * @description The ids of their groups: the `id` of those in `GET /groups` if the identity provider uses
+             *     SCIM, or else what it sent at the last sign-in.
+             */
             groups: string[];
+            groupDetails: components["schemas"]["GroupDetails"];
+            /** @description False when the identity provider has disabled them. Then they can do nothing here. */
+            active: boolean;
+            /** @description Whether the identity provider has sent them over SCIM. If it uses SCIM, nobody else can sign in. */
+            scim: boolean;
             /** @description How many haven't ended. */
             sessions: number;
             /** @description How many haven't expired. */
             personalTokens: number;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description Absent for somebody who has never signed in.
+             */
+            lastSignInAt?: string;
+        };
+        Group: {
+            /**
+             * @description The `id` in the subject of an access rule for a `scimGroup`. Sartor makes it, and
+             *     no other group ever gets it, also not one with the same name or `externalId`.
+             */
+            id: string;
+            provider: string;
+            /**
+             * @description What it is called now. Two groups can have the same name. A new group is only
+             *     refused when another one has its name and both have an `externalId`.
+             */
+            name: string;
+            /** @description Its id at the identity provider. Absent when that sent none. */
+            externalId?: string;
+            /** @description How many people in it are active. */
+            members: number;
+            /** @description Whether it is the group in the settings of the server that always has the role `admin`. */
+            adminGroup: boolean;
             /** Format: date-time */
-            lastSignInAt: string;
+            createdAt: string;
+        };
+        GroupList: {
+            items: components["schemas"]["Group"][];
+            /** @description Absent on the last page. */
+            nextPageToken?: string;
+        };
+        ScimProvider: {
+            id: string;
+            name: string;
+            /** @description The address to enter at the identity provider. */
+            baseUrl: string;
+            /** @description How many people it has sent and not deleted. */
+            users: number;
+            /** @description How many groups it has sent and not deleted. */
+            groups: number;
+            /**
+             * Format: date-time
+             * @description When it last sent or asked for something, to about a minute. Absent when it never did.
+             */
+            lastRequestAt?: string;
+            /**
+             * Format: date-time
+             * @description When the database was restored from a backup, if nobody is in any of its groups since. They
+             *     lose their members then, because somebody can have left since the backup. Let the identity
+             *     provider send everything again, not only changes. Absent as soon as one member has
+             *     arrived, so the others can still be missing.
+             */
+            syncNeededSince?: string;
+            /** @description How many access rules are for a `group` of it. They have no effect, because only a `scimGroup` counts. */
+            groupRulesWithoutEffect: number;
+            adminGroupProblem?: components["schemas"]["AdminGroupProblem"];
+        };
+        /**
+         * @description Why nobody has the role `admin` from the group in the settings of the server. Absent when
+         *     somebody has, and when that group is of another identity provider. Use the recovery key
+         *     or an API key with the role `admin` then.
+         */
+        AdminGroupProblem: {
+            /**
+             * @description `not_sent` when the identity provider hasn't sent the group yet, `deleted` when it has
+             *     deleted it, `recreated` when it has deleted it and created another one with the same
+             *     `externalId`, which doesn't count, or `empty` when nobody active is in it. There can be others.
+             */
+            code: string;
+            /** @description What to do about it. */
+            message: string;
+        };
+        ScimProviderList: {
+            items: components["schemas"]["ScimProvider"][];
         };
         UserList: {
             items: components["schemas"]["User"][];
@@ -2106,8 +2318,10 @@ export interface components {
         };
         AccessSubject: {
             /**
-             * @description `apiKey`, `person` or `group`. The last two are refused with `400` and
-             *     `invalid_parameter` when this server has no sign-in. There can be others later.
+             * @description `apiKey`, `person`, `group` for a group from the sign-in, or `scimGroup` for one from
+             *     SCIM. All but the first are refused with `400` and `invalid_parameter` when this
+             *     server has no sign-in. So is a new `group` of an identity provider that uses SCIM, and a
+             *     `scimGroup` that isn't in `GET /groups`. There can be others later.
              */
             type: string;
             /**
@@ -2117,12 +2331,12 @@ export interface components {
             provider?: string;
             /**
              * @description The id of the API key, from `GET /api-keys` or the command `server keys list`, or of the
-             *     person, from `GET /users`. For a group it is exactly what the identity provider
+             *     person, from `GET /users`, or of the `scimGroup`, from `GET /groups`. For a `group` it is exactly what the identity provider
              *     sends, as in `caller.groups`. Prefer providers that send ids: whoever can rename groups
              *     there could otherwise get the role.
              */
             id: string;
-            /** @description What it is called now. Absent for a group, and when it isn't there any more. */
+            /** @description What it is called now. Absent for a `group`, and when it isn't there any more. */
             readonly name?: string;
         };
         AccessRuleInput: {
@@ -2510,9 +2724,11 @@ export interface components {
         Signals: {
             /**
              * Format: int32
-             * @description Of all containers together. Absent when unknown.
+             * @description Of all containers together, or at least that many. Absent when unknown.
              */
             oomKills?: number;
+            /** @description True when there can be more than `oomKills`, because it is only a minimum for at least one container. */
+            oomKillsAtLeast?: boolean;
             /**
              * Format: int32
              * @description Of the container that is throttled the most. Absent when unknown.
@@ -2813,7 +3029,7 @@ export interface components {
              *     `trigger` are `ForecastNotReady`, `NoAddress`, `AgentTooOld`, `WriteBackOff`,
              *     `NotInGit`, `NotEditable`, `SharedFile`, `PullRequestClosed`, `NotAnalyzed`,
              *     `KedaTooOld`, `NotDeployed`, `NeverRead`, `NotReadAnyMore`, `RemovedByHand`,
-             *     `RemovalProposed`, `OpenPullRequest`, `RecommendOnly`, `OptedOut`, `Paused` or
+             *     `RemovalProposed`, `OpenPullRequest`, `NeedsApproval`, `SignalsUnavailable`, `RecommendOnly`, `OptedOut`, `Paused` or
              *     `Ignored`. `KedaTooOld` and `SharedFile` can also come with `starting` and `read`. There can be new ones.
              */
             code: string;
@@ -3005,6 +3221,8 @@ export interface components {
             noCPULimit?: boolean;
             /** Format: int32 */
             oomKills?: number;
+            /** @description True when there can be more than `oomKills`. */
+            oomKillsAtLeast?: boolean;
             /** Format: date-time */
             lastOOMKill?: string;
             /** Format: int32 */
@@ -3217,17 +3435,19 @@ export interface components {
          *     - `closed`, `ignored`: The pull request was closed without merging it.
          *       `ignored` when it has the label `sartor-ignore`, so there won't be another.
          *     - `withdrawn`: The change was given up before there was a pull request.
+         *     - `rejected`: Somebody decided against it. `message` has their reason.
          *
          *     There can be others, for example between `proposed` and `opened`.
          * @enum {string}
          */
-        ChangePhase: "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn";
+        ChangePhase: "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn" | "rejected";
         /** @description What the change waits for, if Sartor can't go on at the moment. */
         ChangeWait: {
             /**
-             * @description `gitRateLimit`, `gitUnavailable`, `gitRefused`, `clusterUnavailable`, or
+             * @description `gitRateLimit`, `gitUnavailable`, `gitRefused`, `clusterUnavailable`,
              *     `controllerPullRequest` while one that a controller opened is still
-             *     open. There can be others.
+             *     open, `approval` while somebody has to decide about it, or `signInRequired` when a
+             *     policy requires an approval and nobody can sign in. There can be others.
              */
             code: string;
             message: string;
@@ -3251,9 +3471,10 @@ export interface components {
             /** @description Absent when the workload has none. */
             tailoring?: components["schemas"]["TailoringRef"];
             phase: components["schemas"]["ChangePhase"];
-            /** @description Why the change was withdrawn; absent otherwise. */
+            /** @description Why the change was withdrawn or rejected; absent otherwise. */
             message?: string;
             waitingFor?: components["schemas"]["ChangeWait"];
+            approval?: components["schemas"]["ChangeApproval"];
             requestedBy?: components["schemas"]["AuditActor"];
             /** @description The Git provider, such as `github` or `gitlab`. */
             provider?: string;
@@ -3337,6 +3558,256 @@ export interface components {
              * @description When an analysis first saw the change in the cluster.
              */
             appliedAt?: string;
+        };
+        /**
+         * @description The approval that a policy requires, or the last one there was. Absent when none was
+         *     ever required. New values make a new request, with another digest.
+         */
+        ChangeApproval: {
+            state: components["schemas"]["ApprovalState"];
+            /**
+             * @description Stands for the workload, all values, `applyWith`, the repository, the branch, the file,
+             *     the policies, who changed them, and everything else below that is written. Send back the
+             *     one of what was shown.
+             */
+            digest: string;
+            applyWith: components["schemas"]["ApplyWith"];
+            /** @description Where the values are written. Always set for `pullRequest`. */
+            repository?: string;
+            /** @description The branch that the pull request is for. Absent for the default branch of the repository. */
+            branch?: string;
+            /** @description The file with the resources. Always set for `pullRequest`. */
+            path?: string;
+            /** @description The open pull request that gets the new values. Absent for a new one. */
+            pullRequest?: {
+                number: number;
+                url: string;
+            };
+            /**
+             * @description Who asked for the change, everybody in `ruleChanges`, and who created the API keys that
+             *     they used. None of them can approve, unless `allowSelf` is true. Sartor itself isn't
+             *     among them.
+             */
+            requesters: components["schemas"]["AuditActor"][];
+            /**
+             * @description Whether somebody asked for the change, or changed its rules, with an API key or another
+             *     credential of which Sartor doesn't know the person. It can be the one who looks at it now, and nothing keeps them from
+             *     approving it. Show this before the decision. It is in the audit log too.
+             */
+            requesterUnknown: boolean;
+            /** @description Whether those in `requesters` can approve. */
+            allowSelf: boolean;
+            /** @description The policies that require it, the highest priority first. */
+            policies: components["schemas"]["ApprovalPolicy"][];
+            /**
+             * @description Who changed what can be the cause of these values: the last change of each policy that
+             *     applies and does more than to require an approval, that of the override, and those of the
+             *     last 30 days that were replaced or removed since.
+             */
+            ruleChanges: components["schemas"]["RuleChange"][];
+            /**
+             * @description Every value that changes in Git, in all files, also those that follow from the others,
+             *     such as the bounds of a VerticalPodAutoscaler that would otherwise be in the way. Sartor
+             *     writes nothing else. When the files change so that it would, it asks again. Comments
+             *     and formatting aren't in it. Nobody is asked when Git has all values already, so this
+             *     is only empty for a request of a version without it, or with `hiddenFileChanges`.
+             */
+            fileChanges: components["schemas"]["FileChange"][];
+            /**
+             * @description True when `fileChanges` leaves out values of something else than the workload, which are
+             *     in a namespace that the caller can't see. The `digest` stands for them too.
+             */
+            hiddenFileChanges: boolean;
+            /** @description `github` or `gitlab`. */
+            provider?: string;
+            /** @description The branch that Sartor writes to. */
+            headBranch?: string;
+            /** @description What the file at `path` is, as `type` of a `WriteBack`. */
+            writeBackType?: string;
+            /** @description Where the Helm values have the resources. */
+            helmValuePath?: string;
+            /** @description Where the Helm values have the resources of single containers, by container. */
+            containerPaths?: {
+                [key: string]: string;
+            };
+            /** @description The HelmRelease or Kustomization of Flux in the file, as `flux` of a `WriteBack`. */
+            flux?: {
+                name?: string;
+                namespace?: string;
+                /** @description The ConfigMap in the file that has the values, if the HelmRelease gets them with `valuesFrom`. */
+                valuesConfigMap?: {
+                    name: string;
+                    /** @default values.yaml */
+                    key: string;
+                };
+            };
+            /** @description Where the HPA or ScaledObject is, as `autoscaler` of a `WriteBack`. */
+            autoscalerFile?: {
+                /** @description The file. By default that of the resources. */
+                path?: string;
+                /**
+                 * @description Where the Helm values have the list of metrics or triggers, such as
+                 *     `autoscaling.metrics`. Without it, the file has the manifest.
+                 */
+                helmValuePath?: string;
+            };
+            /** @description The targets of an HPA or ScaledObject that are replaced together with the requests. */
+            scalingTargets?: components["schemas"]["ScalingTargetEdit"][];
+            /**
+             * @description The bounds that Sartor calculated for VerticalPodAutoscalers. `fileChanges` has those that
+             *     are written, also of other resources.
+             */
+            verticalPodAutoscalers?: components["schemas"]["VerticalPodAutoscalerBounds"][];
+            /**
+             * @description The resources, `cpu` or `memory`, whose requests were calculated for a percentage target of
+             *     an autoscaler. The triggers of a ScaledObject for them stay as they are.
+             */
+            alignedResources?: string[];
+            /** Format: date-time */
+            requestedAt: string;
+            /**
+             * Format: date-time
+             * @description When a `pending` request ends without a decision, or an `approved` one without being
+             *     used. This also goes on while the cluster is away. Absent in the other states.
+             */
+            expiresAt?: string;
+            decision?: components["schemas"]["ApprovalDecision"];
+            /**
+             * Format: date-time
+             * @description When it was used, expired or ended.
+             */
+            endedAt?: string;
+            /** @description Why it is `ended`. */
+            message?: string;
+            mayDecide?: components["schemas"]["MayDecide"];
+        };
+        RuleChange: {
+            /** @description The name of the policy. Absent for the override of the workload. */
+            policy?: string;
+            /** @description Whether it was removed. Absent when it wasn't. */
+            deleted?: boolean;
+            /** Format: date-time */
+            at: string;
+            by: components["schemas"]["AuditActor"];
+        };
+        /** @description One value that changes in Git. */
+        FileChange: {
+            /** @description The file. */
+            path: string;
+            /** @description The manifest in the file. Absent for other files, such as Helm values. */
+            object?: {
+                kind: string;
+                name: string;
+                namespace?: string;
+            };
+            /** @description Which document of the file it is, from 1. Only set when `object` doesn't say it. */
+            document?: number;
+            /**
+             * @description Where the value is, such as `spec.template.spec.containers[name=app].resources.requests.cpu`.
+             *     Items of lists have what identifies them, or their number from 0. A key with other
+             *     characters is in quotes, as in `data["values.yaml"].resources.limits.memory`, which is also
+             *     a value inside of a text.
+             */
+            field: string;
+            /** @description Absent for a new value. */
+            from?: string;
+            /** @description Absent for a value that is removed. */
+            to?: string;
+            /**
+             * @description True for a change that is only made when the open pull request, whose values are too low,
+             *     can't be closed. Then it gets the change, and its branch has the value `from`.
+             */
+            openPullRequest?: boolean;
+            /**
+             * @description Set when the value isn't for the workload of the change or its autoscalers, for example
+             *     because another workload uses the same YAML anchor. Somebody who approves the change
+             *     needs the role for the namespace of this one too.
+             */
+            otherObject?: {
+                kind?: string;
+                name?: string;
+                /** @description Absent when the file doesn't say it. Then the role has to be for the whole cluster. */
+                namespace?: string;
+            };
+        };
+        ScalingTargetEdit: {
+            /** @description `HorizontalPodAutoscaler` or `ScaledObject`. */
+            kind: string;
+            name: string;
+            /** @enum {string} */
+            resource: "cpu" | "memory";
+            /** @description Set when the target is for one container. Otherwise it is for the whole pod. */
+            container?: string;
+            /** @description The values that are replaced. A target with another value stays as it is. */
+            from: components["schemas"]["AutoscalingTargetValue"][];
+            to: components["schemas"]["AutoscalingTargetValue"];
+        };
+        VerticalPodAutoscalerBounds: {
+            /** @description Of the VerticalPodAutoscaler. */
+            name: string;
+            container: string;
+            minAllowed?: components["schemas"]["ResourceValues"];
+            maxAllowed?: components["schemas"]["ResourceValues"];
+        };
+        /**
+         * @description How the values get to the workload. An approval only counts for the way that was shown.
+         *
+         *     - `pullRequest`: Sartor writes them to Git and opens or updates a pull request.
+         *
+         *     There can be others. Show the name of one you don't know, and don't call it a pull request.
+         * @enum {string}
+         */
+        ApplyWith: "pullRequest";
+        /**
+         * @description - `pending`: Somebody has to decide.
+         *     - `approved`: Sartor applies it as soon as it can.
+         *     - `used`: Sartor began to apply it.
+         *     - `rejected`: Somebody decided against it.
+         *     - `expired`: Nobody decided in time, or the approval wasn't used in time.
+         *     - `ended`: Something else was in the way, and `message` says what: for example new
+         *       values, or that the one who approved can't do it there any more.
+         *
+         *     There can be others.
+         * @enum {string}
+         */
+        ApprovalState: "pending" | "approved" | "used" | "rejected" | "expired" | "ended";
+        ApprovalPolicy: {
+            name: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Who changed the policy last. When it does more than to require an approval, it is in `ruleChanges` too. */
+            updatedBy: components["schemas"]["AuditActor"];
+        };
+        ApprovalDecision: {
+            by: components["schemas"]["AuditActor"];
+            /** Format: date-time */
+            at: string;
+            comment?: string;
+        };
+        /**
+         * @description What the caller can do about a `pending` request. Absent in the other states. It is only for
+         *     showing the right buttons, and everything is checked again.
+         */
+        MayDecide: {
+            approve: boolean;
+            reject: boolean;
+            /**
+             * @description Why `approve` is false: `session_required`, `forbidden` without the role, or
+             *     `own_request`. There can be others.
+             */
+            code?: string;
+            message?: string;
+        };
+        ChangeApprovalInput: {
+            /** @description The one of what was shown to the person who approves. */
+            digest: string;
+            comment?: string;
+        };
+        ChangeRejectionInput: {
+            /** @description The one of what was shown to the person who rejects. */
+            digest: string;
+            /** @description Why. */
+            comment: string;
         };
         ChangeDetail: components["schemas"]["Change"] & {
             /**
@@ -3497,6 +3968,28 @@ export interface components {
              *     policy sets it. After that, the workload scales on live load alone.
              */
             maxForecastAgeHours?: number;
+            approval?: components["schemas"]["ApprovalRule"];
+        };
+        /**
+         * @description Whether somebody has to approve a change before Sartor applies it. It is
+         *     required if any matching policy says so, and then the strictest of these policies count
+         *     for the rest. It has no effect on workloads that a controller in their cluster analyzes.
+         *     A server where nobody can sign in refuses `required` with `409` and
+         *     `approvals_unavailable`.
+         */
+        ApprovalRule: {
+            required: boolean;
+            /**
+             * @description Whether somebody can approve what they asked for. Only with `required`.
+             * @default false
+             */
+            allowSelf: boolean;
+            /**
+             * @description How long an approval can be used, such as `24h` or `3d`, from 1 hour to 7 days. Only
+             *     with `required`. A request without a decision ends after 7 days.
+             * @default 24h
+             */
+            expiresAfter: string;
         };
         PolicyInput: {
             description?: string;
@@ -3715,7 +4208,7 @@ export interface components {
         EffectiveSetting: {
             /**
              * @description The name in `SizingSettings` or `Guardrails`, with dots for what is
-             *     nested, as in `recommendationPolicy.limits.cpu`.
+             *     nested, as in `recommendationPolicy.limits.cpu` or `approval.required`.
              */
             name: string;
             /** @description The value that applies. */
@@ -3749,6 +4242,7 @@ export interface components {
                      *     workload isn't analyzed,
                      *     `writesDisabled` for this server, `ignored` by the label
                      *     of the last pull request, `clusterUnavailable`,
+                     *     `signInRequired` when a policy requires an approval and nobody can sign in,
                      *     or `controllerRunning` while a controller in a cluster does the
                      *     analysis, which knows neither policies nor overrides. There
                      *     can be others.
@@ -4703,7 +5197,7 @@ export interface components {
             name: string;
             /** @description The id of the API key, session, personal token or bootstrap token. Keys in the Secret have none. */
             credentialId?: string;
-            /** @description `ui` for a session, `api`, `mcp`, `command`, `controller` or `agent`. */
+            /** @description `ui` for a session, `api`, `mcp`, `scim`, `command`, `controller` or `agent`. */
             origin?: string;
             /**
              * @description What an MCP client calls itself, with its version, or else its user agent. Anybody can
@@ -4713,7 +5207,7 @@ export interface components {
         };
         /** @description What it was done with, as it was called at that time. */
         AuditObject: {
-            /** @description `accessRule`, `alert`, `alertRoute`, `apiKey`, `argocdApplication`, `auditLog`, `change`, `cluster`, `integration`, `operation`, `personalToken`, `policy`, `session`, `settings`, `user`, `webhook` or `workload`. There can be others. */
+            /** @description `accessRule`, `alert`, `alertRoute`, `apiKey`, `argocdApplication`, `auditLog`, `change`, `cluster`, `group`, `integration`, `operation`, `personalToken`, `policy`, `scimProvider`, `session`, `settings`, `user`, `webhook` or `workload`. There can be others. */
             type: string;
             id?: string;
             /** @description Absent for what isn't in a single cluster. */
@@ -4745,6 +5239,13 @@ export interface components {
              *       is then the cluster whose agent proved it.
              *     - `personal_token.create` and `personal_token.revoke`
              *     - `user.end_sessions`: The sessions and personal tokens of a person were ended.
+             *     - `user.create`, `user.update`, `user.disable`, `user.enable` and `user.delete`: An
+             *       identity provider sent this over SCIM. `user.disable` and `user.delete` also ended
+             *       all sessions and personal tokens of the person.
+             *     - `group.create`, `group.update` and `group.delete`: The same for groups.
+             *       `details.added` and `details.removed` have the ids of the first 100 people who came and went.
+             *     - `scim.remove_members`: The database was restored, so nobody is in a group that this
+             *       identity provider sent, until it sends the members again. `details.members` counts them.
              *     - `access.refused`: Somebody tried to change something without the
              *       right to. `object.name` is the operation. The same one is
              *       recorded once a minute, and `details.attempts` counts the others.
@@ -4760,6 +5261,11 @@ export interface components {
              *     - `policy.create`, `policy.update` and `policy.delete`
              *     - `override.create`, `override.update` and `override.delete`: the
              *       override of a workload.
+             *     - `approval.requested`: A change waits for an approval, and `details` has its values.
+             *     - `approval.approve` and `approval.reject`: Somebody decided about it.
+             *     - `approval.ended`: The request or the approval ended without being used,
+             *       for example because it expired or new values replaced it. `details.message`
+             *       says why.
              *     - `change.opening`: Sartor is about to write a proposal to Git, and then the
              *       result is `started`. If `change.opened` doesn't follow, the change with the id in
              *       `object.id` tells why. It is gone when it became a part of a pull request that was
@@ -4803,7 +5309,10 @@ export interface components {
                 /** @description The new value. Absent when it was removed. */
                 to?: unknown;
             }[];
-            /** @description More about it, depending on the action. */
+            /**
+             * @description More about it, depending on the action. A webhook that is limited to some clusters gets no
+             *     `fileChanges` that are for something else than the object, and `hiddenFileChanges` is true then.
+             */
             details?: {
                 [key: string]: unknown;
             };
@@ -5530,6 +6039,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The `id` of the change. */
+        ChangePath: string;
         /** @description The `ETag` of what to change. If it is another one by now, nothing is changed. */
         IfMatch: string;
         /** @description Only `*`, which creates something new, and is answered with `412` if it exists. */
@@ -6277,8 +6788,14 @@ export interface operations {
                 /** @description The part of the workload, for kinds with several. Needed when Sartor sizes more than one. */
                 component?: components["parameters"]["ComponentQuery"];
                 state?: components["schemas"]["ChangeState"];
+                /**
+                 * @description Only changes without a pull request whose approval is in this state: those that
+                 *     wait for a decision, or those that were approved and aren't written yet. It needs no
+                 *     `phase`. Can be repeated.
+                 */
+                approval?: ("pending" | "approved")[];
                 /** @description How far the change is. Can be repeated. `all` is for every phase. */
-                phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn")[];
+                phase?: ("all" | "proposed" | "opened" | "merged" | "rolledOut" | "verified" | "regressed" | "inconclusive" | "closed" | "ignored" | "withdrawn" | "rejected")[];
                 /** @description Only changes created at this time or later. */
                 since?: string;
                 /** @description Only changes created before this time. */
@@ -6314,7 +6831,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description The `id` of the change. */
-                change: string;
+                change: components["parameters"]["ChangePath"];
             };
             cookie?: never;
         };
@@ -6327,6 +6844,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangeDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    approveChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the change. */
+                change: components["parameters"]["ChangePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeApprovalInput"];
+            };
+        };
+        responses: {
+            /** @description The change, which Sartor applies soon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rejectChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the change. */
+                change: components["parameters"]["ChangePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRejectionInput"];
+            };
+        };
+        responses: {
+            /** @description The rejected change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -7276,6 +7849,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listGroups: {
+        parameters: {
+            query?: {
+                /** @description Only those with this in the name or in `externalId`. Upper and lower case are the same. */
+                search?: string;
+                /** @description Only those of the identity provider with this `id`. */
+                provider?: string;
+                pageSize?: components["parameters"]["PageSize"];
+                /**
+                 * @description `nextPageToken` of the page before. All other parameters except `pageSize`
+                 *     have to be the same as there.
+                 */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of them, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listScimProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All of them, in the order of the settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimProviderList"];
+                };
             };
             default: components["responses"]["Problem"];
         };

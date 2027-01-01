@@ -20,7 +20,7 @@ function ReadOnly({ to, page }: { to: string; page: string }) {
         </Button>
       }
     >
-      This UI, or its API key, may only read them. An admin can, and the API does it too.
+      You may only read them. An admin can, and the API does it too.
     </State>
   );
 }

@@ -147,7 +147,7 @@ export default function ClusterDetail() {
       <Page title={name} crumbs={crumbs}>
         {views ? (
           <State kind={agentsUnavailable ? 'away' : 'empty'} title={agentsUnavailable ? `${name} can't be shown now` : `There is no cluster ${name}`} action={<Button asChild variant="outline"><Link to="/clusters">See all clusters</Link></Button>}>
-            {agentsUnavailable ? "The server can't use its database." : "It was removed, or the API key doesn't allow it."}
+            {agentsUnavailable ? "The server can't use its database." : "It was removed, or you may not see it."}
           </State>
         ) : clusters.error ? (
           <ErrorNote error={clusters.error} onRetry={clusters.refetch} what="the cluster" />

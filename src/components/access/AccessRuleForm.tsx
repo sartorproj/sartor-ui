@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
-import { isSame, parseRule, roleOptions, ruleDifferences, ruleDraft, ruleSentence, unknownClusters, type AccessRule, type AccessRuleDraft, type AccessRuleInput } from '@/lib/accessRules';
+import { isAbout, isReplaced, parseRule, roleOptions, ruleDifferences, ruleDraft, ruleSentence, unknownClusters, type AccessRule, type AccessRuleDraft, type AccessRuleInput } from '@/lib/accessRules';
 import { useServer } from '@/lib/server';
 import { apiV2 } from '@/lib/v2/api';
-import { isMissing, isOutdated, isProblem } from '@/lib/v2/client';
+import { isMissing, isOutdated, isProblem, type Schemas } from '@/lib/v2/client';
 import { accessRulesQuery, apiKeysQuery } from '@/lib/v2/queries';
 import { Section } from '../detail/primitives';
 import { errorMessage } from '../detail/usageQueries';
@@ -30,24 +30,26 @@ export function AccessProblem({ error, doing }: { error: unknown; doing: 'save' 
   return (
     <p role="alert" className="text-13 text-bad [overflow-wrap:anywhere]">
       {isProblem(error, 'last_admin')
-        ? `Nothing was ${doing}d: nobody would have the role admin for all clusters any more, and then nobody could change these rules. First give it to another API key, with a rule or with "server keys create".`
+        ? `Nothing was ${doing}d: nobody would have the role admin for all clusters any more, and then nobody could change these rules. First give it to somebody else, with a rule or with "server keys create".`
         : `Could not ${doing} the access rule: ${errorMessage(error)}`}
     </p>
   );
 }
 
-export function OwnRule() {
+/** Warns that a rule is about the caller, or nothing when it isn't. */
+export function OwnRule({ subject, caller }: { subject: AccessRule['subject']; caller?: Schemas['Caller'] }) {
+  if (!isAbout(subject, caller)) return null;
   return (
     <p role="status" className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-5 py-3 text-13 text-warn">
       <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-      This rule is for the API key that this UI uses. A change counts at once, and can take away what you see and may do here.
+      This rule is for {subject.type === 'person' ? 'you' : subject.type !== 'apiKey' ? 'a group that you are in' : 'the API key that this UI uses'}. A change counts at once, and can take away what you see and may do here.
     </p>
   );
 }
 
 /** Creates an access rule, or changes the given one. */
 export function AccessRuleForm({ rule }: { rule?: AccessRule }) {
-  const { info, clusters, agentsUnavailable } = useServer();
+  const { info, signIn, clusters, agentsUnavailable } = useServer();
   const client = useQueryClient();
   const navigate = useNavigate();
   const rulesChanged = useRulesChanged();
@@ -101,17 +103,23 @@ export function AccessRuleForm({ rule }: { rule?: AccessRule }) {
     settle(conflict.current);
   };
 
-  // The page of a rule says it already for the key that has the rule now.
-  const own = !isSame(base?.subject, info?.caller.subject) && isSame(input.subject, info?.caller.subject);
+  // The page of a rule says it already for the one who has the rule now.
+  const own = !isAbout(base?.subject, info?.caller);
   const unknown = agentsUnavailable || clusters.length === 0 ? [] : unknownClusters(draft.clusters, clusters.map((c) => c.name));
-  const subject = { ...input.subject, name: keys?.items.find((k) => input.subject.type === 'apiKey' && k.id === input.subject.id)?.name ?? (base && isSame(base.subject, input.subject) ? base.subject.name : undefined) };
+  const subject = { ...input.subject, name: keys?.items.find((k) => input.subject.type === 'apiKey' && k.id === input.subject.id)?.name ?? draft.subjectName };
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
-      {own && <OwnRule />}
+      {own && <OwnRule subject={input.subject} caller={info?.caller} />}
       <Section title="Access rule" description="Rules add up. None takes anything away.">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {!rule && <TextField label="Name" value={draft.name} onChange={(v) => set({ name: v })} error={shown.name} hint="It can't be changed later." placeholder="shop-operators" />}
-          <SubjectField value={draft.subject} onChange={(v) => set({ subject: v })} error={shown.subject} />
+          <SubjectField
+            value={draft.subject}
+            name={draft.subjectName}
+            // A key can never approve.
+            onChange={(v, name) => set({ subject: v, subjectName: name, ...(v.type === 'apiKey' && draft.role === 'approver' && { role: '' }) })}
+            error={shown.subject}
+          />
           <SelectField
             label="Role"
             value={draft.role}
@@ -138,7 +146,7 @@ export function AccessRuleForm({ rule }: { rule?: AccessRule }) {
             </>
           )}
         </div>
-        {draft.role && input.subject.id && (
+        {draft.role && input.subject.id && !isReplaced(input.subject, signIn?.providers) && (
           <p role="status" className="mt-4 rounded-md bg-muted px-3 py-2 text-13 [overflow-wrap:anywhere]">
             {ruleSentence({ ...input, subject })}
           </p>

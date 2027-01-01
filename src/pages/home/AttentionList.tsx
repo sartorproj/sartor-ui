@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, Boxes, CircleAlert, GitPullRequest, Network, Plug, type LucideIcon } from 'lucide-react';
+import { Bell, Boxes, CircleAlert, GitPullRequest, Network, Plug, UserCheck, Users, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { Panel } from '@/components/Page';
 import { Loading, State } from '@/components/State';
@@ -13,7 +13,7 @@ import type { Attention } from './useAttention';
 
 const SHOWN = 6;
 
-const ICONS: Record<string, LucideIcon> = { alerts: Bell, connections: Plug, clusters: Network, workloads: Boxes, regressions: GitPullRequest };
+const ICONS: Record<string, LucideIcon> = { alerts: Bell, connections: Plug, clusters: Network, workloads: Boxes, regressions: GitPullRequest, 'approvals-waiting': UserCheck, groups: Users };
 
 /** What needs a person, each with the one thing to do next. */
 export function AttentionList({ attention }: { attention: Attention }) {

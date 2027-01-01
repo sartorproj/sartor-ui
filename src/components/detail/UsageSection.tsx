@@ -105,7 +105,7 @@ function sideLabel(text: string, sub: string | undefined, color: string, dy: num
           {text}
         </text>
         {sub && (
-          <text x={x} y={y + 11} fill="var(--color-subtle)" fontSize={12} fontFamily="var(--font-mono, monospace)">
+          <text x={x} y={y + 11} fill="var(--color-muted-foreground)" fontSize={12} fontFamily="var(--font-mono, monospace)">
             {sub}
           </text>
         )}
@@ -408,7 +408,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
                 axisLine={false}
                 minTickGap={40}
                 height={X_AXIS_HEIGHT}
-                tick={{ fontSize: 11, fill: 'var(--color-subtle)' }}
+                tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }}
               />
               <YAxis
                 domain={yDomain}
@@ -418,7 +418,7 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
                 tickLine={false}
                 axisLine={false}
                 width={56}
-                tick={{ fontSize: 11, fill: 'var(--color-subtle)' }}
+                tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }}
               />
               <Tooltip content={tooltip} cursor={{ stroke: 'var(--color-border)' }} />
               {band && (
@@ -500,15 +500,15 @@ export function UsageSection({ target, containers, ctx }: UsageSectionProps) {
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data} margin={{ ...margin, top: 8, bottom: 8 }} syncId={`usage-${container}`}>
                   <XAxis dataKey="timestamp" type="number" scale="time" domain={xExtent ?? ['dataMin', 'dataMax']} hide />
-                  <YAxis domain={[0, Math.ceil(podsMax * 1.15)]} ticks={podTicks} interval={0} width={56} allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 10.5, fill: 'var(--color-subtle)' }} />
+                  <YAxis domain={[0, Math.ceil(podsMax * 1.15)]} ticks={podTicks} interval={0} width={56} allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 10.5, fill: 'var(--color-muted-foreground)' }} />
                   <Tooltip content={tooltip} cursor={{ stroke: 'var(--color-border)' }} />
                   {podLines.map((l) => (
                     <ReferenceLine
                       key={l.key}
                       y={l.value}
-                      stroke="var(--color-subtle)"
+                      stroke="var(--color-muted-foreground)"
                       strokeDasharray="2 3"
-                      label={compact ? undefined : sideLabel(l.label, undefined, 'var(--color-subtle)', podSlots.get(l.key) ?? 0)}
+                      label={compact ? undefined : sideLabel(l.label, undefined, 'var(--color-muted-foreground)', podSlots.get(l.key) ?? 0)}
                     />
                   ))}
                   {projected.length > 0 && (

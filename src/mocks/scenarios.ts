@@ -6,6 +6,11 @@ export interface Scenario {
   description: string;
   clusters: string[];
   database: Info['database'];
+  /** Without it, people can't sign in to the server. */
+  signIn?: components['schemas']['SignIn'] & { providers: { problem?: string }[] };
+  problems?: Info['problems'];
+  /** The database was restored, and the identity provider hasn't sent the members of its groups since. */
+  restored?: boolean;
   caller: Info['caller'];
   /** The server has nothing to show yet. */
   empty?: boolean;
@@ -18,8 +23,8 @@ export interface Scenario {
   found?: { workloads: number; analyzed: number };
   /** The server opens no pull requests. */
   recommends?: boolean;
-  /** `down` answers with 503, `old` knows no API v2. */
-  server?: 'down' | 'old';
+  /** `down` answers with 503, `old` knows no API v2, `signedOut` asks everybody to sign in. */
+  server?: 'down' | 'old' | 'signedOut';
 }
 
 const CLUSTERS = ['prod-east', 'prod-west', 'staging'];
@@ -33,6 +38,37 @@ function caller(role: 'viewer' | 'operator' | 'admin', clusters?: string[]): Inf
 
 const full: Scenario = { description: 'Three clusters, 51 workloads, and some problems', clusters: CLUSTERS, database: 'ready', caller: caller('admin') };
 
+type Caller = Info['caller'];
+
+export const PERSON = { type: 'person', id: 'usr_alex', name: 'Alex Moreno', email: 'alex@example.com', provider: 'main' };
+export const PLATFORM = { id: 'grp_platform', name: 'Platform' };
+export const SHOP = { id: 'grp_shop', name: 'Shop on-call' };
+
+const signIn: NonNullable<Scenario['signIn']> = {
+  enabled: true,
+  providers: [
+    { id: 'main', name: 'Example ID', scim: true },
+    { id: 'partners', name: 'Partner login', scim: false },
+  ],
+  recovery: false,
+};
+
+const session = (grants: Caller['grants'], groups: Array<{ id: string; name: string }>, more: Partial<Caller> = {}): Caller => ({
+  role: grants.at(-1)?.role ?? 'none',
+  authenticated: true,
+  grants,
+  credential: 'session',
+  subject: PERSON,
+  groups: groups.map((g) => g.id),
+  groupDetails: groups,
+  expiresAt: '2026-12-31T02:00:00Z',
+  ...more,
+});
+
+const person: Scenario = { ...full, description: 'An admin who signed in', signIn, caller: session([{ role: 'admin' }], [PLATFORM]) };
+
+const noAdmins = 'Nobody active is in the admin group "00g-platform". Add somebody at the identity provider. After a restore of the database, let it send everything again. Until then, the recovery key or an API key with the role admin still work';
+
 export const SCENARIOS = {
   full,
   one: { ...full, description: 'One cluster', clusters: ['prod-east'] },
@@ -44,6 +80,36 @@ export const SCENARIOS = {
   nodb: { ...full, description: 'A server without a database', clusters: ['prod-east'], database: 'none' },
   viewer: { ...full, description: 'Someone who may only look', caller: caller('viewer') },
   limited: { ...full, description: 'A key for one of the clusters', clusters: ['prod-west'], caller: caller('admin', ['prod-west']) },
+  person,
+  approver: { ...person, description: 'Someone who can approve changes in one of the clusters', caller: session([{ role: 'viewer' }, { role: 'approver', clusters: ['prod-east'] }], [SHOP]) },
+  partial: {
+    ...person,
+    description: 'Someone who can approve in one namespace, and only reject a change that is also about another one',
+    caller: session([{ role: 'approver', clusters: ['prod-west'], namespaces: ['search'] }], [SHOP]),
+  },
+  norights: { ...person, description: 'Someone who signed in, but whom no access rule is about', caller: session([], [SHOP], { noAccess: { code: 'no_matching_rule', message: 'No access rule is about you or one of your groups.' } }) },
+  restored: { ...person, description: 'An admin with a rule of their own after the database was restored from a backup', restored: true, problems: [{ code: 'adminGroupMissing', message: noAdmins }], caller: session([{ role: 'admin' }], [], { syncNeeded: true }) },
+  nogroups: {
+    ...person,
+    description: 'Someone who had rights only from groups, after the database was restored from a backup',
+    restored: true,
+    caller: session([], [], {
+      syncNeeded: true,
+      noAccess: { code: 'sync_needed', message: 'The database was restored from a backup, so all groups of Example ID are empty until it sends them again. An admin has to start a full sync there.' },
+    }),
+  },
+  expired: {
+    ...person,
+    description: 'Nobody has signed in, and one of the two providers has a problem',
+    server: 'signedOut',
+    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'main' ? { ...p, problem: 'metadata_expired' } : { ...p, problem: 'certificate_expired' })) },
+  },
+  certificate: {
+    ...person,
+    description: 'An admin, and the certificate of a SAML provider has expired',
+    signIn: { ...signIn, providers: signIn.providers.map((p) => (p.id === 'partners' ? { ...p, problem: 'certificate_expired' } : p)) },
+  },
+  signedout: { ...person, description: 'Nobody has signed in yet', server: 'signedOut' },
   down: { ...full, description: "The server doesn't answer", server: 'down' },
   old: { ...full, description: 'A server that is too old for this UI', server: 'old' },
 } satisfies Record<string, Scenario>;

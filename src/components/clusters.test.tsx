@@ -203,6 +203,13 @@ describe('ServerGate', () => {
     expect(gate({ info: serverInfo({ problems: [] }) }).trim()).toBe('the page');
   });
 
+  test('a missing admin group is said first, once', () => {
+    const problems = [{ code: 'analysesLate', message: 'Analyses are late.' }, { code: 'adminGroupMissing', message: 'Nobody active is in it' }];
+    const t = gate({ info: serverInfo({ problems, database: 'unavailable' }) });
+    expect(t).toMatch(/^\s*Nobody is admin through the admin group\. Nobody active is in it\..*can't use its database.*Analyses are late\..*the page/);
+    expect(t.match(/Nobody active/g)).toHaveLength(1);
+  });
+
   test('a database that is away is said above the page, with what is missing', () => {
     const info = serverInfo({ database: 'unavailable' });
     expect(gate({ info })).toMatch(/can't use its database\..*the page/);
