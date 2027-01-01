@@ -127,9 +127,10 @@ describe('KEDA too old', () => {
   });
 
   test('long NeedsApproval and SignalsUnavailable messages are kept in full', () => {
-    const longApproval = 'Take the fallback out of the ScaledObject in Git by hand now. A policy requires an approval for changes of this workload, and Sartor can’t ask for one for the trigger yet, so it doesn’t add, change or take out the trigger or its fallback.';
+    const longApproval =
+      "Take the fallback of the ScaledObject out of Git by hand now, or update KEDA to 2.17 or newer: an older one is in use, and it scales to the fallback as soon as the agent doesn't answer once, however much load there is. A policy requires an approval for changes of this workload, and Sartor can't ask for one for the trigger yet. So it doesn't add, change or take out the trigger or its fallback. Do it in Git by hand, or leave the workload out of the policy";
     const longSignals = 'Take the fallback out of the ScaledObject in Git by hand if KEDA is older than 2.17. Memory kills couldn’t be read right now, so nothing new is written to Git until they can be read again.';
-    expect(view({ state: 'read', reason: because('NeedsApproval', longApproval) }).reason).toBe(longApproval);
+    expect(view({ state: 'read', reason: because('NeedsApproval', longApproval) }).reason).toBe(`${longApproval}.`);
     expect(view({ state: 'read', reason: because('SignalsUnavailable', longSignals) }).reason).toBe(longSignals);
   });
 });
@@ -155,6 +156,12 @@ describe('left over', () => {
     expect(v.warning).toMatchObject({ title: 'Pods that are needed can be lost', severe: true });
     expect(v.warning?.detail).toContain('in Git by hand');
     expect(v.reason).toContain('approval');
+  });
+
+  test('what to do under NeedsApproval is not next to a hint about the cluster without a fallback', () => {
+    const proposed = (code: string) => view({ state: 'proposed', fallback: false, fallbackSupported: false, reason: because(code, 'Take the fallback out of Git by hand now') }).warning;
+    expect(proposed('NeedsApproval')).toBeUndefined();
+    expect(proposed('SomethingElse')?.title).toBe('The ScaledObject has no fallback');
   });
 
   test('a code of a newer server shows its message', () => {

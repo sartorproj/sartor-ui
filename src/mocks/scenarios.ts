@@ -47,8 +47,8 @@ export const SHOP = { id: 'grp_shop', name: 'Shop on-call' };
 const signIn: NonNullable<Scenario['signIn']> = {
   enabled: true,
   providers: [
-    { id: 'main', name: 'Example ID', scim: true },
-    { id: 'partners', name: 'Partner login', scim: false },
+    { id: 'main', name: 'Example ID', type: 'saml', scim: true },
+    { id: 'partners', name: 'Partner login', type: 'saml', scim: false },
   ],
   recovery: false,
 };

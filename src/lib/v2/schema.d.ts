@@ -1042,8 +1042,10 @@ export interface paths {
          *     - `denied`: the identity provider refused, or the person cancelled.
          *     - `expired`: it took longer than 10 minutes, or began in another browser.
          *     - `provider_unavailable`: the identity provider doesn't answer.
+         *     - `metadata_expired`: the server has metadata of the SAML provider that is too old.
          *     - `not_provisioned`: the identity provider hasn't sent this person to Sartor over SCIM,
          *       or has disabled them.
+         *     - `busy`: the server checks too many other answers of SAML providers. Trying again helps.
          *     - `failed`: anything else. The log of the server has the reason.
          */
         get: operations["startLogin"];
@@ -1068,6 +1070,52 @@ export interface paths {
          *     what they need as the redirect URI.
          */
         get: operations["finishLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saml/{provider}/acs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Where a SAML identity provider sends people back to
+         * @description The browser brings the form fields `SAMLResponse` and `RelayState` from the identity
+         *     provider. Only an answer to a sign-in that Sartor began in this browser counts, and
+         *     each answer counts once. It needs no credentials, and is the one cross-site POST that
+         *     the server accepts: the cookie of the begun sign-in is sent because it has
+         *     `SameSite=None`.
+         */
+        post: operations["finishSAMLLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saml/{provider}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The metadata of Sartor for a SAML identity provider
+         * @description What the identity provider needs to sign in people: the entity ID of Sartor and the
+         *     address above. It has no certificate, because Sartor doesn't sign its requests and
+         *     takes no encrypted assertions.
+         */
+        get: operations["getSAMLMetadata"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2111,11 +2159,25 @@ export interface components {
             id: string;
             /** @description For the button. */
             name: string;
+            /** @description `oidc` or `saml`. Both are used by opening `/auth/login/{id}`. */
+            type: string;
             /**
              * @description Whether it sends people and groups over SCIM. Then only those groups count, as
              *     `scimGroup`, and rules for a `group` of it have no effect.
              */
             scim: boolean;
+            /**
+             * @description Why nobody can sign in with it at the moment, or what an admin should look at. Absent
+             *     when nothing is known to be wrong or to need attention. There can be others.
+             *
+             *     - `metadata_expired`: the SAML metadata of the provider is too old. An admin has to
+             *       replace the file.
+             *     - `certificate_expired`: the certificate for signing in the metadata has expired. Sign-in
+             *       still works with it, but an admin should replace the file with new metadata.
+             *     - `certificate_expiring`: that certificate expires within 30 days. An admin should replace
+             *       the file with new metadata before then.
+             */
+            problem?: string;
         };
         LogoutResult: {
             /**
@@ -3030,7 +3092,8 @@ export interface components {
              *     `NotInGit`, `NotEditable`, `SharedFile`, `PullRequestClosed`, `NotAnalyzed`,
              *     `KedaTooOld`, `NotDeployed`, `NeverRead`, `NotReadAnyMore`, `RemovedByHand`,
              *     `RemovalProposed`, `OpenPullRequest`, `NeedsApproval`, `SignalsUnavailable`, `RecommendOnly`, `OptedOut`, `Paused` or
-             *     `Ignored`. `KedaTooOld` and `SharedFile` can also come with `starting` and `read`. There can be new ones.
+             *     `Ignored`. `KedaTooOld` and `SharedFile` can also come with `starting` and `read`,
+             *     and `KedaTooOld` with `notRead`, where it comes before `NeverRead` and `NotReadAnyMore`. There can be new ones.
              */
             code: string;
             message: string;
@@ -7685,6 +7748,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    finishSAMLLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To `return` with a new session, or to `/sign-in` of the UI */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSAMLMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` of the identity provider, from `GET /auth/session`. */
+                provider: components["parameters"]["ProviderPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata as XML */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/samlmetadata+xml": string;
+                };
             };
             default: components["responses"]["Problem"];
         };

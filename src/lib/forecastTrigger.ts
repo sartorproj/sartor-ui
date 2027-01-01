@@ -74,7 +74,6 @@ const NO_PODS: Record<string, string> = {
 /** The states in which the ScaledObject in the cluster has the trigger. */
 const IN_CLUSTER: ReadonlySet<string> = new Set<State>(['starting', 'read', 'notRead', 'leftOver']);
 
-/** The server's messages have no full stop at the end. */
 /** A message of the server as a sentence; some start with "merge request !7". */
 const ended = (message: string) => message.replace(/^(merge|pull) request/, (m) => m[0].toUpperCase() + m.slice(1)).replace(/[^.!?]$/, '$&.');
 
@@ -115,7 +114,7 @@ function fallbackWarning(trigger: Trigger, live: boolean, pullRequest?: OpenPull
   if (losesPods(trigger)) {
     if (live && explainsFallback(trigger)) return warning('Pods that are needed can be lost', ended(trigger.reason!.message).replace(/^The /, 'the '), true);
     if (live && trigger.reason?.code === 'NeedsApproval') {
-      return warning('Pods that are needed can be lost', `${OLD_KEDA}. Update KEDA to 2.17 or newer, or take the fallback out of the ScaledObject in Git by hand — Sartor won’t do it while approvals are required.`, true);
+      return warning('Pods that are needed can be lost', `${OLD_KEDA}. Update KEDA to 2.17 or newer, or take the fallback out of the ScaledObject in Git by hand. Sartor doesn’t do it while approvals are required.`, true);
     }
     return live
       ? warning('Pods that are needed can be lost', `${OLD_KEDA}. Update KEDA to 2.17 or newer, or take the fallback out of the ScaledObject.`, true)
@@ -126,6 +125,8 @@ function fallbackWarning(trigger: Trigger, live: boolean, pullRequest?: OpenPull
   }
   // The merged file can have a fallback that the cluster doesn't have yet.
   if (notDeployed(trigger)) return undefined;
+  // Then the server says what to do about the fallback, which the open pull request can have.
+  if (state === 'proposed' && fallbackSupported === false && trigger.reason?.code === 'NeedsApproval') return undefined;
   const without = 'while the agent is down, KEDA removes no pods.';
   if (state === 'leftOver' || state === 'removed') return warning('The ScaledObject has no fallback', 'until the trigger is gone, KEDA removes no pods while the agent is down.');
   if (fallbackSupported) {
